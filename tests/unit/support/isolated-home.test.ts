@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   defaultBrowsersPath,
+  gitRepositoryVariables,
   isolatedEnvironment,
 } from '../../support/isolated-home.ts';
 
@@ -73,6 +74,33 @@ describe('tests/support/isolated-home.ts', () => {
         .filter(([name]) => name !== 'USERPROFILE')
         .map(([, value]) => value);
       expect(new Set(others).size).toBe(others.length);
+    });
+  });
+
+  describe('gitRepositoryVariables', () => {
+    it('names the variables a git hook exports to locate its repository', () => {
+      expect(
+        gitRepositoryVariables({
+          GIT_DIR: '/repo/.git',
+          GIT_INDEX_FILE: '/repo/.git/index',
+          GIT_AUTHOR_NAME: 'Ana',
+          PATH: '/bin',
+        }),
+      ).toEqual(['GIT_DIR', 'GIT_INDEX_FILE']);
+    });
+
+    it('covers linked worktrees and names nothing when no hook is running', () => {
+      expect(
+        gitRepositoryVariables({
+          GIT_COMMON_DIR: '/repo/.git',
+          GIT_WORK_TREE: '/worktree',
+        }),
+      ).toEqual(['GIT_WORK_TREE', 'GIT_COMMON_DIR']);
+      expect(gitRepositoryVariables({})).toEqual([]);
+    });
+
+    it('leaves none for the tests and the git processes they spawn', () => {
+      expect(gitRepositoryVariables(process.env)).toEqual([]);
     });
   });
 });
