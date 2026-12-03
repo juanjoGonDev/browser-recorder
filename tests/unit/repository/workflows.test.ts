@@ -33,6 +33,28 @@ function stepsOf(block: string): string[] {
   return block.split(/^ {6}- name: /m).slice(1);
 }
 
+const RUNNER_VARIABLE = /^(GITHUB|RUNNER)_/;
+
+// Under `set -u` an env variable a step reads but never declares aborts the
+// step midway, after earlier commands (a tag, a release) already ran.
+function undeclaredEnv(step: string, jobSettings: string): string[] {
+  const [settings = '', script = ''] = step.split(/^ {8}run: \|$/m);
+  const declared = `${settings}\n${jobSettings}`;
+  const read = [...script.matchAll(/\$\{?([A-Z][A-Z0-9_]*)/g)].map(
+    ([, name = '']) => name,
+  );
+  return [...new Set(read)].filter(
+    (name) =>
+      !RUNNER_VARIABLE.test(name) &&
+      !new RegExp(`^ +${name}:`, 'm').test(declared),
+  );
+}
+
+function undeclaredEnvOfJob(job: string): string[] {
+  const [jobSettings = '', ...steps] = job.split(/^ {6}- name: /m);
+  return steps.flatMap((step) => undeclaredEnv(step, jobSettings));
+}
+
 function workflowNames(): string[] {
   return readdirSync(WORKFLOWS).filter((name) => name.endsWith('.yml'));
 }
@@ -491,6 +513,7 @@ describe('workflow action pinning', () => {
 
 describe('release.yml', () => {
   const release = readWorkflow('release.yml');
+  const createdOutput = 'echo "created=true" >> "$GITHUB_OUTPUT"';
 
   it('creates a GitHub release with generated notes and no assets', () => {
     expect(release).toContain('gh release create "$RELEASE_TAG"');
@@ -525,6 +548,42 @@ describe('release.yml', () => {
       'RELEASE_EXISTS: ${{ needs.detect.outputs.release_exists }}',
     );
     expect(publishing).toMatch(/RELEASE_EXISTS" != 'true'/);
+  });
+
+  it('declares every env variable a step reads on that step or its job', () => {
+    const jobs = release.split(/^ {2}publish:\n/m);
+    expect(jobs).toHaveLength(2);
+    expect(jobs.flatMap(undeclaredEnvOfJob)).toEqual([]);
+  });
+
+  it('records that it created the tag and the release right after creating them', () => {
+    const [, publishing = ''] = release.split(/^ {2}publish:\n/m);
+    const steps = stepsOf(publishing);
+    const tag =
+      steps.find((step) => step.startsWith('Create immutable release tag')) ??
+      '';
+    const created =
+      steps.find((step) => step.startsWith('Create or validate GitHub')) ?? '';
+    expect(tag).toMatch(/^ {8}id: tag$/m);
+    expect(tag.indexOf(createdOutput)).toBeGreaterThan(
+      tag.indexOf('--method POST'),
+    );
+    expect(created).toMatch(/^ {8}id: release$/m);
+    expect(created.indexOf(createdOutput)).toBeGreaterThan(
+      created.indexOf('gh release create'),
+    );
+  });
+
+  it('deletes only the tag and release the failed run created', () => {
+    const [, publishing = ''] = release.split(/^ {2}publish:\n/m);
+    const cleanup = stepsOf(publishing).at(-1) ?? '';
+    expect(cleanup).toContain('if: (failure() || cancelled()) &&');
+    expect(cleanup).toContain("steps.tag.outputs.created == 'true'");
+    expect(cleanup).toContain("steps.release.outputs.created == 'true'");
+    expect(cleanup).toContain('gh release delete "$RELEASE_TAG" --yes');
+    expect(cleanup).toContain(
+      'gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"',
+    );
   });
 
   it('has no build or assemble jobs', () => {

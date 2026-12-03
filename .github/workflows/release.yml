@@ -212,12 +212,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Create immutable release tag
+        id: tag
         if: needs.detect.outputs.tag_exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.detect.outputs.release_tag }}
           RELEASE_SHA: ${{ needs.detect.outputs.release_sha }}
-          RELEASE_EXISTS: ${{ needs.detect.outputs.release_exists }}
         run: |
           set -euo pipefail
           if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
@@ -232,12 +232,16 @@ jobs:
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
             -f ref="refs/tags/${RELEASE_TAG}" \
             -f sha="$RELEASE_SHA" >/dev/null
+          # Tells the cleanup step this run owns the tag.
+          echo "created=true" >> "$GITHUB_OUTPUT"
 
       - name: Create or validate GitHub release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.detect.outputs.release_tag }}
           RELEASE_SHA: ${{ needs.detect.outputs.release_sha }}
+          RELEASE_EXISTS: ${{ needs.detect.outputs.release_exists }}
         run: |
           set -euo pipefail
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -246,6 +250,8 @@ jobs:
               --target "$RELEASE_SHA" \
               --title "browser-recorder $RELEASE_TAG" \
               --generate-notes
+            # Tells the cleanup step this run owns the release.
+            echo "created=true" >> "$GITHUB_OUTPUT"
           fi
           # The tag targets the version-introducing commit while the workflow
           # runs at the event HEAD. When the two differ, say so in the notes.
@@ -304,3 +310,28 @@ jobs:
             echo "- Release: $RELEASE_TAG"
             echo "- Source run: $GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # A failed or cancelled run must not leave a half-published release
+      # behind: delete only what this run created, so a re-run starts clean
+      # and a release or tag that existed before the run is never touched.
+      - name: Remove the tag and release this failed run created
+        if: (failure() || cancelled()) && (steps.tag.outputs.created == 'true' || steps.release.outputs.created == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.detect.outputs.release_tag }}
+          TAG_CREATED: ${{ steps.tag.outputs.created }}
+          RELEASE_CREATED: ${{ steps.release.outputs.created }}
+        run: |
+          set -euo pipefail
+          # A release on a tag this run created is this run's too, even when
+          # 'gh release create' failed before recording it.
+          if [[ "$RELEASE_CREATED" == 'true' || "$TAG_CREATED" == 'true' ]] \
+            && gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --yes
+            echo "::warning title=Release rolled back::Deleted release $RELEASE_TAG created by this failed run."
+          fi
+          if [[ "$TAG_CREATED" == 'true' ]] \
+            && gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
+            echo "::warning title=Tag rolled back::Deleted tag $RELEASE_TAG created by this failed run."
+          fi
