@@ -61,14 +61,14 @@ None new.
 
 ## Success Criteria
 
-- [ ] A headless recording against a server that requires a client certificate saves its origin, and the TUI shows the notice.
-- [ ] Without requests, `recording.json` and `script.mjs` are byte-identical to today.
-- [ ] Origins covered by the launch certificate are not listed.
+- [x] A headless recording against a server that requires a client certificate saves its origin, and the TUI shows the notice.
+- [x] Without requests, `recording.json` and `script.mjs` are byte-identical to today.
+- [x] Origins covered by the launch certificate are not listed.
 
 ## Proposal question round
 
 Assumptions for the owner to confirm (auto mode, not asked directly):
-1. With an existing assignment, `c` keeps the stored origins; requested ones are not appended.
+1. With an existing assignment, `c` starts with the stored origins; requested origins not already present are appended after them (design D1). Nothing is saved until the user confirms with Enter.
 2. Requested origins are not merged into the assignment a certificate recording saves.
 3. The field stays after a certificate is assigned.
 4. Library rows show no marker for requests.

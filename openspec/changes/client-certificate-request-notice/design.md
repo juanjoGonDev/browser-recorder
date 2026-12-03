@@ -10,13 +10,13 @@ The recording-capture adapter turns client-certificate failures from the context
 |---|---|---|---|
 | 1 | Signal (D5) | `SessionSignal = PageSignal \| CertificateRequestSignal`. `applySignal` takes `PageSignal`, and `RecordingRun.handle` consumes the new kind first | A fake `pageId` (it would leak into the timeline) |
 | 2 | Detection | `watchCertificateRequests` registers `context.on('requestfailed')` in `startPatchrightSession` before the start-page `goto` and emits directly. The hub holds signals that arrive before anyone subscribes | Per-page listeners (they miss workers) |
-| 3 | Collection | Distinct origins in first-seen order, skipping the handoff origins, at most 32. A new origin schedules the debounced save, so an interrupted run keeps it | Filtering only at save (covered origins would take cap slots) |
-| 4 | Coverage (D2, D3) | `withCertificateAssignment` removes the origins in the merged assignment, omits an empty key and never extends the assignment. When there are more than 32 uncovered origins, this can leave fewer than 32; that edge is accepted | Doing it in `RecordingRun` (derivation lives in script-library) |
-| 5 | Parse (D6) | Keep the strings that `normalizeOrigin` accepts, then apply `mergeOrigins(list, [])`. A non-array gives none. Library rewrites already carry the field, so `library-service.ts` is unchanged | A strict parse |
+| 3 | Collection | Distinct origins in first-seen order, skipping the handoff origins, at most 64 (twice `MAX_CERTIFICATE_ORIGINS`; binding resolution R3). A new origin schedules the debounced save, so an interrupted run keeps it | Filtering only at save (covered origins would take cap slots) |
+| 4 | Coverage (D2, D3) | `withCertificateAssignment` removes the origins in the merged assignment, omits an empty key and never extends the assignment. It removes covered origins first and then caps at 32, so survivors fill the cap. Because the run keeps 64 and an assignment holds at most 32 origins, a full list never ends up under 32 (R3 removes the under-32 edge this row used to accept) | Doing it in `RecordingRun` (derivation lives in script-library) |
+| 5 | Parse (D6) | Keep the strings that `normalizeOrigin` accepts, then apply `mergeOrigins(list, [])`. A non-array gives none. `parseRecording` adds the key only when the cleaned list is not empty, like the assignment reader (R1). Library rewrites already carry the field, so `library-service.ts` is unchanged | A strict parse |
 | 6 | Prefill (D1) | Pure `suggestCertificateOrigins`: with no assignment, `mergeOrigins(requests, derived)`; otherwise `mergeOrigins(stored, requests)`. The TUI always calls `suggestedOrigins`, and `preselectPicker` always uses its result | Merging in the TUI |
 | 7 | Outcome (D7) | `trackSavedCertificateRequests` wraps the innermost sink and keeps the field from the last save attempt (`[]` when that attempt failed). `LiveRecordingView.stop()` resolves `SavedRecordingView`, and the closing `RecordingUpdateView` carries `certificateRequests` | `RecordingSink.save` returning data (every fake would change); a getter on the view (temporal coupling) |
-| 8 | Ending race | `RecordingFlow.isEnding` (renamed from `isStopping`; discard now sets it too) ignores the closing update while the flow's own call is still running. Today that update leaves the recording screen first, so a failed save on stop is never shown | — |
-| 9 | Notice | `LibraryScreen.notice` and the action `library-notice` (`null` clears it), shown as a wrapped `!` warning under the status line. `handleKey` dispatches `library-notice null` before each intent, so any key closes the notice and still does its normal job (Esc still leaves). The text comes from the pure `certificateRequestNotice` | `library-error` (a red ✖ for something that is not an error); a modal notice (it would swallow the first Esc) |
+| 8 | Ending race | The private `LiveRecordingFlow.isEnding` in `recording-flow.ts` (renamed from `isStopping`; discard now sets it too; `RecordingScreen.isStopping` in `app-state.ts` is unchanged, R5) ignores the closing update while the flow's own call is still running. Today that update leaves the recording screen first, so a failed save on stop is never shown | — |
+| 9 | Notice | `LibraryScreen.certificateNotice` (not `notice`, which `AssignCertificateMode` already uses, R7) and the action `library-notice` (`null` clears it), shown as a wrapped `!` warning under the status line. `handleKey` calls `LibraryFlow.dismissNotice()` before the null-intent early return, so any key, even one that maps to nothing, closes the notice and still does its normal job (Esc still leaves; R6). The clear is dispatched only while a notice shows. The text comes from the pure `certificateRequestNotice` | `library-error` (a red ✖ for something that is not an error); a modal notice (it would swallow the first Esc) |
 
 Notice text: "`<a>`, `<b>` and `<c>` asked for a client certificate. Import one under Certificates, then assign it with c in the Library."
 
@@ -53,7 +53,7 @@ RecordingViewHooks.savedCertificateRequests: () => readonly string[];
 export interface SavedRecordingView { readonly certificateRequests: readonly string[] }
 RecordingUpdateView.certificateRequests: readonly string[]; // non-empty only on the closing update
 LiveRecordingView.stop(): Promise<SavedRecordingView>;
-LibraryScreen.notice: string | null;
+LibraryScreen.certificateNotice: string | null;
 AppAction |= { type: 'library-notice'; message: string | null };
 export function certificateRequestNotice(origins: readonly string[]): string | null;
 ```
@@ -90,10 +90,10 @@ N/A — no routing, shell, subprocess, VCS/PR automation, executable-file classi
 
 ## Migration / Rollout
 
-No migration: the field is optional. Older versions ignore it and drop it when they rewrite a recording. No version bump.
+No migration: the field is optional. Older versions ignore it and drop it when they rewrite a recording. No version bump: this branch already raises `package.json` to 0.3.0, so the change ships inside that release (R9).
 
 ## Open Questions
 
 - [ ] Service-worker failures are assumed to reach the context-level event; no test covers them.
 - [ ] Headed mode and Brave may show an OS certificate picker instead of failing (best effort).
-- [x] The spec says entries that are "not already an origin" are dropped, but one of its scenarios normalizes `HTTPS://A.test:443/x`. The design follows D6 and that scenario: any https URL is normalized.
+- [x] The spec said entries that are "not already an origin" are dropped, but one of its scenarios normalizes `HTTPS://A.test:443/x`. The design follows D6 and that scenario: any https URL is normalized; the spec wording was fixed (R10).

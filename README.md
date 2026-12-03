@@ -223,6 +223,36 @@ A recording stores only the certificate's id and its origins in
 `recording.json`. The label, the subject, the password and the key never leave
 the vault.
 
+### When a site asks for a certificate you did not set
+
+If you record without a certificate and a site requires one, the page simply
+fails to load. browser-recorder watches for that while it records: every failed
+request in the whole browser (pages, popups and subresources) that Chromium
+reports as a missing client certificate adds the site's https origin to a list.
+After the recording is saved, the Library shows a notice naming those origins,
+for example:
+
+> https://secure.example.test asked for a client certificate. Import one under
+> Certificates, then assign it with c in the Library.
+
+Press any key to close it; the key still does its normal job. Nothing is shown
+after a failed save or a discard.
+
+- **Saved field**: `recording.json` gets an optional `certificateRequests` list
+  of origins only (no labels, credentials or keys). It is left out when empty,
+  so a recording without requests is byte-identical to one saved before. Origins
+  your certificate already covers are not listed, and at most 32 are kept. The
+  field never changes the generated script and the Library rows show no marker.
+- **`c` prefill**: the origins field starts with the requested origins, then the
+  origins the recording visited. A recording that already has a certificate
+  starts with its stored origins, then any requested origin not already there.
+  Nothing is saved until you press `Enter`.
+- **Limits**: only a required client certificate is detected; a site that asks
+  for one optionally stays silent. Headed mode and Brave may show an OS
+  certificate picker instead of failing, so detection is best effort there.
+  Failures from service workers are assumed to be reported but are not covered
+  by a test.
+
 ### Where it is stored
 
 | What                | Where                                                                                                     |
@@ -334,7 +364,7 @@ own data.
 ## Where things are stored
 
 ```
-recordings/<slug>/recording.json   the recorded events (source of truth); an assigned certificate adds only its id and origins
+recordings/<slug>/recording.json   the recorded events (source of truth); an assigned certificate adds only its id and origins, and sites that asked for one add an optional `certificateRequests` list of origins
 recordings/<slug>/script.mjs       the generated Patchright script
 recordings/<slug>/files/           files for file inputs, picked by name
 ```

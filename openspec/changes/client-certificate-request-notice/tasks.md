@@ -115,16 +115,16 @@ Chain strategy: size-exception
 
 ## Phase 10: docs
 
-- [ ] 10.1 `README.md`: add a section on the client certificate request notice: what is detected (failed requests across the whole recording context, popups and subresources included), the notice after saving, the saved `certificateRequests` field (origins only, omitted when empty), the `c` prefill order, and the limits: only required client authentication is detected; optional authentication stays silent; headed mode and Brave may show an OS picker instead of failing (best effort); service-worker failures are assumed but untested; covered origins are not listed.
-- [ ] 10.2 `SECURITY.md`: no change, because the design's threat matrix is N/A and the field holds only origins, never labels, credentials or key material. Confirm with a read-through and note it in apply-progress. Edit only if that read-through finds a statement the field makes false.
+- [x] 10.1 `README.md`: add a section on the client certificate request notice: what is detected (failed requests across the whole recording context, popups and subresources included), the notice after saving, the saved `certificateRequests` field (origins only, omitted when empty), the `c` prefill order, and the limits: only required client authentication is detected; optional authentication stays silent; headed mode and Brave may show an OS picker instead of failing (best effort); service-worker failures are assumed but untested; covered origins are not listed.
+- [x] 10.2 `SECURITY.md`: no change, because the design's threat matrix is N/A and the field holds only origins, never labels, credentials or key material. Confirm with a read-through and note it in apply-progress. Edit only if that read-through finds a statement the field makes false.
 
 ## Phase 11: reconciliation (docs commit)
 
-- [ ] 11.1 Fix the script-library spec wording (`specs/script-library/spec.md`, requirement "Certificate requests in the recording schema"): replace "not valid https URLs or not already an origin MUST be dropped; valid entries MUST be normalized" with wording that matches design D6 and the scenario normalizing `HTTPS://A.test:443/x`: any string that is a valid https URL is normalized to its origin (path, query and fragment stripped); other entries are dropped. Align the matching "Entries normalized and deduplicated" scenario if needed.
-- [ ] 11.2 Re-read the three delta specs against the final code and record every other spec/design difference (for example the D4 under-32 edge, the D7 `SavedRecordingView` shape, `isStopping` renamed to `isEnding`) in the apply-progress notes with the decision taken. Where the design names win, fix the spec text in the same commit.
+- [x] 11.1 Fix the script-library spec wording (`specs/script-library/spec.md`, requirement "Certificate requests in the recording schema"): replace "not valid https URLs or not already an origin MUST be dropped; valid entries MUST be normalized" with wording that matches design D6 and the scenario normalizing `HTTPS://A.test:443/x`: any string that is a valid https URL is normalized to its origin (path, query and fragment stripped); other entries are dropped. Align the matching "Entries normalized and deduplicated" scenario if needed.
+- [x] 11.2 Re-read the three delta specs against the final code and record every other spec/design difference (for example the D4 under-32 edge, the D7 `SavedRecordingView` shape, `isStopping` renamed to `isEnding`) in the apply-progress notes with the decision taken. Where the design names win, fix the spec text in the same commit.
 
 ## Phase 12: quality gate
 
-- [ ] 12.1 `pnpm format`, then `pnpm quality` (`typecheck`, `lint:strict`, `format:check`, `deadcode`, `deps:check`, `test`) green. Fix findings; do not weaken lint or dependency rules.
-- [ ] 12.2 `pnpm test:coverage` green with the repo's thresholds.
-- [ ] 12.3 `pnpm build` green. Confirm `package.json` `version` is still `0.3.0` and no tag or release was created.
+- [x] 12.1 `pnpm format`, then `pnpm quality` (`typecheck`, `lint:strict`, `format:check`, `deadcode`, `deps:check`, `test`) green. Fix findings; do not weaken lint or dependency rules.
+- [x] 12.2 `pnpm test:coverage` green with the repo's thresholds.
+- [x] 12.3 `pnpm build` green. Confirm `package.json` `version` is still `0.3.0` and no tag or release was created.
