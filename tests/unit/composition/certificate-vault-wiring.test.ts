@@ -1,0 +1,71 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { MasterKeyStore } from '../../../src/certificate-vault/application/ports/master-key-store.ts';
+import {
+  createCertificateWiring,
+  createKeyStoreFor,
+} from '../../../src/composition/certificate-vault-wiring.ts';
+import { createFakeCommandRunner } from '../../support/fake-command-runner.ts';
+import { createMemoryKeyStore } from '../../support/memory-certificate-vault.ts';
+import { createScratchDir } from '../../support/scratch-root.ts';
+
+const ENVIRONMENT = Object.fromEntries([['SystemRoot', 'C:\\Windows']]);
+
+async function firstCommandOf(
+  platform: string,
+  vaultFolder = '/app/certificates',
+): Promise<string | undefined> {
+  const runner = createFakeCommandRunner([{ kind: 'missing' }]);
+  const store = createKeyStoreFor({
+    platform,
+    runner,
+    environment: ENVIRONMENT,
+    vaultFolder,
+  });
+  await store.load().catch(() => undefined);
+  return runner.requests[0]?.command;
+}
+
+describe('src/composition/certificate-vault-wiring.ts', () => {
+  it('uses the macOS keychain tool on darwin', async () => {
+    expect(await firstCommandOf('darwin')).toBe('/usr/bin/security');
+  });
+
+  it('uses Secret Service on linux and on any other platform', async () => {
+    expect(await firstCommandOf('linux')).toBe('secret-tool');
+    expect(await firstCommandOf('freebsd')).toBe('secret-tool');
+  });
+
+  it('uses Windows PowerShell for DPAPI on win32, with the blob beside the vault', async () => {
+    const folder = createScratchDir('wiring-');
+    writeFileSync(path.join(folder, 'master-key.dpapi'), 'blob');
+    const command = await firstCommandOf('win32', folder);
+    expect(command).toMatch(/powershell\.exe$/u);
+  });
+
+  it('keeps the vault in a certificates folder under the app data root', () => {
+    const wiring = createCertificateWiring({
+      platform: 'linux',
+      appDataRoot: '/data/browser-recorder',
+      home: '/home/me',
+      environment: {},
+      keyStore: createMemoryKeyStore(),
+    });
+    expect(wiring.vaultFolder).toBe('/data/browser-recorder/certificates');
+    expect(wiring.platform).toBe('linux');
+  });
+
+  it('builds a working vault over the injected key store, never the real one', async () => {
+    const keyStore: MasterKeyStore = createMemoryKeyStore();
+    const wiring = createCertificateWiring({
+      platform: 'darwin',
+      appDataRoot: '/nonexistent/browser-recorder',
+      home: '/home/me',
+      environment: {},
+      keyStore,
+    });
+    expect(await wiring.vault.list()).toEqual([]);
+    expect(wiring.loadCheck.check('AAAA', 'x')).not.toBeNull();
+  });
+});

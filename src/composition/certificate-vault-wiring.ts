@@ -1,0 +1,102 @@
+import path from 'node:path';
+import { createChildCertificateInspector } from '../certificate-vault/adapters/child-certificate-inspector.ts';
+import {
+  createCommandRunner,
+  type CommandRunner,
+} from '../certificate-vault/adapters/command-runner.ts';
+import { createLinuxSecretToolKeyStore } from '../certificate-vault/adapters/linux-secret-tool-key-store.ts';
+import { createMacosKeychainKeyStore } from '../certificate-vault/adapters/macos-keychain-key-store.ts';
+import { createNodeCertificateFileReader } from '../certificate-vault/adapters/node-certificate-file-reader.ts';
+import { createNodeTlsLoadCheck } from '../certificate-vault/adapters/node-tls-load-check.ts';
+import { createNodeVaultCrypto } from '../certificate-vault/adapters/node-vault-crypto.ts';
+import {
+  createNodeTextFile,
+  createNodeVaultFile,
+} from '../certificate-vault/adapters/node-vault-file.ts';
+import { createWindowsDpapiKeyStore } from '../certificate-vault/adapters/windows-dpapi-key-store.ts';
+import {
+  createCertificateVault,
+  type CertificateVault,
+} from '../certificate-vault/application/certificate-vault.ts';
+import type { MasterKeyStore } from '../certificate-vault/application/ports/master-key-store.ts';
+import type { TlsLoadCheck } from '../certificate-vault/application/ports/tls-load-check.ts';
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const VAULT_FOLDER_NAME = 'certificates';
+const WINDOWS_KEY_BLOB = 'master-key.dpapi';
+
+export interface KeyStoreDeps {
+  /** `process.platform`. */
+  readonly platform: string;
+  readonly runner: CommandRunner;
+  readonly environment: Environment;
+  readonly vaultFolder: string;
+}
+
+/** The OS keystore that guards the vault key on this platform. */
+export function createKeyStoreFor(deps: KeyStoreDeps): MasterKeyStore {
+  const { runner, environment } = deps;
+  if (deps.platform === 'darwin') {
+    return createMacosKeychainKeyStore({ runner, environment });
+  }
+  if (deps.platform === 'win32') {
+    const blob = createNodeTextFile(
+      path.join(deps.vaultFolder, WINDOWS_KEY_BLOB),
+    );
+    return createWindowsDpapiKeyStore({ runner, environment, blob });
+  }
+  return createLinuxSecretToolKeyStore({ runner, environment });
+}
+
+export interface CertificateWiringOptions {
+  readonly platform: string;
+  readonly appDataRoot: string;
+  readonly home: string;
+  readonly environment: Environment;
+  /** Replaces the OS keystore, so tests never touch the real one. */
+  readonly keyStore?: MasterKeyStore;
+}
+
+/** What the services need to use the vault; built once and shared. */
+export interface CertificateWiring {
+  readonly vault: CertificateVault;
+  readonly loadCheck: TlsLoadCheck;
+  readonly platform: string;
+  readonly vaultFolder: string;
+  /** The process environment, for the DEBUG guard. */
+  readonly environment: Environment;
+}
+
+/** The real vault over Node and OS adapters: composition is the only place that joins them. */
+export function createCertificateWiring(
+  options: CertificateWiringOptions,
+): CertificateWiring {
+  const { platform, environment } = options;
+  const vaultFolder = path.join(options.appDataRoot, VAULT_FOLDER_NAME);
+  const runner = createCommandRunner();
+  const keys =
+    options.keyStore ??
+    createKeyStoreFor({ platform, runner, environment, vaultFolder });
+  const vault = createCertificateVault({
+    file: createNodeVaultFile(vaultFolder),
+    keys,
+    crypto: createNodeVaultCrypto(),
+    inspector: createChildCertificateInspector({
+      runner,
+      execPath: process.execPath,
+      environment,
+    }),
+    reader: createNodeCertificateFileReader(),
+    now: () => new Date(),
+    home: options.home,
+    platform,
+  });
+  return {
+    vault,
+    loadCheck: createNodeTlsLoadCheck(),
+    platform,
+    vaultFolder,
+    environment,
+  };
+}
