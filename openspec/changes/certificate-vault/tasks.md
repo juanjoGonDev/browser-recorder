@@ -116,7 +116,7 @@ Chain strategy: size-exception
 
 ## Phase 9: TUI relaunch (spec: tui Legacy provider relaunch) `[P]`
 
-- [ ] 9.1 RED/GREEN `composition/legacy-provider-relaunch.ts` (pure): skip on flag in `execArgv`/`NODE_OPTIONS` or guard `BROWSER_RECORDER_LEGACY_PROVIDER=1`; child env has guard and no `DEBUG`/`DEBUG_FILE`; exit mapping (code propagated, signal n -> 128+n POSIX, 1 win32).
+- [x] 9.1 RED/GREEN `composition/legacy-provider-relaunch.ts` (pure): skip on flag in `execArgv`/`NODE_OPTIONS` or guard `BROWSER_RECORDER_LEGACY_PROVIDER=1`; child env has guard and no `DEBUG`/`DEBUG_FILE`; exit mapping (code propagated, signal n -> 128+n POSIX, 1 win32).
 - [ ] 9.2 RED/GREEN `composition/relaunch-tui.ts` (fake spawner/process): one child with inherited stdio; SIGINT/SIGBREAK ignored, SIGTERM/SIGHUP forwarded; exit 3 propagated; spawn error -> in-process and remembered notice (shown only on `legacy-provider-unavailable`).
 - [ ] 9.3 `src/main.ts` + `composition/run-tui-app.ts`: dispatch only; CLI mode never relaunches (test with spy spawner for `replay demo`).
 
