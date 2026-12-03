@@ -55,37 +55,37 @@ Chain strategy: size-exception
 
 ## Phase 2: vault domain, pure (spec: certificate-vault) `[P]`
 
-- [ ] 2.1 RED/GREEN `domain/vault-errors.ts`: closed kind sets (11 import kinds, use-time kinds, `debug-logging-enabled`), `VaultFailure`. Test: kind lists exact.
-- [ ] 2.2 RED/GREEN `domain/vault-envelope.ts`: parse/serialize `{format,version:1,keyId,iv,tag,data}`, `aadFor(keyId)`, key-id check; unknown format/version, malformed JSON, key mismatch -> `vault-unreadable`.
-- [ ] 2.3 RED/GREEN `domain/vault-contents.ts`: payload parse/serialize (`entries[]`); unique-fingerprint lookup.
-- [ ] 2.4 RED/GREEN `domain/certificate-status.ts`: R12 table with injected clock: `validTo == now` expired; 2026-12-03 vs 2027-01-02 expiring-soon, 2027-01-03 valid; UTC calendar-day boundary near midnight.
-- [ ] 2.5 RED/GREEN `domain/certificate-label.ts`: 1-60 printable, trim, case-insensitive unique; 60 ok / 61 fail, control char, collision `"fnmt"` vs `"FNMT"`.
-- [ ] 2.6 RED/GREEN `domain/subject-fields.ts`: parse `GN/SN/CN/O` from subject string (multi-line, repeated keys).
-- [ ] 2.7 RED/GREEN `domain/suggest-label.ts`: GN+SN; `NAME - 12345678Z`, `- NIF 12345678Z`, NIE never leak; O; `Certificate`; ` (2)`/` (3)` collision within 60 chars (the `ANA GARCIA LOPEZ (3)` scenario).
-- [ ] 2.8 RED/GREEN `domain/typed-path.ts`: `normalizeTypedPath(text, home, platform)`: quotes, POSIX escapes, `~`, Windows backslashes kept, plain unchanged.
-- [ ] 2.9 RED/GREEN `domain/inspection-result.ts`: parse inspector JSON; garbage, oversize, unknown kind -> typed failure. `domain/certificate-summary.ts`: summary without secrets.
-- [ ] 2.10 RED/GREEN texts in `src/composition/certificate-messages.ts` (domain kinds -> text per design table, per-platform keystore text, label/path/folder interpolation): eleven import messages distinct; none contains a known password/key; only file-missing/file-denied contain the typed path; expired/expiring-soon wording. (Wiring comes in Phase 11.)
+- [x] 2.1 RED/GREEN `domain/vault-errors.ts`: closed kind sets (11 import kinds, use-time kinds, `debug-logging-enabled`), `VaultFailure`. Test: kind lists exact.
+- [x] 2.2 RED/GREEN `domain/vault-envelope.ts`: parse/serialize `{format,version:1,keyId,iv,tag,data}`, `aadFor(keyId)`, key-id check; unknown format/version, malformed JSON, key mismatch -> `vault-unreadable`.
+- [x] 2.3 RED/GREEN `domain/vault-contents.ts`: payload parse/serialize (`entries[]`); unique-fingerprint lookup.
+- [x] 2.4 RED/GREEN `domain/certificate-status.ts`: R12 table with injected clock: `validTo == now` expired; 2026-12-03 vs 2027-01-02 expiring-soon, 2027-01-03 valid; UTC calendar-day boundary near midnight.
+- [x] 2.5 RED/GREEN `domain/certificate-label.ts`: 1-60 printable, trim, case-insensitive unique; 60 ok / 61 fail, control char, collision `"fnmt"` vs `"FNMT"`.
+- [x] 2.6 RED/GREEN `domain/subject-fields.ts`: parse `GN/SN/CN/O` from subject string (multi-line, repeated keys).
+- [x] 2.7 RED/GREEN `domain/suggest-label.ts`: GN+SN; `NAME - 12345678Z`, `- NIF 12345678Z`, NIE never leak; O; `Certificate`; ` (2)`/` (3)` collision within 60 chars (the `ANA GARCIA LOPEZ (3)` scenario).
+- [x] 2.8 RED/GREEN `domain/typed-path.ts`: `normalizeTypedPath(text, home, platform)`: quotes, POSIX escapes, `~`, Windows backslashes kept, plain unchanged.
+- [x] 2.9 RED/GREEN `domain/inspection-result.ts`: parse inspector JSON; garbage, oversize, unknown kind -> typed failure. `domain/certificate-summary.ts`: summary without secrets.
+- [x] 2.10 RED/GREEN texts in `src/composition/certificate-messages.ts` (domain kinds -> text per design table, per-platform keystore text, label/path/folder interpolation): eleven import messages distinct; none contains a known password/key; only file-missing/file-denied contain the typed path; expired/expiring-soon wording. (Wiring comes in Phase 11.)
 
 ## Phase 3: vault application and ports (spec: certificate-vault) `[P]`
 
-- [ ] 3.1 Ports `application/ports/{master-key-store,vault-file,vault-crypto,certificate-inspector,certificate-file-reader}.ts` (type-only) and in-memory fakes in `tests/support/memory-certificate-vault.ts` (key store, vault file, fake inspector) with their own support test.
-- [ ] 3.2 RED/GREEN `application/vault-store.ts`: load/decrypt with cached key, write chain (one in-process chain), fresh IV per write; no vault -> `[]` without keystore; tampered -> `vault-unreadable` and file bytes identical; key gone -> `key-missing` untouched; last delete removes file.
-- [ ] 3.3 RED/GREEN `application/pending-import.ts`: single slot `{token,pfxBase64,passphrase,inspection}`; emptied by commit, `discardImport`, new prepare; unknown token -> plain `Error`.
-- [ ] 3.4 RED/GREEN `application/import-certificate.ts` step 1: `prepareImport` reads file (<= 1 MiB, `file-too-large` before inspector), inspects, duplicate check decrypts only if `vault.json` exists; all `file-*`/`wrong-password`/`not-a-certificate`/`unsupported`/`duplicate` leave no slot and never touch keystore on empty vault; returns token + suggested label + secret-free preview.
-- [ ] 3.5 RED/GREEN step 2 `commitImport`: label rules -> `invalid-label` keeps slot; key created once (32 bytes) only when no vault and no key; reuse on second import; duplicate re-check; `keystore-unavailable` -> no vault file.
-- [ ] 3.6 RED/GREEN `application/certificate-vault.ts`: `list` with status, `rename` (expired/assigned/unused ok; collision; unknown id `certificate-missing`), `remove` (unknown id), `unlockForUse` (missing/expired mapping at use layer, secrets only in return). REFACTOR files < 300 lines.
+- [x] 3.1 Ports `application/ports/{master-key-store,vault-file,vault-crypto,certificate-inspector,certificate-file-reader}.ts` (type-only) and in-memory fakes in `tests/support/memory-certificate-vault.ts` (key store, vault file, fake inspector) with their own support test.
+- [x] 3.2 RED/GREEN `application/vault-store.ts`: load/decrypt with cached key, write chain (one in-process chain), fresh IV per write; no vault -> `[]` without keystore; tampered -> `vault-unreadable` and file bytes identical; key gone -> `key-missing` untouched; last delete removes file.
+- [x] 3.3 RED/GREEN `application/pending-import.ts`: single slot `{token,pfxBase64,passphrase,inspection}`; emptied by commit, `discardImport`, new prepare; unknown token -> plain `Error`.
+- [x] 3.4 RED/GREEN `application/import-certificate.ts` step 1: `prepareImport` reads file (<= 1 MiB, `file-too-large` before inspector), inspects, duplicate check decrypts only if `vault.json` exists; all `file-*`/`wrong-password`/`not-a-certificate`/`unsupported`/`duplicate` leave no slot and never touch keystore on empty vault; returns token + suggested label + secret-free preview.
+- [x] 3.5 RED/GREEN step 2 `commitImport`: label rules -> `invalid-label` keeps slot; key created once (32 bytes) only when no vault and no key; reuse on second import; duplicate re-check; `keystore-unavailable` -> no vault file.
+- [x] 3.6 RED/GREEN `application/certificate-vault.ts`: `list` with status, `rename` (expired/assigned/unused ok; collision; unknown id `certificate-missing`), `remove` (unknown id), `unlockForUse` (missing/expired mapping at use layer, secrets only in return). REFACTOR files < 300 lines.
 
 ## Phase 4: vault adapters (spec: certificate-vault, threat matrix)
 
-- [ ] 4.1 RED/GREEN `adapters/command-runner.ts`: integration with real `node`: stdin written then closed, timeout kill -> `timed-out`, ENOENT -> `missing`, 64 KiB cap, metacharacters literal, `shell:false`.
-- [ ] 4.2 RED/GREEN `adapters/node-vault-crypto.ts`: AES-256-GCM seal/open with AAD, key id HMAC, fresh IV, tamper -> null; 32-byte `newKey`, UUID `newId`.
-- [ ] 4.3 RED/GREEN `adapters/node-vault-file.ts` + `writePrivateFile`: folder 0700, temp `wx` 0600, fsync, rename with EPERM/EBUSY retry, temp removed on failure; mode assertions skipped on win32; read missing -> null.
-- [ ] 4.4 RED/GREEN `adapters/node-certificate-file-reader.ts`: base64, `file-missing` (ENOENT), `file-denied` (EACCES, skip win32/root), >1 MiB.
-- [ ] 4.5 RED/GREEN `adapters/inspector-source.ts` + `child-certificate-inspector.ts` (fixture integration): modern ok, legacy ok, wrong password, garbage -> `not-a-certificate`, legacy WITHOUT flag -> `unsupported`; leaf-route fixture test pins the Phase 0.1 choice; fake-runner unit: env lacks `NODE_OPTIONS`, `DEBUG`, `DEBUG_FILE`, argv has no secret, argv is `[--openssl-legacy-provider,-e,source]`.
-- [ ] 4.6 RED/GREEN `adapters/macos-keychain-key-store.ts` (fake `CommandRunner`): `/usr/bin/security -i` with key only on stdin; non-base64 key refused (`^[A-Za-z0-9+/=]{44}$`); exit 44 -> null; read-back verify; reasons `locked|denied|timed-out|failed|verify-mismatch|tool-missing`; key absent from command/args/env.
-- [ ] 4.7 RED/GREEN `adapters/windows-dpapi-key-store.ts` + `dpapi-scripts.ts` (`powershell.exe` from `SystemRoot`, `-EncodedCommand`, wrapped blob `master-key.dpapi`, fixed entropy, key on stdin) and `adapters/linux-secret-tool-key-store.ts` (`secret-tool store/lookup`, exit 1 empty -> null, `tool-missing`). Same assertions.
-- [ ] 4.8 Opt-in `tests/integration/certificate-vault/real-keystore.test.ts` behind `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1`: unique account, round trip, cleanup; skipped by default (assert skip condition).
-- [ ] 4.9 RED/GREEN `adapters/node-tls-load-check.ts`: `tls.createSecureContext` check; legacy pfx without flag -> failure mapped to `legacy-provider-unavailable`.
+- [x] 4.1 RED/GREEN `adapters/command-runner.ts`: integration with real `node`: stdin written then closed, timeout kill -> `timed-out`, ENOENT -> `missing`, 64 KiB cap, metacharacters literal, `shell:false`.
+- [x] 4.2 RED/GREEN `adapters/node-vault-crypto.ts`: AES-256-GCM seal/open with AAD, key id HMAC, fresh IV, tamper -> null; 32-byte `newKey`, UUID `newId`.
+- [x] 4.3 RED/GREEN `adapters/node-vault-file.ts` + `writePrivateFile`: folder 0700, temp `wx` 0600, fsync, rename with EPERM/EBUSY retry, temp removed on failure; mode assertions skipped on win32; read missing -> null.
+- [x] 4.4 RED/GREEN `adapters/node-certificate-file-reader.ts`: base64, `file-missing` (ENOENT), `file-denied` (EACCES, skip win32/root), >1 MiB.
+- [x] 4.5 RED/GREEN `adapters/inspector-source.ts` + `child-certificate-inspector.ts` (fixture integration): modern ok, legacy ok, wrong password, garbage -> `not-a-certificate`, legacy WITHOUT flag -> `unsupported`; leaf-route fixture test pins the Phase 0.1 choice; fake-runner unit: env lacks `NODE_OPTIONS`, `DEBUG`, `DEBUG_FILE`, argv has no secret, argv is `[--openssl-legacy-provider,-e,source]`.
+- [x] 4.6 RED/GREEN `adapters/macos-keychain-key-store.ts` (fake `CommandRunner`): `/usr/bin/security -i` with key only on stdin; non-base64 key refused (`^[A-Za-z0-9+/=]{44}$`); exit 44 -> null; read-back verify; reasons `locked|denied|timed-out|failed|verify-mismatch|tool-missing`; key absent from command/args/env.
+- [x] 4.7 RED/GREEN `adapters/windows-dpapi-key-store.ts` + `dpapi-scripts.ts` (`powershell.exe` from `SystemRoot`, `-EncodedCommand`, wrapped blob `master-key.dpapi`, fixed entropy, key on stdin) and `adapters/linux-secret-tool-key-store.ts` (`secret-tool store/lookup`, exit 1 empty -> null, `tool-missing`). Same assertions.
+- [x] 4.8 Opt-in `tests/integration/certificate-vault/real-keystore.test.ts` behind `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1`: unique account, round trip, cleanup; skipped by default (assert skip condition).
+- [x] 4.9 RED/GREEN `adapters/node-tls-load-check.ts`: `tls.createSecureContext` check; legacy pfx without flag -> failure mapped to `legacy-provider-unavailable`.
 
 ## Phase 5: script-library assignment (spec: script-library) `[P]`
 
