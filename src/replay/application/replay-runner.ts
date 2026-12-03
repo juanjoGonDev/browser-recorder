@@ -1,3 +1,4 @@
+import { serializeHandoffLine } from '../domain/certificate-handoff.ts';
 import { parseProgressLine } from '../domain/parse-progress-line.ts';
 import {
   applyExit,
@@ -13,6 +14,8 @@ import {
   RECORDED_TIMING,
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
+import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
+import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
 import type {
   ProcessSpawner,
   SpawnedProcess,
@@ -42,10 +45,14 @@ export interface StartReplayRequest {
   readonly timing?: ReplayTiming;
   /** Recorded offset of every step, in order: drift is `elapsed - offset`. */
   readonly stepOffsetsMs: readonly number[];
+  /** Decrypted certificate of an assigned recording; written to stdin only. */
+  readonly certificate?: ClientCertificateHandoff;
 }
 
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
 const ABORT_LINE = 'abort\n';
+// Debug logging of the engine would print the certificate and its password.
+const DEBUG_OFF_ENV = { DEBUG: '', DEBUG_FILE: '' };
 
 /**
  * Timing and the headless flag come last so the launch environment cannot
@@ -62,7 +69,15 @@ function spawnEnvironment(
       deps.parentEnv ?? {},
     ),
     ...(request.isHeadless ? { [HEADLESS_ENV]: '1' } : {}),
+    ...(request.certificate === undefined ? {} : DEBUG_OFF_ENV),
   };
+}
+
+/** The flag is needed only for an assigned recording; others spawn as before. */
+function spawnArguments(request: StartReplayRequest): string[] {
+  return request.certificate === undefined
+    ? [request.scriptPath]
+    : [OPENSSL_LEGACY_PROVIDER_FLAG, request.scriptPath];
 }
 
 function failedBeforeStart(
@@ -100,12 +115,16 @@ export function startReplay(
   try {
     child = deps.spawner.spawn({
       command: deps.nodePath,
-      args: [request.scriptPath],
+      args: spawnArguments(request),
       cwd: request.cwd,
       env: spawnEnvironment(deps, request),
     });
   } catch (error) {
     return failedBeforeStart(request, error);
+  }
+  // First write: the script reads the hand-off before it reads `abort`.
+  if (request.certificate !== undefined) {
+    child.writeStdin(serializeHandoffLine(request.certificate));
   }
   return new ReplayObserver(
     child,
