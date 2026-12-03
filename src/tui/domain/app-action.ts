@@ -72,6 +72,7 @@ export type AppAction =
     }
   | { readonly type: 'cancel-mode' }
   | { readonly type: 'library-error'; readonly message: string | null }
+  | { readonly type: 'library-notice'; readonly message: string | null }
   | {
       readonly type: 'certificates-loaded';
       readonly entries: readonly CertificateView[];

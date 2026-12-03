@@ -344,6 +344,7 @@ describe('src/composition/create-app-services.ts', () => {
           defaultValue: 'anon',
         },
         isClosed: false,
+        certificateRequests: [],
       });
     });
 

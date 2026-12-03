@@ -40,8 +40,8 @@ export type NavigationType =
   | 'traverse'
   | 'unknown';
 
-/** What the browser adapter tells the session, stamped at Node receipt. */
-export type SessionSignal = {
+/** What a page tells the session, stamped at Node receipt. */
+export type PageSignal = {
   readonly receivedAt: number;
   readonly pageId: PageId;
 } & (
@@ -82,6 +82,19 @@ export type SessionSignal = {
       readonly promptText: string | null;
     }
 );
+
+/**
+ * A site asked for a client certificate. It belongs to the whole browser
+ * context, not to a page, so it never reaches the timeline.
+ */
+export interface CertificateRequestSignal {
+  readonly kind: 'certificate-requested';
+  /** The normalized https origin that asked. */
+  readonly origin: string;
+}
+
+/** What the browser adapter tells the session. */
+export type SessionSignal = PageSignal | CertificateRequestSignal;
 
 export interface BrowserSession {
   onSignal(listener: (signal: SessionSignal) => void): void;

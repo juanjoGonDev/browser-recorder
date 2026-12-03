@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { PageSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 import type { Timeline } from '../../../src/recording-capture/application/session-timeline.ts';
 import {
   applyDialogAnswer,
@@ -17,7 +17,7 @@ import {
 
 const T0 = 1000;
 
-function run(signals: readonly SessionSignal[]): Timeline {
+function run(signals: readonly PageSignal[]): Timeline {
   return signals.reduce(applySignal, createTimeline(T0));
 }
 

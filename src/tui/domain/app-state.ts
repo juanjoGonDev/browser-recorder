@@ -115,6 +115,8 @@ export interface LibraryScreen {
   readonly cursor: ListCursor;
   readonly mode: LibraryMode;
   readonly error: string | null;
+  /** A dismissible heads-up that is not an error; any key clears it. */
+  readonly certificateNotice: string | null;
   /** How the next replay is paced; always recorded when the screen opens. */
   readonly timing: ReplayTiming;
 }

@@ -2,6 +2,8 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type { CapturedEvent } from '../../../src/recording-capture/domain/captured-event.ts';
 import type {
   BrowserLauncher,
+  CertificateRequestSignal,
+  PageSignal,
   SessionSignal,
 } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../../../src/recording-capture/application/ports/monotonic-clock.ts';
@@ -35,7 +37,15 @@ import type { AppServices } from '../../../src/tui/application/ports/app-service
 import type { Terminal } from '../../../src/tui/application/ports/terminal.ts';
 import type { Timers } from '../../../src/tui/application/ports/timers.ts';
 import type { AppAction } from '../../../src/tui/domain/app-action.ts';
-import type { AppState } from '../../../src/tui/domain/app-state.ts';
+import type {
+  AppState,
+  LibraryScreen,
+} from '../../../src/tui/domain/app-state.ts';
+import type {
+  LiveRecordingView,
+  RecordingUpdateView,
+  SavedRecordingView,
+} from '../../../src/tui/domain/app-views.ts';
 import type { Intent } from '../../../src/tui/domain/intent.ts';
 
 // These are compile-time checks: `pnpm typecheck` fails when a frozen contract
@@ -98,7 +108,40 @@ describe('frozen contracts', () => {
       | 'browser-closed'
       | 'dialog-opened'
       | 'dialog-closed'
+      | 'certificate-requested'
     >();
+    expectTypeOf<PageSignal['kind']>().toEqualTypeOf<
+      Exclude<SessionSignal['kind'], 'certificate-requested'>
+    >();
+    expectTypeOf<
+      Extract<SessionSignal, { kind: 'certificate-requested' }>
+    >().toEqualTypeOf<CertificateRequestSignal>();
+    expectTypeOf<CertificateRequestSignal['origin']>().toBeString();
+  });
+
+  it('keeps certificate requests optional on the recording', () => {
+    expectTypeOf<Recording['certificateRequests']>().toEqualTypeOf<
+      readonly string[] | undefined
+    >();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2>();
+  });
+
+  it('reports saved certificate requests to the TUI', () => {
+    expectTypeOf<SavedRecordingView['certificateRequests']>().toEqualTypeOf<
+      readonly string[]
+    >();
+    expectTypeOf<RecordingUpdateView['certificateRequests']>().toEqualTypeOf<
+      readonly string[]
+    >();
+    expectTypeOf<
+      LiveRecordingView['stop']
+    >().returns.resolves.toEqualTypeOf<SavedRecordingView>();
+    expectTypeOf<LibraryScreen['certificateNotice']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      Extract<AppAction, { type: 'library-notice' }>['message']
+    >().toEqualTypeOf<string | null>();
   });
 
   it('declares the use case signatures', () => {

@@ -16,6 +16,7 @@ import type {
   PendingImportView,
   RecordingUpdateView,
   ReplayView,
+  SavedRecordingView,
 } from '../../src/tui/domain/app-views.ts';
 import { validateName } from '../../src/script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../../src/script-library/domain/validate-start-url.ts';
@@ -34,6 +35,10 @@ export class FakeLiveRecording implements LiveRecordingView {
     promptText: string | null;
   }[] = [];
   stopCount = 0;
+  /** What `stop()` resolves with; the origins the save stored. */
+  savedCertificateRequests: readonly string[] = [];
+  /** When set, `stop()` rejects with it. */
+  stopError: Error | null = null;
   discardCount = 0;
   unsubscribeCount = 0;
   private readonly listeners: ((update: RecordingUpdateView) => void)[] = [];
@@ -57,9 +62,12 @@ export class FakeLiveRecording implements LiveRecordingView {
     return Promise.resolve();
   }
 
-  stop(): Promise<void> {
+  stop(): Promise<SavedRecordingView> {
     this.stopCount += 1;
-    return Promise.resolve();
+    if (this.stopError !== null) return Promise.reject(this.stopError);
+    return Promise.resolve({
+      certificateRequests: this.savedCertificateRequests,
+    });
   }
 
   discard(): Promise<void> {

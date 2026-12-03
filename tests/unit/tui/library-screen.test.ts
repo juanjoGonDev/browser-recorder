@@ -29,6 +29,7 @@ function screen(
     cursor: { selected, top },
     mode: { kind: 'browse' },
     error: null,
+    certificateNotice: null,
     timing: RECORDED_TIMING,
   };
 }

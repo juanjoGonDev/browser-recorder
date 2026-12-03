@@ -83,6 +83,7 @@ describe('src/tui (session over a fake terminal)', () => {
       events: [clickAt(1250, 'Button "Save"')],
       pendingDialog: null,
       isClosed: false,
+      certificateRequests: [],
     });
     app.clock.advance(250);
     await app.settle();

@@ -1,6 +1,6 @@
 import type {
   NavigationType,
-  SessionSignal,
+  PageSignal,
 } from '../../src/recording-capture/application/ports/browser-launcher.ts';
 import type { CapturedEvent } from '../../src/recording-capture/domain/captured-event.ts';
 import type { Locator } from '../../src/shared/domain/locator.ts';
@@ -22,7 +22,7 @@ export function domSignal(
   receivedAt: number,
   payload: CapturedEvent,
   options: DomOptions = {},
-): SessionSignal {
+): PageSignal {
   return {
     kind: 'dom',
     receivedAt,
@@ -61,7 +61,7 @@ export function navigationSignal(
     readonly entryIndex?: number | null;
     readonly pageId?: PageId;
   } = {},
-): SessionSignal {
+): PageSignal {
   return {
     kind: 'navigation',
     receivedAt,
@@ -76,7 +76,7 @@ export function pageOpenedSignal(
   receivedAt: number,
   pageId: PageId,
   url = 'about:blank',
-): SessionSignal {
+): PageSignal {
   return {
     kind: 'page-opened',
     receivedAt,
@@ -89,6 +89,6 @@ export function pageOpenedSignal(
 export function pageClosedSignal(
   receivedAt: number,
   pageId: PageId,
-): SessionSignal {
+): PageSignal {
   return { kind: 'page-closed', receivedAt, pageId };
 }

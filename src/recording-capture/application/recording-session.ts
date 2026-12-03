@@ -6,6 +6,7 @@ import type {
   BrowserLauncher,
   BrowserSession,
   LaunchTarget,
+  PageSignal,
   SessionSignal,
 } from './ports/browser-launcher.ts';
 import type { MonotonicClock } from './ports/monotonic-clock.ts';
@@ -24,7 +25,7 @@ const SAVE_DEBOUNCE_MS = 250;
 
 export interface RecordingUpdate {
   readonly events: readonly RecordingEvent[];
-  readonly pendingDialog: SessionSignal | null;
+  readonly pendingDialog: PageSignal | null;
   readonly isClosed: boolean;
 }
 
@@ -56,7 +57,7 @@ export interface StartRecordingRequest {
   readonly clientCertificate?: ClientCertificateHandoff;
 }
 
-type DialogSignal = Extract<SessionSignal, { kind: 'dialog-opened' }>;
+type DialogSignal = Extract<PageSignal, { kind: 'dialog-opened' }>;
 type Listener = (update: RecordingUpdate) => void;
 
 /** One live session: owns the timeline, the debounced saves and the end. */
@@ -123,6 +124,7 @@ class RecordingRun implements LiveRecording {
 
   private handle(signal: SessionSignal): void {
     if (this.outcome !== null) return;
+    if (signal.kind === 'certificate-requested') return;
     if (signal.kind === 'browser-closed') {
       this.end();
     } else if (signal.kind === 'dialog-opened') {
@@ -136,7 +138,7 @@ class RecordingRun implements LiveRecording {
     }
   }
 
-  private record(signal: SessionSignal): void {
+  private record(signal: PageSignal): void {
     this.timeline = applySignal(this.timeline, signal);
     if (this.timeline.hasEnded) {
       this.end();

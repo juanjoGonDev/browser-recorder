@@ -87,6 +87,14 @@ export interface RecordingUpdateView {
   readonly events: readonly RecordingEvent[];
   readonly pendingDialog: DialogView | null;
   readonly isClosed: boolean;
+  /** What the save stored; non-empty only on the closing update. */
+  readonly certificateRequests: readonly string[];
+}
+
+/** What a finished save left behind, for the TUI to explain. */
+export interface SavedRecordingView {
+  /** The https origins that asked for a client certificate and were stored. */
+  readonly certificateRequests: readonly string[];
 }
 
 /** One way to provide the profile of a browser, as the picker lists it. */
@@ -112,7 +120,7 @@ export interface LiveRecordingView {
     readonly promptText: string | null;
   }): Promise<void>;
   /** Saves and ends the session. */
-  stop(): Promise<void>;
+  stop(): Promise<SavedRecordingView>;
   discard(): Promise<void>;
 }
 

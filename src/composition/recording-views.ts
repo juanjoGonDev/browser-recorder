@@ -25,6 +25,7 @@ export function toRecordingUpdateView(
     events: update.events,
     pendingDialog: toDialogView(update),
     isClosed: update.isClosed,
+    certificateRequests: [],
   };
 }
 
@@ -47,7 +48,10 @@ export function toLiveRecordingView(
         listener(toRecordingUpdateView(update));
       }),
     respondToDialog: (response) => live.respondToDialog(response),
-    stop: hooks.stop,
+    stop: async () => {
+      await hooks.stop();
+      return { certificateRequests: [] };
+    },
     discard: hooks.discard,
   };
 }

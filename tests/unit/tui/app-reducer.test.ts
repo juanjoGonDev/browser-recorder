@@ -93,6 +93,7 @@ function library(count: number, selected = 0): LibraryScreen {
     cursor: { selected, top: 0 },
     mode: { kind: 'browse' },
     error: null,
+    certificateNotice: null,
     timing: RECORDED_TIMING,
   };
 }
@@ -464,7 +465,12 @@ describe('src/tui/domain/app-reducer.ts', () => {
       });
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: { events: [click(10)], pendingDialog: null, isClosed: false },
+        update: {
+          events: [click(10)],
+          pendingDialog: null,
+          isClosed: false,
+          certificateRequests: [],
+        },
       });
       expect((updated.screen as RecordingScreen).events).toHaveLength(1);
     });
@@ -477,7 +483,12 @@ describe('src/tui/domain/app-reducer.ts', () => {
       } as const;
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: { events: [], pendingDialog: dialog, isClosed: false },
+        update: {
+          events: [],
+          pendingDialog: dialog,
+          isClosed: false,
+          certificateRequests: [],
+        },
       });
       const screen = updated.screen as RecordingScreen;
       expect(screen.pendingDialog).toEqual(dialog);

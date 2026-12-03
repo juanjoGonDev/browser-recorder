@@ -117,6 +117,7 @@ function screenFor(target: MenuTarget): Screen {
         cursor: { selected: 0, top: 0 },
         mode: { kind: 'browse' },
         error: null,
+        certificateNotice: null,
         timing: RECORDED_TIMING,
       };
   }
@@ -214,6 +215,7 @@ const handlers: ReducerHandlers = {
   'begin-browser-change': beginBrowserChange,
   'cancel-mode': (state) => cancelCertificatesMode(cancelMode(state)),
   'library-error': (state, action) => libraryError(state, action.message),
+  'library-notice': (state) => state,
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'replay-started': (state, action) => ({

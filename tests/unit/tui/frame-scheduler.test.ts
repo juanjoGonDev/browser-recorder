@@ -42,6 +42,7 @@ const library: Screen = {
   cursor: { selected: 0, top: 0 },
   mode: { kind: 'browse' },
   error: null,
+  certificateNotice: null,
   timing: RECORDED_TIMING,
 };
 

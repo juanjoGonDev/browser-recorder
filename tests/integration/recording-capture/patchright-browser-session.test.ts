@@ -120,7 +120,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
       }
       await rig.waitForSignal('dom', 4);
       expect(
-        rig.signalsOfKind('dom').map(({ receivedAt }) => receivedAt),
+        rig.signals.flatMap((signal) =>
+          signal.kind === 'dom' ? [signal.receivedAt] : [],
+        ),
       ).toEqual([10, 20, 30, 40]);
     });
   });

@@ -24,7 +24,7 @@ import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import type { SessionSignal } from './ports/browser-launcher.ts';
+import type { PageSignal } from './ports/browser-launcher.ts';
 
 interface PageNavigation {
   readonly url: string | null;
@@ -53,9 +53,9 @@ export interface DialogAnswerInput {
   readonly nowMs: number;
 }
 
-type DomSignal = Extract<SessionSignal, { kind: 'dom' }>;
-type NavigationSignal = Extract<SessionSignal, { kind: 'navigation' }>;
-type PageOpenedSignal = Extract<SessionSignal, { kind: 'page-opened' }>;
+type DomSignal = Extract<PageSignal, { kind: 'dom' }>;
+type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
+type PageOpenedSignal = Extract<PageSignal, { kind: 'page-opened' }>;
 
 /** Pointer travel and scrolling never cause a navigation by themselves. */
 const PASSIVE_KINDS: ReadonlySet<string> = new Set(['hover', 'scroll']);
@@ -207,10 +207,7 @@ function applyPageClosed(
  * Folds one browser signal into the timeline. An opened dialog and a closed
  * browser carry no event of their own; the session handles them.
  */
-export function applySignal(
-  timeline: Timeline,
-  signal: SessionSignal,
-): Timeline {
+export function applySignal(timeline: Timeline, signal: PageSignal): Timeline {
   const known = {
     ...timeline,
     pages: registerPage(timeline.pages, signal.pageId, null),
