@@ -226,9 +226,13 @@ describe('src/certificate-vault/application/import-certificate.ts', () => {
       const unlocked = await vault.unlockForUse(summary.id);
       expect(unlocked.pfxBase64).toBe('pfx-a');
       expect(unlocked.passphrase).toBe(PASSWORD);
-      await expect(vault.commitImport(pending.token, 'Again')).rejects.toThrow(
-        Error,
+      const reuse = await vault.commitImport(pending.token, 'Again').then(
+        () => null,
+        (error: unknown) => error,
       );
+      expect(reuse).toBeInstanceOf(Error);
+      expect(isVaultFailure(reuse)).toBe(false);
+      expect((reuse as Error).message).toBe('Unknown pending import token.');
     });
 
     it('creates exactly one 32-byte key on the first import and reuses it on the second', async () => {
