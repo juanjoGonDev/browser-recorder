@@ -6,6 +6,7 @@ import {
 } from '../../shared/domain/browser-choice.ts';
 import type { Display, Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 
 const LEGACY_SCHEMA_VERSION = 1;
 const CURRENT_SCHEMA_VERSION = 2;
@@ -116,6 +117,13 @@ function readBrowserFields(
     : { display: readDisplay(fields), browser: readBrowser(fields) };
 }
 
+function readCertificateField(fields: Fields): Pick<Recording, 'certificate'> {
+  const value = fields['certificate'];
+  return value === undefined
+    ? {}
+    : { certificate: parseCertificateAssignment(value) };
+}
+
 function readEvents(fields: Fields): readonly RecordingEvent[] {
   const value = fields['events'];
   if (!Array.isArray(value)) return fail('events', 'an array');
@@ -164,6 +172,7 @@ export function parseRecording(raw: unknown): Recording {
     status: readStatus(raw),
     durationMs: readNumber(raw, 'durationMs'),
     ...readBrowserFields(raw, version),
+    ...readCertificateField(raw),
     events: readEvents(raw),
   };
 }

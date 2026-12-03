@@ -89,10 +89,10 @@ Chain strategy: size-exception
 
 ## Phase 5: script-library assignment (spec: script-library) `[P]`
 
-- [ ] 5.1 RED/GREEN `script-library/domain/parse-certificate-assignment.ts` + `parse-recording.ts`: strict read (id `^[A-Za-z0-9-]{1,64}$`, 1-32 normalized https origins); round trip; legacy file unchanged bytes; invalid entries reported invalid; no label/CN/fingerprint stored.
-- [ ] 5.2 RED/GREEN `domain/derive-certificate-origins.ts`: first-seen order, dedupe, ignore http/invalid (spec examples).
-- [ ] 5.3 RED/GREEN `recording-summary.ts`/`summarize-recording.ts`: expose certificate id for valid recordings; count test (3 for `c1`, invalid file not counted).
-- [ ] 5.4 RED/GREEN `application/library-service.ts` `assignCertificate(slug, a | null)`: normalizes + dedupes before writing; non-https/empty/33 fail with no write; null unassigns and regenerates `script.mjs`; unknown slug; serialized with rename (concurrent test); rename and `changeBrowser` keep the assignment. Keep file < 300 lines (split helper if needed).
+- [x] 5.1 RED/GREEN `script-library/domain/parse-certificate-assignment.ts` + `parse-recording.ts`: strict read (id `^[A-Za-z0-9-]{1,64}$`, 1-32 normalized https origins); round trip; legacy file unchanged bytes; invalid entries reported invalid; no label/CN/fingerprint stored.
+- [x] 5.2 RED/GREEN `domain/derive-certificate-origins.ts`: first-seen order, dedupe, ignore http/invalid (spec examples).
+- [x] 5.3 RED/GREEN `recording-summary.ts`/`summarize-recording.ts`: expose certificate id for valid recordings; count test (3 for `c1`, invalid file not counted).
+- [x] 5.4 RED/GREEN `application/library-service.ts` `assignCertificate(slug, a | null)`: normalizes + dedupes before writing; non-https/empty/33 fail with no write; null unassigns and regenerates `script.mjs`; unknown slug; serialized with rename (concurrent test); rename and `changeBrowser` keep the assignment. Keep file < 300 lines (split helper if needed).
 
 ## Phase 6: script generation (spec: script-generation) `[P]`
 
@@ -116,9 +116,9 @@ Chain strategy: size-exception
 
 ## Phase 9: TUI relaunch (spec: tui Legacy provider relaunch) `[P]`
 
-- [ ] 9.1 RED/GREEN `composition/legacy-provider-relaunch.ts` (pure): skip on flag in `execArgv`/`NODE_OPTIONS` or guard `BROWSER_RECORDER_LEGACY_PROVIDER=1`; child env has guard and no `DEBUG`/`DEBUG_FILE`; exit mapping (code propagated, signal n -> 128+n POSIX, 1 win32).
-- [ ] 9.2 RED/GREEN `composition/relaunch-tui.ts` (fake spawner/process): one child with inherited stdio; SIGINT/SIGBREAK ignored, SIGTERM/SIGHUP forwarded; exit 3 propagated; spawn error -> in-process and remembered notice (shown only on `legacy-provider-unavailable`).
-- [ ] 9.3 `src/main.ts` + `composition/run-tui-app.ts`: dispatch only; CLI mode never relaunches (test with spy spawner for `replay demo`).
+- [x] 9.1 RED/GREEN `composition/legacy-provider-relaunch.ts` (pure): skip on flag in `execArgv`/`NODE_OPTIONS` or guard `BROWSER_RECORDER_LEGACY_PROVIDER=1`; child env has guard and no `DEBUG`/`DEBUG_FILE`; exit mapping (code propagated, signal n -> 128+n POSIX, 1 win32).
+- [x] 9.2 RED/GREEN `composition/relaunch-tui.ts` (fake spawner/process): one child with inherited stdio; SIGINT/SIGBREAK ignored, SIGTERM/SIGHUP forwarded; exit 3 propagated; spawn error -> in-process and remembered notice (shown only on `legacy-provider-unavailable`).
+- [x] 9.3 `src/main.ts` + `composition/run-tui-app.ts`: dispatch only; CLI mode never relaunches (test with spy spawner for `replay demo`).
 
 ## Phase 10: TUI (spec: tui)
 

@@ -10,5 +10,8 @@ export function summarizeRecording(recording: Recording): RecordingSummary {
     durationMs: recording.durationMs,
     stepCount: recording.events.length,
     browser: recording.browser,
+    ...(recording.certificate === undefined
+      ? {}
+      : { certificateId: recording.certificate.id }),
   };
 }
