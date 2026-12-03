@@ -56,3 +56,41 @@ describe('src/tui/render/field-view.ts', () => {
     expect(renderField(spec, plain)).toBe('fghij▏');
   });
 });
+
+describe('src/tui/render/field-view.ts masking', () => {
+  const masked = {
+    field: emptyField('hunter2'),
+    width: 20,
+    isFocused: true,
+    placeholder: '',
+    isMasked: true,
+  };
+
+  it('renders one bullet per typed character and never the value', () => {
+    const text = renderField(masked, plain);
+    expect(text).toBe('•••••••▏');
+    expect(text).not.toContain('hunter2');
+  });
+
+  it('keeps the cursor position and masks when unfocused', () => {
+    const moved = { ...masked, field: { value: 'abc', cursor: 1 } };
+    expect(renderField(moved, plain)).toBe('•▏••');
+    expect(renderField({ ...masked, isFocused: false }, plain)).toBe('•••••••');
+  });
+
+  it('masks astral characters as one bullet each', () => {
+    expect(renderField({ ...masked, field: emptyField('a😀') }, plain)).toBe(
+      '••▏',
+    );
+  });
+
+  it('shows the placeholder, not a mask, for an empty unfocused field', () => {
+    const empty = {
+      ...masked,
+      field: emptyField(),
+      isFocused: false,
+      placeholder: 'password',
+    };
+    expect(renderField(empty, plain)).toBe('password');
+  });
+});
