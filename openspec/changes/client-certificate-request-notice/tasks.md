@@ -71,9 +71,9 @@ Chain strategy: size-exception
 
 ## Phase 3: Patchright adapter (spec: detection, popup and subresource)
 
-- [ ] 3.1 RED `tests/unit/recording-capture/signal-hub.test.ts` "holds signals until subscribed": a `certificate-requested` signal emitted before any subscriber is delivered on subscribe. GREEN in the hub if not already covered.
-- [ ] 3.2 RED `tests/integration/recording-capture/certificate-request-detection.test.ts` (headless Chromium, `launchPersistent({ shouldIgnoreHttpsErrors: true })`) against `tests/support/mtls-server.ts`: start URL, a subresource and a popup each emit `{ kind: 'certificate-requested', origin }`; a control https server without client auth emits none. First move the mTLS server helper out of the mTLS e2e into `tests/support/mtls-server.ts` (refactor, e2e stays green). GREEN: `watchCertificateRequests` in `adapters/patchright-browser-session.ts` registers `context.on('requestfailed')` in `startPatchrightSession` before the start-page `goto`, classifies with `certificateRequestOrigin(request.url(), failure.errorText)` and emits directly.
-- [ ] 3.3 Triangulate: a request failing with another error (refused port) emits nothing. Keep the adapter under 300 lines (split a file if needed). Skipped unless headless Chromium is available, never headed.
+- [x] 3.1 RED `tests/unit/recording-capture/signal-hub.test.ts` "holds signals until subscribed": a `certificate-requested` signal emitted before any subscriber is delivered on subscribe. GREEN in the hub if not already covered.
+- [x] 3.2 RED `tests/integration/recording-capture/certificate-request-detection.test.ts` (headless Chromium, `launchPersistent({ shouldIgnoreHttpsErrors: true })`) against `tests/support/mtls-server.ts`: start URL, a subresource and a popup each emit `{ kind: 'certificate-requested', origin }`; a control https server without client auth emits none. First move the mTLS server helper out of the mTLS e2e into `tests/support/mtls-server.ts` (refactor, e2e stays green). GREEN: `watchCertificateRequests` in `adapters/patchright-browser-session.ts` registers `context.on('requestfailed')` in `startPatchrightSession` before the start-page `goto`, classifies with `certificateRequestOrigin(request.url(), failure.errorText)` and emits directly.
+- [x] 3.3 Triangulate: a request failing with another error (refused port) emits nothing. Keep the adapter under 300 lines (split a file if needed). Skipped unless headless Chromium is available, never headed.
 
 ## Phase 4: script-library parse and suggestion `[P]` (spec: script-library)
 

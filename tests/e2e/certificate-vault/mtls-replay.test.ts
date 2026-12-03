@@ -1,8 +1,5 @@
 import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
-import https from 'node:https';
-import type { AddressInfo } from 'node:net';
 import path from 'node:path';
-import type { TLSSocket } from 'node:tls';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tokenizeArgv } from '../../../src/cli/adapters/tokenize-argv.ts';
 import { runCli } from '../../../src/cli/application/run-cli.ts';
@@ -27,6 +24,8 @@ import {
 } from '../../support/cli-fakes.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
 import { createMemoryKeyStore } from '../../support/memory-certificate-vault.ts';
+import { startMtlsServer } from '../../support/mtls-server.ts';
+import type { TestTlsServer } from '../../support/mtls-server.ts';
 import { removeDirSync } from '../../support/remove-dir.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
@@ -55,48 +54,8 @@ function fixture(name: string): Buffer {
   return readFileSync(path.join(FIXTURES, name));
 }
 
-/** A mutual-TLS server that logs the common name of every client certificate it accepts. */
-function startMtlsServer(): Promise<{
-  origin: string;
-  accepted: string[];
-  close(): Promise<void>;
-}> {
-  const accepted: string[] = [];
-  const server = https.createServer(
-    {
-      pfx: fixture('server.p12'),
-      passphrase: 'test-server',
-      ca: fixture('ca.pem'),
-      requestCert: true,
-      rejectUnauthorized: true,
-    },
-    (request, response) => {
-      const peer = (request.socket as TLSSocket).getPeerCertificate();
-      accepted.push(String(peer.subject.CN));
-      response.setHeader('content-type', 'text/html');
-      response.end('<!doctype html><title>mtls</title><p>hello</p>');
-    },
-  );
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-      resolve({
-        origin: `https://127.0.0.1:${String(port)}`,
-        accepted,
-        close: () =>
-          new Promise<void>((done) => {
-            server.close(() => {
-              done();
-            });
-            server.closeAllConnections();
-          }),
-      });
-    });
-  });
-}
-
 describe('mutual-TLS replay with a vault certificate (headless, memory key store)', () => {
-  let server: Awaited<ReturnType<typeof startMtlsServer>>;
+  let server: TestTlsServer;
   let scratch = '';
   let recordingsRoot = '';
   let appDataRoot = '';

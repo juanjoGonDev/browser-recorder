@@ -19,6 +19,19 @@ describe('src/recording-capture/adapters/signal-hub.ts', () => {
     expect(seen).toEqual([closed('page1', 1), closed('page2', 2)]);
   });
 
+  it('holds a certificate request until someone listens and keeps its place in order', () => {
+    const hub = createSignalHub();
+    const request: SessionSignal = {
+      kind: 'certificate-requested',
+      origin: 'https://secure.test',
+    };
+    hub.emit(closed('page1', 1));
+    hub.emit(request);
+    const seen: SessionSignal[] = [];
+    hub.onSignal((signal) => seen.push(signal));
+    expect(seen).toEqual([closed('page1', 1), request]);
+  });
+
   it('delivers later signals straight to the listener', () => {
     const hub = createSignalHub();
     const seen: SessionSignal[] = [];
