@@ -109,9 +109,9 @@ Chain strategy: size-exception
 
 ## Phase 9: integration and e2e (headless only)
 
-- [ ] 9.1 `tests/integration/composition/certificate-requests.test.ts` with the fake launcher: stop result, closing update and file content agree on the persisted origins; covered origins are absent; a failed save leaves the file untouched and the result empty.
-- [ ] 9.2 `tests/integration/tui/certificate-request-notice.test.ts`: the TUI session frame shows the notice after stop, then the next key clears it and runs its normal job.
-- [ ] 9.3 `tests/e2e/certificate-requests/mtls-notice.test.ts`: composed services record headlessly against the mTLS server through a test launcher (as in the round-trip e2e): `stop()` returns `[origin]` and `recording.json` holds it; against the control server the file has no key and its bytes match a pre-feature recording. Skipped unless headless Chromium is available; `recordings/` untouched (temp dir).
+- [x] 9.1 `tests/integration/composition/certificate-requests.test.ts` with the fake launcher: stop result, closing update and file content agree on the persisted origins; covered origins are absent; a failed save leaves the file untouched and the result empty.
+- [x] 9.2 `tests/integration/tui/certificate-request-notice.test.ts`: the TUI session frame shows the notice after stop, then the next key clears it and runs its normal job.
+- [x] 9.3 `tests/e2e/certificate-requests/mtls-notice.test.ts`: composed services record headlessly against the mTLS server through a test launcher (as in the round-trip e2e): `stop()` returns `[origin]` and `recording.json` holds it; against the control server the file has no key and its bytes match a pre-feature recording. Skipped unless headless Chromium is available; `recordings/` untouched (temp dir).
 
 ## Phase 10: docs
 
