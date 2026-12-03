@@ -52,6 +52,30 @@ describe('src/certificate-vault/application/vault-store.ts', () => {
     expect(file.text()).not.toContain('pass-1');
   });
 
+  it('keeps the fingerprint, common name, label, passphrase and pfx out of the file bytes', async () => {
+    const { store, file } = rig();
+    const pfxBase64 = Buffer.from('distinctive-pfx-bytes-0123456789').toString(
+      'base64',
+    );
+    const secrets = {
+      fingerprint256: 'FP:DE:AD:BE:EF:01',
+      commonName: 'GARCIA LOPEZ ANA - 12345678Z',
+      label: 'My secret label',
+      passphrase: 'correct-horse-battery',
+      pfx: pfxBase64,
+    };
+    await store.update((contents) => ({
+      next: { entries: [...contents.entries, vaultEntry('1', secrets)] },
+      result: null,
+    }));
+
+    const bytes = file.text() ?? '';
+    expect(parseEnvelope(bytes).keyId).toMatch(/^[0-9a-f]{16}$/u);
+    for (const secret of Object.values(secrets)) {
+      expect(bytes).not.toContain(secret);
+    }
+  });
+
   it('reuses the cached key for later reads and writes', async () => {
     const { store, keys } = rig();
     await store.update(append('1'));
