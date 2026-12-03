@@ -82,7 +82,7 @@ it is known.
 | `vault-unreadable` | all | The certificate vault cannot be decrypted. Delete `<vault folder>` and import the certificates again. |
 | `certificate-missing` | use, rename, delete | The certificate assigned to "`<recording>`" is no longer in the vault. Assign one with c in the library. |
 | `certificate-expired` | use | The certificate "`<label>`" expired on `<YYYY-MM-DD>`. Import the renewed one and assign it with c in the library. |
-| `legacy-provider-unavailable` | use | The certificate "`<label>`" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. Re-export it with AES-256 or use a Node.js build that includes the legacy provider. (Plus the relaunch notice when it applies.) |
+| `legacy-provider-unavailable` | use | The certificate "`<label>`" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. Re-export it with AES-256 or use a Node.js build that includes the legacy provider. On recording the parent's in-process check adds the relaunch notice when it applies; on replay the script's own pre-check prints this text without the notice. |
 | `debug-logging-enabled` | recording | Recording with a certificate is refused while DEBUG is set, because Patchright debug logs would print the certificate and its password. Unset DEBUG and start browser-recorder again. |
 
 **Import kinds.** The closed set (R4) is `wrong-password`, `not-a-certificate`,
@@ -93,7 +93,10 @@ it is known.
 **Use-time kinds.** For recording, replay and the CLI they are
 `certificate-missing`, `certificate-expired`, `vault-unreadable`,
 `key-missing`, `keystore-unavailable` and `legacy-provider-unavailable`.
-Recording adds `debug-logging-enabled`.
+Recording adds `debug-logging-enabled`. Recording detects
+`legacy-provider-unavailable` in the parent before launching; replay (TUI and
+CLI) never loads the pfx in the parent, so the spawned script reports it from
+its own pre-check and exits 1 before any browser opens.
 
 **Other script and warning texts.**
 
