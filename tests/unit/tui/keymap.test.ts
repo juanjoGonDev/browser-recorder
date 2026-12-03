@@ -554,3 +554,48 @@ describe('src/tui/domain/keymap.ts certificates screen', () => {
     }
   });
 });
+
+describe('src/tui/domain/keymap.ts library certificate action', () => {
+  const browse = on(library);
+
+  it('binds c to the certificate picker in the library', () => {
+    expect(press(browse, char('c'))).toEqual({
+      kind: 'begin-certificate-assign',
+    });
+  });
+
+  it('cycles the certificate and edits the origins in the picker', () => {
+    const assign = (focus: 'certificate' | 'origins') =>
+      on({
+        ...library,
+        mode: {
+          kind: 'assign-certificate',
+          slug: 'a',
+          hasAssignment: false,
+          focus,
+          notice: null,
+          certificates: [],
+          certificateIndex: 0,
+          origins: { value: '', cursor: 0 },
+        },
+      });
+    expect(press(assign('certificate'), named('right'))).toEqual({
+      kind: 'cycle-option',
+      delta: 1,
+    });
+    expect(press(assign('certificate'), char('c'))).toBeNull();
+    expect(press(assign('certificate'), named('tab'))).toEqual({
+      kind: 'switch-field',
+    });
+    expect(press(assign('origins'), char('c'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'c' },
+    });
+    expect(press(assign('origins'), named('return'))).toEqual({
+      kind: 'submit',
+    });
+    expect(press(assign('origins'), named('escape'))).toEqual({
+      kind: 'cancel',
+    });
+  });
+});

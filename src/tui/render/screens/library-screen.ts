@@ -1,12 +1,11 @@
 import type { LibraryMode, LibraryScreen } from '../../domain/app-state.ts';
-import type { LibraryEntryView } from '../../domain/app-views.ts';
 import { BROWSER_REQUIRED_REASON } from '../../domain/browser-required.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import type { Style } from '../ansi.ts';
-import { describeBrowser } from '../browser-summary.ts';
 import { renderField } from '../field-view.ts';
-import { formatCreated, formatDuration, formatTiming } from '../format.ts';
-import { cellWidth, padEnd, spread } from '../layout.ts';
+import { formatTiming } from '../format.ts';
+import { cellWidth, spread } from '../layout.ts';
+import { columnHeader, entryRow, planColumns } from './library-rows.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import { listRowsOf } from '../screen-view.ts';
@@ -16,105 +15,14 @@ import {
   changeBrowserLines,
   changeBrowserPrompt,
 } from './library-browser-change.ts';
+import {
+  CERTIFICATE_ASSIGN_HINTS,
+  certificateAssignLines,
+  certificateAssignPrompt,
+} from './library-certificate-assign.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
-const MARKER_WIDTH = 2;
-const CREATED_WIDTH = 16;
-const DURATION_WIDTH = 8;
-const STEPS_WIDTH = 5;
-const BROWSER_WIDTH = 16;
-/** The browser column goes before the date column does. */
-const MIN_WIDTH_FOR_BROWSER = 72;
-/** Below this the date column goes first, so names keep room. */
-const MIN_WIDTH_FOR_CREATED = 60;
 const RENAME_LABEL = 'Rename: ';
-
-interface Columns {
-  readonly name: number;
-  readonly hasCreated: boolean;
-  readonly hasBrowser: boolean;
-}
-
-function planColumns(width: number): Columns {
-  const hasCreated = width >= MIN_WIDTH_FOR_CREATED;
-  const hasBrowser = width >= MIN_WIDTH_FOR_BROWSER;
-  const fixed =
-    MARKER_WIDTH +
-    DURATION_WIDTH +
-    STEPS_WIDTH +
-    2 +
-    (hasCreated ? CREATED_WIDTH + 1 : 0) +
-    (hasBrowser ? BROWSER_WIDTH + 1 : 0);
-  return { name: Math.max(1, width - fixed), hasCreated, hasBrowser };
-}
-
-interface RowText {
-  readonly name: string;
-  readonly created: string;
-  readonly browser: string;
-  readonly duration: string;
-  readonly steps: string;
-}
-
-function cells(text: RowText, plan: Columns): string {
-  return [
-    padEnd(text.name, plan.name),
-    ...(plan.hasCreated ? [padEnd(text.created, CREATED_WIDTH)] : []),
-    ...(plan.hasBrowser ? [padEnd(text.browser, BROWSER_WIDTH)] : []),
-    text.duration.padStart(DURATION_WIDTH),
-    text.steps.padStart(STEPS_WIDTH),
-  ].join(' ');
-}
-
-function entryRow(
-  entry: LibraryEntryView,
-  isSelected: boolean,
-  context: RenderContext,
-): string {
-  const { style, width } = context;
-  const plan = planColumns(width);
-  const marker = isSelected ? '❯ ' : '  ';
-  const text =
-    entry.kind === 'valid'
-      ? cells(
-          {
-            name: sanitize(entry.name),
-            created: formatCreated(entry.createdAt),
-            browser:
-              entry.browser === undefined
-                ? ''
-                : sanitize(describeBrowser(entry.browser)),
-            duration: formatDuration(entry.durationMs),
-            steps: String(entry.stepCount),
-          },
-          plan,
-        )
-      : style.danger(
-          padEnd(
-            `✖ ${entry.slug} — ${sanitize(entry.reason)}`,
-            width - MARKER_WIDTH,
-          ),
-        );
-  const line = padEnd(marker + text, width);
-  return isSelected ? style.inverse(line) : line;
-}
-
-function columnHeader(context: RenderContext): string {
-  const plan = planColumns(context.width);
-  const text = cells(
-    {
-      name: 'Name',
-      created: 'Created',
-      browser: 'Browser',
-      duration: 'Duration',
-      steps: 'Steps',
-    },
-    plan,
-  );
-  return context.style.muted(
-    padEnd(`  ${text}`.slice(0, context.width), context.width),
-  );
-}
 
 function positionText(screen: LibraryScreen, context: RenderContext): string {
   return context.style.muted(
@@ -129,9 +37,9 @@ function positionText(screen: LibraryScreen, context: RenderContext): string {
  */
 function longErrorOf(screen: LibraryScreen, context: RenderContext): string[] {
   const { mode } = screen;
-  if (mode.kind !== 'browse' && mode.kind !== 'change-browser') return [];
+  if (mode.kind === 'rename' || mode.kind === 'confirm-delete') return [];
   const room =
-    mode.kind === 'change-browser'
+    mode.kind !== 'browse'
       ? 0
       : context.width - cellWidth(positionText(screen, context)) - 1;
   return wrappedErrorLines(screen.error, room, context);
@@ -141,8 +49,11 @@ function pickerLinesOf(
   screen: LibraryScreen,
   context: RenderContext,
 ): string[] {
-  return screen.mode.kind === 'change-browser'
-    ? changeBrowserLines(screen.mode, context)
+  if (screen.mode.kind === 'change-browser') {
+    return changeBrowserLines(screen.mode, context);
+  }
+  return screen.mode.kind === 'assign-certificate'
+    ? certificateAssignLines(screen.mode, context)
     : [];
 }
 
@@ -185,6 +96,9 @@ function promptOf(
   if (mode.kind === 'change-browser') {
     return changeBrowserPrompt(selectedName(screen), context);
   }
+  if (mode.kind === 'assign-certificate') {
+    return certificateAssignPrompt(selectedName(screen), context);
+  }
   return screen.error === null ? '' : errorText(screen.error, style);
 }
 
@@ -206,18 +120,20 @@ function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
     ];
   }
   if (mode.kind === 'change-browser') return [...CHANGE_BROWSER_HINTS];
+  if (mode.kind === 'assign-certificate') return [...CERTIFICATE_ASSIGN_HINTS];
   return [
     { key: '↑↓', label: 'move' },
     ...(isBrowserAvailable
       ? [
-          { key: 'enter', label: 'replay' },
+          { key: 'enter', label: 'play' },
           { key: 'h', label: 'mode' },
         ]
       : []),
     { key: 't', label: 'steps' },
-    { key: 'r', label: 'rename' },
+    { key: 'r', label: 'name' },
     { key: 'b', label: 'browser' },
-    { key: 'd', label: 'delete' },
+    { key: 'c', label: 'cert' },
+    { key: 'd', label: 'del' },
     ...(isBrowserAvailable ? [{ key: 'n', label: 'new' }] : []),
     { key: 'esc', label: 'back' },
   ];
@@ -234,6 +150,12 @@ function emptyBody(screen: LibraryScreen, context: RenderContext): string[] {
     : [...lines, '', `  ${errorText(screen.error, style)}`];
 }
 
+function hasCertificate(screen: LibraryScreen): boolean {
+  return screen.entries.some(
+    (entry) => entry.kind === 'valid' && entry.certificate !== undefined,
+  );
+}
+
 export function renderLibraryScreen(
   screen: LibraryScreen,
   context: RenderContext,
@@ -242,6 +164,7 @@ export function renderLibraryScreen(
   if (screen.entries.length === 0) {
     return { title: 'Library', body: emptyBody(screen, context), hints };
   }
+  const plan = planColumns(context.width, hasCertificate(screen));
   const errorLines = longErrorOf(screen, context);
   const block = [...errorLines, ...pickerLinesOf(screen, context)];
   const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
@@ -252,12 +175,15 @@ export function renderLibraryScreen(
   const rows = screen.entries
     .slice(range.start, range.end)
     .map((entry, offset) =>
-      entryRow(entry, range.start + offset === screen.cursor.selected, context),
+      entryRow(entry, range.start + offset === screen.cursor.selected, {
+        context,
+        plan,
+      }),
     );
   return {
     title: 'Library',
     body: [
-      columnHeader(context),
+      columnHeader(plan, context),
       statusLine(screen, context, isErrorBelow),
       ...block,
       ...rows,

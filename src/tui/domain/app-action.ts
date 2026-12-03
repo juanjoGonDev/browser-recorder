@@ -5,6 +5,7 @@ import type {
   BrowserOptionView,
   CertificatePreviewView,
   CertificateView,
+  LibraryCertificateView,
   LibraryEntryView,
   RecordingUpdateView,
   ReplayView,
@@ -58,6 +59,13 @@ export type AppAction =
   | { readonly type: 'begin-rename' }
   | { readonly type: 'begin-delete' }
   | { readonly type: 'begin-browser-change' }
+  | {
+      readonly type: 'certificate-assign-opened';
+      readonly slug: string;
+      readonly certificates: readonly CertificateView[];
+      readonly current: LibraryCertificateView | undefined;
+      readonly suggestedOrigins: readonly string[];
+    }
   | { readonly type: 'cancel-mode' }
   | { readonly type: 'library-error'; readonly message: string | null }
   | {

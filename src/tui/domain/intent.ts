@@ -39,4 +39,5 @@ export type Intent =
   | { readonly kind: 'begin-rename' }
   | { readonly kind: 'begin-delete' }
   | { readonly kind: 'begin-browser-change' }
+  | { readonly kind: 'begin-certificate-assign' }
   | { readonly kind: 'cancel-replay' };

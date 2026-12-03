@@ -43,6 +43,12 @@ import {
   setStopping,
 } from './reduce-recording.ts';
 import {
+  certificateAssignOpened,
+  cycleAssignCertificate,
+  editAssignOrigins,
+  switchAssignField,
+} from './reduce-certificate-assign.ts';
+import {
   beginCertificateImport,
   beginCertificateRename,
   blankCertificates,
@@ -159,7 +165,7 @@ function editText(state: AppState, edit: TextEdit): AppState {
   const form = onForm(state, (screen) => editForm(screen, edit));
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
-  return editCertificates(prompt, edit);
+  return editAssignOrigins(editCertificates(prompt, edit), edit);
 }
 
 const handlers: ReducerHandlers = {
@@ -182,9 +188,16 @@ const handlers: ReducerHandlers = {
       action.direction,
     ),
   'switch-field': (state) =>
-    switchImportField(switchChangeField(onForm(state, nextFocus))),
+    switchAssignField(
+      switchImportField(switchChangeField(onForm(state, nextFocus))),
+    ),
   'cycle-option': (state, action) =>
-    cycleChange(cycleOption(state, action.delta), action.delta),
+    cycleAssignCertificate(
+      cycleChange(cycleOption(state, action.delta), action.delta),
+      action.delta,
+    ),
+  'certificate-assign-opened': (state, action) =>
+    certificateAssignOpened(state, action),
   'browsers-loaded': (state, action) =>
     changeBrowsersLoaded(
       browsersLoaded(state, action.browsers),

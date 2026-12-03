@@ -1,4 +1,4 @@
-import type { CertificatesScreen } from './app-state.ts';
+import type { AssignCertificateMode, CertificatesScreen } from './app-state.ts';
 import type { Intent } from './intent.ts';
 import type { KeyInput } from './key-input.ts';
 import {
@@ -6,6 +6,7 @@ import {
   FORM_KEYS,
   LIST_KEYS,
   OPEN_MENU,
+  PICKER_KEYS,
   QUIT,
   RENAME_KEYS,
   lookup,
@@ -38,4 +39,14 @@ export function forCertificates(
     case 'confirm-delete':
       return lookup(CONFIRM_KEYS, key);
   }
+}
+
+/** The certificate cycles; the origins are typed text. */
+export function forAssignCertificate(
+  mode: AssignCertificateMode,
+  key: KeyInput,
+): Intent | null {
+  return mode.focus === 'certificate'
+    ? lookup(PICKER_KEYS, key)
+    : textOr(FORM_KEYS, key);
 }

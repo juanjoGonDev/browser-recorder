@@ -251,7 +251,10 @@ class IntentController implements TuiController {
   > {
     const { store } = this.deps;
     return {
-      ...certificateHandlers(store, this.certificates),
+      ...certificateHandlers(store, {
+        certificates: this.certificates,
+        library: this.library,
+      }),
       'stop-recording': () => this.recording.stop(),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });

@@ -1,4 +1,7 @@
-import type { CertificateStatusView } from '../domain/app-views.ts';
+import type {
+  CertificateStatusView,
+  LibraryCertificateView,
+} from '../domain/app-views.ts';
 
 const EXPIRY_LENGTH = 10;
 /** Spanish NIF/DNI, NIE and company tax ids: shapes the TUI never shows. */
@@ -27,4 +30,16 @@ export function formatExpiry(validTo: string): string {
 /** A common name without a personal or tax identifier, for any frame. */
 export function hideIdentifier(commonName: string): string {
   return commonName.replace(IDENTIFIER_PATTERN, '').trim();
+}
+
+/** The library row's certificate cell: a marker, and `!` when it needs action. */
+export function describeRowCertificate(
+  certificate: LibraryCertificateView,
+): string {
+  const { label, status } = certificate;
+  if (status === 'unknown') return '? certificate status unknown';
+  if (status === 'missing' || label === null) return '! certificate missing';
+  if (status === 'expired') return `! ${label} (expired)`;
+  if (status === 'expiring-soon') return `! ${label} (expiring soon)`;
+  return `✓ ${label}`;
 }

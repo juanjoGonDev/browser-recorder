@@ -6,7 +6,10 @@ import type {
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
 import { keyId, type KeyInput } from './key-input.ts';
-import { forCertificates } from './keymap-certificates.ts';
+import {
+  forAssignCertificate,
+  forCertificates,
+} from './keymap-certificates.ts';
 import {
   ACCEPT,
   BACK,
@@ -16,6 +19,7 @@ import {
   LIST_KEYS,
   OPEN_LIBRARY,
   OPEN_MENU,
+  PICKER_KEYS,
   QUIT,
   RENAME_KEYS,
   lookup,
@@ -29,12 +33,6 @@ const MENU_KEYS: KeyTable = {
   q: QUIT,
 };
 
-const PICKER_KEYS: KeyTable = {
-  ...FORM_KEYS,
-  left: { kind: 'cycle-option', delta: -1 },
-  right: { kind: 'cycle-option', delta: 1 },
-};
-
 const LIBRARY_KEYS: KeyTable = {
   ...LIST_KEYS,
   return: { kind: 'replay-selected' },
@@ -44,6 +42,7 @@ const LIBRARY_KEYS: KeyTable = {
   r: { kind: 'begin-rename' },
   d: { kind: 'begin-delete' },
   b: { kind: 'begin-browser-change' },
+  c: { kind: 'begin-certificate-assign' },
   n: { kind: 'open', target: 'new-recording' },
   escape: { kind: 'open', target: 'main-menu' },
   q: QUIT,
@@ -99,6 +98,8 @@ function forLibrary(screen: Screen, key: KeyInput): Intent | null {
       return lookup(CONFIRM_KEYS, key);
     case 'change-browser':
       return lookup(PICKER_KEYS, key);
+    case 'assign-certificate':
+      return forAssignCertificate(screen.mode, key);
   }
 }
 

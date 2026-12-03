@@ -32,6 +32,12 @@ export const FORM_KEYS: KeyTable = {
   escape: BACK,
 };
 
+export const PICKER_KEYS: KeyTable = {
+  ...FORM_KEYS,
+  left: { kind: 'cycle-option', delta: -1 },
+  right: { kind: 'cycle-option', delta: 1 },
+};
+
 export const RENAME_KEYS: KeyTable = { return: SUBMIT, escape: BACK };
 
 /** Anything but an explicit `y` means no. */

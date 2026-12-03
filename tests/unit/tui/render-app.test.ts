@@ -123,7 +123,7 @@ describe('src/tui/render/render-app.ts', () => {
         │                                                                              │
         │                                                                              │
         ╰──────────────────────────────────────────────────────────────────────────────╯
-         ↑↓ move enter replay h mode t steps r rename b browser d delete n new esc back "
+         ↑↓ move enter play h mode t steps r name b browser c cert d del n new esc back "
       `);
   });
 

@@ -3,6 +3,7 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
+import type { CertificatePicker } from './certificate-picker.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
@@ -66,7 +67,8 @@ export type LibraryMode =
   | { readonly kind: 'browse' }
   | { readonly kind: 'rename'; readonly field: TextField }
   | { readonly kind: 'confirm-delete' }
-  | ChangeBrowserMode;
+  | ChangeBrowserMode
+  | AssignCertificateMode;
 
 /**
  * Picks another browser for one recording. The slug is captured when the mode
@@ -77,6 +79,20 @@ export interface ChangeBrowserMode extends BrowserPicker {
   readonly slug: string;
   readonly current: BrowserChoice;
   readonly focus: PickerField;
+}
+
+/**
+ * Picks the certificate of one recording and the origins it is offered to.
+ * The slug is captured when the mode opens, like the browser change.
+ */
+export interface AssignCertificateMode extends CertificatePicker {
+  readonly kind: 'assign-certificate';
+  readonly slug: string;
+  /** Whether the recording had an assignment, so "none" has work to do. */
+  readonly hasAssignment: boolean;
+  readonly focus: 'certificate' | 'origins';
+  /** Set when the recording's assigned certificate is gone from the vault. */
+  readonly notice: string | null;
 }
 
 export interface LibraryScreen {
