@@ -90,8 +90,8 @@ Chain strategy: size-exception
 ## Phase 5: script-library assignment (spec: script-library) `[P]`
 
 - [x] 5.1 RED/GREEN `script-library/domain/parse-certificate-assignment.ts` + `parse-recording.ts`: strict read (id `^[A-Za-z0-9-]{1,64}$`, 1-32 normalized https origins); round trip; legacy file unchanged bytes; invalid entries reported invalid; no label/CN/fingerprint stored.
-- [ ] 5.2 RED/GREEN `domain/derive-certificate-origins.ts`: first-seen order, dedupe, ignore http/invalid (spec examples).
-- [ ] 5.3 RED/GREEN `recording-summary.ts`/`summarize-recording.ts`: expose certificate id for valid recordings; count test (3 for `c1`, invalid file not counted).
+- [x] 5.2 RED/GREEN `domain/derive-certificate-origins.ts`: first-seen order, dedupe, ignore http/invalid (spec examples).
+- [x] 5.3 RED/GREEN `recording-summary.ts`/`summarize-recording.ts`: expose certificate id for valid recordings; count test (3 for `c1`, invalid file not counted).
 - [ ] 5.4 RED/GREEN `application/library-service.ts` `assignCertificate(slug, a | null)`: normalizes + dedupes before writing; non-https/empty/33 fail with no write; null unassigns and regenerates `script.mjs`; unknown slug; serialized with rename (concurrent test); rename and `changeBrowser` keep the assignment. Keep file < 300 lines (split helper if needed).
 
 ## Phase 6: script generation (spec: script-generation) `[P]`

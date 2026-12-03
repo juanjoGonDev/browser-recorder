@@ -33,4 +33,17 @@ describe('summarizeRecording', () => {
       summarizeRecording(recordingOf([], { startUrl: null })).stepCount,
     ).toBe(0);
   });
+
+  it('exposes the certificate id and no origins or secrets', () => {
+    const recording = recordingOf([], {
+      certificate: { id: 'c1', origins: ['https://a.test'] },
+    });
+    const summary = summarizeRecording(recording);
+    expect(summary.certificateId).toBe('c1');
+    expect(JSON.stringify(summary)).not.toContain('a.test');
+  });
+
+  it('leaves the certificate id out when the recording has none', () => {
+    expect('certificateId' in summarizeRecording(BASIC_RECORDING)).toBe(false);
+  });
 });

@@ -10,4 +10,6 @@ export interface RecordingSummary {
   readonly stepCount: number;
   /** What the recording ran on; replay launches the same browser. */
   readonly browser: BrowserChoice;
+  /** Only the vault id, so callers can count uses; never origins or secrets. */
+  readonly certificateId?: string;
 }
