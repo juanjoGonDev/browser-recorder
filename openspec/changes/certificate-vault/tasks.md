@@ -55,16 +55,16 @@ Chain strategy: size-exception
 
 ## Phase 2: vault domain, pure (spec: certificate-vault) `[P]`
 
-- [ ] 2.1 RED/GREEN `domain/vault-errors.ts`: closed kind sets (11 import kinds, use-time kinds, `debug-logging-enabled`), `VaultFailure`. Test: kind lists exact.
-- [ ] 2.2 RED/GREEN `domain/vault-envelope.ts`: parse/serialize `{format,version:1,keyId,iv,tag,data}`, `aadFor(keyId)`, key-id check; unknown format/version, malformed JSON, key mismatch -> `vault-unreadable`.
-- [ ] 2.3 RED/GREEN `domain/vault-contents.ts`: payload parse/serialize (`entries[]`); unique-fingerprint lookup.
-- [ ] 2.4 RED/GREEN `domain/certificate-status.ts`: R12 table with injected clock: `validTo == now` expired; 2026-12-03 vs 2027-01-02 expiring-soon, 2027-01-03 valid; UTC calendar-day boundary near midnight.
-- [ ] 2.5 RED/GREEN `domain/certificate-label.ts`: 1-60 printable, trim, case-insensitive unique; 60 ok / 61 fail, control char, collision `"fnmt"` vs `"FNMT"`.
-- [ ] 2.6 RED/GREEN `domain/subject-fields.ts`: parse `GN/SN/CN/O` from subject string (multi-line, repeated keys).
-- [ ] 2.7 RED/GREEN `domain/suggest-label.ts`: GN+SN; `NAME - 12345678Z`, `- NIF 12345678Z`, NIE never leak; O; `Certificate`; ` (2)`/` (3)` collision within 60 chars (the `ANA GARCIA LOPEZ (3)` scenario).
-- [ ] 2.8 RED/GREEN `domain/typed-path.ts`: `normalizeTypedPath(text, home, platform)`: quotes, POSIX escapes, `~`, Windows backslashes kept, plain unchanged.
-- [ ] 2.9 RED/GREEN `domain/inspection-result.ts`: parse inspector JSON; garbage, oversize, unknown kind -> typed failure. `domain/certificate-summary.ts`: summary without secrets.
-- [ ] 2.10 RED/GREEN texts in `src/composition/certificate-messages.ts` (domain kinds -> text per design table, per-platform keystore text, label/path/folder interpolation): eleven import messages distinct; none contains a known password/key; only file-missing/file-denied contain the typed path; expired/expiring-soon wording. (Wiring comes in Phase 11.)
+- [x] 2.1 RED/GREEN `domain/vault-errors.ts`: closed kind sets (11 import kinds, use-time kinds, `debug-logging-enabled`), `VaultFailure`. Test: kind lists exact.
+- [x] 2.2 RED/GREEN `domain/vault-envelope.ts`: parse/serialize `{format,version:1,keyId,iv,tag,data}`, `aadFor(keyId)`, key-id check; unknown format/version, malformed JSON, key mismatch -> `vault-unreadable`.
+- [x] 2.3 RED/GREEN `domain/vault-contents.ts`: payload parse/serialize (`entries[]`); unique-fingerprint lookup.
+- [x] 2.4 RED/GREEN `domain/certificate-status.ts`: R12 table with injected clock: `validTo == now` expired; 2026-12-03 vs 2027-01-02 expiring-soon, 2027-01-03 valid; UTC calendar-day boundary near midnight.
+- [x] 2.5 RED/GREEN `domain/certificate-label.ts`: 1-60 printable, trim, case-insensitive unique; 60 ok / 61 fail, control char, collision `"fnmt"` vs `"FNMT"`.
+- [x] 2.6 RED/GREEN `domain/subject-fields.ts`: parse `GN/SN/CN/O` from subject string (multi-line, repeated keys).
+- [x] 2.7 RED/GREEN `domain/suggest-label.ts`: GN+SN; `NAME - 12345678Z`, `- NIF 12345678Z`, NIE never leak; O; `Certificate`; ` (2)`/` (3)` collision within 60 chars (the `ANA GARCIA LOPEZ (3)` scenario).
+- [x] 2.8 RED/GREEN `domain/typed-path.ts`: `normalizeTypedPath(text, home, platform)`: quotes, POSIX escapes, `~`, Windows backslashes kept, plain unchanged.
+- [x] 2.9 RED/GREEN `domain/inspection-result.ts`: parse inspector JSON; garbage, oversize, unknown kind -> typed failure. `domain/certificate-summary.ts`: summary without secrets.
+- [x] 2.10 RED/GREEN texts in `src/composition/certificate-messages.ts` (domain kinds -> text per design table, per-platform keystore text, label/path/folder interpolation): eleven import messages distinct; none contains a known password/key; only file-missing/file-denied contain the typed path; expired/expiring-soon wording. (Wiring comes in Phase 11.)
 
 ## Phase 3: vault application and ports (spec: certificate-vault) `[P]`
 
