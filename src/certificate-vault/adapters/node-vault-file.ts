@@ -8,9 +8,8 @@ const VAULT_FILE_NAME = 'vault.json';
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && (error as { code?: unknown }).code === 'ENOENT';
 
-/** `<folder>/vault.json`, read as text, written privately and atomically. */
-export function createNodeVaultFile(folder: string): VaultFile {
-  const path = join(folder, VAULT_FILE_NAME);
+/** One private text file: read as text, written 0600 and atomically. */
+export function createNodeTextFile(path: string): VaultFile {
   return {
     async read() {
       try {
@@ -29,4 +28,9 @@ export function createNodeVaultFile(folder: string): VaultFile {
       }
     },
   };
+}
+
+/** `<folder>/vault.json`. */
+export function createNodeVaultFile(folder: string): VaultFile {
+  return createNodeTextFile(join(folder, VAULT_FILE_NAME));
 }

@@ -1,7 +1,10 @@
 import { chmodSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createNodeVaultFile } from '../../../src/certificate-vault/adapters/node-vault-file.ts';
+import {
+  createNodeTextFile,
+  createNodeVaultFile,
+} from '../../../src/certificate-vault/adapters/node-vault-file.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
 const isPosix = process.platform !== 'win32';
@@ -55,5 +58,15 @@ describe('src/certificate-vault/adapters/node-vault-file.ts', () => {
     await file.remove();
 
     expect(await file.read()).toBeNull();
+  });
+
+  it('serves any private text file by path, such as the DPAPI blob', async () => {
+    const folder = join(createScratchDir('vault-file-'), 'certificates');
+    const blob = createNodeTextFile(join(folder, 'master-key.dpapi'));
+
+    await blob.write('wrapped');
+
+    expect(await blob.read()).toBe('wrapped');
+    expect(readdirSync(folder)).toEqual(['master-key.dpapi']);
   });
 });
