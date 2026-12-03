@@ -49,6 +49,7 @@ function setup(options: { isInstalled?: boolean } = {}) {
         options.isInstalled === false ? [] : [BUNDLED_INSTALLED],
       ),
       profiles,
+      platform: 'linux',
     }),
     installation: createFakeInstallation({
       isInstalled: options.isInstalled ?? true,
@@ -182,7 +183,7 @@ describe('src/composition/create-replay-command-services.ts', () => {
         isHeadless: false,
       }),
     ).rejects.toThrow(
-      /npm exec -y -p patchright@1.63.0 -- patchright install chromium/u,
+      /npm exec -y --package=patchright@1.63.0 -- patchright install chromium/u,
     );
     expect(spawner.children).toHaveLength(0);
   });
