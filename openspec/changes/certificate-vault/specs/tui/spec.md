@@ -4,7 +4,7 @@
 
 ### Requirement: Certificates menu
 
-The main menu MUST offer a "Certificates" entry that opens a certificates screen listing each certificate with label, CN, expiry date and a status marker (`valid`, `expiring soon`, `expired`). The screen MUST offer import, rename and delete, show key hints, and return to the main menu on Esc. An empty vault MUST show an empty-state message with the import hint.
+The main menu MUST offer a "Certificates" entry, placed between "Library" and "Quit", that opens a certificates screen listing each certificate with label, CN, expiry date and a status marker (`valid`, `expiring soon`, `expired`). The screen MUST offer import, rename and delete, show key hints, and return to the main menu on Esc. An empty vault MUST show an empty-state message with the import hint.
 
 #### Scenario: List with status
 - GIVEN three certificates that are valid, expiring in 10 days, and expired
@@ -23,7 +23,7 @@ The main menu MUST offer a "Certificates" entry that opens a certificates screen
 
 ### Requirement: Import certificate flow
 
-Import MUST be two steps. Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected.
+Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected.
 
 #### Scenario: Masked password
 - GIVEN the password field is focused and `hunter2` is typed
@@ -67,11 +67,11 @@ Import MUST be two steps. Step 1 prompts for the file path (accepting what a ter
 
 #### Scenario: Keystore unavailable
 - GIVEN the vault reports `keystore-unavailable` with a platform reason
-- WHEN step 2 is confirmed
+- WHEN step 1 or step 2 is confirmed
 - THEN a message explains that reason (no usable OS keystore) and nothing was stored
 
 #### Scenario: Other typed failures
-- GIVEN the vault reports any other import failure kind (`not-a-certificate`, `unsupported`, `file-missing`, `file-denied`, `file-too-large` in step 1; `key-missing`, `vault-unreadable` in step 2)
+- GIVEN the vault reports any other import failure kind (`not-a-certificate`, `unsupported`, `file-missing`, `file-denied`, `file-too-large` only in step 1; `key-missing` and `vault-unreadable` in step 1 when an existing vault is read for the duplicate check, and in step 2)
 - WHEN the step is confirmed
 - THEN the inline message is the distinct message for that kind and the step remains open
 

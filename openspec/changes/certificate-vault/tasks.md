@@ -146,12 +146,12 @@ Chain strategy: size-exception
 
 ## Phase 13: reconciliation
 
-- [ ] 13.1 Fix spec text (design wins): `specs/certificate-vault/spec.md` and `specs/tui/spec.md` say `key-missing`/`vault-unreadable` appear in step 2 only, but the design's step 1 duplicate check decrypts an existing vault, so they, and `keystore-unavailable`, can also surface in step 1. Also align the "Step 1 returns" list with the design's preview. Record any other mismatch found in apply-progress.
+- [x] 13.1 Fix spec text (design wins): `specs/certificate-vault/spec.md` and `specs/tui/spec.md` say `key-missing`/`vault-unreadable` appear in step 2 only, but the design's step 1 duplicate check decrypts an existing vault, so they, and `keystore-unavailable`, can also surface in step 1. Also align the "Step 1 returns" list with the design's preview. Record any other mismatch found in apply-progress.
 
 ## Phase 14: final quality gate
 
-- [ ] 14.1 `pnpm format`, then `pnpm quality` (typecheck, lint:strict, format:check, deadcode, deps:check, test); fix without weakening rules.
-- [ ] 14.2 `pnpm test:coverage` and `pnpm build`; confirm `dist/` contains the inspector source, no browser window opened, no hook bypassed.
+- [x] 14.1 `pnpm format`, then `pnpm quality` (typecheck, lint:strict, format:check, deadcode, deps:check, test); fix without weakening rules.
+- [x] 14.2 `pnpm test:coverage` and `pnpm build`; confirm `dist/` contains the inspector source, no browser window opened, no hook bypassed.
 
 ## Requirement traceability
 
