@@ -106,7 +106,7 @@ Chain strategy: size-exception
 - [x] 7.1 RED/GREEN `replay/domain/certificate-handoff.ts`: hand-off line `{"version":1,"certificate":{...}}\n`.
 - [x] 7.2 RED/GREEN `replay/application/replay-runner.ts` + `adapters/script-checking-spawner.ts`: assigned -> argv `[flag, scriptPath]`, env `DEBUG=''`,`DEBUG_FILE=''` keeping `NODE_OPTIONS`, first stdin write is hand-off, `abort` after it; unassigned spawn argv/env equal today's; `withScriptCheck` checks last argument; no secret in argv/env.
 - [x] 7.3 RED/GREEN `composition/client-certificate-launch.ts` + `launch-replay.ts` (`ReplayLaunchDeps.certificates`): regenerate -> `unlockForUse` -> plan -> spawn; failures `certificate-missing|expired|vault-unreadable|key-missing|keystore-unavailable|legacy-provider-unavailable` spawn nothing (spy `ProcessSpawner`); expiring-soon proceeds; recovery after reassign; server-rejection `::error 2` -> failed step, `recording.json` unchanged.
-- [ ] 7.4 RED/GREEN `composition/create-replay-command-services.ts` + CLI formatting: failure -> one stderr line (label, recovery action), empty stdout, exit 1; expiring-soon -> exactly one stderr warning with label and days left; valid -> usual output; exactly one replay child, no relaunch; `certificate list` exits 2 with usage; no password/cert bytes in stdout/stderr.
+- [x] 7.4 RED/GREEN `composition/create-replay-command-services.ts` + CLI formatting: failure -> one stderr line (label, recovery action), empty stdout, exit 1; expiring-soon -> exactly one stderr warning with label and days left; valid -> usual output; exactly one replay child, no relaunch; `certificate list` exits 2 with usage; no password/cert bytes in stdout/stderr.
 
 ## Phase 8: recording capture (spec: recording-capture)
 

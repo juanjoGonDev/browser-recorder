@@ -3,6 +3,7 @@ import type {
   ReplayRun,
   RunView,
 } from '../cli/application/ports/replay-command-services.ts';
+import type { ClientCertificateSource } from '../replay/application/ports/client-certificate-source.ts';
 import type { ReplayProgress } from '../replay/domain/replay-progress.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
@@ -18,6 +19,8 @@ export interface ReplayCommandServicesDeps {
   readonly planner: Pick<LaunchPlanner, 'forReplay'>;
   readonly installation: Pick<BrowserInstallation, 'isInstalled'>;
   readonly replay: ReplayDeps;
+  /** Absent until the certificate vault is wired. */
+  readonly certificates?: ClientCertificateSource;
   /** A monotonic clock in milliseconds. */
   readonly now: () => number;
 }
@@ -58,7 +61,7 @@ function toReplayRun(launched: LaunchedReplay): ReplayRun {
 export function createReplayCommandServices(
   deps: ReplayCommandServicesDeps,
 ): ReplayCommandServices {
-  const { library, planner, installation, replay } = deps;
+  const { library, planner, installation, replay, certificates } = deps;
   return {
     listRecordings: async () =>
       (await library.list()).map((listing) =>
@@ -69,7 +72,13 @@ export function createReplayCommandServices(
     startReplay: async (slug, options) =>
       toReplayRun(
         await launchReplay(
-          { library, planner, installation, replay },
+          {
+            library,
+            planner,
+            installation,
+            replay,
+            ...(certificates === undefined ? {} : { certificates }),
+          },
           slug,
           options,
         ),
