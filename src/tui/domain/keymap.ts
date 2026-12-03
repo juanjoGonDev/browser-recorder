@@ -73,7 +73,10 @@ function forSetup(screen: Screen, key: KeyInput): Intent | null {
 
 /** Text fields edit; the two pickers only cycle their options. */
 function forForm(screen: NewRecordingScreen, key: KeyInput): Intent | null {
-  const isPicker = screen.focus === 'browser' || screen.focus === 'profile';
+  const isPicker =
+    screen.focus === 'browser' ||
+    screen.focus === 'profile' ||
+    screen.focus === 'certificate';
   return isPicker ? lookup(PICKER_KEYS, key) : textOr(FORM_KEYS, key);
 }
 

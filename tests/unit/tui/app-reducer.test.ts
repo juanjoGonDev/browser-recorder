@@ -411,7 +411,7 @@ describe('src/tui/domain/app-reducer.ts', () => {
       expect(screen.focus).toBe('url');
     });
 
-    it('walks the focus name, url, browser, profile and back to name', () => {
+    it('walks the focus name, url, browser, profile, certificate and back to name', () => {
       const focusAfter = (count: number): string => {
         const actions = Array.from({ length: count }, () => ({
           type: 'switch-field' as const,
@@ -419,10 +419,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
         return (reduce(on(newForm), ...actions).screen as NewRecordingScreen)
           .focus;
       };
-      expect([1, 2, 3, 4].map(focusAfter)).toEqual([
+      expect([1, 2, 3, 4, 5].map(focusAfter)).toEqual([
         'url',
         'browser',
         'profile',
+        'certificate',
         'name',
       ]);
     });

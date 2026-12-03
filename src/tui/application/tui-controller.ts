@@ -161,7 +161,10 @@ class IntentController implements TuiController {
     }
     this.deps.store.dispatch({ type: 'navigate', target });
     // Detection never blocks typing: Enter is refused until the list arrives.
-    if (target === 'new-recording') void this.recording.loadBrowsers();
+    if (target === 'new-recording') {
+      void this.recording.loadBrowsers();
+      void this.recording.loadCertificates();
+    }
     return undefined;
   }
 

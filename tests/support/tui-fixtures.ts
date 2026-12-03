@@ -7,6 +7,7 @@ import type {
   LibraryEntryView,
   PendingImportView,
 } from '../../src/tui/domain/app-views.ts';
+import { blankPicker } from '../../src/tui/domain/certificate-picker.ts';
 import { emptyField } from '../../src/tui/domain/text-input.ts';
 import {
   BRAVE_CHOICE,
@@ -100,6 +101,7 @@ export function newRecordingScreen(
     browsers: null,
     browserIndex: 0,
     profileIndex: 0,
+    ...blankPicker(),
     error: null,
     ...overrides,
   };

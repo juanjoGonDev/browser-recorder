@@ -40,11 +40,15 @@ export interface MainMenuScreen {
   readonly selected: number;
 }
 
-export interface NewRecordingScreen extends BrowserPicker {
+/** Every field of the new-recording form that can hold the cursor. */
+export type FormFocus =
+  'name' | 'url' | PickerField | 'certificate' | 'origins';
+
+export interface NewRecordingScreen extends BrowserPicker, CertificatePicker {
   readonly kind: 'new-recording';
   readonly name: TextField;
   readonly startUrl: TextField;
-  readonly focus: 'name' | 'url' | PickerField;
+  readonly focus: FormFocus;
   readonly error: string | null;
 }
 

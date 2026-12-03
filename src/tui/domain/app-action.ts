@@ -40,6 +40,10 @@ export type AppAction =
       readonly browsers: readonly BrowserOptionView[];
     }
   | { readonly type: 'browsers-failed'; readonly message: string }
+  | {
+      readonly type: 'form-certificates-loaded';
+      readonly certificates: readonly CertificateView[];
+    }
   | { readonly type: 'edit-text'; readonly edit: TextEdit }
   | { readonly type: 'form-error'; readonly message: string | null }
   | {

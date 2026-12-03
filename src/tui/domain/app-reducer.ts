@@ -2,7 +2,6 @@ import type { AppAction } from './app-action.ts';
 import type {
   AppState,
   LibraryScreen,
-  NewRecordingScreen,
   RecordingScreen,
   Screen,
 } from './app-state.ts';
@@ -33,7 +32,10 @@ import {
   browsersFailed,
   browsersLoaded,
   cycleOption,
+  editFormText,
+  formCertificatesLoaded,
   onForm,
+  switchFormField,
 } from './reduce-form.ts';
 import {
   onRecording,
@@ -128,16 +130,6 @@ function moveSelection(state: AppState, delta: number): AppState {
   return moveCertificates(moveListSelection(menu, delta), delta);
 }
 
-const FOCUS_ORDER = ['name', 'url', 'browser', 'profile'] as const;
-
-function nextFocus(screen: NewRecordingScreen): NewRecordingScreen {
-  const at = FOCUS_ORDER.indexOf(screen.focus);
-  return {
-    ...screen,
-    focus: FOCUS_ORDER[(at + 1) % FOCUS_ORDER.length] ?? 'name',
-  };
-}
-
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
   if (screen.mode.kind !== 'rename') return screen;
   return {
@@ -147,22 +139,13 @@ function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
   };
 }
 
-function editForm(
-  screen: NewRecordingScreen,
-  edit: TextEdit,
-): NewRecordingScreen {
-  if (screen.focus !== 'name' && screen.focus !== 'url') return screen;
-  const key = screen.focus === 'name' ? 'name' : 'startUrl';
-  return { ...screen, error: null, [key]: applyEdit(screen[key], edit) };
-}
-
 function editPrompt(screen: RecordingScreen, edit: TextEdit): RecordingScreen {
   if (screen.pendingDialog?.dialogType !== 'prompt') return screen;
   return { ...screen, promptText: applyEdit(screen.promptText, edit) };
 }
 
 function editText(state: AppState, edit: TextEdit): AppState {
-  const form = onForm(state, (screen) => editForm(screen, edit));
+  const form = editFormText(state, edit);
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
   return editAssignOrigins(editCertificates(prompt, edit), edit);
@@ -189,7 +172,7 @@ const handlers: ReducerHandlers = {
     ),
   'switch-field': (state) =>
     switchAssignField(
-      switchImportField(switchChangeField(onForm(state, nextFocus))),
+      switchImportField(switchChangeField(switchFormField(state))),
     ),
   'cycle-option': (state, action) =>
     cycleAssignCertificate(
@@ -205,6 +188,8 @@ const handlers: ReducerHandlers = {
     ),
   'browsers-failed': (state, action) =>
     changeBrowsersFailed(browsersFailed(state, action.message), action.message),
+  'form-certificates-loaded': (state, action) =>
+    formCertificatesLoaded(state, action.certificates),
   'edit-text': (state, action) => editText(state, action.edit),
   'form-error': (state, action) =>
     onForm(state, (screen) => ({ ...screen, error: action.message })),

@@ -3,6 +3,11 @@ import { renderField } from '../field-view.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { renderPickers } from './browser-pickers.ts';
+import {
+  certificatePickerLines,
+  type PickerFocus,
+} from './certificate-picker-lines.ts';
+import { wrappedErrorLines } from './wrapped-error.ts';
 
 const FIELD_INDENT = 4;
 const URL_HELP = 'Leave the URL empty to start on a blank page.';
@@ -42,6 +47,7 @@ export function renderNewRecordingScreen(
   context: RenderContext,
 ): ScreenView {
   const { style } = context;
+  const long = wrappedErrorLines(screen.error, context.width - 2, context);
   const message =
     screen.error === null
       ? style.muted(URL_HELP)
@@ -57,15 +63,27 @@ export function renderNewRecordingScreen(
       fieldLine(screen, 'url', context),
       '',
       ...renderPickers(screen, screen.focus, context),
+      ...certificatePickerLines(screen, certificateFocus(screen), context),
       '',
-      `  ${message}`,
+      ...(long.length === 0
+        ? [`  ${message}`]
+        : long.map((line) => `  ${line}`)),
     ],
     hints: hintsFor(screen),
   };
 }
 
+function certificateFocus(screen: NewRecordingScreen): PickerFocus {
+  return screen.focus === 'certificate' || screen.focus === 'origins'
+    ? screen.focus
+    : null;
+}
+
 function hintsFor(screen: NewRecordingScreen): KeyHint[] {
-  const isPicker = screen.focus === 'browser' || screen.focus === 'profile';
+  const isPicker =
+    screen.focus === 'browser' ||
+    screen.focus === 'profile' ||
+    screen.focus === 'certificate';
   return [
     { key: 'tab', label: 'next field' },
     ...(isPicker ? [{ key: '←→', label: 'change' }] : []),
