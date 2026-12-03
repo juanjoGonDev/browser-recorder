@@ -110,7 +110,7 @@ Chain strategy: size-exception
 
 ## Phase 8: recording capture (spec: recording-capture)
 
-- [ ] 8.1 RED/GREEN `recording-capture/adapters/patchright-browser-launcher.ts` + `ports/browser-launcher.ts`: `clientCertificate?` -> `clientCertificates` entries per origin only; none given -> options equal today's; several origins.
+- [x] 8.1 RED/GREEN `recording-capture/adapters/patchright-browser-launcher.ts` + `ports/browser-launcher.ts`: `clientCertificate?` -> `clientCertificates` entries per origin only; none given -> options equal today's; several origins.
 - [ ] 8.2 RED/GREEN `composition/recording-certificate.ts`: debug guard (`DEBUG` non-empty in-process -> `debug-logging-enabled`, launcher never called; empty proceeds), unlock, in-process load check, expired/missing/vault/key/keystore/legacy failures abort before launch; expiring-soon starts.
 - [ ] 8.3 RED/GREEN sink wrapper in `recording-certificate.ts`: `save` adds `{certificate:{id, mergeOrigins(chosen, derive(rec))}}`; none -> no field; scan written files for password/pfx. `recording-session.ts` only if needed.
 
