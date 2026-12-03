@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createProcessInterruptSignals } from './cli/adapters/process-interrupt-signals.ts';
 import { createStreamOutput } from './cli/adapters/stream-output.ts';
@@ -7,8 +8,10 @@ import {
   createProductionServices,
   resolveProductionPaths,
 } from './composition/create-production-services.ts';
+import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
 import { runCliApp } from './composition/run-cli-app.ts';
+import { relaunchTui } from './composition/relaunch-tui.ts';
 import { runTuiApp } from './composition/run-tui-app.ts';
 import { runTui } from './tui/application/tui-session.ts';
 
@@ -30,6 +33,7 @@ function runTuiFromProcess(): Promise<number> {
     process,
     env: process.env,
     createServices: () => createProductionServices(productionOptions()),
+    relaunch: () => relaunchTui({ spawn, process }),
     runSession: runTui,
   });
 }
@@ -56,10 +60,11 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
   });
 }
 
-/** No arguments open the interactive recorder; any argument is a command. */
 function run(): Promise<number> {
-  const argv = process.argv.slice(FIRST_ARGUMENT);
-  return argv.length === 0 ? runTuiFromProcess() : runCliFromProcess(argv);
+  return dispatchEntry(process.argv.slice(FIRST_ARGUMENT), {
+    runTui: runTuiFromProcess,
+    runCli: runCliFromProcess,
+  });
 }
 
 const exitCode = await run().catch((error: unknown) => {

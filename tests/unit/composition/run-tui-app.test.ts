@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ComposedServices } from '../../../src/composition/create-app-services.ts';
 import {
   runTuiApp,
+  type TuiAppContext,
   type TuiAppDeps,
 } from '../../../src/composition/run-tui-app.ts';
 import { NOT_INTERACTIVE_MESSAGE } from '../../../src/tui/adapters/node-terminal.ts';
@@ -46,6 +47,7 @@ function setup(
     isTty?: boolean;
     nodeVersion?: string;
     session?: (deps: TuiSessionDeps) => Promise<void>;
+    relaunch?: TuiAppDeps['relaunch'];
   } = {},
 ) {
   const input = new FakeStream(options.isTty ?? true);
@@ -55,7 +57,7 @@ function setup(
   const services = {
     persistActiveRecording: persist,
   } as unknown as ComposedServices;
-  const createServices = vi.fn(() => services);
+  const createServices = vi.fn((_context: TuiAppContext) => services);
   const sessions: TuiSessionDeps[] = [];
   const deps: TuiAppDeps = {
     nodeVersion: options.nodeVersion ?? '22.13.0',
@@ -64,12 +66,21 @@ function setup(
     process: proc,
     env: {},
     createServices,
+    ...(options.relaunch === undefined ? {} : { relaunch: options.relaunch }),
     runSession: (session) => {
       sessions.push(session);
       return options.session?.(session) ?? Promise.resolve();
     },
   };
   return { deps, proc, persist, createServices, sessions, services };
+}
+
+function noticeOf(
+  calls: readonly (readonly [TuiAppContext])[],
+): TuiAppContext['notice'] {
+  const [call] = calls as readonly (readonly [TuiAppContext] | undefined)[];
+  if (call === undefined) throw new Error('createServices was not called');
+  return call[0].notice;
 }
 
 describe('src/composition/run-tui-app.ts', () => {
@@ -132,5 +143,55 @@ describe('src/composition/run-tui-app.ts', () => {
       ) ?? '';
     expect(frameOf(colored.sessions[0])).toMatch(/\u001b\[\d+m/u);
     expect(frameOf(plain.sessions[0])).not.toMatch(/\u001b\[\d+m/u);
+  });
+
+  describe('legacy provider relaunch', () => {
+    it('returns the child exit code and builds nothing in this process', async () => {
+      const relaunch = vi.fn(() =>
+        Promise.resolve({ kind: 'exited', exitCode: 3 } as const),
+      );
+      const { deps, createServices, sessions } = setup({ relaunch });
+      expect(await runTuiApp(deps)).toBe(3);
+      expect(createServices).not.toHaveBeenCalled();
+      expect(sessions).toHaveLength(0);
+    });
+
+    it('runs in-process when the relaunch was skipped', async () => {
+      const relaunch = vi.fn(() =>
+        Promise.resolve({ kind: 'skipped' } as const),
+      );
+      const { deps, sessions } = setup({ relaunch });
+      expect(await runTuiApp(deps)).toBe(0);
+      expect(sessions).toHaveLength(1);
+    });
+
+    it('remembers a failed spawn so only the legacy failure shows the notice', async () => {
+      const relaunch = vi.fn(() =>
+        Promise.resolve({ kind: 'spawn-failed' } as const),
+      );
+      const { deps, createServices } = setup({ relaunch });
+      expect(await runTuiApp(deps)).toBe(0);
+      const notice = noticeOf(createServices.mock.calls);
+      expect(notice.noticeFor('legacy-provider-unavailable')).toMatch(
+        /legacy provider/u,
+      );
+      expect(notice.noticeFor('certificate-expired')).toBeNull();
+    });
+
+    it('never relaunches a terminal that failed the startup checks', async () => {
+      const relaunch = vi.fn(() =>
+        Promise.resolve({ kind: 'skipped' } as const),
+      );
+      const { deps } = setup({ isTty: false, relaunch });
+      expect(await runTuiApp(deps)).toBe(1);
+      expect(relaunch).not.toHaveBeenCalled();
+    });
+
+    it('leaves the notice silent when no relaunch is configured', async () => {
+      const { deps, createServices } = setup();
+      await runTuiApp(deps);
+      const notice = noticeOf(createServices.mock.calls);
+      expect(notice.noticeFor('legacy-provider-unavailable')).toBeNull();
+    });
   });
 });

@@ -12,11 +12,21 @@ import type { TuiSessionDeps } from '../tui/application/tui-session.ts';
 import { createFrameRenderer } from '../tui/render/render-frame.ts';
 import type { ComposedServices } from './create-app-services.ts';
 import { exitAfterSaving } from './exit-after-saving.ts';
+import {
+  createRelaunchNotice,
+  type RelaunchNotice,
+  type RelaunchOutcome,
+} from './relaunch-tui.ts';
 
 const EXIT_FAILURE = 1;
 const EXIT_OK = 0;
 /** A recording gets this long to be saved when the process is cut short. */
 const SAVE_DEADLINE_MS = 5000;
+
+/** What the services may need to know about how this process was started. */
+export interface TuiAppContext {
+  readonly notice: RelaunchNotice;
+}
 
 export interface TuiAppDeps {
   /** `process.versions.node`. */
@@ -26,7 +36,9 @@ export interface TuiAppDeps {
   readonly process: ProcessLike;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Called only once the terminal and Node were accepted. */
-  readonly createServices: () => ComposedServices;
+  readonly createServices: (context: TuiAppContext) => ComposedServices;
+  /** Restarts the process with the legacy provider; absent means never. */
+  readonly relaunch?: () => Promise<RelaunchOutcome>;
   /** `runTui`; injected so the wiring is testable without a screen. */
   readonly runSession: (deps: TuiSessionDeps) => Promise<void>;
 }
@@ -51,7 +63,11 @@ export async function runTuiApp(deps: TuiAppDeps): Promise<number> {
     deps.process.stderr.write(`${problem}\n`);
     return EXIT_FAILURE;
   }
-  const services = deps.createServices();
+  const notice = createRelaunchNotice();
+  const outcome = await deps.relaunch?.();
+  if (outcome?.kind === 'exited') return outcome.exitCode;
+  if (outcome?.kind === 'spawn-failed') notice.rememberSpawnFailure();
+  const services = deps.createServices({ notice });
   const leave = exitAfterSaving({
     persist: () => services.persistActiveRecording(),
     exit: (code) => deps.process.exit(code),
