@@ -20,10 +20,9 @@ export function createCertificateAssignFlow(
       const { store, services } = deps;
       try {
         const certificates = await services.certificates.list();
-        const suggestedOrigins =
-          entry.certificate === undefined
-            ? await services.library.suggestedOrigins(entry.slug)
-            : [];
+        const suggestedOrigins = await services.library.suggestedOrigins(
+          entry.slug,
+        );
         store.dispatch({
           type: 'certificate-assign-opened',
           slug: entry.slug,

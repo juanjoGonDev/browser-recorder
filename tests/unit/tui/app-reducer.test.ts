@@ -579,6 +579,51 @@ describe('src/tui/domain/app-reducer.ts', () => {
     });
   });
 
+  describe('library notice', () => {
+    const noticeOf = (state: AppState): unknown =>
+      (state.screen as LibraryScreen).certificateNotice;
+
+    it('stores and clears the notice without touching the error', () => {
+      const failed = reduce(on(library(1)), {
+        type: 'library-error',
+        message: 'exists',
+      });
+      const noted = reduce(failed, {
+        type: 'library-notice',
+        message: 'https://c.test asked',
+      });
+      expect(noticeOf(noted)).toBe('https://c.test asked');
+      expect((noted.screen as LibraryScreen).error).toBe('exists');
+      const cleared = reduce(noted, { type: 'library-notice', message: null });
+      expect(noticeOf(cleared)).toBeNull();
+      expect((cleared.screen as LibraryScreen).error).toBe('exists');
+    });
+
+    it('returns the same state when the value does not change', () => {
+      const state = on(library(1));
+      expect(reduce(state, { type: 'library-notice', message: null })).toBe(
+        state,
+      );
+      const noted = reduce(state, { type: 'library-notice', message: 'x' });
+      expect(reduce(noted, { type: 'library-notice', message: 'x' })).toBe(
+        noted,
+      );
+    });
+
+    it('is dropped on a screen that is not the library', () => {
+      const menu = on({ kind: 'main-menu', selected: 0 });
+      expect(reduce(menu, { type: 'library-notice', message: 'x' })).toBe(menu);
+    });
+
+    it('starts empty on a freshly opened library', () => {
+      const opened = reduce(on({ kind: 'main-menu', selected: 0 }), {
+        type: 'navigate',
+        target: 'library',
+      });
+      expect(noticeOf(opened)).toBeNull();
+    });
+  });
+
   describe('replay timing', () => {
     const timingOf = (state: AppState): unknown =>
       (state.screen as LibraryScreen).timing;

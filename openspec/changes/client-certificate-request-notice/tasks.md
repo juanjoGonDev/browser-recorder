@@ -90,10 +90,10 @@ Chain strategy: size-exception
 
 ## Phase 6: TUI domain, pure `[P]` (spec: tui)
 
-- [ ] 6.1 RED `tests/unit/tui/certificate-request-notice.test.ts` "certificateRequestNotice": `[]` gives `null`; one origin gives the text `<a> asked for a client certificate. Import one under Certificates, then assign it with c in the Library.`; two and three origins join as `<a>, <b> and <c>`; order preserved. GREEN `src/tui/domain/certificate-request-notice.ts`.
-- [ ] 6.2 RED `tests/unit/tui/app-reducer.test.ts`: `library-notice` sets and clears `LibraryScreen.notice`; on a non-library screen or an unchanged value the same state reference is returned. GREEN in `app-reducer.ts` and `reduce-library.ts`.
-- [ ] 6.3 RED `tests/unit/tui/handle-key.test.ts`: while a notice is set, any key dispatches `library-notice null` first and still performs its normal intent (`c` opens the picker, Esc leaves the library). GREEN in the key handling of `tui-controller.ts`/`reduce-library.ts`. Triangulate: with no notice no extra action is dispatched.
-- [ ] 6.4 RED `tests/unit/tui/certificate-picker.test.ts`: `preselectPicker` always uses the result of `suggestedOrigins` (requests-first order shown in the field; stale assignment still preselects "No certificate"). GREEN in `certificate-picker.ts`; `suggestedOrigins` is always called (design D6).
+- [x] 6.1 RED `tests/unit/tui/certificate-request-notice.test.ts` "certificateRequestNotice": `[]` gives `null`; one origin gives the text `<a> asked for a client certificate. Import one under Certificates, then assign it with c in the Library.`; two and three origins join as `<a>, <b> and <c>`; order preserved. GREEN `src/tui/domain/certificate-request-notice.ts`.
+- [x] 6.2 RED `tests/unit/tui/app-reducer.test.ts`: `library-notice` sets and clears `LibraryScreen.notice`; on a non-library screen or an unchanged value the same state reference is returned. GREEN in `app-reducer.ts` and `reduce-library.ts`.
+- [x] 6.3 RED `tests/unit/tui/handle-key.test.ts`: while a notice is set, any key dispatches `library-notice null` first and still performs its normal intent (`c` opens the picker, Esc leaves the library). GREEN in the key handling of `tui-controller.ts`/`reduce-library.ts`. Triangulate: with no notice no extra action is dispatched.
+- [x] 6.4 RED `tests/unit/tui/certificate-picker.test.ts`: `preselectPicker` always uses the result of `suggestedOrigins` (requests-first order shown in the field; stale assignment still preselects "No certificate"). GREEN in `certificate-picker.ts`; `suggestedOrigins` is always called (design D6).
 
 ## Phase 7: lost save error fix, own commit (spec: tui "Save failure"; design D8)
 

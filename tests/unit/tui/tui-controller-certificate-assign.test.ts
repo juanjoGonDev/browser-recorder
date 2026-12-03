@@ -90,6 +90,8 @@ describe('src/tui/application/certificate-assign-flow.ts', () => {
       }),
     ];
     harness.fake.certificates = [ALPHA];
+    // The real service answers an assigned recording with its stored origins.
+    harness.fake.suggestedOrigins = { demo: ['https://old.test'] };
     await openLibrary(harness);
     await harness.press(char('c'));
     expect(library(harness).mode).toMatchObject({

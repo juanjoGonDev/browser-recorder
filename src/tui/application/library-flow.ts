@@ -25,6 +25,8 @@ export interface LibraryFlow {
   showTimeline(): Promise<void>;
   /** The highlighted entry when it is a readable recording. */
   selectedEntry(): ValidEntry | null;
+  /** Closes the certificate notice, if one is showing. */
+  dismissNotice(): void;
 }
 
 export function createLibraryFlow(deps: ControllerDeps): LibraryFlow {
@@ -56,6 +58,11 @@ class StoreLibraryFlow implements LibraryFlow {
     else if (mode?.kind === 'assign-certificate') {
       if (await this.assign.save(mode)) await this.load();
     }
+  }
+
+  dismissNotice(): void {
+    if ((this.screen()?.certificateNotice ?? null) === null) return;
+    this.deps.store.dispatch({ type: 'library-notice', message: null });
   }
 
   async beginCertificateAssign(): Promise<void> {

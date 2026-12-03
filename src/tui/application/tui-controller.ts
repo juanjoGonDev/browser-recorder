@@ -113,6 +113,9 @@ class IntentController implements TuiController {
   }
 
   async handleKey(key: KeyPress): Promise<void> {
+    // Any key closes the notice, even one that means nothing; the key then
+    // does its normal job.
+    this.library.dismissNotice();
     const intent = keymap(this.deps.store.getState(), key);
     if (intent === null || (this.isBusy && intent.kind !== 'quit')) return;
     try {

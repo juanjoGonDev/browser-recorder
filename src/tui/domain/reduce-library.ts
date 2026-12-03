@@ -43,6 +43,18 @@ export function libraryError(
   return onLibrary(state, (screen) => ({ ...screen, error: message }));
 }
 
+/** A no-op returns the very same state, so nothing redraws for nothing. */
+export function libraryNotice(
+  state: AppState,
+  message: string | null,
+): AppState {
+  const { screen } = state;
+  if (screen.kind !== 'library' || screen.certificateNotice === message) {
+    return state;
+  }
+  return { ...state, screen: { ...screen, certificateNotice: message } };
+}
+
 export function toggleReplayTiming(state: AppState): AppState {
   return onLibrary(state, (screen) => ({
     ...screen,

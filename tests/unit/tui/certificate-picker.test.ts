@@ -53,7 +53,7 @@ describe('src/tui/domain/certificate-picker.ts', () => {
   });
 
   describe('preselectPicker', () => {
-    it('suggests the derived origins for a recording without an assignment', () => {
+    it('shows the suggested origins in the order the service gave, requests first', () => {
       const { picker: result, notice } = preselectPicker({
         certificates: [ALPHA],
         current: undefined,
@@ -64,7 +64,7 @@ describe('src/tui/domain/certificate-picker.ts', () => {
       expect(notice).toBeNull();
     });
 
-    it('preselects the assigned certificate and its stored origins', () => {
+    it('preselects the assigned certificate and shows the suggestion, stored origins first', () => {
       const { picker: result, notice } = preselectPicker({
         certificates: [EXPIRED, ALPHA],
         current: {
@@ -74,10 +74,10 @@ describe('src/tui/domain/certificate-picker.ts', () => {
           status: 'valid',
           daysLeft: 300,
         },
-        suggested: ['https://ignored.test'],
+        suggested: ['https://stored.test', 'https://c.test'],
       });
       expect(chosenCertificate(result)).toBe(ALPHA);
-      expect(result.origins.value).toBe('https://stored.test');
+      expect(result.origins.value).toBe('https://stored.test https://c.test');
       expect(notice).toBeNull();
     });
 
@@ -91,10 +91,10 @@ describe('src/tui/domain/certificate-picker.ts', () => {
           status: 'missing',
           daysLeft: null,
         },
-        suggested: [],
+        suggested: ['https://stored.test', 'https://c.test'],
       });
       expect(result.certificateIndex).toBe(0);
-      expect(result.origins.value).toBe('https://stored.test');
+      expect(result.origins.value).toBe('https://stored.test https://c.test');
       expect(notice).toBe(STALE_ASSIGNMENT_NOTICE);
     });
   });

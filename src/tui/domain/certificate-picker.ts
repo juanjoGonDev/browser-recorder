@@ -53,7 +53,10 @@ export interface PreselectRequest {
   readonly certificates: readonly CertificateView[];
   /** The recording's current assignment, joined with its vault status. */
   readonly current: LibraryCertificateView | undefined;
-  /** The origins derived from the recording's events. */
+  /**
+   * The origins the service suggests: already ordered and capped, and for a
+   * recording with an assignment they start with its stored origins.
+   */
   readonly suggested: readonly string[];
 }
 
@@ -64,12 +67,11 @@ export function preselectPicker(request: PreselectRequest): {
 } {
   const { certificates, current, suggested } = request;
   const found = certificates.findIndex((item) => item.id === current?.id);
-  const origins = current === undefined ? suggested : current.origins;
   return {
     picker: {
       certificates,
       certificateIndex: found + 1,
-      origins: emptyField(origins.join(' ')),
+      origins: emptyField(suggested.join(' ')),
     },
     notice: current !== undefined && found < 0 ? STALE_ASSIGNMENT_NOTICE : null,
   };

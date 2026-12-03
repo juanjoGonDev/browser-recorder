@@ -20,6 +20,7 @@ import {
   cancelMode,
   libraryError,
   libraryLoaded,
+  libraryNotice,
   moveListSelection,
   onLibrary,
   pageListSelection,
@@ -215,7 +216,7 @@ const handlers: ReducerHandlers = {
   'begin-browser-change': beginBrowserChange,
   'cancel-mode': (state) => cancelCertificatesMode(cancelMode(state)),
   'library-error': (state, action) => libraryError(state, action.message),
-  'library-notice': (state) => state,
+  'library-notice': (state, action) => libraryNotice(state, action.message),
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'replay-started': (state, action) => ({
