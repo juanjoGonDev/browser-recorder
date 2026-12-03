@@ -117,7 +117,9 @@ function readBrowserFields(
     : { display: readDisplay(fields), browser: readBrowser(fields) };
 }
 
-function readCertificateField(fields: Fields): Pick<Recording, 'certificate'> {
+function readCertificateAssignment(
+  fields: Fields,
+): Pick<Recording, 'certificate'> {
   const value = fields['certificate'];
   return value === undefined
     ? {}
@@ -172,7 +174,7 @@ export function parseRecording(raw: unknown): Recording {
     status: readStatus(raw),
     durationMs: readNumber(raw, 'durationMs'),
     ...readBrowserFields(raw, version),
-    ...readCertificateField(raw),
+    ...readCertificateAssignment(raw),
     events: readEvents(raw),
   };
 }
