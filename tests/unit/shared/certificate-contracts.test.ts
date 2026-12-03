@@ -1,6 +1,9 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { LaunchOptions } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
-import type { ClientCertificateSource } from '../../../src/replay/application/ports/client-certificate-source.ts';
+import type {
+  ClientCertificateSource,
+  PreparedCertificate,
+} from '../../../src/replay/application/ports/client-certificate-source.ts';
 import type { CertificateAssignment } from '../../../src/shared/domain/certificate-assignment.ts';
 import type { ClientCertificateHandoff } from '../../../src/shared/domain/client-certificate.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
@@ -29,7 +32,10 @@ describe('certificate contracts', () => {
     >();
     expectTypeOf<
       ClientCertificateSource['handoffFor']
-    >().returns.resolves.toEqualTypeOf<ClientCertificateHandoff | null>();
+    >().returns.resolves.toEqualTypeOf<PreparedCertificate | null>();
+    expectTypeOf<
+      PreparedCertificate['handoff']
+    >().toEqualTypeOf<ClientCertificateHandoff>();
   });
 
   it('exposes the vault to the TUI as views without secrets', () => {
