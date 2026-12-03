@@ -81,11 +81,11 @@ Chain strategy: size-exception
 - [x] 4.2 RED/GREEN `adapters/node-vault-crypto.ts`: AES-256-GCM seal/open with AAD, key id HMAC, fresh IV, tamper -> null; 32-byte `newKey`, UUID `newId`.
 - [x] 4.3 RED/GREEN `adapters/node-vault-file.ts` + `writePrivateFile`: folder 0700, temp `wx` 0600, fsync, rename with EPERM/EBUSY retry, temp removed on failure; mode assertions skipped on win32; read missing -> null.
 - [x] 4.4 RED/GREEN `adapters/node-certificate-file-reader.ts`: base64, `file-missing` (ENOENT), `file-denied` (EACCES, skip win32/root), >1 MiB.
-- [ ] 4.5 RED/GREEN `adapters/inspector-source.ts` + `child-certificate-inspector.ts` (fixture integration): modern ok, legacy ok, wrong password, garbage -> `not-a-certificate`, legacy WITHOUT flag -> `unsupported`; leaf-route fixture test pins the Phase 0.1 choice; fake-runner unit: env lacks `NODE_OPTIONS`, `DEBUG`, `DEBUG_FILE`, argv has no secret, argv is `[--openssl-legacy-provider,-e,source]`.
+- [x] 4.5 RED/GREEN `adapters/inspector-source.ts` + `child-certificate-inspector.ts` (fixture integration): modern ok, legacy ok, wrong password, garbage -> `not-a-certificate`, legacy WITHOUT flag -> `unsupported`; leaf-route fixture test pins the Phase 0.1 choice; fake-runner unit: env lacks `NODE_OPTIONS`, `DEBUG`, `DEBUG_FILE`, argv has no secret, argv is `[--openssl-legacy-provider,-e,source]`.
 - [ ] 4.6 RED/GREEN `adapters/macos-keychain-key-store.ts` (fake `CommandRunner`): `/usr/bin/security -i` with key only on stdin; non-base64 key refused (`^[A-Za-z0-9+/=]{44}$`); exit 44 -> null; read-back verify; reasons `locked|denied|timed-out|failed|verify-mismatch|tool-missing`; key absent from command/args/env.
 - [ ] 4.7 RED/GREEN `adapters/windows-dpapi-key-store.ts` + `dpapi-scripts.ts` (`powershell.exe` from `SystemRoot`, `-EncodedCommand`, wrapped blob `master-key.dpapi`, fixed entropy, key on stdin) and `adapters/linux-secret-tool-key-store.ts` (`secret-tool store/lookup`, exit 1 empty -> null, `tool-missing`). Same assertions.
 - [ ] 4.8 Opt-in `tests/integration/certificate-vault/real-keystore.test.ts` behind `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1`: unique account, round trip, cleanup; skipped by default (assert skip condition).
-- [ ] 4.9 RED/GREEN `adapters/node-tls-load-check.ts`: `tls.createSecureContext` check; legacy pfx without flag -> failure mapped to `legacy-provider-unavailable`.
+- [x] 4.9 RED/GREEN `adapters/node-tls-load-check.ts`: `tls.createSecureContext` check; legacy pfx without flag -> failure mapped to `legacy-provider-unavailable`.
 
 ## Phase 5: script-library assignment (spec: script-library) `[P]`
 
