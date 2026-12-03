@@ -27,8 +27,10 @@ import { createFakeClock } from '../../support/fake-clock.ts';
 import { MemoryRecordingRepository } from '../../support/memory-recording-repository.ts';
 import { clickPayload, domSignal } from '../../support/session-signals.ts';
 
+import { createVaultRig } from '../../support/certificate-vault-rig.ts';
 import {
   type Overrides,
+  certificateDeps,
   collect,
   NODE_PATH,
   NOW,
@@ -271,6 +273,7 @@ describe('src/composition/create-app-services.ts', () => {
             cwd: PACKAGE_ROOT,
             scriptPathOf: () => '/x',
           },
+          ...certificateDeps(createVaultRig()),
         }),
       ).not.toThrow();
     });

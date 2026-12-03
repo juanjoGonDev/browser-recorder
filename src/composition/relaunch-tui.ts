@@ -1,3 +1,4 @@
+import type { VaultFailureDetail } from '../certificate-vault/domain/vault-errors.ts';
 import {
   planLegacyProviderRelaunch,
   relaunchExitCode,
@@ -5,8 +6,9 @@ import {
   type RelaunchPlan,
 } from './legacy-provider-relaunch.ts';
 
-/** The use-time failure kind this notice explains; the vault owns the real type. */
-const LEGACY_PROVIDER_UNAVAILABLE = 'legacy-provider-unavailable';
+/** The use-time failure kind this notice explains. */
+const LEGACY_PROVIDER_UNAVAILABLE: VaultFailureDetail['kind'] =
+  'legacy-provider-unavailable';
 
 const NOTICE_TEXT =
   'The TUI could not restart itself with the OpenSSL legacy provider, so old PKCS#12 files cannot be used. Start it from a Node.js build that includes the provider or re-export the certificate with AES-256.';

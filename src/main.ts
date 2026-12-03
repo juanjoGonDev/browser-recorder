@@ -32,7 +32,11 @@ function runTuiFromProcess(): Promise<number> {
     output: process.stdout,
     process,
     env: process.env,
-    createServices: () => createProductionServices(productionOptions()),
+    createServices: ({ notice }) =>
+      createProductionServices({
+        ...productionOptions(),
+        relaunchNotice: notice,
+      }),
     relaunch: () => relaunchTui({ spawn, process }),
     runSession: runTui,
   });

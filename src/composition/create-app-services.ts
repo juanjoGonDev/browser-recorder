@@ -1,28 +1,31 @@
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
 import { ensureBrowser } from '../environment-setup/application/ensure-browser.ts';
-import { linuxDepsHint } from '../environment-setup/domain/linux-deps-hint.ts';
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../recording-capture/application/ports/monotonic-clock.ts';
-import { startRecording } from '../recording-capture/application/recording-session.ts';
-import type {
-  LiveRecording,
-  StartRecordingRequest,
-} from '../recording-capture/application/recording-session.ts';
-import type { Recording } from '../shared/domain/recording.ts';
+import type { LiveRecording } from '../recording-capture/application/recording-session.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import { validateName } from '../script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../script-library/domain/validate-start-url.ts';
-import type { BrowserChoice } from '../shared/domain/browser-choice.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
 import type { AppServices } from '../tui/application/ports/app-services.ts';
 import type {
   EnvironmentView,
+  LibraryCertificateView,
   LibraryEntryView,
 } from '../tui/domain/app-views.ts';
-import type { LaunchPlan, LaunchPlanner } from './browser-launch-plan.ts';
+import type { LaunchPlanner } from './browser-launch-plan.ts';
 import type { BrowserViews } from './browser-views.ts';
-import { unavailableCertificateServices } from './certificate-app-services.ts';
-import { toLiveRecordingView } from './recording-views.ts';
+import {
+  createCertificateServices,
+  type CertificateServices,
+} from './certificate-app-services.ts';
+import type { CertificateWiring } from './certificate-vault-wiring.ts';
+import { createClientCertificateSource } from './client-certificate-launch.ts';
+import {
+  launchRecording,
+  type RecordingLaunchRequest,
+} from './recording-launch.ts';
+import type { RelaunchNotice } from './relaunch-tui.ts';
 import { launchReplay, type ReplayDeps } from './launch-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
 
@@ -41,6 +44,10 @@ export interface AppServicesDeps {
   readonly browserViews: BrowserViews;
   /** Deletes the profile copies a crashed run left behind. */
   readonly sweepStaleSessions: () => Promise<void>;
+  /** The certificate vault, shared by the TUI services and every launch. */
+  readonly certificates: CertificateWiring;
+  /** Explains a legacy-provider failure after a failed relaunch. */
+  readonly relaunchNotice: RelaunchNotice;
 }
 
 /** `AppServices` plus what the entry point needs when the process is cut short. */
@@ -52,12 +59,9 @@ export interface ComposedServices extends AppServices {
 const INSTALLING_MESSAGE =
   'Chromium is not installed yet; installing it now (one time, about 150 MB)...';
 
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function toEntryView(
   listing: Awaited<ReturnType<LibraryService['list']>>[number],
+  certificate: LibraryCertificateView | undefined,
 ): LibraryEntryView {
   if (listing.kind === 'invalid') return listing;
   const { slug, name, createdAt, durationMs, stepCount, browser } =
@@ -70,25 +74,8 @@ function toEntryView(
     durationMs,
     stepCount,
     browser,
+    ...(certificate === undefined ? {} : { certificate }),
   };
-}
-
-function sessionRequest(
-  draft: Recording,
-  plan: LaunchPlan,
-): StartRecordingRequest {
-  return {
-    name: draft.name,
-    slug: draft.slug,
-    startUrl: draft.startUrl,
-    browser: plan.choice,
-    target: plan.target,
-  };
-}
-
-/** Releasing is cleanup: it must never turn a good run into a failure. */
-function releaseQuietly(plan: LaunchPlan): Promise<void> {
-  return plan.release().catch(() => undefined);
 }
 
 /** Adapts every feature use case to what the TUI asks of `AppServices`. */
@@ -98,22 +85,30 @@ export function createAppServices(deps: AppServicesDeps): ComposedServices {
 
 class Composition {
   private readonly deps: AppServicesDeps;
+  private readonly certificateServices: CertificateServices;
   private active: LiveRecording | null = null;
 
   constructor(deps: AppServicesDeps) {
     this.deps = deps;
+    this.certificateServices = createCertificateServices({
+      vault: deps.certificates.vault,
+      library: deps.library,
+      platform: deps.certificates.platform,
+      vaultFolder: deps.certificates.vaultFolder,
+      now: () => deps.clock.now(),
+    });
     void deps.sweepStaleSessions().catch(() => undefined);
   }
 
   services(): ComposedServices {
     const { library } = this.deps;
-    const vault = unavailableCertificateServices();
+    const vault = this.certificateServices;
     return {
       environment: {
         ensureBrowser: (onLine) => this.ensureBrowser(onLine),
       },
       library: {
-        list: async () => (await library.list()).map(toEntryView),
+        list: () => this.listEntries(),
         load: (slug) => library.load(slug),
         validateName,
         validateStartUrl,
@@ -153,80 +148,46 @@ class Composition {
     );
   }
 
-  private async startRecording(request: {
-    readonly name: string;
-    readonly startUrl: string | null;
-    readonly browser: BrowserChoice;
-  }) {
-    const { library } = this.deps;
-    const draft = await library.createDraft(request.name, request.startUrl);
-    let plan: LaunchPlan | null = null;
-    let live: LiveRecording;
-    try {
-      plan = await this.deps.planner.forRecording(request.browser);
-      live = await this.launch(draft, plan);
-    } catch (error) {
-      if (plan !== null) await releaseQuietly(plan);
-      await library.remove(draft.slug).catch(() => undefined);
-      throw new Error(this.explainLaunchFailure(describe(error)));
-    }
-    return this.present(live, draft, plan);
-  }
-
-  private launch(draft: Recording, plan: LaunchPlan): Promise<LiveRecording> {
-    const { library, launcher, clock, now, isHeadless } = this.deps;
-    return startRecording(
-      {
-        launcher,
-        clock,
-        now,
-        isHeadless,
-        sink: { save: (recording) => library.save(recording) },
-      },
-      sessionRequest(draft, plan),
+  private async listEntries(): Promise<readonly LibraryEntryView[]> {
+    const listings = await this.deps.library.list();
+    const certificates =
+      await this.certificateServices.joinCertificates(listings);
+    return listings.map((listing) =>
+      toEntryView(
+        listing,
+        listing.kind === 'valid'
+          ? certificates.get(listing.summary.slug)
+          : undefined,
+      ),
     );
   }
 
-  private present(live: LiveRecording, draft: Recording, plan: LaunchPlan) {
-    const { library } = this.deps;
+  private async startRecording(request: RecordingLaunchRequest) {
+    const { live, view } = await launchRecording(this.deps, request);
     this.active = live;
     live.subscribe((update) => {
-      if (!update.isClosed) return;
-      if (this.active === live) this.active = null;
-      void releaseQuietly(plan);
+      if (update.isClosed && this.active === live) this.active = null;
     });
-    return toLiveRecordingView(
-      live,
-      {
-        stop: async () => {
-          try {
-            await live.stop();
-          } finally {
-            await releaseQuietly(plan);
-          }
-        },
-        discard: async () => {
-          try {
-            await live.discard();
-            await library.remove(draft.slug);
-          } finally {
-            await releaseQuietly(plan);
-          }
-        },
-      },
-      plan.warnings,
-    );
-  }
-
-  private explainLaunchFailure(message: string): string {
-    const hint = linuxDepsHint(this.deps.platform, message);
-    return hint === null ? message : `${message}\n${hint}`;
+    return view;
   }
 
   private async startReplay(slug: string, timing: ReplayTiming) {
     const { library, replay, isHeadless, planner, installation } = this.deps;
+    const { certificates, relaunchNotice } = this.deps;
     const { live, warnings } = await launchReplay(
-      { library, planner, installation, replay },
+      {
+        library,
+        planner,
+        installation,
+        replay,
+        certificates: createClientCertificateSource({
+          vault: certificates.vault,
+          loadCheck: certificates.loadCheck,
+          platform: certificates.platform,
+          vaultFolder: certificates.vaultFolder,
+          noticeFor: (kind) => relaunchNotice.noticeFor(kind),
+        }),
+      },
       slug,
       { timing, isHeadless },
     );

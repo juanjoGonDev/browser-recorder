@@ -134,8 +134,8 @@ Chain strategy: size-exception
 
 ## Phase 11: composition wiring and end-to-end
 
-- [ ] 11.1 RED/GREEN `composition/certificate-vault-wiring.ts`: keystore per platform (mac/win/linux) with `CommandRunner`; `ProductionOptions.keyStore?` test override in `create-production-services.ts`.
-- [ ] 11.2 RED/GREEN `composition/certificate-app-services.ts`: TUI `certificates` port, `assignCertificate` wiring (vault-validated, expired refused), `suggestedOrigins`, `countAssigned` from valid summaries; library join: ONE `vault.list()` per load, skipped when no row is assigned, failure -> "unknown" cached 30 s (2 s refresh does not respawn helpers; injected clock). Wire into `create-app-services.ts` (near cap: move code out, do not grow).
+- [x] 11.1 RED/GREEN `composition/certificate-vault-wiring.ts`: keystore per platform (mac/win/linux) with `CommandRunner`; `ProductionOptions.keyStore?` test override in `create-production-services.ts`.
+- [x] 11.2 RED/GREEN `composition/certificate-app-services.ts`: TUI `certificates` port, `assignCertificate` wiring (vault-validated, expired refused), `suggestedOrigins`, `countAssigned` from valid summaries; library join: ONE `vault.list()` per load, skipped when no row is assigned, failure -> "unknown" cached 30 s (2 s refresh does not respawn helpers; injected clock). Wire into `create-app-services.ts` (near cap: move code out, do not grow).
 - [ ] 11.3 E2E `tests/e2e/certificate-vault/mtls-replay.test.ts` (headless, memory key store, `https.createServer({requestCert,rejectUnauthorized,ca})`, wrapping spawner adds `NODE_EXTRA_CA_CERTS`): modern and legacy p12 replay via `launchReplay` and `runReplayCommand`; fails without a certificate; process counts (R7); scan argv, env, `recording.json`, `script.mjs`, `vault.json` for passphrase, pfx base64, CN.
 
 ## Phase 12: docs and version

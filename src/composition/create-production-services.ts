@@ -11,6 +11,7 @@ import { createPatchrightBrowserInstallation } from '../environment-setup/adapte
 import { resolvePatchrightCli } from '../environment-setup/adapters/resolve-patchright-cli.ts';
 import { createPerformanceClock } from '../recording-capture/adapters/performance-clock.ts';
 import { createPatchrightBrowserLauncher } from '../recording-capture/adapters/patchright-browser-launcher.ts';
+import type { MasterKeyStore } from '../certificate-vault/application/ports/master-key-store.ts';
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
 import { nodeProcessSpawner } from '../replay/adapters/node-process-spawner.ts';
 import { withScriptCheck } from '../replay/adapters/script-checking-spawner.ts';
@@ -20,6 +21,12 @@ import { generateScript } from '../script-generation/domain/generate-script.ts';
 import type { ReplayCommandServices } from '../cli/application/ports/replay-command-services.ts';
 import { createLaunchPlanner } from './browser-launch-plan.ts';
 import { createBrowserViews } from './browser-views.ts';
+import {
+  createCertificateWiring,
+  type CertificateWiring,
+} from './certificate-vault-wiring.ts';
+import { createClientCertificateSource } from './client-certificate-launch.ts';
+import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
 import { createReplayCommandServices } from './create-replay-command-services.ts';
 import { pathRootsFor } from './path-roots.ts';
@@ -39,6 +46,10 @@ export interface ProductionOptions {
   readonly isHeadless: boolean;
   /** Replaces the Patchright launcher, for tests that need the page. */
   readonly launcher?: BrowserLauncher;
+  /** Replaces the OS keystore, so tests never touch the real one. */
+  readonly keyStore?: MasterKeyStore;
+  /** Set by the TUI after a failed legacy-provider relaunch. */
+  readonly relaunchNotice?: RelaunchNotice;
 }
 
 /** The app's paths, found from one of its own modules and the installed deps. */
@@ -95,6 +106,32 @@ function createBrowserFeatures(
   };
 }
 
+function createProductionCertificates(
+  options: ProductionOptions,
+): CertificateWiring {
+  return createCertificateWiring({
+    platform: process.platform,
+    appDataRoot: options.paths.appDataRoot,
+    home: homedir(),
+    environment: process.env,
+    ...(options.keyStore === undefined ? {} : { keyStore: options.keyStore }),
+  });
+}
+
+function createReplayDeps(
+  paths: AppPaths,
+  repository: { scriptPath(slug: string): string },
+): AppServicesDeps['replay'] {
+  return {
+    spawner: withScriptCheck(nodeProcessSpawner, existsSync),
+    nodePath: process.execPath,
+    cancelGraceMs: CANCEL_GRACE_MS,
+    cwd: paths.packageRoot,
+    scriptPathOf: (slug) => repository.scriptPath(slug),
+    parentEnv: process.env,
+  };
+}
+
 /** Real adapters behind every port: the only place they are put together. */
 export function createProductionDeps(
   options: ProductionOptions,
@@ -126,14 +163,9 @@ export function createProductionDeps(
     installation,
     platform: process.platform,
     isHeadless: options.isHeadless,
-    replay: {
-      spawner: withScriptCheck(nodeProcessSpawner, existsSync),
-      nodePath: process.execPath,
-      cancelGraceMs: CANCEL_GRACE_MS,
-      cwd: paths.packageRoot,
-      scriptPathOf: (slug) => repository.scriptPath(slug),
-      parentEnv: process.env,
-    },
+    replay: createReplayDeps(paths, repository),
+    certificates: createProductionCertificates(options),
+    relaunchNotice: options.relaunchNotice ?? createRelaunchNotice(),
   };
 }
 
@@ -153,6 +185,13 @@ export function createProductionReplayCommandServices(
     planner: deps.planner,
     installation: deps.installation,
     replay: deps.replay,
+    // The command line never relaunches, so it has no notice to append.
+    certificates: createClientCertificateSource({
+      vault: deps.certificates.vault,
+      loadCheck: deps.certificates.loadCheck,
+      platform: deps.certificates.platform,
+      vaultFolder: deps.certificates.vaultFolder,
+    }),
     now: () => deps.clock.now(),
   });
 }
