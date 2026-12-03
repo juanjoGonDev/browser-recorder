@@ -46,8 +46,6 @@ function setup(
   options: {
     summary?: Partial<CertificateSummary>;
     failure?: VaultFailureDetail;
-    loadFailure?: VaultFailureDetail | null;
-    notice?: string | null;
   } = {},
 ) {
   const unlockForUse = vi.fn((): Promise<UnlockedCertificate> =>
@@ -59,15 +57,12 @@ function setup(
         })
       : Promise.reject(new VaultFailure(options.failure)),
   );
-  const check = vi.fn(() => options.loadFailure ?? null);
   const source = createClientCertificateSource({
     vault: { unlockForUse },
-    loadCheck: { check },
     platform: 'darwin',
     vaultFolder: VAULT_FOLDER,
-    noticeFor: () => options.notice ?? null,
   });
-  return { source, unlockForUse, check };
+  return { source, unlockForUse };
 }
 
 async function failureOf(promise: Promise<unknown>): Promise<Error> {
@@ -113,7 +108,7 @@ describe('src/composition/client-certificate-launch.ts', () => {
   });
 
   it('refuses an expired certificate naming the label and the date', async () => {
-    const { source, check } = setup({
+    const { source } = setup({
       summary: {
         status: 'expired',
         daysLeft: -3,
@@ -125,26 +120,6 @@ describe('src/composition/client-certificate-launch.ts', () => {
     expect(error.message).toBe(
       'The certificate "Work cert" expired on 2026-11-30. Import the renewed one and assign it with c in the library.',
     );
-    expect(check).not.toHaveBeenCalled();
-  });
-
-  it('refuses a certificate this Node.js cannot load and appends the relaunch notice', async () => {
-    const { source } = setup({
-      loadFailure: { kind: 'legacy-provider-unavailable' },
-      notice: 'The relaunch failed.',
-    });
-    const error = await failureOf(source.handoffFor(ASSIGNED));
-    expect(error.message).toBe(
-      'The certificate "Work cert" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. Re-export it with AES-256 or use a Node.js build that includes the legacy provider. The relaunch failed.',
-    );
-  });
-
-  it('keeps the legacy text bare when there is no relaunch notice', async () => {
-    const { source } = setup({
-      loadFailure: { kind: 'legacy-provider-unavailable' },
-    });
-    const error = await failureOf(source.handoffFor(ASSIGNED));
-    expect(error.message).not.toContain('relaunch');
   });
 
   it.each([
@@ -178,7 +153,6 @@ describe('src/composition/client-certificate-launch.ts', () => {
     const unlockForUse = vi.fn(() => Promise.reject(boom));
     const source = createClientCertificateSource({
       vault: { unlockForUse },
-      loadCheck: { check: () => null },
       platform: 'linux',
       vaultFolder: VAULT_FOLDER,
     });

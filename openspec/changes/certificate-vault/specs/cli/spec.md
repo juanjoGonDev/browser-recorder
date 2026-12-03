@@ -4,7 +4,7 @@
 
 ### Requirement: Certificate error output
 
-When `browser-recorder replay <name|slug>` fails with `certificate-missing`, `certificate-expired`, `vault-unreadable`, `key-missing`, `keystore-unavailable` or `legacy-provider-unavailable`, the CLI MUST print one secret-free message to stderr, nothing to stdout, and exit 1. The message MUST name the certificate label when known and the recovery action (reassign, re-import or unlock the keystore). It MUST NOT contain passwords, key material or the certificate's source file path; it MAY name the vault folder. No replay script child MUST be spawned.
+When `browser-recorder replay <name|slug>` fails with `certificate-missing`, `certificate-expired`, `vault-unreadable`, `key-missing` or `keystore-unavailable`, the CLI MUST print one secret-free message to stderr, nothing to stdout, and exit 1. The message MUST name the certificate label when known and the recovery action (reassign, re-import or unlock the keystore). It MUST NOT contain passwords, key material or the certificate's source file path; it MAY name the vault folder. No replay script child MUST be spawned.
 
 #### Scenario: Expired
 - GIVEN a recording whose certificate is expired

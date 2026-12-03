@@ -1,5 +1,4 @@
 import type { CertificateVault } from '../certificate-vault/application/certificate-vault.ts';
-import type { TlsLoadCheck } from '../certificate-vault/application/ports/tls-load-check.ts';
 import {
   isVaultFailure,
   type VaultFailureDetail,
@@ -18,11 +17,8 @@ import {
 
 export interface ClientCertificateLaunchDeps {
   readonly vault: Pick<CertificateVault, 'unlockForUse'>;
-  readonly loadCheck: TlsLoadCheck;
   readonly platform: string;
   readonly vaultFolder: string;
-  /** A notice to append for a failure kind; the CLI never relaunches, so it passes none. */
-  readonly noticeFor?: (failureKind: string) => string | null;
 }
 
 /** A typed use failure whose message is already secret-free and one line. */
@@ -49,12 +45,10 @@ function refuse(
   failure: VaultFailureDetail,
   context: Partial<MessageContext>,
 ): CertificateUseError {
-  const relaunchNotice = deps.noticeFor?.(failure.kind) ?? undefined;
   const text = describeVaultFailure(failure, {
     platform: deps.platform,
     vaultFolder: deps.vaultFolder,
     ...context,
-    ...(relaunchNotice === undefined ? {} : { relaunchNotice }),
   });
   return new CertificateUseError(failure, text);
 }
@@ -93,8 +87,6 @@ async function prepare(
       },
     );
   }
-  const loadFailure = deps.loadCheck.check(pfxBase64, passphrase);
-  if (loadFailure !== null) throw refuse(deps, loadFailure, { label });
   const isExpiringSoon = summary.status === 'expiring-soon';
   return {
     handoff: { label, pfxBase64, passphrase, origins: assignment.origins },
@@ -104,7 +96,11 @@ async function prepare(
   };
 }
 
-/** Unlocks the assigned certificate for a launch; unassigned recordings never touch the vault. */
+/**
+ * Unlocks the assigned certificate for a replay. It never loads the file in
+ * this process: the replay child has the legacy provider and its own pre-check
+ * reports an unloadable certificate. Unassigned recordings never open the vault.
+ */
 export function createClientCertificateSource(
   deps: ClientCertificateLaunchDeps,
 ): ClientCertificateSource {

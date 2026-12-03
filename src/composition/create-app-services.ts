@@ -173,7 +173,7 @@ class Composition {
 
   private async startReplay(slug: string, timing: ReplayTiming) {
     const { library, replay, isHeadless, planner, installation } = this.deps;
-    const { certificates, relaunchNotice } = this.deps;
+    const { certificates } = this.deps;
     const { live, warnings } = await launchReplay(
       {
         library,
@@ -182,10 +182,8 @@ class Composition {
         replay,
         certificates: createClientCertificateSource({
           vault: certificates.vault,
-          loadCheck: certificates.loadCheck,
           platform: certificates.platform,
           vaultFolder: certificates.vaultFolder,
-          noticeFor: (kind) => relaunchNotice.noticeFor(kind),
         }),
       },
       slug,

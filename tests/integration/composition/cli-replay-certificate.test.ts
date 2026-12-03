@@ -9,7 +9,6 @@ import { createClientCertificateSource } from '../../../src/composition/client-c
 import { createReplayCommandServices } from '../../../src/composition/create-replay-command-services.ts';
 import { generateScript } from '../../../src/script-generation/domain/generate-script.ts';
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
-import type { VaultFailureDetail } from '../../../src/certificate-vault/domain/vault-errors.ts';
 import {
   BRAVE_INSTALLED,
   BUNDLED_INSTALLED,
@@ -40,7 +39,6 @@ const EVENTS = [
 interface SetupOptions {
   readonly validTo: string;
   readonly isAssigned?: boolean;
-  readonly loadFailure?: VaultFailureDetail | null;
 }
 
 async function setup(options: SetupOptions) {
@@ -99,7 +97,6 @@ async function setup(options: SetupOptions) {
     certificates: createClientCertificateSource({
       // A second instance: the importing one caches the key it just created.
       vault: rig.build(),
-      loadCheck: { check: () => options.loadFailure ?? null },
       platform,
       vaultFolder: VAULT_FOLDER,
     }),
@@ -196,18 +193,6 @@ describe('browser-recorder replay with a client certificate', () => {
     const { output, exitCode } = await replayToRefusal(rig);
     expect(exitCode).toBe(1);
     expect(output.stderr()).toContain('Secret Service');
-    expect(rig.spawner.children).toHaveLength(0);
-  });
-
-  it('reports a missing OpenSSL legacy provider without any relaunch notice', async () => {
-    const rig = await setup({
-      validTo: VALID,
-      loadFailure: { kind: 'legacy-provider-unavailable' },
-    });
-    const { output, exitCode } = await replayToRefusal(rig);
-    expect(exitCode).toBe(1);
-    expect(output.stderr()).toContain('legacy provider');
-    expect(output.stderr()).not.toMatch(/relaunch/iu);
     expect(rig.spawner.children).toHaveLength(0);
   });
 

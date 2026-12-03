@@ -12,6 +12,7 @@ import { resolvePatchrightCli } from '../environment-setup/adapters/resolve-patc
 import { createPerformanceClock } from '../recording-capture/adapters/performance-clock.ts';
 import { createPatchrightBrowserLauncher } from '../recording-capture/adapters/patchright-browser-launcher.ts';
 import type { MasterKeyStore } from '../certificate-vault/application/ports/master-key-store.ts';
+import type { ProcessSpawner } from '../replay/application/ports/process-spawner.ts';
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
 import { nodeProcessSpawner } from '../replay/adapters/node-process-spawner.ts';
 import { withScriptCheck } from '../replay/adapters/script-checking-spawner.ts';
@@ -48,6 +49,8 @@ export interface ProductionOptions {
   readonly launcher?: BrowserLauncher;
   /** Replaces the OS keystore, so tests never touch the real one. */
   readonly keyStore?: MasterKeyStore;
+  /** Replaces the replay child spawner, so tests never run a real script. */
+  readonly spawner?: ProcessSpawner;
   /** Set by the TUI after a failed legacy-provider relaunch. */
   readonly relaunchNotice?: RelaunchNotice;
 }
@@ -119,11 +122,12 @@ function createProductionCertificates(
 }
 
 function createReplayDeps(
-  paths: AppPaths,
+  options: ProductionOptions,
   repository: { scriptPath(slug: string): string },
 ): AppServicesDeps['replay'] {
+  const { paths } = options;
   return {
-    spawner: withScriptCheck(nodeProcessSpawner, existsSync),
+    spawner: options.spawner ?? withScriptCheck(nodeProcessSpawner, existsSync),
     nodePath: process.execPath,
     cancelGraceMs: CANCEL_GRACE_MS,
     cwd: paths.packageRoot,
@@ -163,7 +167,7 @@ export function createProductionDeps(
     installation,
     platform: process.platform,
     isHeadless: options.isHeadless,
-    replay: createReplayDeps(paths, repository),
+    replay: createReplayDeps(options, repository),
     certificates: createProductionCertificates(options),
     relaunchNotice: options.relaunchNotice ?? createRelaunchNotice(),
   };
@@ -185,10 +189,9 @@ export function createProductionReplayCommandServices(
     planner: deps.planner,
     installation: deps.installation,
     replay: deps.replay,
-    // The command line never relaunches, so it has no notice to append.
+    // Neither replay path loads the file in-process: the child has the legacy provider.
     certificates: createClientCertificateSource({
       vault: deps.certificates.vault,
-      loadCheck: deps.certificates.loadCheck,
       platform: deps.certificates.platform,
       vaultFolder: deps.certificates.vaultFolder,
     }),

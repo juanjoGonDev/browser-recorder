@@ -23,7 +23,7 @@ When the recording has a certificate assignment, the replay MUST spawn the scrip
 
 ### Requirement: Certificate fail-fast before spawn
 
-Before spawning, the replay MUST resolve the assigned certificate and MUST fail without spawning the replay script child when the certificate is missing from the vault, expired, or when the vault, key, keystore or legacy provider is unusable. The failure MUST be one of `certificate-missing`, `certificate-expired`, `vault-unreadable`, `key-missing`, `keystore-unavailable`, `legacy-provider-unavailable`, carry the certificate label when known and contain no secret. A certificate expiring within 30 days MUST NOT block replay. Keystore helper processes are allowed during resolution.
+Before spawning, the replay MUST resolve the assigned certificate and MUST fail without spawning the replay script child when the certificate is missing from the vault, expired, or when the vault, key or keystore is unusable. The failure MUST be one of `certificate-missing`, `certificate-expired`, `vault-unreadable`, `key-missing`, `keystore-unavailable`, carry the certificate label when known and contain no secret. A certificate expiring within 30 days MUST NOT block replay. Keystore helper processes are allowed during resolution.
 
 #### Scenario: Missing after deletion
 - GIVEN a recording assigned to a certificate that was deleted
@@ -53,7 +53,7 @@ Before spawning, the replay MUST resolve the assigned certificate and MUST fail 
 #### Scenario: Legacy provider unavailable
 - GIVEN the legacy provider cannot be enabled for the child
 - WHEN replayed
-- THEN the result is failed with `legacy-provider-unavailable` and no replay script child is spawned
+- THEN the replay never loads the certificate in its own process; the child's pre-check fails fast before any browser exists with the legacy-provider-unavailable text naming the label, and the replay fails with exit 1
 
 #### Scenario: Expiring soon proceeds
 - GIVEN a certificate expiring in 10 days

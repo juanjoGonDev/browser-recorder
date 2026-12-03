@@ -176,23 +176,16 @@ describe('mutual-TLS replay with a vault certificate (headless, memory key store
       ...deps.replay,
       spawner: recordingSpawner(deps.replay.spawner),
     };
-    // This worker has no legacy provider; the replay child that really opens the
-    // certificate is started with it, so only the parent pre-check is stood in.
-    const certificates = {
-      ...deps.certificates,
-      loadCheck: { check: () => null },
-    };
-    services = createAppServices({ ...deps, replay, certificates });
+    services = createAppServices({ ...deps, replay });
     cliServices = createReplayCommandServices({
       library: deps.library,
       planner: deps.planner,
       installation: deps.installation,
       replay,
       certificates: createClientCertificateSource({
-        vault: certificates.vault,
-        loadCheck: certificates.loadCheck,
-        platform: certificates.platform,
-        vaultFolder: certificates.vaultFolder,
+        vault: deps.certificates.vault,
+        platform: deps.certificates.platform,
+        vaultFolder: deps.certificates.vaultFolder,
       }),
       now: () => deps.clock.now(),
     });
