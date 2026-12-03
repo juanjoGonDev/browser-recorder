@@ -248,7 +248,8 @@ after a failed save or a discard.
   starts with its stored origins, then any requested origin not already there.
   Nothing is saved until you press `Enter`.
 - **Limits**: only a required client certificate is detected; a site that asks
-  for one optionally stays silent. Headed mode and Brave may show an OS
+  for one optionally stays silent, and so does a server that resets the
+  connection instead of sending the TLS client-certificate alert. Headed mode and Brave may show an OS
   certificate picker instead of failing, so detection is best effort there.
   Failures from service workers are assumed to be reported but are not covered
   by a test.

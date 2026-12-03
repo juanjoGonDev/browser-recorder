@@ -66,8 +66,8 @@ export function certificateRequestNotice(origins: readonly string[]): string | n
 | recording-capture | `domain/certificate-requests.ts` | `application/ports/browser-launcher.ts`, `application/session-timeline.ts`, `application/recording-session.ts`, `adapters/patchright-browser-session.ts` |
 | script-library | `domain/parse-certificate-requests.ts`, `domain/suggest-certificate-origins.ts` | `domain/parse-recording.ts` |
 | composition | `saved-certificate-requests.ts` | `recording-certificate.ts`, `recording-launch.ts`, `recording-views.ts`, `certificate-app-services.ts` |
-| tui | `domain/certificate-request-notice.ts` | `domain/{app-views,app-state,app-action,app-reducer,reduce-library,certificate-picker}.ts`, `application/{recording-flow,certificate-assign-flow,tui-controller,ports/app-services}.ts`, `render/warning-lines.ts`, `render/screens/library-screen.ts` |
-| tests | `tests/support/mtls-server.ts` (moved out of the mTLS e2e) | `tests/support/{session-signals,session-rig,fake-app-services,persistent-context}.ts`, `tests/unit/recording-capture/{signal-hub,session-timeline}.test.ts` (`PageSignal` typing), `tests/unit/shared/contract-types.test.ts` |
+| tui | `domain/certificate-request-notice.ts` | `domain/{app-views,app-state,app-action,app-reducer,reduce-library,certificate-picker}.ts`, `application/{recording-flow,certificate-assign-flow,tui-controller}.ts`, `render/warning-lines.ts`, `render/screens/library-screen.ts` |
+| tests | `tests/support/mtls-server.ts` (moved out of the mTLS e2e) | `tests/support/{session-signals,fake-app-services,persistent-context}.ts`, `tests/unit/recording-capture/{signal-hub,session-timeline}.test.ts` (`PageSignal` typing), `tests/unit/shared/contract-types.test.ts` |
 | docs | — | `README.md` |
 
 The contract types (shared, ports, `app-views`, `app-state` and `app-action`) land first, in a commit of their own.

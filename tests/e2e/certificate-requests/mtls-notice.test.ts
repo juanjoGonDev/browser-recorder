@@ -55,7 +55,7 @@ describe('client certificate request notice against a mutual-TLS server (headles
     readFileSync(path.join(scratch, slug, 'recording.json'), 'utf8');
 
   beforeAll(async () => {
-    mtls = await startMtlsServer();
+    mtls = await startMtlsServer({ maxVersion: 'TLSv1.2' });
     plain = await startPlainTlsServer();
     scratch = createScratchDir('mtls-notice-');
     services = createAppServices(
@@ -109,8 +109,9 @@ describe('client certificate request notice against a mutual-TLS server (headles
       browser: BUNDLED_CHOICE,
     });
     const page = browsers.at(-1)?.context.pages().at(0);
-    await page?.waitForLoadState('load');
-    await page?.waitForTimeout(500);
+    if (page === undefined) throw new Error('the recording opened no page');
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(500);
     await expect(live.stop()).resolves.toEqual({ certificateRequests: [] });
     expect(fileOf('plain-site')).not.toContain('certificateRequests');
   });

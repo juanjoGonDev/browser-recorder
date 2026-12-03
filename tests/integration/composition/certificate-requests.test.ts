@@ -32,6 +32,7 @@ describe('src/composition/recording-launch.ts certificate requests', () => {
     const rig = setup({ isHeadless: true });
     const { live, session } = await begin(rig);
     const updates = collect(live);
+    session?.emit(domSignal(START_MS + 10, clickPayload()));
     session?.emit(request('https://secure.test'));
     session?.emit(request('https://secure.test'));
     session?.emit(request('https://other.test'));
@@ -43,11 +44,11 @@ describe('src/composition/recording-launch.ts certificate requests', () => {
       isClosed: true,
       certificateRequests: expected,
     });
-    expect(
-      updates
-        .slice(0, -1)
-        .every((update) => update.certificateRequests.length === 0),
-    ).toBe(true);
+    const earlier = updates.slice(0, -1);
+    expect(earlier.length).toBeGreaterThan(0);
+    expect(earlier.map((update) => update.certificateRequests)).toEqual(
+      earlier.map(() => []),
+    );
   });
 
   it('reports the origins on the closing update when the browser is closed', async () => {
