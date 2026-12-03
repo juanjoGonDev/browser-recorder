@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createCommandRunner } from '../../../src/certificate-vault/adapters/command-runner.ts';
 import { createNodeTlsLoadCheck } from '../../../src/certificate-vault/adapters/node-tls-load-check.ts';
@@ -9,10 +10,22 @@ const fixture = (name: string): string =>
     resolve(import.meta.dirname, '../../fixtures/certificates', name),
   ).toString('base64');
 
-const adapterPath = resolve(
-  import.meta.dirname,
-  '../../../src/certificate-vault/adapters/node-tls-load-check.ts',
-);
+// A file URL: Windows cannot import an absolute drive path.
+const adapterUrl = pathToFileURL(
+  resolve(
+    import.meta.dirname,
+    '../../../src/certificate-vault/adapters/node-tls-load-check.ts',
+  ),
+).href;
+
+// Fixed code: the adapter, container and passphrase arrive as JSON on stdin.
+const CHILD_PROGRAM = `let input = '';
+process.stdin.on('data', (chunk) => { input += chunk; });
+process.stdin.on('end', async () => {
+  const { url, pfx, passphrase } = JSON.parse(input);
+  const adapter = await import(url);
+  process.stdout.write(JSON.stringify(adapter.createNodeTlsLoadCheck().check(pfx, passphrase)));
+});`;
 
 const isLegacyProviderEnabled =
   process.execArgv.includes('--openssl-legacy-provider') ||
@@ -24,7 +37,6 @@ async function checkInChild(
   file: string,
   passphrase: string,
 ): Promise<unknown> {
-  const program = `import(${JSON.stringify(adapterPath)}).then((m) => { process.stdout.write(JSON.stringify(m.createNodeTlsLoadCheck().check(${JSON.stringify(fixture(file))}, ${JSON.stringify(passphrase)}))); });`;
   const outcome = await createCommandRunner().run({
     command: process.execPath,
     args: [
@@ -32,9 +44,10 @@ async function checkInChild(
       '--experimental-strip-types',
       '--no-warnings',
       '-e',
-      program,
+      CHILD_PROGRAM,
     ],
     env: { PATH: process.env['PATH'] ?? '' },
+    stdin: JSON.stringify({ url: adapterUrl, pfx: fixture(file), passphrase }),
     timeoutMs: 20_000,
   });
   if (outcome.kind !== 'exited') throw new Error(outcome.kind);

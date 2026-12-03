@@ -52,7 +52,9 @@ describe('src/composition/certificate-vault-wiring.ts', () => {
       environment: {},
       keyStore: createMemoryKeyStore(),
     });
-    expect(wiring.vaultFolder).toBe('/data/browser-recorder/certificates');
+    expect(wiring.vaultFolder).toBe(
+      path.join('/data/browser-recorder', 'certificates'),
+    );
     expect(wiring.platform).toBe('linux');
   });
 
