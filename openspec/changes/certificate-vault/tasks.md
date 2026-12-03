@@ -130,7 +130,7 @@ Chain strategy: size-exception
 - [x] 10.6 RED/GREEN `domain/certificate-picker.ts` + `application/certificate-assign-flow.ts` + `library-flow.ts` + keymap `c`: rows "No certificate" first, statuses, origins field prefilled from stored or `suggestedOrigins`; assign, edit, unassign; invalid/empty/33 origins and expired inline errors with nothing saved; stale assignment preselects "No certificate" with notice; `c` no-op on an empty library; Esc no change.
 - [x] 10.7 RED/GREEN `render/screens/library-certificate-assign.ts`, `certificate-picker-lines.ts`, `library-screen.ts`: picker and origins rendering, `c` hint, row marker (label + status, warning for missing/expired, "certificate status unknown").
 - [x] 10.8 RED/GREEN `tui/application/recording-flow.ts`, `domain/reduce-form.ts`, `render/screens/new-recording-screen.ts`: certificate picker after browser/profile (default none), origins prefilled with start-URL https origin (empty if blank/non-https), expired refused on confirm, empty origins error, start passes `certificate`. Existing new-recording tests untouched.
-- [ ] 10.9 RED/GREEN TUI certificate failure display: replay/recording failure kinds shown as a visible secret-free message and the library stays usable (expired-on-replay scenario).
+- [x] 10.9 RED/GREEN TUI certificate failure display: replay/recording failure kinds shown as a visible secret-free message and the library stays usable (expired-on-replay scenario).
 
 ## Phase 11: composition wiring and end-to-end
 

@@ -4,9 +4,11 @@ import {
   type CertificateAssignment,
   type OriginsError,
 } from '../../shared/domain/certificate-assignment.ts';
-import type { TextField } from './app-state.ts';
+import type { CertificatePicker } from './app-state.ts';
 import type { CertificateView, LibraryCertificateView } from './app-views.ts';
 import { emptyField } from './text-input.ts';
+
+export type { CertificatePicker } from './app-state.ts';
 
 export const NO_CERTIFICATE_LABEL = 'No certificate';
 export const STALE_ASSIGNMENT_NOTICE =
@@ -18,17 +20,6 @@ const ORIGIN_MESSAGES: Readonly<Record<OriginsError, string>> = {
   'not-https': 'Origins must use https.',
   'too-many': 'At most 32 origins are allowed.',
 };
-
-/**
- * "No certificate" plus the stored certificates as one cycle field, and the
- * origins the choice applies to. Shared by the library action and the form.
- */
-export interface CertificatePicker {
-  readonly certificates: readonly CertificateView[];
-  /** 0 is "No certificate"; `n` is `certificates[n - 1]`. */
-  readonly certificateIndex: number;
-  readonly origins: TextField;
-}
 
 export type AssignmentOutcome =
   | {

@@ -249,4 +249,16 @@ describe('src/tui/render/screens/certificate-import-form.ts', () => {
     );
     expect(textOf(view)).not.toContain('12345678Z');
   });
+
+  it('wraps a long inline error whole instead of clipping it', () => {
+    const message =
+      'There is no usable OS keystore on this system, so the certificate cannot be stored safely.';
+    const view = renderCertificatesScreen(
+      { ...source(''), error: message },
+      plainContext(),
+    );
+    const text = textOf(view).replaceAll(/\s+/gu, ' ');
+    expect(text).toContain(message);
+    expect(text).not.toContain('…');
+  });
 });

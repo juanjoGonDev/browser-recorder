@@ -7,7 +7,7 @@ import {
   certificatePickerLines,
   type PickerFocus,
 } from './certificate-picker-lines.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { indentedErrorLines, wrappedErrorLines } from './wrapped-error.ts';
 
 const FIELD_INDENT = 4;
 const URL_HELP = 'Leave the URL empty to start on a blank page.';
@@ -47,7 +47,9 @@ export function renderNewRecordingScreen(
   context: RenderContext,
 ): ScreenView {
   const { style } = context;
-  const long = wrappedErrorLines(screen.error, context.width - 2, context);
+  const hasLongError =
+    screen.error !== null &&
+    wrappedErrorLines(screen.error, context.width - 2, context).length > 0;
   const message =
     screen.error === null
       ? style.muted(URL_HELP)
@@ -65,9 +67,9 @@ export function renderNewRecordingScreen(
       ...renderPickers(screen, screen.focus, context),
       ...certificatePickerLines(screen, certificateFocus(screen), context),
       '',
-      ...(long.length === 0
-        ? [`  ${message}`]
-        : long.map((line) => `  ${line}`)),
+      ...(hasLongError
+        ? indentedErrorLines(screen.error, 2, context)
+        : [`  ${message}`]),
     ],
     hints: hintsFor(screen),
   };

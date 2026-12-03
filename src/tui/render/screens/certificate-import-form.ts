@@ -12,7 +12,7 @@ import {
 import { renderField } from '../field-view.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { indentedErrorLines } from './wrapped-error.ts';
 
 const FIELD_INDENT = 4;
 const PREVIEW_TITLE_WIDTH = 12;
@@ -63,7 +63,7 @@ function messageLines(
   context: RenderContext,
 ): string[] {
   if (error === null) return [`  ${context.style.muted(help)}`];
-  return wrappedErrorLines(error, 0, context).map((line) => `  ${line}`);
+  return indentedErrorLines(error, 2, context);
 }
 
 function sourceView(

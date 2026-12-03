@@ -26,3 +26,18 @@ export function wrappedErrorLines(
         : `${CONTINUATION_INDENT}${style.danger(line)}`,
   );
 }
+
+/**
+ * An error always wrapped (never kept inline) and indented by `indent` cells;
+ * the wrap leaves room for the indent so no line is clipped.
+ */
+export function indentedErrorLines(
+  message: string | null,
+  indent: number,
+  context: RenderContext,
+): string[] {
+  const narrowed = { ...context, width: context.width - indent };
+  return wrappedErrorLines(message, 0, narrowed).map(
+    (line) => `${' '.repeat(indent)}${line}`,
+  );
+}

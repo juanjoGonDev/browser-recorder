@@ -18,7 +18,7 @@ import { listRowsOf } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { wrapText } from '../wrap-text.ts';
 import { renderImportForm } from './certificate-import-form.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { indentedErrorLines, wrappedErrorLines } from './wrapped-error.ts';
 
 const MARKER_WIDTH = 2;
 const EXPIRY_WIDTH = 10;
@@ -154,12 +154,12 @@ function hintsFor(mode: CertificatesMode): KeyHint[] {
 
 function emptyBody(screen: CertificatesScreen, context: RenderContext) {
   const { style } = context;
-  const error = wrappedErrorLines(screen.error, 0, context);
+  const error = indentedErrorLines(screen.error, 2, context);
   return [
     '',
     `  ${style.bold('No certificates yet.')}`,
     `  Press ${style.accent('i')} to import a .p12 or .pfx file.`,
-    ...(error.length === 0 ? [] : ['', ...error.map((line) => `  ${line}`)]),
+    ...(error.length === 0 ? [] : ['', ...error]),
   ];
 }
 

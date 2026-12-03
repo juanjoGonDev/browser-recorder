@@ -3,7 +3,6 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
-import type { CertificatePicker } from './certificate-picker.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
@@ -38,6 +37,17 @@ export interface SetupScreen {
 export interface MainMenuScreen {
   readonly kind: 'main-menu';
   readonly selected: number;
+}
+
+/**
+ * "No certificate" plus the stored certificates as one cycle field, and the
+ * origins the choice applies to. Shared by the library action and the form.
+ */
+export interface CertificatePicker {
+  readonly certificates: readonly CertificateView[];
+  /** 0 is "No certificate"; `n` is `certificates[n - 1]`. */
+  readonly certificateIndex: number;
+  readonly origins: TextField;
 }
 
 /** Every field of the new-recording form that can hold the cursor. */
