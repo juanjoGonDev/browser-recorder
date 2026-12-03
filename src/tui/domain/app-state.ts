@@ -3,7 +3,13 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
-import type { DialogView, LibraryEntryView, ReplayView } from './app-views.ts';
+import type {
+  CertificatePreviewView,
+  CertificateView,
+  DialogView,
+  LibraryEntryView,
+  ReplayView,
+} from './app-views.ts';
 
 /** A single-line editable field. `cursor` is an index into `value`. */
 export interface TextField {
@@ -83,6 +89,47 @@ export interface LibraryScreen {
   readonly timing: ReplayTiming;
 }
 
+/** Import step 1: where the file is and its password (never rendered). */
+export interface ImportSourceMode {
+  readonly kind: 'import-source';
+  readonly path: TextField;
+  readonly password: TextField;
+  readonly focus: 'path' | 'password';
+}
+
+/** Import step 2: the inspected file is held by token, never by password. */
+export interface ImportLabelMode {
+  readonly kind: 'import-label';
+  readonly token: string;
+  readonly label: TextField;
+  readonly preview: CertificatePreviewView;
+}
+
+export type CertificatesMode =
+  | { readonly kind: 'browse' }
+  | ImportSourceMode
+  | ImportLabelMode
+  | {
+      readonly kind: 'rename';
+      readonly id: string;
+      readonly field: TextField;
+    }
+  | {
+      readonly kind: 'confirm-delete';
+      readonly id: string;
+      readonly label: string;
+      /** How many recordings use the certificate. */
+      readonly assignedCount: number;
+    };
+
+export interface CertificatesScreen {
+  readonly kind: 'certificates';
+  readonly entries: readonly CertificateView[];
+  readonly cursor: ListCursor;
+  readonly mode: CertificatesMode;
+  readonly error: string | null;
+}
+
 export interface TimelineScreen {
   readonly kind: 'timeline';
   readonly recording: Recording;
@@ -108,6 +155,7 @@ export type Screen =
   | NewRecordingScreen
   | RecordingScreen
   | LibraryScreen
+  | CertificatesScreen
   | TimelineScreen
   | ReplayScreen;
 

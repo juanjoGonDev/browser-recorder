@@ -1,5 +1,5 @@
 import { BROWSER_REQUIRED_REASON } from '../domain/browser-required.ts';
-import type { Intent } from '../domain/intent.ts';
+import type { Intent, MenuTarget } from '../domain/intent.ts';
 import { keymap } from '../domain/keymap.ts';
 import { MAIN_MENU_ITEMS } from '../domain/main-menu-items.ts';
 import type { AppStore } from './app-store.ts';
@@ -9,6 +9,11 @@ import {
   type ControllerDeps,
 } from './controller-deps.ts';
 import type { Handlers } from './intent-handlers.ts';
+import { certificateHandlers } from './certificate-intents.ts';
+import {
+  createCertificatesFlow,
+  type CertificatesFlow,
+} from './certificates-flow.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
@@ -42,6 +47,7 @@ class IntentController implements TuiController {
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
+  private readonly certificates: CertificatesFlow;
   private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
@@ -50,8 +56,10 @@ class IntentController implements TuiController {
     this.library = createLibraryFlow(deps);
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
+    this.certificates = createCertificatesFlow(deps);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
+      certificates: this.certificates,
       recording: this.recording,
     });
     this.handlers = this.buildHandlers();
@@ -135,6 +143,7 @@ class IntentController implements TuiController {
 
   private async shutdown(): Promise<void> {
     try {
+      this.certificates.discardPending();
       await this.recording.stop();
       await this.replay.cancel();
     } finally {
@@ -142,10 +151,10 @@ class IntentController implements TuiController {
     }
   }
 
-  private open(
-    target: 'main-menu' | 'library' | 'new-recording',
-  ): Promise<void> | undefined {
+  private open(target: MenuTarget): Promise<void> | undefined {
+    this.certificates.discardPending();
     if (target === 'library') return this.library.show();
+    if (target === 'certificates') return this.certificates.show();
     if (target === 'new-recording' && !this.isBrowserAvailable()) {
       this.explainBrowserRequired();
       return undefined;
@@ -242,6 +251,7 @@ class IntentController implements TuiController {
   > {
     const { store } = this.deps;
     return {
+      ...certificateHandlers(store, this.certificates),
       'stop-recording': () => this.recording.stop(),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
@@ -259,9 +269,6 @@ class IntentController implements TuiController {
       'show-timeline': () => this.library.showTimeline(),
       'begin-rename': () => {
         store.dispatch({ type: 'begin-rename' });
-      },
-      'begin-delete': () => {
-        store.dispatch({ type: 'begin-delete' });
       },
       'begin-browser-change': () => {
         this.library.beginBrowserChange();

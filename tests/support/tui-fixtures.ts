@@ -3,7 +3,9 @@ import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts'
 import type { NewRecordingScreen } from '../../src/tui/domain/app-state.ts';
 import type {
   BrowserOptionView,
+  CertificateView,
   LibraryEntryView,
+  PendingImportView,
 } from '../../src/tui/domain/app-views.ts';
 import { emptyField } from '../../src/tui/domain/text-input.ts';
 import {
@@ -142,3 +144,32 @@ export const BROWSER_VIEWS: readonly BrowserOptionView[] = [
     ],
   },
 ];
+
+/** A stored certificate; override only what a test cares about. */
+export function certificateView(
+  id: string,
+  label = id,
+  overrides: Partial<CertificateView> = {},
+): CertificateView {
+  return {
+    id,
+    label,
+    commonName: `${label} CN`,
+    validTo: '2027-10-05T00:00:00.000Z',
+    status: 'valid',
+    daysLeft: 300,
+    ...overrides,
+  };
+}
+
+/** What import step 1 returns unless a test overrides it. */
+export const PENDING_IMPORT: PendingImportView = {
+  token: 'token-1',
+  suggestedLabel: 'ANA GARCIA LOPEZ',
+  preview: {
+    commonName: 'ANA GARCIA LOPEZ',
+    validTo: '2027-10-05T00:00:00.000Z',
+    status: 'valid',
+    daysLeft: 300,
+  },
+};

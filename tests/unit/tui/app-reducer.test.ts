@@ -218,8 +218,9 @@ describe('src/tui/domain/app-reducer.ts', () => {
           { type: 'move-selection', delta: 1 },
           { type: 'move-selection', delta: 1 },
           { type: 'move-selection', delta: 1 },
+          { type: 'move-selection', delta: 1 },
         ).screen,
-      ).toEqual({ kind: 'main-menu', selected: 2 });
+      ).toEqual({ kind: 'main-menu', selected: 3 });
     });
 
     it('navigates to a blank form, the library and back to the menu', () => {

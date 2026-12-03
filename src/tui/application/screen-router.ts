@@ -1,8 +1,10 @@
 import type { AppStore } from './app-store.ts';
+import type { CertificatesFlow } from './certificates-flow.ts';
 import type { LibraryFlow } from './library-flow.ts';
 import type { RecordingFlow } from './recording-flow.ts';
 
 export interface ScreenFlows {
+  readonly certificates: CertificatesFlow;
   readonly library: LibraryFlow;
   readonly recording: RecordingFlow;
 }
@@ -22,35 +24,55 @@ export function createScreenRouter(
   store: AppStore,
   flows: ScreenFlows,
 ): ScreenRouter {
-  return {
-    async submit() {
-      const { kind } = store.getState().screen;
-      if (kind === 'new-recording') await flows.recording.submitForm();
-      else if (kind === 'library') await flows.library.submit();
-    },
-    cancel() {
-      const { kind } = store.getState().screen;
-      if (kind === 'new-recording') {
-        store.dispatch({ type: 'navigate', target: 'main-menu' });
-      } else if (kind === 'library') {
-        store.dispatch({ type: 'cancel-mode' });
-      } else {
-        return flows.library.show();
-      }
-      return undefined;
-    },
-    async answerConfirm(isYes) {
-      const { kind } = store.getState().screen;
-      if (kind === 'recording') await flows.recording.answerDiscard(isYes);
-      else await flows.library.answerDelete(isYes);
-    },
-    report(message) {
-      const { kind } = store.getState().screen;
-      if (kind === 'new-recording') {
-        store.dispatch({ type: 'form-error', message });
-      } else if (kind === 'library') {
-        store.dispatch({ type: 'library-error', message });
-      }
-    },
-  };
+  return new StoreScreenRouter(store, flows);
+}
+
+class StoreScreenRouter implements ScreenRouter {
+  private readonly store: AppStore;
+  private readonly flows: ScreenFlows;
+
+  constructor(store: AppStore, flows: ScreenFlows) {
+    this.store = store;
+    this.flows = flows;
+  }
+
+  async submit(): Promise<void> {
+    const { kind } = this.store.getState().screen;
+    if (kind === 'new-recording') await this.flows.recording.submitForm();
+    else if (kind === 'library') await this.flows.library.submit();
+    else if (kind === 'certificates') await this.flows.certificates.submit();
+  }
+
+  cancel(): Promise<void> | undefined {
+    const { kind } = this.store.getState().screen;
+    if (kind === 'new-recording') {
+      this.store.dispatch({ type: 'navigate', target: 'main-menu' });
+    } else if (kind === 'library') {
+      this.store.dispatch({ type: 'cancel-mode' });
+    } else if (kind === 'certificates') {
+      this.flows.certificates.cancel();
+    } else {
+      return this.flows.library.show();
+    }
+    return undefined;
+  }
+
+  async answerConfirm(isYes: boolean): Promise<void> {
+    const { kind } = this.store.getState().screen;
+    if (kind === 'recording') await this.flows.recording.answerDiscard(isYes);
+    else if (kind === 'certificates') {
+      await this.flows.certificates.answerDelete(isYes);
+    } else await this.flows.library.answerDelete(isYes);
+  }
+
+  report(message: string): void {
+    const { kind } = this.store.getState().screen;
+    if (kind === 'new-recording') {
+      this.store.dispatch({ type: 'form-error', message });
+    } else if (kind === 'library') {
+      this.store.dispatch({ type: 'library-error', message });
+    } else if (kind === 'certificates') {
+      this.store.dispatch({ type: 'certificates-error', message });
+    }
+  }
 }

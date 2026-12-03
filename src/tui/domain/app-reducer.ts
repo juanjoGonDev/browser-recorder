@@ -43,6 +43,23 @@ import {
   setStopping,
 } from './reduce-recording.ts';
 import {
+  beginCertificateImport,
+  beginCertificateRename,
+  blankCertificates,
+  cancelCertificatesMode,
+  certificateDeleteRequested,
+  certificatesError,
+  certificatesLoaded,
+  dropImportSecrets,
+  editCertificates,
+  importInspected,
+  importPasswordCleared,
+  moveCertificates,
+  pageCertificates,
+  resizeCertificates,
+  switchImportField,
+} from './reduce-certificates.ts';
+import {
   setupFailed,
   setupInstalling,
   setupOutput,
@@ -83,6 +100,8 @@ function screenFor(target: MenuTarget): Screen {
       return { kind: 'main-menu', selected: 0 };
     case 'new-recording':
       return blankForm();
+    case 'certificates':
+      return blankCertificates();
     case 'library':
       return {
         kind: 'library',
@@ -100,7 +119,7 @@ function moveSelection(state: AppState, delta: number): AppState {
     ...screen,
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
-  return moveListSelection(menu, delta);
+  return moveCertificates(moveListSelection(menu, delta), delta);
 }
 
 const FOCUS_ORDER = ['name', 'url', 'browser', 'profile'] as const;
@@ -139,22 +158,31 @@ function editPrompt(screen: RecordingScreen, edit: TextEdit): RecordingScreen {
 function editText(state: AppState, edit: TextEdit): AppState {
   const form = onForm(state, (screen) => editForm(screen, edit));
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
-  return onRecording(library, (screen) => editPrompt(screen, edit));
+  const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
+  return editCertificates(prompt, edit);
 }
 
 const handlers: ReducerHandlers = {
   tick: (state, action) => ({ ...state, nowMs: action.nowMs }),
-  resize: (state, action) => resizeLists(state, action.listRows),
+  resize: (state, action) =>
+    resizeCertificates(resizeLists(state, action.listRows), action.listRows),
   'setup-output': (state, action) => setupOutput(state, action.line),
   'setup-installing': setupInstalling,
   'setup-ready': (state, action) =>
     setupReady(state, action.linuxHint, action.browsers),
   'setup-failed': (state, action) => setupFailed(state, action),
-  navigate: (state, action) => ({ ...state, screen: screenFor(action.target) }),
+  navigate: (state, action) => ({
+    ...dropImportSecrets(state),
+    screen: screenFor(action.target),
+  }),
   'move-selection': (state, action) => moveSelection(state, action.delta),
   'page-selection': (state, action) =>
-    pageListSelection(state, action.direction),
-  'switch-field': (state) => switchChangeField(onForm(state, nextFocus)),
+    pageCertificates(
+      pageListSelection(state, action.direction),
+      action.direction,
+    ),
+  'switch-field': (state) =>
+    switchImportField(switchChangeField(onForm(state, nextFocus))),
   'cycle-option': (state, action) =>
     cycleChange(cycleOption(state, action.delta), action.delta),
   'browsers-loaded': (state, action) =>
@@ -174,10 +202,19 @@ const handlers: ReducerHandlers = {
   'request-discard': (state) => setConfirmingDiscard(state, true),
   'cancel-discard': (state) => setConfirmingDiscard(state, false),
   'library-loaded': (state, action) => libraryLoaded(state, action.entries),
-  'begin-rename': beginRename,
+  'certificates-loaded': (state, action) =>
+    certificatesLoaded(state, action.entries, action.selectId),
+  'certificates-error': (state, action) =>
+    certificatesError(state, action.message),
+  'begin-certificate-import': beginCertificateImport,
+  'import-password-cleared': importPasswordCleared,
+  'import-inspected': (state, action) => importInspected(state, action),
+  'certificate-delete-requested': (state, action) =>
+    certificateDeleteRequested(state, action),
+  'begin-rename': (state) => beginCertificateRename(beginRename(state)),
   'begin-delete': beginDelete,
   'begin-browser-change': beginBrowserChange,
-  'cancel-mode': cancelMode,
+  'cancel-mode': (state) => cancelCertificatesMode(cancelMode(state)),
   'library-error': (state, action) => libraryError(state, action.message),
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
@@ -199,7 +236,7 @@ const handlers: ReducerHandlers = {
       ...screen,
       view: action.view,
     })),
-  quit: (state) => ({ ...state, isQuitting: true }),
+  quit: (state) => ({ ...dropImportSecrets(state), isQuitting: true }),
 };
 
 /** The whole app state machine: pure, so the controller is the only IO. */

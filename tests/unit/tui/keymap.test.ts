@@ -464,3 +464,93 @@ describe('src/tui/domain/keymap.ts', () => {
     });
   });
 });
+
+describe('src/tui/domain/keymap.ts certificates screen', () => {
+  const entries = [{ id: 'a' }] as never;
+  const base = {
+    kind: 'certificates',
+    entries,
+    cursor: { selected: 0, top: 0 },
+    error: null,
+  } as const;
+  const browse = on({ ...base, mode: { kind: 'browse' } });
+
+  it('maps the list keys and the certificate actions', () => {
+    expect(press(browse, char('i'))).toEqual({ kind: 'begin-import' });
+    expect(press(browse, char('r'))).toEqual({ kind: 'begin-rename' });
+    expect(press(browse, char('d'))).toEqual({ kind: 'begin-delete' });
+    expect(press(browse, named('down'))).toEqual({
+      kind: 'move-selection',
+      delta: 1,
+    });
+    expect(press(browse, named('escape'))).toEqual({
+      kind: 'open',
+      target: 'main-menu',
+    });
+  });
+
+  it('edits the fields of import step 1 and never maps shortcuts there', () => {
+    const source = on({
+      ...base,
+      mode: {
+        kind: 'import-source',
+        path: { value: '', cursor: 0 },
+        password: { value: '', cursor: 0 },
+        focus: 'path',
+      },
+    });
+    expect(press(source, char('i'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'i' },
+    });
+    expect(press(source, named('tab'))).toEqual({ kind: 'switch-field' });
+    expect(press(source, named('return'))).toEqual({ kind: 'submit' });
+    expect(press(source, named('escape'))).toEqual({ kind: 'cancel' });
+  });
+
+  it('edits the label of step 2 and the rename field', () => {
+    const label = on({
+      ...base,
+      mode: {
+        kind: 'import-label',
+        token: 't',
+        label: { value: '', cursor: 0 },
+        preview: {
+          commonName: 'x',
+          validTo: '2027-01-01T00:00:00.000Z',
+          status: 'valid',
+          daysLeft: 1,
+        },
+      },
+    });
+    const rename = on({
+      ...base,
+      mode: { kind: 'rename', id: 'a', field: { value: '', cursor: 0 } },
+    });
+    for (const state of [label, rename]) {
+      expect(press(state, char('r'))).toEqual({
+        kind: 'edit-text',
+        edit: { kind: 'insert', text: 'r' },
+      });
+      expect(press(state, named('return'))).toEqual({ kind: 'submit' });
+      expect(press(state, named('escape'))).toEqual({ kind: 'cancel' });
+    }
+  });
+
+  it('answers the delete prompt: only y confirms', () => {
+    const confirm = on({
+      ...base,
+      mode: { kind: 'confirm-delete', id: 'a', label: 'A', assignedCount: 0 },
+    });
+    expect(press(confirm, char('y'))).toEqual({
+      kind: 'answer-confirm',
+      isYes: true,
+    });
+    for (const key of [char('n'), named('return'), named('escape')]) {
+      expect(press(confirm, key)).toEqual({
+        kind: 'answer-confirm',
+        isYes: false,
+      });
+    }
+  });
+});

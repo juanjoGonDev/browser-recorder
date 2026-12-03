@@ -3,6 +3,8 @@ import type { ReplayTiming } from '../../shared/domain/replay-timing.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserOptionView,
+  CertificatePreviewView,
+  CertificateView,
   LibraryEntryView,
   RecordingUpdateView,
   ReplayView,
@@ -58,6 +60,27 @@ export type AppAction =
   | { readonly type: 'begin-browser-change' }
   | { readonly type: 'cancel-mode' }
   | { readonly type: 'library-error'; readonly message: string | null }
+  | {
+      readonly type: 'certificates-loaded';
+      readonly entries: readonly CertificateView[];
+      /** The entry to highlight, for example the one just imported. */
+      readonly selectId?: string;
+    }
+  | { readonly type: 'certificates-error'; readonly message: string | null }
+  | { readonly type: 'begin-certificate-import' }
+  | { readonly type: 'import-password-cleared' }
+  | {
+      readonly type: 'import-inspected';
+      readonly token: string;
+      readonly suggestedLabel: string;
+      readonly preview: CertificatePreviewView;
+    }
+  | {
+      readonly type: 'certificate-delete-requested';
+      readonly id: string;
+      readonly label: string;
+      readonly assignedCount: number;
+    }
   | { readonly type: 'toggle-timing' }
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
   | {
