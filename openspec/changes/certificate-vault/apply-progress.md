@@ -105,3 +105,21 @@ branch of it (commit `test(tui): cover every screen router branch`).
 
 No test opened a browser window (the e2e is headless) and none touched the real
 keystore or a real browser profile.
+
+## Verify remediation
+
+Fixes after the failed verify, one commit each. RED evidence is the failing assertion seen before the production change.
+
+| Finding | Test | RED evidence | Commit |
+| --- | --- | --- | --- |
+| 1 CRITICAL: the CLI ran the in-process load check, so every legacy p12 was refused | `tests/integration/composition/production-replay-legacy-certificate.test.ts` (real production source, `client-legacy.p12`, fake spawner) and the e2e without the `loadCheck` stubs | Replay exited 1 with `The certificate "Legacy FNMT" uses legacy encryption ...` and no child spawned | `cad2ac0` fix: let the replay child load legacy certificates instead of checking them in-process |
+| 2 WARNING: slot clear not pinned (M22) | `import-certificate.test.ts > stores the label ... then empties the slot` now asserts the plain `Unknown pending import token.` error, not a `VaultFailure` | With `deps.slot.clear()` removed the test fails (`expected true to be false`, was the `duplicate` failure); restored | `5c316cd` test: pin that a committed import empties the pending slot |
+| 3 WARNING: rename leaves recordings untouched | `tests/integration/composition/certificate-rename-recordings.test.ts` (valid and expired, byte-identical recordings and scripts, replay still hands the certificate over) | Characterization test; a mutation that makes rename touch a recording fails all 3 tests; restored | `8812d58` test: prove renaming a certificate leaves assigned recordings untouched |
+| 4 SUGGESTION: GCM tag and IV length | `node-vault-crypto.test.ts > rejects a truncated tag and a wrong-length IV` | `expected 'top secret' to be null` (a 4-byte tag opened) | `7e6d544` fix: reject a vault with a truncated tag or a wrong-length IV |
+| 5 SUGGESTION: relaunch decided on the child `spawn` event | `relaunch-tui.test.ts > never runs a second TUI when the child errors after it started` | `expected { kind: 'spawn-failed' } to deeply equal { kind: 'exited', exitCode: 7 }` | `867964b` fix: decide the TUI relaunch on the child spawn event |
+| 6 SUGGESTION: `vault.json` plaintext | `vault-store.test.ts > keeps the fingerprint, common name, label, passphrase and pfx out of the file bytes` | Characterization test (the property already held) | `a51b8e3` test: keep every vault secret out of the vault.json bytes |
+| 7 housekeeping | `pnpm install`; `git diff pnpm-lock.yaml` is empty | n/a | n/a |
+
+Design reconciliation (decisions 9 and 19, specs `replay` and `cli`): neither replay path loads the file in-process. The replay child's own `tls.createSecureContext` pre-check reports the legacy-provider-unavailable text and exits 1. The in-process load check stays only for recording. `createClientCertificateSource` lost its `loadCheck` and `noticeFor` dependencies; `ProductionOptions.spawner` is a test seam.
+
+Gate after remediation: `pnpm quality` exit 0 (273 test files passed, 3059 tests passed, 7 skipped); `pnpm test:coverage` exit 0 (273 files, 3059 tests, 7 skipped; all files 98.05% statements, 94.55% branches, 98.08% functions, 98.89% lines); `pnpm build` exit 0.
