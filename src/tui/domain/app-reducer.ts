@@ -48,6 +48,7 @@ import {
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
+import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
@@ -141,14 +142,7 @@ function editText(state: AppState, edit: TextEdit): AppState {
   return onRecording(library, (screen) => editPrompt(screen, edit));
 }
 
-type Handlers = {
-  readonly [K in AppAction['type']]: (
-    state: AppState,
-    action: Extract<AppAction, { type: K }>,
-  ) => AppState;
-};
-
-const handlers: Handlers = {
+const handlers: ReducerHandlers = {
   tick: (state, action) => ({ ...state, nowMs: action.nowMs }),
   resize: (state, action) => resizeLists(state, action.listRows),
   'setup-output': (state, action) => setupOutput(state, action.line),

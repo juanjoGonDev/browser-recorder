@@ -8,6 +8,7 @@ import {
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
+import type { Handlers } from './intent-handlers.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
@@ -15,6 +16,7 @@ import type { Timers } from './ports/timers.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
+import { createScreenRouter, type ScreenRouter } from './screen-router.ts';
 
 export interface TuiController {
   /** Checks (and if needed installs) Chromium, then opens the main menu. */
@@ -30,12 +32,6 @@ export interface TuiControllerDeps {
   readonly timers: Timers;
 }
 
-type Handler<K extends Intent['kind']> = (
-  intent: Extract<Intent, { kind: K }>,
-) => Promise<void> | void;
-
-type Handlers = { readonly [K in Intent['kind']]: Handler<K> };
-
 export function createTuiController(deps: TuiControllerDeps): TuiController {
   return new IntentController(deps);
 }
@@ -46,6 +42,7 @@ class IntentController implements TuiController {
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
+  private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
   constructor(deps: ControllerDeps) {
@@ -53,6 +50,10 @@ class IntentController implements TuiController {
     this.library = createLibraryFlow(deps);
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
+    this.router = createScreenRouter(deps.store, {
+      library: this.library,
+      recording: this.recording,
+    });
     this.handlers = this.buildHandlers();
   }
 
@@ -114,7 +115,7 @@ class IntentController implements TuiController {
       this.isBusy = true;
       await pending;
     } catch (error) {
-      this.report(messageOf(error));
+      this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
     }
@@ -130,17 +131,6 @@ class IntentController implements TuiController {
     ) => Promise<void> | void;
     const result = handler(intent);
     return result instanceof Promise ? result : undefined;
-  }
-
-  /** Last resort: show an unexpected failure where the user is looking. */
-  private report(message: string): void {
-    const { store } = this.deps;
-    const { screen } = store.getState();
-    if (screen.kind === 'new-recording') {
-      store.dispatch({ type: 'form-error', message });
-    } else if (screen.kind === 'library') {
-      store.dispatch({ type: 'library-error', message });
-    }
   }
 
   private async shutdown(): Promise<void> {
@@ -174,31 +164,6 @@ class IntentController implements TuiController {
         : undefined;
     if (item === undefined) return undefined;
     return item.target === 'quit' ? this.shutdown() : this.open(item.target);
-  }
-
-  private async submit(): Promise<void> {
-    const { kind } = this.deps.store.getState().screen;
-    if (kind === 'new-recording') await this.recording.submitForm();
-    else if (kind === 'library') await this.library.submit();
-  }
-
-  private cancel(): Promise<void> | undefined {
-    const { store } = this.deps;
-    const { kind } = store.getState().screen;
-    if (kind === 'new-recording') {
-      store.dispatch({ type: 'navigate', target: 'main-menu' });
-    } else if (kind === 'library') {
-      store.dispatch({ type: 'cancel-mode' });
-    } else {
-      return this.library.show();
-    }
-    return undefined;
-  }
-
-  private async answerConfirm(isYes: boolean): Promise<void> {
-    const { kind } = this.deps.store.getState().screen;
-    if (kind === 'recording') await this.recording.answerDiscard(isYes);
-    else await this.library.answerDelete(isYes);
   }
 
   private isBrowserAvailable(): boolean {
@@ -266,8 +231,8 @@ class IntentController implements TuiController {
       'edit-text': (intent) => {
         store.dispatch({ type: 'edit-text', edit: intent.edit });
       },
-      submit: () => this.submit(),
-      cancel: () => this.cancel(),
+      submit: () => this.router.submit(),
+      cancel: () => this.router.cancel(),
     };
   }
 
@@ -284,7 +249,7 @@ class IntentController implements TuiController {
       'request-discard': () => {
         store.dispatch({ type: 'request-discard' });
       },
-      'answer-confirm': (intent) => this.answerConfirm(intent.isYes),
+      'answer-confirm': (intent) => this.router.answerConfirm(intent.isYes),
       'respond-dialog': (intent) =>
         this.recording.respondToDialog(intent.action),
       'replay-selected': () => this.replaySelected(),

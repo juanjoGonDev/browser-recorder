@@ -122,7 +122,7 @@ Chain strategy: size-exception
 
 ## Phase 10: TUI (spec: tui)
 
-- [ ] 10.1 Refactor (tests stay green) to make room: move `Handlers` to `tui/application/intent-handlers.ts`, per-screen submit/cancel/confirm/report to `screen-router.ts`, reducer `Handlers` type to `tui/domain/reducer-handlers.ts`. `tui-controller.ts` is at 307 raw lines: must end <= 300.
+- [x] 10.1 Refactor (tests stay green) to make room: move `Handlers` to `tui/application/intent-handlers.ts`, per-screen submit/cancel/confirm/report to `screen-router.ts`, reducer `Handlers` type to `tui/domain/reducer-handlers.ts`. `tui-controller.ts` is at 307 raw lines: must end <= 300.
 - [ ] 10.2 RED/GREEN `render/field-view.ts` + `domain/reduce-form.ts`: `FieldSpec.isMasked` renders one `•` per char; `hunter2` never in a frame.
 - [ ] 10.3 RED/GREEN `main-menu-items.ts`, `app-state.ts`, `app-action.ts`, `intent.ts`, `keymap.ts`, `keymap-certificates.ts`, `reduce-certificates.ts`, `app-reducer.ts`: Certificates screen, modes (list, import source/label, rename, delete confirm default "no"), Esc to menu; password emptied on step 1 submit (before await), cancel, screen change; step 2 state has no password.
 - [ ] 10.4 RED/GREEN `application/certificates-flow.ts` + `certificate-intents.ts`: step 1 failure inline and clears password; duplicate names the label, no step 2; success -> step 2 with prefilled editable label; `invalid-label` stays on step 2 with the token kept; keystore/key/vault failures inline; Esc at either step calls `discardImport(token)`; leaving mode discards; success returns to list with new entry selected; rename any status with label errors inline; delete prompt shows usage count via `countAssigned`, declined keeps.
