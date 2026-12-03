@@ -26,7 +26,7 @@ export interface ReplayLaunchDeps {
   readonly planner: Pick<LaunchPlanner, 'forReplay'>;
   readonly installation: Pick<BrowserInstallation, 'isInstalled'>;
   readonly replay: ReplayDeps;
-  /** Absent until the certificate vault is wired. */
+  /** Absent until the certificate vault is wired: recordings then replay unassigned. */
   readonly certificates?: ClientCertificateSource;
 }
 
@@ -94,6 +94,8 @@ export async function launchReplay(
   const { replay } = deps;
   // A script written before Patchright imports a package that is gone.
   const recording = await deps.library.regenerateScript(slug);
+  // Unlock before planning: a refused certificate must not copy a profile.
+  const certificate = (await deps.certificates?.handoffFor(recording)) ?? null;
   const plan = await planReplay(deps, recording);
   const live = startReplay(
     {
@@ -111,9 +113,11 @@ export async function launchReplay(
       launchEnv: toReplayEnvironment(plan.target),
       timing: options.timing,
       stepOffsetsMs: recording.events.map((event) => event.offsetMs),
+      ...(certificate === null ? {} : { certificate: certificate.handoff }),
     },
   );
   const release = (): Promise<void> => releaseQuietly(plan);
   const released = live.finished.then(release, release);
-  return { recording, live, warnings: plan.warnings, released };
+  const warnings = [...plan.warnings, ...(certificate?.warnings ?? [])];
+  return { recording, live, warnings, released };
 }
