@@ -10,6 +10,7 @@ import type {
 } from '../../../src/recording-capture/application/recording-session.ts';
 import { startRecording } from '../../../src/recording-capture/application/recording-session.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { ClientCertificateHandoff } from '../../../src/shared/domain/client-certificate.ts';
 import { ProfileLockedAtLaunchError } from '../../../src/recording-capture/domain/is-profile-in-use-error.ts';
 import { BRAVE_CHOICE, BRAVE_TARGET } from '../../support/browser-fixtures.ts';
 import { createFakeClock } from '../../support/fake-clock.ts';
@@ -62,6 +63,7 @@ interface Harness {
 async function begin(
   startUrl: string | null = null,
   isHeadless?: boolean,
+  clientCertificate?: ClientCertificateHandoff,
 ): Promise<Harness> {
   const browser = createFakeBrowser();
   const clock = createFakeClock(START_MS);
@@ -96,6 +98,7 @@ async function begin(
       startUrl,
       browser: BRAVE_CHOICE,
       target: BRAVE_TARGET,
+      ...(clientCertificate === undefined ? {} : { clientCertificate }),
     },
   );
   const updates: RecordingUpdate[] = [];
@@ -137,6 +140,22 @@ describe('src/recording-capture/application/recording-session.ts', () => {
     it('launches headless when the composition asks for it', async () => {
       const harness = await begin(null, true);
       expect(harness.launches[0]?.isHeadless).toBe(true);
+    });
+
+    it('offers the client certificate to the launcher when one is prepared', async () => {
+      const handoff = {
+        label: 'Work',
+        pfxBase64: 'UEZY',
+        passphrase: 'pw',
+        origins: ['https://a.test'],
+      };
+      const harness = await begin('https://a.test/', undefined, handoff);
+      expect(harness.launches[0]?.clientCertificate).toBe(handoff);
+    });
+
+    it('launches with no client certificate key when none is prepared', async () => {
+      const harness = await begin('https://a.test/');
+      expect('clientCertificate' in (harness.launches[0] ?? {})).toBe(false);
     });
 
     it('launches with no start URL when there is none', async () => {

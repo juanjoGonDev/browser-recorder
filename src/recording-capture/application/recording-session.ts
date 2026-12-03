@@ -1,5 +1,6 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
+import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
 import type { Display, Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserLauncher,
@@ -51,6 +52,8 @@ export interface StartRecordingRequest {
   readonly browser: BrowserChoice;
   /** What the composition prepared for that choice. */
   readonly target: LaunchTarget;
+  /** Offered to the listed origins only; absent keeps today's launch. */
+  readonly clientCertificate?: ClientCertificateHandoff;
 }
 
 type DialogSignal = Extract<SessionSignal, { kind: 'dialog-opened' }>;
@@ -240,6 +243,9 @@ export async function startRecording(
     display: DEFAULT_DISPLAY,
     isHeadless: deps.isHeadless ?? false,
     target: request.target,
+    ...(request.clientCertificate === undefined
+      ? {}
+      : { clientCertificate: request.clientCertificate }),
   });
   return new RecordingRun(deps, request, browser);
 }
