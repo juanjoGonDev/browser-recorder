@@ -68,7 +68,7 @@ Chain strategy: size-exception
 
 ## Phase 3: vault application and ports (spec: certificate-vault) `[P]`
 
-- [ ] 3.1 Ports `application/ports/{master-key-store,vault-file,vault-crypto,certificate-inspector,certificate-file-reader}.ts` (type-only) and in-memory fakes in `tests/support/memory-certificate-vault.ts` (key store, vault file, fake inspector) with their own support test.
+- [x] 3.1 Ports `application/ports/{master-key-store,vault-file,vault-crypto,certificate-inspector,certificate-file-reader}.ts` (type-only) and in-memory fakes in `tests/support/memory-certificate-vault.ts` (key store, vault file, fake inspector) with their own support test.
 - [ ] 3.2 RED/GREEN `application/vault-store.ts`: load/decrypt with cached key, write chain (one in-process chain), fresh IV per write; no vault -> `[]` without keystore; tampered -> `vault-unreadable` and file bytes identical; key gone -> `key-missing` untouched; last delete removes file.
 - [ ] 3.3 RED/GREEN `application/pending-import.ts`: single slot `{token,pfxBase64,passphrase,inspection}`; emptied by commit, `discardImport`, new prepare; unknown token -> plain `Error`.
 - [ ] 3.4 RED/GREEN `application/import-certificate.ts` step 1: `prepareImport` reads file (<= 1 MiB, `file-too-large` before inspector), inspects, duplicate check decrypts only if `vault.json` exists; all `file-*`/`wrong-password`/`not-a-certificate`/`unsupported`/`duplicate` leave no slot and never touch keystore on empty vault; returns token + suggested label + secret-free preview.
@@ -78,7 +78,7 @@ Chain strategy: size-exception
 ## Phase 4: vault adapters (spec: certificate-vault, threat matrix)
 
 - [ ] 4.1 RED/GREEN `adapters/command-runner.ts`: integration with real `node`: stdin written then closed, timeout kill -> `timed-out`, ENOENT -> `missing`, 64 KiB cap, metacharacters literal, `shell:false`.
-- [ ] 4.2 RED/GREEN `adapters/node-vault-crypto.ts`: AES-256-GCM seal/open with AAD, key id HMAC, fresh IV, tamper -> null; 32-byte `newKey`, UUID `newId`.
+- [x] 4.2 RED/GREEN `adapters/node-vault-crypto.ts`: AES-256-GCM seal/open with AAD, key id HMAC, fresh IV, tamper -> null; 32-byte `newKey`, UUID `newId`.
 - [ ] 4.3 RED/GREEN `adapters/node-vault-file.ts` + `writePrivateFile`: folder 0700, temp `wx` 0600, fsync, rename with EPERM/EBUSY retry, temp removed on failure; mode assertions skipped on win32; read missing -> null.
 - [ ] 4.4 RED/GREEN `adapters/node-certificate-file-reader.ts`: base64, `file-missing` (ENOENT), `file-denied` (EACCES, skip win32/root), >1 MiB.
 - [ ] 4.5 RED/GREEN `adapters/inspector-source.ts` + `child-certificate-inspector.ts` (fixture integration): modern ok, legacy ok, wrong password, garbage -> `not-a-certificate`, legacy WITHOUT flag -> `unsupported`; leaf-route fixture test pins the Phase 0.1 choice; fake-runner unit: env lacks `NODE_OPTIONS`, `DEBUG`, `DEBUG_FILE`, argv has no secret, argv is `[--openssl-legacy-provider,-e,source]`.
