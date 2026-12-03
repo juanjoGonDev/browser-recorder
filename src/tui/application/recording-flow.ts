@@ -38,7 +38,8 @@ export function createRecordingFlow(
 class LiveRecordingFlow implements RecordingFlow {
   private live: LiveRecordingView | null = null;
   private unsubscribe: () => void = () => undefined;
-  private isStopping = false;
+  /** The flow's own stop or discard is running: it will leave by itself. */
+  private isEnding = false;
 
   private readonly deps: ControllerDeps;
   private readonly showLibrary: () => Promise<void>;
@@ -108,8 +109,8 @@ class LiveRecordingFlow implements RecordingFlow {
 
   async stop(): Promise<void> {
     const live = this.live;
-    if (live === null || this.isStopping) return;
-    this.isStopping = true;
+    if (live === null || this.isEnding) return;
+    this.isEnding = true;
     this.deps.store.dispatch({ type: 'recording-stopping' });
     let failure: string | null = null;
     try {
@@ -126,6 +127,7 @@ class LiveRecordingFlow implements RecordingFlow {
       this.deps.store.dispatch({ type: 'cancel-discard' });
       return;
     }
+    this.isEnding = true;
     let failure: string | null = null;
     try {
       await live.discard();
@@ -178,7 +180,9 @@ class LiveRecordingFlow implements RecordingFlow {
 
   private onUpdate(update: RecordingUpdateView): void {
     this.deps.store.dispatch({ type: 'recording-updated', update });
-    if (update.isClosed) void this.leave(null);
+    // A closing update that arrives while stop or discard is still running
+    // would leave first and lose the failure that call is about to report.
+    if (update.isClosed && !this.isEnding) void this.leave(null);
   }
 
   /** Releases the session and returns to the library, showing any failure. */
@@ -186,7 +190,7 @@ class LiveRecordingFlow implements RecordingFlow {
     if (this.live === null) return;
     this.unsubscribe();
     this.live = null;
-    this.isStopping = false;
+    this.isEnding = false;
     await this.showLibrary();
     if (failure !== null) {
       this.deps.store.dispatch({ type: 'library-error', message: failure });

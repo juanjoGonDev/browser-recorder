@@ -97,8 +97,8 @@ Chain strategy: size-exception
 
 ## Phase 7: lost save error fix, own commit (spec: tui "Save failure"; design D8)
 
-- [ ] 7.1 RED `tests/unit/tui/application/recording-flow.test.ts` "failed save on stop is shown": stop with a sink whose save rejects; the closing update arrives while the flow's own `stop()` call is still running; expect the error screen/message, not a silent return to the library. Seen failing for the right reason (today the closing update leaves the recording screen first and the error is lost). GREEN: rename `isStopping` to `isEnding`, make discard set it too, and ignore the closing update while `isEnding` is true.
-- [ ] 7.2 Triangulate: discard with a closing update shows no error and no notice; a browser closed by the user (no flow call) still leaves normally. REFACTOR with tests green; commit `fix: show a failed save when the recording ends`.
+- [x] 7.1 RED `tests/unit/tui/application/recording-flow.test.ts` "failed save on stop is shown": stop with a sink whose save rejects; the closing update arrives while the flow's own `stop()` call is still running; expect the error screen/message, not a silent return to the library. Seen failing for the right reason (today the closing update leaves the recording screen first and the error is lost). GREEN: rename `isStopping` to `isEnding`, make discard set it too, and ignore the closing update while `isEnding` is true.
+- [x] 7.2 Triangulate: discard with a closing update shows no error and no notice; a browser closed by the user (no flow call) still leaves normally. REFACTOR with tests green; commit `fix: show a failed save when the recording ends`.
 
 ## Phase 8: TUI flows and render (spec: tui)
 
