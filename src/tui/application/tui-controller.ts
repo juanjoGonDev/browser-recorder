@@ -1,5 +1,5 @@
 import { BROWSER_REQUIRED_REASON } from '../domain/browser-required.ts';
-import type { Intent } from '../domain/intent.ts';
+import type { Intent, MenuTarget } from '../domain/intent.ts';
 import { keymap } from '../domain/keymap.ts';
 import { MAIN_MENU_ITEMS } from '../domain/main-menu-items.ts';
 import type { AppStore } from './app-store.ts';
@@ -8,6 +8,12 @@ import {
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
+import type { Handlers } from './intent-handlers.ts';
+import { certificateHandlers } from './certificate-intents.ts';
+import {
+  createCertificatesFlow,
+  type CertificatesFlow,
+} from './certificates-flow.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
@@ -15,6 +21,7 @@ import type { Timers } from './ports/timers.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
+import { createScreenRouter, type ScreenRouter } from './screen-router.ts';
 
 export interface TuiController {
   /** Checks (and if needed installs) Chromium, then opens the main menu. */
@@ -30,12 +37,6 @@ export interface TuiControllerDeps {
   readonly timers: Timers;
 }
 
-type Handler<K extends Intent['kind']> = (
-  intent: Extract<Intent, { kind: K }>,
-) => Promise<void> | void;
-
-type Handlers = { readonly [K in Intent['kind']]: Handler<K> };
-
 export function createTuiController(deps: TuiControllerDeps): TuiController {
   return new IntentController(deps);
 }
@@ -46,6 +47,8 @@ class IntentController implements TuiController {
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
+  private readonly certificates: CertificatesFlow;
+  private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
   constructor(deps: ControllerDeps) {
@@ -53,6 +56,12 @@ class IntentController implements TuiController {
     this.library = createLibraryFlow(deps);
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
+    this.certificates = createCertificatesFlow(deps);
+    this.router = createScreenRouter(deps.store, {
+      library: this.library,
+      certificates: this.certificates,
+      recording: this.recording,
+    });
     this.handlers = this.buildHandlers();
   }
 
@@ -114,7 +123,7 @@ class IntentController implements TuiController {
       this.isBusy = true;
       await pending;
     } catch (error) {
-      this.report(messageOf(error));
+      this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
     }
@@ -132,19 +141,9 @@ class IntentController implements TuiController {
     return result instanceof Promise ? result : undefined;
   }
 
-  /** Last resort: show an unexpected failure where the user is looking. */
-  private report(message: string): void {
-    const { store } = this.deps;
-    const { screen } = store.getState();
-    if (screen.kind === 'new-recording') {
-      store.dispatch({ type: 'form-error', message });
-    } else if (screen.kind === 'library') {
-      store.dispatch({ type: 'library-error', message });
-    }
-  }
-
   private async shutdown(): Promise<void> {
     try {
+      this.certificates.discardPending();
       await this.recording.stop();
       await this.replay.cancel();
     } finally {
@@ -152,17 +151,20 @@ class IntentController implements TuiController {
     }
   }
 
-  private open(
-    target: 'main-menu' | 'library' | 'new-recording',
-  ): Promise<void> | undefined {
+  private open(target: MenuTarget): Promise<void> | undefined {
+    this.certificates.discardPending();
     if (target === 'library') return this.library.show();
+    if (target === 'certificates') return this.certificates.show();
     if (target === 'new-recording' && !this.isBrowserAvailable()) {
       this.explainBrowserRequired();
       return undefined;
     }
     this.deps.store.dispatch({ type: 'navigate', target });
     // Detection never blocks typing: Enter is refused until the list arrives.
-    if (target === 'new-recording') void this.recording.loadBrowsers();
+    if (target === 'new-recording') {
+      void this.recording.loadBrowsers();
+      void this.recording.loadCertificates();
+    }
     return undefined;
   }
 
@@ -174,31 +176,6 @@ class IntentController implements TuiController {
         : undefined;
     if (item === undefined) return undefined;
     return item.target === 'quit' ? this.shutdown() : this.open(item.target);
-  }
-
-  private async submit(): Promise<void> {
-    const { kind } = this.deps.store.getState().screen;
-    if (kind === 'new-recording') await this.recording.submitForm();
-    else if (kind === 'library') await this.library.submit();
-  }
-
-  private cancel(): Promise<void> | undefined {
-    const { store } = this.deps;
-    const { kind } = store.getState().screen;
-    if (kind === 'new-recording') {
-      store.dispatch({ type: 'navigate', target: 'main-menu' });
-    } else if (kind === 'library') {
-      store.dispatch({ type: 'cancel-mode' });
-    } else {
-      return this.library.show();
-    }
-    return undefined;
-  }
-
-  private async answerConfirm(isYes: boolean): Promise<void> {
-    const { kind } = this.deps.store.getState().screen;
-    if (kind === 'recording') await this.recording.answerDiscard(isYes);
-    else await this.library.answerDelete(isYes);
   }
 
   private isBrowserAvailable(): boolean {
@@ -266,8 +243,8 @@ class IntentController implements TuiController {
       'edit-text': (intent) => {
         store.dispatch({ type: 'edit-text', edit: intent.edit });
       },
-      submit: () => this.submit(),
-      cancel: () => this.cancel(),
+      submit: () => this.router.submit(),
+      cancel: () => this.router.cancel(),
     };
   }
 
@@ -277,6 +254,10 @@ class IntentController implements TuiController {
   > {
     const { store } = this.deps;
     return {
+      ...certificateHandlers(store, {
+        certificates: this.certificates,
+        library: this.library,
+      }),
       'stop-recording': () => this.recording.stop(),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
@@ -284,7 +265,7 @@ class IntentController implements TuiController {
       'request-discard': () => {
         store.dispatch({ type: 'request-discard' });
       },
-      'answer-confirm': (intent) => this.answerConfirm(intent.isYes),
+      'answer-confirm': (intent) => this.router.answerConfirm(intent.isYes),
       'respond-dialog': (intent) =>
         this.recording.respondToDialog(intent.action),
       'replay-selected': () => this.replaySelected(),
@@ -294,9 +275,6 @@ class IntentController implements TuiController {
       'show-timeline': () => this.library.showTimeline(),
       'begin-rename': () => {
         store.dispatch({ type: 'begin-rename' });
-      },
-      'begin-delete': () => {
-        store.dispatch({ type: 'begin-delete' });
       },
       'begin-browser-change': () => {
         this.library.beginBrowserChange();

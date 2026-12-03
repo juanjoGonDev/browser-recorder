@@ -2,6 +2,7 @@ import type { AppState, Screen } from '../domain/app-state.ts';
 import { MIN_COLUMNS, MIN_ROWS } from '../domain/viewport.ts';
 import { createStyle } from './ansi.ts';
 import { box, center, padEnd } from './layout.ts';
+import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
@@ -34,6 +35,8 @@ function renderScreen(screen: Screen, context: RenderContext): ScreenView {
       return renderRecordingScreen(screen, context);
     case 'library':
       return renderLibraryScreen(screen, context);
+    case 'certificates':
+      return renderCertificatesScreen(screen, context);
     case 'timeline':
       return renderTimelineScreen(screen, context);
     case 'replay':

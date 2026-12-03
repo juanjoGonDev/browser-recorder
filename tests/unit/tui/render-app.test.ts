@@ -7,6 +7,7 @@ import { cellWidth, stripAnsi } from '../../../src/tui/render/layout.ts';
 import { toFrameText } from '../../../src/tui/render/frame-text.ts';
 import { renderApp } from '../../../src/tui/render/render-app.ts';
 import {
+  certificateView,
   clicks,
   newRecordingScreen,
   validEntry,
@@ -36,6 +37,13 @@ const everyScreen: Screen[] = [
   { kind: 'main-menu', selected: 0 },
   newRecordingScreen(),
   library,
+  {
+    kind: 'certificates',
+    entries: [certificateView('a', 'Alpha')],
+    cursor: { selected: 0, top: 0 },
+    mode: { kind: 'browse' },
+    error: null,
+  },
 ];
 
 describe('src/tui/render/render-app.ts', () => {
@@ -68,8 +76,8 @@ describe('src/tui/render/render-app.ts', () => {
       │                                                                              │
       │   ❯ New recording                                                            │
       │     Library                                                                  │
+      │     Certificates                                                             │
       │     Quit                                                                     │
-      │                                                                              │
       │                                                                              │
       │                                                                              │
       │                                                                              │
@@ -115,7 +123,7 @@ describe('src/tui/render/render-app.ts', () => {
         │                                                                              │
         │                                                                              │
         ╰──────────────────────────────────────────────────────────────────────────────╯
-         ↑↓ move enter replay h mode t steps r rename b browser d delete n new esc back "
+         ↑↓ move enter play h mode t steps r name b browser c cert d del n new esc back "
       `);
   });
 

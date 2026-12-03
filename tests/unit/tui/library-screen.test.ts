@@ -54,11 +54,12 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       't',
       'r',
       'b',
+      'c',
       'd',
       'n',
       'esc',
     ]);
-    expect(keys(false)).toEqual(['↑↓', 't', 'r', 'b', 'd', 'esc']);
+    expect(keys(false)).toEqual(['↑↓', 't', 'r', 'b', 'c', 'd', 'esc']);
   });
 
   it('shows the replay timing mode next to the position', () => {
@@ -351,6 +352,17 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       screen([validEntry('a')]),
       plainContext(),
     ).hints.map((hint) => hint.key);
-    expect(keys).toEqual(['↑↓', 'enter', 'h', 't', 'r', 'b', 'd', 'n', 'esc']);
+    expect(keys).toEqual([
+      '↑↓',
+      'enter',
+      'h',
+      't',
+      'r',
+      'b',
+      'c',
+      'd',
+      'n',
+      'esc',
+    ]);
   });
 });

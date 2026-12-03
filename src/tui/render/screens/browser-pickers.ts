@@ -28,7 +28,7 @@ function position(index: number, count: number): string {
 }
 
 /** The form fields that are not pickers, for a caller sharing the focus. */
-type OtherFocus = 'name' | 'url';
+type OtherFocus = 'name' | 'url' | 'certificate' | 'origins';
 
 /** The browser and profile rows, then the note of the chosen profile. */
 export function renderPickers(

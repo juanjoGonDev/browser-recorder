@@ -54,6 +54,7 @@ describe('src/tui (session over a fake terminal)', () => {
     await app.settle();
     app.terminal.press('down');
     app.terminal.press('down');
+    app.terminal.press('down');
     app.terminal.press('return');
     await app.session;
     expect(app.terminal.isEntered()).toBe(false);

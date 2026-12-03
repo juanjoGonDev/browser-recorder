@@ -150,6 +150,7 @@ describe('frozen contracts', () => {
       | 'new-recording'
       | 'recording'
       | 'library'
+      | 'certificates'
       | 'timeline'
       | 'replay'
     >();

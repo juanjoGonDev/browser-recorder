@@ -7,13 +7,17 @@ import {
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
+import type { CertificateAssignment } from '../../shared/domain/certificate-assignment.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import { chosenBrowser, loadBrowserOptions } from './browser-options.ts';
 import type { NewRecordingRequest } from './ports/app-services.ts';
+import { resolveAssignment } from '../domain/certificate-picker.ts';
 
 export interface RecordingFlow {
   /** Detects the browsers for the open form; never rejects. */
   loadBrowsers(): Promise<void>;
+  /** Lists the stored certificates for the open form; never rejects. */
+  loadCertificates(): Promise<void>;
   /** Validates the form and starts recording. */
   submitForm(): Promise<void>;
   /** Saves and ends the session; a second call while stopping is ignored. */
@@ -58,6 +62,17 @@ class LiveRecordingFlow implements RecordingFlow {
     }
   }
 
+  async loadCertificates(): Promise<void> {
+    const { store, services } = this.deps;
+    try {
+      const certificates = await services.certificates.list();
+      store.dispatch({ type: 'form-certificates-loaded', certificates });
+    } catch {
+      // The form stays usable without a certificate; a vault problem is
+      // reported where it matters, on the Certificates screen.
+    }
+  }
+
   async submitForm(): Promise<void> {
     const { screen } = this.deps.store.getState();
     if (screen.kind !== 'new-recording') return;
@@ -74,7 +89,21 @@ class LiveRecordingFlow implements RecordingFlow {
       this.deps.store.dispatch({ type: 'form-error', message: invalid });
       return;
     }
-    await this.begin({ name, startUrl: url === '' ? null : url }, choice);
+    const assignment = resolveAssignment(screen);
+    if (assignment.kind === 'error') {
+      this.deps.store.dispatch({
+        type: 'form-error',
+        message: assignment.message,
+      });
+      return;
+    }
+    const request = { name, startUrl: url === '' ? null : url };
+    await this.begin(
+      assignment.assignment === null
+        ? request
+        : { ...request, certificate: assignment.assignment },
+      choice,
+    );
   }
 
   async stop(): Promise<void> {
@@ -118,7 +147,9 @@ class LiveRecordingFlow implements RecordingFlow {
   }
 
   private async begin(
-    request: NewRecordingRequest,
+    request: NewRecordingRequest & {
+      readonly certificate?: CertificateAssignment;
+    },
     browser: BrowserChoice,
   ): Promise<void> {
     syncClock(this.deps);
