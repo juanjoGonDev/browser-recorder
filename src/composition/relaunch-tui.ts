@@ -16,6 +16,7 @@ const NOTICE_TEXT =
 type SignalListener = () => void;
 
 export interface RelaunchChild {
+  on(event: 'spawn', listener: () => void): unknown;
   on(event: 'exit', listener: ExitListener): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
   kill(signal: NodeJS.Signals): boolean;
@@ -96,6 +97,11 @@ function waitForChild(
 ): Promise<RelaunchOutcome> {
   return new Promise((resolve) => {
     const removeSignalPolicy = installSignalPolicy(deps.process, child);
+    // Once the child started, a later error must never start a second TUI here.
+    let hasSpawned = false;
+    child.on('spawn', () => {
+      hasSpawned = true;
+    });
     child.on('exit', (code, signal) => {
       removeSignalPolicy();
       const exitCode = relaunchExitCode(
@@ -105,6 +111,7 @@ function waitForChild(
       resolve({ kind: 'exited', exitCode });
     });
     child.on('error', () => {
+      if (hasSpawned) return;
       removeSignalPolicy();
       resolve({ kind: 'spawn-failed' });
     });

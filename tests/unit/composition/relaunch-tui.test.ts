@@ -110,6 +110,15 @@ describe('relaunchTui', () => {
     expect(await outcome).toEqual({ kind: 'spawn-failed' });
   });
 
+  it('never runs a second TUI when the child errors after it started', async () => {
+    const { child, deps } = setup({});
+    const outcome = relaunchTui(deps);
+    child.emit('spawn');
+    child.emit('error', new Error('kill failed'));
+    child.emit('exit', 7, null);
+    expect(await outcome).toEqual({ kind: 'exited', exitCode: 7 });
+  });
+
   it('runs in-process when spawn throws', async () => {
     const { deps } = setup({
       spawn: () => {
