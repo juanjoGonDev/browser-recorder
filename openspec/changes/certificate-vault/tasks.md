@@ -69,11 +69,11 @@ Chain strategy: size-exception
 ## Phase 3: vault application and ports (spec: certificate-vault) `[P]`
 
 - [x] 3.1 Ports `application/ports/{master-key-store,vault-file,vault-crypto,certificate-inspector,certificate-file-reader}.ts` (type-only) and in-memory fakes in `tests/support/memory-certificate-vault.ts` (key store, vault file, fake inspector) with their own support test.
-- [ ] 3.2 RED/GREEN `application/vault-store.ts`: load/decrypt with cached key, write chain (one in-process chain), fresh IV per write; no vault -> `[]` without keystore; tampered -> `vault-unreadable` and file bytes identical; key gone -> `key-missing` untouched; last delete removes file.
-- [ ] 3.3 RED/GREEN `application/pending-import.ts`: single slot `{token,pfxBase64,passphrase,inspection}`; emptied by commit, `discardImport`, new prepare; unknown token -> plain `Error`.
-- [ ] 3.4 RED/GREEN `application/import-certificate.ts` step 1: `prepareImport` reads file (<= 1 MiB, `file-too-large` before inspector), inspects, duplicate check decrypts only if `vault.json` exists; all `file-*`/`wrong-password`/`not-a-certificate`/`unsupported`/`duplicate` leave no slot and never touch keystore on empty vault; returns token + suggested label + secret-free preview.
-- [ ] 3.5 RED/GREEN step 2 `commitImport`: label rules -> `invalid-label` keeps slot; key created once (32 bytes) only when no vault and no key; reuse on second import; duplicate re-check; `keystore-unavailable` -> no vault file.
-- [ ] 3.6 RED/GREEN `application/certificate-vault.ts`: `list` with status, `rename` (expired/assigned/unused ok; collision; unknown id `certificate-missing`), `remove` (unknown id), `unlockForUse` (missing/expired mapping at use layer, secrets only in return). REFACTOR files < 300 lines.
+- [x] 3.2 RED/GREEN `application/vault-store.ts`: load/decrypt with cached key, write chain (one in-process chain), fresh IV per write; no vault -> `[]` without keystore; tampered -> `vault-unreadable` and file bytes identical; key gone -> `key-missing` untouched; last delete removes file.
+- [x] 3.3 RED/GREEN `application/pending-import.ts`: single slot `{token,pfxBase64,passphrase,inspection}`; emptied by commit, `discardImport`, new prepare; unknown token -> plain `Error`.
+- [x] 3.4 RED/GREEN `application/import-certificate.ts` step 1: `prepareImport` reads file (<= 1 MiB, `file-too-large` before inspector), inspects, duplicate check decrypts only if `vault.json` exists; all `file-*`/`wrong-password`/`not-a-certificate`/`unsupported`/`duplicate` leave no slot and never touch keystore on empty vault; returns token + suggested label + secret-free preview.
+- [x] 3.5 RED/GREEN step 2 `commitImport`: label rules -> `invalid-label` keeps slot; key created once (32 bytes) only when no vault and no key; reuse on second import; duplicate re-check; `keystore-unavailable` -> no vault file.
+- [x] 3.6 RED/GREEN `application/certificate-vault.ts`: `list` with status, `rename` (expired/assigned/unused ok; collision; unknown id `certificate-missing`), `remove` (unknown id), `unlockForUse` (missing/expired mapping at use layer, secrets only in return). REFACTOR files < 300 lines.
 
 ## Phase 4: vault adapters (spec: certificate-vault, threat matrix)
 
