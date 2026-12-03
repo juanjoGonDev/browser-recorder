@@ -140,9 +140,9 @@ Chain strategy: size-exception
 
 ## Phase 12: docs and version
 
-- [ ] 12.1 `README.md`: Certificates menu, import steps, library `c`, new-recording picker, storage location, relaunch, CLI errors, standalone assigned scripts wait for stdin; `SECURITY.md`: key custody, stdin-only, DEBUG refusal, browser TLS-error behavior for unlisted origins, `NODE_OPTIONS` risk, `NODE_EXTRA_CA_CERTS`, out of scope (OS stores).
-- [ ] 12.2 `AGENTS.md`: add `certificate-vault` to the feature list and `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1` (touches the real OS keystore, never set in CI).
-- [ ] 12.3 `package.json` 0.2.0 -> 0.3.0 per `scripts/release-impact-policy.ts` (run its test; no tags or releases).
+- [x] 12.1 `README.md`: Certificates menu, import steps, library `c`, new-recording picker, storage location, relaunch, CLI errors, standalone assigned scripts wait for stdin; `SECURITY.md`: key custody, stdin-only, DEBUG refusal, browser TLS-error behavior for unlisted origins, `NODE_OPTIONS` risk, `NODE_EXTRA_CA_CERTS`, out of scope (OS stores).
+- [x] 12.2 `AGENTS.md`: add `certificate-vault` to the feature list and `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1` (touches the real OS keystore, never set in CI).
+- [x] 12.3 `package.json` 0.2.0 -> 0.3.0 per `scripts/release-impact-policy.ts` (run its test; no tags or releases).
 
 ## Phase 13: reconciliation
 
