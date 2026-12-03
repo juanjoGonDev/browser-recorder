@@ -282,6 +282,118 @@ describe('src/composition/recording-certificate.ts', () => {
       expect(saved[0]).not.toHaveProperty('certificate');
     });
 
+    describe('certificate requests', () => {
+      const site = (index: number): string =>
+        `https://site${String(index)}.test`;
+      const sites = (from: number, to: number): string[] =>
+        Array.from({ length: to - from }, (_unused, i) => site(from + i));
+
+      it('drops the origins the assignment covers, derived ones included', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, CHOICE);
+        await wrapped.save(
+          recordingOf([gotoEvent('https://b.test/')], {
+            startUrl: null,
+            certificateRequests: [
+              'https://a.test',
+              'https://b.test',
+              'https://c.test',
+            ],
+          }),
+        );
+        expect(saved[0]?.certificate?.origins).toEqual([
+          'https://a.test',
+          'https://b.test',
+        ]);
+        expect(saved[0]?.certificateRequests).toEqual(['https://c.test']);
+      });
+
+      it('omits the key when every request is covered', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, CHOICE);
+        await wrapped.save(
+          recordingOf([], { certificateRequests: ['https://a.test'] }),
+        );
+        expect(saved[0]).not.toHaveProperty('certificateRequests');
+      });
+
+      it('never extends the assignment with requested origins', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, CHOICE);
+        await wrapped.save(
+          recordingOf([], {
+            startUrl: null,
+            certificateRequests: ['https://c.test'],
+          }),
+        );
+        expect(saved[0]?.certificate?.origins).toEqual(['https://a.test']);
+      });
+
+      it('keeps every request when fewer than 32 survive', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, {
+          id: 'c1',
+          origins: sites(0, 10),
+        });
+        await wrapped.save(
+          recordingOf([], {
+            startUrl: null,
+            certificateRequests: sites(0, 40),
+          }),
+        );
+        expect(saved[0]?.certificateRequests).toEqual(sites(10, 40));
+      });
+
+      it('removes nothing when no certificate was chosen', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, null);
+        const recording = recordingOf([], {
+          certificateRequests: ['https://a.test', 'https://c.test'],
+        });
+        await wrapped.save(recording);
+        expect(saved[0]).toBe(recording);
+      });
+
+      it('keeps the first 32 of the 64 the run collected when nothing is covered', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, null);
+        await wrapped.save(
+          recordingOf([], { certificateRequests: sites(0, 64) }),
+        );
+        expect(saved[0]?.certificateRequests).toEqual(sites(0, 32));
+      });
+
+      it('removes covered origins before the cap, so survivors fill it', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, {
+          id: 'c1',
+          origins: sites(0, 32),
+        });
+        await wrapped.save(
+          recordingOf([], {
+            startUrl: null,
+            certificateRequests: sites(0, 64),
+          }),
+        );
+        expect(saved[0]?.certificateRequests).toEqual(sites(32, 64));
+      });
+
+      it('caps the survivors at 32 after dropping the covered ones', async () => {
+        const { sink, saved } = captureSink();
+        const wrapped = withCertificateAssignment(sink, {
+          id: 'c1',
+          origins: sites(0, 5),
+        });
+        await wrapped.save(
+          recordingOf([], {
+            startUrl: null,
+            certificateRequests: sites(0, 40),
+          }),
+        );
+        expect(saved[0]?.certificateRequests).toEqual(sites(5, 37));
+      });
+    });
+
     it('writes no passphrase or certificate bytes', async () => {
       const { sink, saved } = captureSink();
       const wrapped = withCertificateAssignment(sink, CHOICE);

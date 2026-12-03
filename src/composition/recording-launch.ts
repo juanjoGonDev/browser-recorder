@@ -19,6 +19,10 @@ import {
   type PreparedRecordingCertificate,
 } from './recording-certificate.ts';
 import { toLiveRecordingView } from './recording-views.ts';
+import {
+  trackSavedCertificateRequests,
+  type SavedCertificateRequests,
+} from './saved-certificate-requests.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
 
 export interface RecordingLaunchDeps {
@@ -116,28 +120,27 @@ interface Start {
   readonly draft: Recording;
   readonly plan: LaunchPlan;
   readonly certificate: CertificateChoice;
+  /** Remembers what the library stored, for the notice after the save. */
+  readonly saved: SavedCertificateRequests;
 }
 
 function launch(start: Start): Promise<LiveRecording> {
-  const { deps, draft, plan, certificate } = start;
-  const { library, launcher, clock, now, isHeadless } = deps;
+  const { deps, draft, plan, certificate, saved } = start;
+  const { launcher, clock, now, isHeadless } = deps;
   return startRecording(
     {
       launcher,
       clock,
       now,
       isHeadless,
-      sink: withCertificateAssignment(
-        { save: (recording) => library.save(recording) },
-        certificate.choice,
-      ),
+      sink: withCertificateAssignment(saved.sink, certificate.choice),
     },
     sessionRequest(draft, plan, certificate),
   );
 }
 
 function present(start: Start, live: LiveRecording): LiveRecordingView {
-  const { deps, draft, plan, certificate } = start;
+  const { deps, draft, plan, certificate, saved } = start;
   const caution = certificate.prepared?.warning ?? null;
   live.subscribe((update) => {
     if (update.isClosed) void releaseQuietly(plan);
@@ -160,6 +163,7 @@ function present(start: Start, live: LiveRecording): LiveRecordingView {
           await releaseQuietly(plan);
         }
       },
+      savedCertificateRequests: () => saved.current(),
     },
     caution === null ? plan.warnings : [...plan.warnings, caution],
   );
@@ -181,7 +185,10 @@ export async function launchRecording(
   let plan: LaunchPlan | null = null;
   try {
     plan = await deps.planner.forRecording(request.browser);
-    const start = { deps, draft, plan, certificate };
+    const saved = trackSavedCertificateRequests({
+      save: (recording) => deps.library.save(recording),
+    });
+    const start = { deps, draft, plan, certificate, saved };
     const live = await launch(start);
     return { live, view: present(start, live) };
   } catch (error) {

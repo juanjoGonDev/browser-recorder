@@ -7,7 +7,7 @@ import {
 } from '../certificate-vault/domain/vault-errors.ts';
 import { countCertificateUses } from '../script-library/application/count-certificate-uses.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
-import { deriveCertificateOrigins } from '../script-library/domain/derive-certificate-origins.ts';
+import { suggestCertificateOrigins } from '../script-library/domain/suggest-certificate-origins.ts';
 import type { AppServices } from '../tui/application/ports/app-services.ts';
 import type { CertificateView } from '../tui/domain/app-views.ts';
 import {
@@ -158,7 +158,7 @@ export function createCertificateServices(
       now: deps.now,
     }),
     suggestedOrigins: async (slug) =>
-      deriveCertificateOrigins(await deps.library.load(slug)),
+      suggestCertificateOrigins(await deps.library.load(slug)),
     assignCertificate: guarded(deps, async (slug, assignment) => {
       if (assignment !== null) {
         await assertAssignable(deps, slug, assignment.id);

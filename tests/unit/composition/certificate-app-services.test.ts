@@ -192,6 +192,31 @@ describe('src/composition/certificate-app-services.ts library', () => {
     ]);
   });
 
+  it('suggests the requested origins before the visited ones without an assignment', async () => {
+    const { services, addRecording } = setup();
+    addRecording('demo', {
+      certificateRequests: ['https://c.test', 'https://a.test'],
+    });
+    expect(await services.suggestedOrigins('demo')).toEqual([
+      'https://c.test',
+      'https://a.test',
+      'https://example.com',
+      'https://b.test',
+    ]);
+  });
+
+  it('suggests the stored origins, then the requested ones, with an assignment', async () => {
+    const { services, addRecording } = setup();
+    addRecording('demo', {
+      certificate: { id: 'c1', origins: ['https://a.test'] },
+      certificateRequests: ['https://c.test', 'https://a.test'],
+    });
+    expect(await services.suggestedOrigins('demo')).toEqual([
+      'https://a.test',
+      'https://c.test',
+    ]);
+  });
+
   it('assigns a vault certificate, normalising the origins, and unassigns with null', async () => {
     const { services, repository, addRecording, importCert } = setup();
     addRecording('demo');

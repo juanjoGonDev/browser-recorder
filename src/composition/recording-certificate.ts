@@ -10,10 +10,12 @@ import {
 import type { RecordingSink } from '../recording-capture/application/ports/recording-sink.ts';
 import { deriveCertificateOrigins } from '../script-library/domain/derive-certificate-origins.ts';
 import {
+  MAX_CERTIFICATE_ORIGINS,
   mergeOrigins,
   type CertificateAssignment,
 } from '../shared/domain/certificate-assignment.ts';
 import type { ClientCertificateHandoff } from '../shared/domain/client-certificate.ts';
+import type { Recording } from '../shared/domain/recording.ts';
 import {
   describeVaultFailure,
   expiringSoonMessage,
@@ -116,23 +118,65 @@ export async function prepareRecordingCertificate(
   };
 }
 
-/** Adds the assignment to every save; no certificate chosen keeps the sink as is. */
+const withoutRequests = (recording: Recording): Recording =>
+  Object.fromEntries(
+    Object.entries(recording).filter(([key]) => key !== 'certificateRequests'),
+  ) as unknown as Recording;
+
+/** Covered origins go first so the survivors, not the covered ones, fill the cap. */
+function uncoveredRequests(
+  requests: readonly string[],
+  covered: readonly string[],
+): readonly string[] {
+  return requests
+    .filter((origin) => !covered.includes(origin))
+    .slice(0, MAX_CERTIFICATE_ORIGINS);
+}
+
+function withAssignment(
+  recording: Recording,
+  choice: CertificateAssignment | null,
+): Recording {
+  if (choice === null) return recording;
+  return {
+    ...recording,
+    certificate: {
+      id: choice.id,
+      origins: mergeOrigins(
+        choice.origins,
+        deriveCertificateOrigins(recording),
+      ),
+    },
+  };
+}
+
+/**
+ * Adds the assignment to every save and keeps only the certificate requests
+ * the assignment does not cover. The requests never extend the assignment.
+ * A recording without requests passes through with its exact shape.
+ */
 export function withCertificateAssignment(
   sink: RecordingSink,
   choice: CertificateAssignment | null,
 ): RecordingSink {
-  if (choice === null) return sink;
   return {
-    save: (recording) =>
-      sink.save({
-        ...recording,
-        certificate: {
-          id: choice.id,
-          origins: mergeOrigins(
-            choice.origins,
-            deriveCertificateOrigins(recording),
-          ),
-        },
-      }),
+    save: (recording) => {
+      const assigned = withAssignment(recording, choice);
+      if (recording.certificateRequests === undefined) {
+        return sink.save(assigned);
+      }
+      const requests = uncoveredRequests(
+        recording.certificateRequests,
+        assigned.certificate?.origins ?? [],
+      );
+      if (requests.length === recording.certificateRequests.length) {
+        return sink.save(assigned);
+      }
+      return sink.save(
+        requests.length === 0
+          ? withoutRequests(assigned)
+          : { ...assigned, certificateRequests: requests },
+      );
+    },
   };
 }
