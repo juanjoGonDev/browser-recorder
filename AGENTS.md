@@ -60,7 +60,7 @@ skipped unless `BROWSER_RECORDER_HEADED_TESTS=1` is set.
 
 Screaming and hexagonal. One top-level folder per capability under `src/`
 (`recording-capture`, `script-generation`, `replay`, `script-library`,
-`environment-setup`, `browser-selection`, `browser-profiles`, `tui`, `cli`), each split into `domain/` (pure),
+`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `tui`, `cli`), each split into `domain/` (pure),
 `application/` (use cases and `ports/`) and `adapters/` (Node and Patchright
 IO). `src/shared/domain/` is the shared kernel. Only `src/main.ts` and
 `src/composition/` wire features together; features never import each other.
@@ -143,6 +143,16 @@ app-data folders: vitest runs on an isolated home, and the opt-in tests
 (`BROWSER_RECORDER_REAL_BROWSER_TESTS=1`) copy only from
 `tests/fixtures/profiles`. The product only reads a real profile to copy it
 into its own `sessions` folder and never modifies the original.
+
+## Real OS keystore
+
+The `certificate-vault` feature keeps its key in the OS keystore (macOS
+keychain, Windows DPAPI, Secret Service). Tests and agents never use the real
+one: composition takes a `keyStore` override and every test passes a memory
+store. The only test that touches the real keystore is opt-in
+(`BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1`): it stores and deletes one throwaway
+entry and is never set in CI. Certificates and passphrases never go in argv,
+env, logs or files outside the encrypted vault.
 
 ## Recordings are plaintext
 

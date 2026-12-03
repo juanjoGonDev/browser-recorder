@@ -8,7 +8,10 @@ Record a real browser session and get a faithful, plain
 (Patchright is a Playwright-compatible engine), managed from a terminal UI. You
 click, type, scroll, drag and answer dialogs in a real Chromium-based browser
 window; the app writes a `script.mjs` that replays it with the same timing, and
-lets you replay, rename and delete recordings from a library.
+lets you replay, rename and delete recordings from a library. Sites that ask
+for a client certificate (for example Spanish government sites that use an FNMT
+certificate) work too: import the `.p12` / `.pfx` once, and browser-recorder
+keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
@@ -56,8 +59,9 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
 ## Usage
 
 1. **New recording**: type a name and, optionally, a start URL (http or https),
-   then pick a browser and a profile (see below). A browser window opens; use
-   it as you normally would.
+   then pick a browser and a profile (see below) and, if the site needs one, a
+   certificate (see [Client certificates](#client-certificates)). A browser
+   window opens; use it as you normally would.
 2. The timeline fills in live. Press `s` to stop and save, or `x` to discard.
    Closing the browser window also saves and ends the recording.
 3. **Library**: pick a recording to replay, view its timeline, rename or delete
@@ -80,16 +84,17 @@ role and name, label, placeholder, a stable id, exact text, a CSS path.
 
 ### Keys
 
-| Where             | Keys                                                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere        | `Ctrl+C` saves a live recording and quits                                                                                         |
-| Menus and lists   | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                         |
-| New recording     | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser or profile, `Enter` start, `Esc` back, `Ctrl+U` clear     |
-| Recording         | `s` stop and save, `x` discard (then `y` / `n`)                                                                                   |
-| Recording dialogs | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                     |
-| Library           | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `d` delete (`y` / `n`), `n` new |
-| Timeline          | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                        |
-| Replay            | `c` or `Esc` cancel while running, `Esc` back when finished                                                                       |
+| Where             | Keys                                                                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere        | `Ctrl+C` saves a live recording and quits                                                                                                          |
+| Menus and lists   | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
+| New recording     | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser or profile, `Enter` start, `Esc` back, `Ctrl+U` clear                      |
+| Recording         | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
+| Recording dialogs | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
+| Library           | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
+| Certificates      | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
+| Timeline          | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
+| Replay            | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
 
 `NO_COLOR` turns colors off.
 
@@ -163,6 +168,106 @@ reads it from the environment, so you can also run it by hand:
 | `BROWSER_RECORDER_HUMAN_DELAY` | `<min>-<max>` in milliseconds, default `250-900`              |
 | `BROWSER_RECORDER_SEED`        | Optional, up to ten digits: the same seed repeats the pauses  |
 
+## Client certificates
+
+Some sites authenticate you with a personal certificate instead of a password.
+browser-recorder stores that certificate once and offers it to the sites you
+choose, when recording and when replaying.
+
+**Quick path**
+
+1. Main menu, **Certificates**, press `i`.
+2. Type or drag the `.p12` / `.pfx` file onto the terminal (the pasted path is
+   cleaned up: quotes, `\ ` escapes and a leading `~` are understood) and type its
+   password. Press `Enter`.
+3. Check the certificate shown, edit the label if you like, press `Enter`.
+4. Pick it when you create a recording, or press `c` on a recording in the
+   library to assign it later.
+
+### Importing
+
+Import has two steps so a wrong password never costs you a label:
+
+| Step | You see                                                                                     | Failures stay here                                                                                |
+| ---- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1    | Path and password (the password is masked and cleared as soon as you press `Enter`).        | Wrong password, not a certificate, unsupported encryption, missing or unreadable file, duplicate. |
+| 2    | The common name, the expiry and the status, read-only, and a label suggested from the name. | A label that is empty, too long or already taken.                                                 |
+
+`Esc` at either step throws the pending import away. The suggested label is
+built from the given name and surname, never from a national identity number.
+You can rename a certificate at any time with `r`, whatever its status.
+Deleting one asks first and says how many recordings use it.
+
+Statuses: **valid**, **expiring soon** (30 days or fewer left) and **expired**.
+An expired certificate can be listed, renamed and deleted, but it cannot be
+assigned or used: import the renewed one instead.
+
+### Using a certificate
+
+- **New recording**: the form has an optional certificate field (default "No
+  certificate") and an origins field, prefilled with the start URL's https
+  origin.
+- **Library**: `c` opens the same picker for a saved recording. Choose "No
+  certificate" to remove it. The row shows the certificate label and a warning
+  when it is missing or expired.
+- **Origins**: the certificate is offered only to the https origins you list
+  (`https://sede.example.gob.es`, separated by commas or spaces; paths are
+  dropped). It is offered to every listed origin. When a recording is saved, the
+  origins the session actually visited are added to the list.
+- **Replay**: the TUI and `browser-recorder replay` unlock the certificate before
+  anything opens. If that fails, nothing launches and the message says why. A
+  certificate with 30 days or fewer left only prints a warning (one line on
+  stderr for the command).
+
+A recording stores only the certificate's id and its origins in
+`recording.json`. The label, the subject, the password and the key never leave
+the vault.
+
+### Where it is stored
+
+| What                | Where                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Encrypted vault     | `<app-data>/certificates/vault.json` (mode 0600, folder 0700), AES-256-GCM, one file                      |
+| Vault key (macOS)   | The login keychain, through `/usr/bin/security`                                                           |
+| Vault key (Windows) | Wrapped with DPAPI for your user, in `<app-data>/certificates/master-key.dpapi`                           |
+| Vault key (Linux)   | Secret Service, through `secret-tool` (install `libsecret-tools` and run a keyring such as GNOME Keyring) |
+
+`<app-data>` is the folder described in [Browsers and profiles](#browsers-and-profiles).
+The whole vault is encrypted, subjects included, so a Spanish certificate's
+name and national identity number are not readable on disk.
+
+### Old certificates (FNMT) and the legacy provider
+
+Certificates issued years ago, including many FNMT ones, use RC2 or 3DES
+encryption that modern OpenSSL only opens with its legacy provider. The
+terminal UI therefore restarts itself once, with `--openssl-legacy-provider`,
+when it starts; you will not notice. The `replay` command never restarts
+itself: the replay script that opens such a certificate is started with the
+flag. If your Node.js build has no legacy provider, importing or using these
+certificates fails with a message asking you to re-export the file with AES-256
+(OpenSSL 3 reads the old file with `-legacy` and exports a new one with its
+defaults).
+
+### Troubleshooting
+
+| Message (shortened)                                                             | What to do                                                                  |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| The password does not open this certificate.                                    | Retype the password; it is the one set when the file was exported.          |
+| This file is not a .p12/.pfx certificate...                                     | Pick the file that contains the private key, not a `.cer` or `.crt`.        |
+| This certificate uses an encryption this Node.js cannot read.                   | Re-export it with AES-256, or use a Node.js build with the legacy provider. |
+| The macOS keychain could not be unlocked...                                     | Unlock the login keychain and try again.                                    |
+| No Secret Service is available...                                               | Install `libsecret-tools` and run a keyring such as GNOME Keyring.          |
+| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder named in the message and import again.     |
+| The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.       |
+| The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                 |
+| Recording with a certificate is refused while DEBUG is set...                   | Unset `DEBUG` and start browser-recorder again.                             |
+
+Running an assigned `script.mjs` by hand: it waits for the certificate on its
+standard input and refuses to start without it (the message is
+"browser-recorder did not hand over the client certificate."). Replay it through
+the app instead. A site that does not trust your certificate authority needs
+`NODE_EXTRA_CA_CERTS` (see [SECURITY.md](SECURITY.md)).
+
 ## Browsers and profiles
 
 The browser picker lists what is installed on this machine, in this order:
@@ -229,7 +334,7 @@ own data.
 ## Where things are stored
 
 ```
-recordings/<slug>/recording.json   the recorded events (source of truth)
+recordings/<slug>/recording.json   the recorded events (source of truth); an assigned certificate adds only its id and origins
 recordings/<slug>/script.mjs       the generated Patchright script
 recordings/<slug>/files/           files for file inputs, picked by name
 ```
@@ -276,6 +381,10 @@ Every test and probe runs headless: nothing opens a browser window. A test that
 genuinely needs a headed browser is skipped unless
 `BROWSER_RECORDER_HEADED_TESTS=1` is set. The tests never read or write your
 real browser profiles or app-data folders: they run on an isolated home.
+
+Tests that use your operating system's real keystore are opt-in too, and never
+run in CI: `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1 pnpm test` stores and removes
+one throwaway entry in the macOS keychain, DPAPI or Secret Service.
 
 Tests that launch your installed browser are opt-in, because they depend on
 what is installed on the machine:

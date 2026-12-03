@@ -32,6 +32,9 @@ compromised local machine.
 
 ## What to know about the data it handles
 
+Client certificates have their own section, [Client certificates and the
+vault](#client-certificates-and-the-vault), below.
+
 - **Recordings are plaintext.** Everything typed during a session, including
   passwords, is stored as typed in `recordings/<slug>/recording.json` and in the
   generated `script.mjs`. Password fields are only flagged (`isSensitive`), not
@@ -73,3 +76,49 @@ compromised local machine.
 - **No privilege escalation.** The app never runs `sudo` or an installer with
   elevated rights. On Linux it prints the command for missing system libraries
   and leaves running it to you.
+
+## Client certificates and the vault
+
+A client certificate (`.p12` / `.pfx`) is a private key plus its password. It
+is the most sensitive thing browser-recorder handles, so it is stored and passed
+on differently from recordings.
+
+### Threat matrix
+
+| Threat                                              | Response                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone reads the files in your app-data folder     | `certificates/vault.json` is one AES-256-GCM ciphertext (metadata, pfx and password, so even an FNMT subject with the national identity number is encrypted), written with mode 0600 in a 0700 folder. The key is never stored there in the clear.                                                   |
+| The vault key is stolen from disk                   | The key lives in the OS keystore: macOS login keychain, Secret Service on Linux, and on Windows a DPAPI blob bound to your user. A stolen copy of the folder alone is useless.                                                                                                                       |
+| The vault is tampered with or the keystore is reset | A failed authentication tag or a key id mismatch gives `vault-unreadable`, and a key gone from the keystore gives `key-missing`. Nothing is used and the file is left untouched.                                                                                                                     |
+| The certificate or password leaks through a process | Secrets travel only on standard input: to the keystore tool, to the inspector child and to the replay script. They are never in argv, in the environment, in `recording.json`, in `script.mjs`, in logs or in messages.                                                                              |
+| Debug logs print the launch options                 | Patchright's `DEBUG` log would print the pfx and password. Recording with a certificate is refused while `DEBUG` is set; the relaunched TUI, the inspector and an assigned replay run with `DEBUG` and `DEBUG_FILE` cleared.                                                                         |
+| Shell interpretation of paths and keys              | Every child runs without a shell. The macOS `security -i` line carries fixed tokens and a key that must match a strict base64 pattern. Commands are absolute (`/usr/bin/security`, `powershell.exe` from `SystemRoot`, `process.execPath`); `secret-tool` is found on `PATH` and that is documented. |
+| A malicious or garbled helper output                | Inspector and keystore output is validated; anything unexpected gives a typed failure and the helper's stderr is never shown.                                                                                                                                                                        |
+
+### Limits you should know
+
+- **`NODE_OPTIONS` reaches the replay child.** It is kept on purpose, so a
+  flag you rely on still works. Anyone who can set it for your user can already
+  read your keychain, so this is accepted as a same-user risk. The inspector
+  child drops `NODE_OPTIONS`, `DEBUG` and `DEBUG_FILE`.
+- **While a certificate is set, the browser ignores TLS errors on origins that
+  are not in the list.** Patchright's client-certificate mode routes the
+  browser through its own proxy, and the browser stops reporting certificate
+  problems for origins the certificate is not offered to. A recording or replay
+  with a certificate is therefore not a place to judge whether another site's TLS
+  is healthy.
+- **The certificate is offered to every origin in the list.** List only the
+  sites that should see it, and prefer exact origins to broad ones.
+- **Which authorities are trusted.** Patchright checks the server's certificate
+  with Node's built-in CA list, not the operating system's store. A server whose
+  authority is only in the OS store (common for government sites) fails until you
+  give Node the authority with `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`.
+  Reading certificates out of the OS stores (macOS keychain, Windows store, NSS)
+  is out of scope: `security export` cannot export a single identity and would
+  export all of them.
+- **Plain-text recordings still apply.** A recording stores only the
+  certificate's id and origins, but everything you type on the site is still
+  plaintext in `recording.json` (see above).
+- **Resetting.** Deleting the `certificates` folder in the app-data folder and
+  the keystore entry removes every certificate. The app tells you which folder
+  when the vault or its key is gone.
