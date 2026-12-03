@@ -11,6 +11,7 @@ import type { Sealed } from '../domain/vault-envelope.ts';
 const ALGORITHM = 'aes-256-gcm';
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 const KEY_ID_LABEL = 'browser-recorder/certificate-vault/key-id';
 const KEY_ID_HEX_CHARS = 16;
 
@@ -30,14 +31,16 @@ function seal(key: Uint8Array, plaintext: string, aad: string): Sealed {
 }
 
 function open(key: Uint8Array, sealed: Sealed, aad: string): string | null {
+  const iv = Buffer.from(sealed.iv, 'base64');
+  const tag = Buffer.from(sealed.tag, 'base64');
+  // GCM accepts shortened tags unless the length is pinned: treat them as tampering.
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) return null;
   try {
-    const decipher = createDecipheriv(
-      ALGORITHM,
-      key,
-      Buffer.from(sealed.iv, 'base64'),
-    );
+    const decipher = createDecipheriv(ALGORITHM, key, iv, {
+      authTagLength: TAG_BYTES,
+    });
     decipher.setAAD(Buffer.from(aad));
-    decipher.setAuthTag(Buffer.from(sealed.tag, 'base64'));
+    decipher.setAuthTag(tag);
     const plain = Buffer.concat([
       decipher.update(Buffer.from(sealed.data, 'base64')),
       decipher.final(),

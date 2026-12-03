@@ -69,4 +69,25 @@ describe('src/certificate-vault/adapters/node-vault-crypto.ts', () => {
     ).toBeNull();
     expect(crypto.open(new Uint8Array(3), sealed, aad)).toBeNull();
   });
+
+  it('rejects a truncated tag and a wrong-length IV instead of accepting them', () => {
+    const key = crypto.newKey();
+    const sealed = crypto.seal(key, 'top secret', aad);
+    const cut = (value: string, bytes: number): string =>
+      Buffer.from(value, 'base64').subarray(0, bytes).toString('base64');
+
+    expect(crypto.open(key, sealed, aad)).toBe('top secret');
+    expect(
+      crypto.open(key, { ...sealed, tag: cut(sealed.tag, 4) }, aad),
+    ).toBeNull();
+    expect(
+      crypto.open(key, { ...sealed, tag: cut(sealed.tag, 15) }, aad),
+    ).toBeNull();
+    expect(
+      crypto.open(key, { ...sealed, iv: cut(sealed.iv, 8) }, aad),
+    ).toBeNull();
+    expect(
+      crypto.open(key, { ...sealed, iv: `${sealed.iv}AAAA` }, aad),
+    ).toBeNull();
+  });
 });
