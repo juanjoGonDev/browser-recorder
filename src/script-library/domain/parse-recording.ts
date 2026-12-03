@@ -7,6 +7,7 @@ import {
 import type { Display, Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
+import { parseCertificateRequests } from './parse-certificate-requests.ts';
 
 const LEGACY_SCHEMA_VERSION = 1;
 const CURRENT_SCHEMA_VERSION = 2;
@@ -126,6 +127,14 @@ function readCertificateAssignment(
     : { certificate: parseCertificateAssignment(value) };
 }
 
+/** Absent when empty, so a recording without requests keeps its exact bytes. */
+function readCertificateRequests(
+  fields: Fields,
+): Pick<Recording, 'certificateRequests'> {
+  const requests = parseCertificateRequests(fields['certificateRequests']);
+  return requests.length === 0 ? {} : { certificateRequests: requests };
+}
+
 function readEvents(fields: Fields): readonly RecordingEvent[] {
   const value = fields['events'];
   if (!Array.isArray(value)) return fail('events', 'an array');
@@ -175,6 +184,7 @@ export function parseRecording(raw: unknown): Recording {
     durationMs: readNumber(raw, 'durationMs'),
     ...readBrowserFields(raw, version),
     ...readCertificateAssignment(raw),
+    ...readCertificateRequests(raw),
     events: readEvents(raw),
   };
 }
