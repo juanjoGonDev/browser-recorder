@@ -96,10 +96,10 @@ Chain strategy: size-exception
 
 ## Phase 6: script generation (spec: script-generation) `[P]`
 
-- [ ] 6.1 RED golden: unassigned `generateScript` output byte-identical to a committed pre-feature golden; no `node:tls`.
-- [ ] 6.2 RED/GREEN `script-generation/domain/certificate-prelude.ts`: first-line hand-off read (`readable`+`unshift`, 10 s, 2 MiB), `::error - "..."` + exit 1 on missing line, early end, timeout, malformed (message has no payload), no env channel; `tls.createSecureContext` pre-check text; `withClientCertificates` one entry per origin. Keep `script-prelude.ts` (near cap) untouched except an export if needed.
-- [ ] 6.3 RED/GREEN `generate-script.ts`: emit `node:tls` import, comment, prelude and `openContext(withClientCertificates(...))` only when assigned; text contains no id/label/CN/fingerprint/origins/password.
-- [ ] 6.4 Integration `tests/integration/script-generation/certificate-script.test.ts` with real `node` and stub launcher: hand-off applied per origin; hand-off + `abort` in one chunk aborts; missing/timeout/malformed emit `::error` and no launch; env value ignored; unassigned `abort` unchanged. (Run the script with the legacy flag; no browser.)
+- [x] 6.1 RED golden: unassigned `generateScript` output byte-identical to a committed pre-feature golden; no `node:tls`.
+- [x] 6.2 RED/GREEN `script-generation/domain/certificate-prelude.ts`: first-line hand-off read (`readable`+`unshift`, 10 s, 2 MiB), `::error - "..."` + exit 1 on missing line, early end, timeout, malformed (message has no payload), no env channel; `tls.createSecureContext` pre-check text; `withClientCertificates` one entry per origin. Keep `script-prelude.ts` (near cap) untouched except an export if needed.
+- [x] 6.3 RED/GREEN `generate-script.ts`: emit `node:tls` import, comment, prelude and `openContext(withClientCertificates(...))` only when assigned; text contains no id/label/CN/fingerprint/origins/password.
+- [x] 6.4 Integration `tests/integration/script-generation/certificate-script.test.ts` with real `node` and stub launcher: hand-off applied per origin; hand-off + `abort` in one chunk aborts; missing/timeout/malformed emit `::error` and no launch; env value ignored; unassigned `abort` unchanged. (Run the script with the legacy flag; no browser.)
 
 ## Phase 7: replay and CLI (spec: replay, cli)
 
