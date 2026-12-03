@@ -20,6 +20,7 @@ import {
   certificateAssignLines,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
+import { wrappedWarningLines } from '../warning-lines.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
 const RENAME_LABEL = 'Rename: ';
@@ -43,6 +44,15 @@ function longErrorOf(screen: LibraryScreen, context: RenderContext): string[] {
       ? 0
       : context.width - cellWidth(positionText(screen, context)) - 1;
   return wrappedErrorLines(screen.error, room, context);
+}
+
+function noticeLinesOf(
+  screen: LibraryScreen,
+  context: RenderContext,
+): string[] {
+  return screen.certificateNotice === null
+    ? []
+    : wrappedWarningLines(screen.certificateNotice, context);
 }
 
 function pickerLinesOf(
@@ -145,9 +155,11 @@ function emptyBody(screen: LibraryScreen, context: RenderContext): string[] {
     ? [`  Press ${style.accent('n')} to create your first recording.`]
     : [`  ${style.muted(BROWSER_REQUIRED_REASON)}`];
   const lines = ['', `  ${style.bold('No recordings yet.')}`, ...create];
-  return screen.error === null
-    ? lines
-    : [...lines, '', `  ${errorText(screen.error, style)}`];
+  const withError =
+    screen.error === null
+      ? lines
+      : [...lines, '', `  ${errorText(screen.error, style)}`];
+  return [...withError, ...noticeLinesOf(screen, context)];
 }
 
 function hasCertificate(screen: LibraryScreen): boolean {
@@ -166,7 +178,11 @@ export function renderLibraryScreen(
   }
   const plan = planColumns(context.width, hasCertificate(screen));
   const errorLines = longErrorOf(screen, context);
-  const block = [...errorLines, ...pickerLinesOf(screen, context)];
+  const block = [
+    ...errorLines,
+    ...noticeLinesOf(screen, context),
+    ...pickerLinesOf(screen, context),
+  ];
   const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
   const range = visibleRange(screen.cursor, {
     count: screen.entries.length,

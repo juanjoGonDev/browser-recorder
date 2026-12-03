@@ -171,6 +171,92 @@ describe('src/tui/application/certificate-assign-flow.ts', () => {
     expect(harness.fake.assigned).toEqual([]);
   });
 
+  describe('with certificate requests', () => {
+    const requested = ['https://c.test', 'https://a.test'];
+
+    it('prefills the requested origins before the derived ones', async () => {
+      const harness = setup();
+      harness.fake.entries = [validEntry('demo', 'Demo')];
+      harness.fake.certificates = [ALPHA];
+      harness.fake.suggestedOrigins = { demo: requested };
+      await openLibrary(harness);
+      await harness.press(char('c'));
+      expect(library(harness).mode).toMatchObject({
+        kind: 'assign-certificate',
+        origins: { value: 'https://c.test https://a.test' },
+      });
+    });
+
+    it('prefills the stored origins, then the requested ones, with an assignment', async () => {
+      const harness = setup();
+      harness.fake.entries = [
+        validEntry('demo', 'Demo', {
+          certificate: assigned('a', ['https://a.test']),
+        }),
+      ];
+      harness.fake.certificates = [ALPHA];
+      harness.fake.suggestedOrigins = {
+        demo: ['https://a.test', 'https://c.test'],
+      };
+      await openLibrary(harness);
+      await harness.press(char('c'));
+      expect(library(harness).mode).toMatchObject({
+        certificateIndex: 1,
+        origins: { value: 'https://a.test https://c.test' },
+      });
+    });
+
+    it('saves nothing until Enter: Esc leaves the recording unchanged', async () => {
+      const harness = setup();
+      harness.fake.entries = [validEntry('demo', 'Demo')];
+      harness.fake.certificates = [ALPHA];
+      harness.fake.suggestedOrigins = { demo: requested };
+      await openLibrary(harness);
+      await harness.press(char('c'), named('right'), named('escape'));
+      expect(harness.fake.assigned).toEqual([]);
+      expect(library(harness).mode.kind).toBe('browse');
+    });
+
+    it('saves the requested origins when Enter confirms the untouched prefill', async () => {
+      const harness = setup();
+      harness.fake.entries = [validEntry('demo', 'Demo')];
+      harness.fake.certificates = [ALPHA];
+      harness.fake.suggestedOrigins = { demo: requested };
+      await openLibrary(harness);
+      await harness.press(char('c'), named('right'), named('return'));
+      expect(harness.fake.assigned).toEqual([
+        { slug: 'demo', assignment: { id: 'a', origins: requested } },
+      ]);
+    });
+
+    it('still preselects "No certificate" for a stale assignment and keeps the suggestion', async () => {
+      const harness = setup();
+      harness.fake.entries = [
+        validEntry('demo', 'Demo', {
+          certificate: assigned('gone', ['https://a.test'], {
+            label: null,
+            status: 'missing',
+            daysLeft: null,
+          }),
+        }),
+      ];
+      harness.fake.certificates = [ALPHA];
+      harness.fake.suggestedOrigins = {
+        demo: ['https://a.test', 'https://c.test'],
+      };
+      await openLibrary(harness);
+      await harness.press(char('c'));
+      expect(library(harness).mode).toMatchObject({
+        certificateIndex: 0,
+        origins: { value: 'https://a.test https://c.test' },
+      });
+      const { mode } = library(harness);
+      expect(mode.kind === 'assign-certificate' && mode.notice).toMatch(
+        /no longer/u,
+      );
+    });
+  });
+
   it('cancels with Esc without changes', async () => {
     const harness = setup();
     harness.fake.entries = [validEntry('demo', 'Demo')];

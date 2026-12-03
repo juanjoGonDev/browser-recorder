@@ -51,4 +51,20 @@ describe('summarizeRecording', () => {
     expect('certificateId' in summary).toBe(false);
     expect('certificateOrigins' in summary).toBe(false);
   });
+
+  it('shows no marker for certificate requests: summaries match with and without them', () => {
+    const withRequests = recordingOf(BASIC_RECORDING.events, {
+      certificate: { id: 'c1', origins: ['https://a.test'] },
+      certificateRequests: ['https://c.test', 'https://d.test'],
+    });
+    const without = recordingOf(BASIC_RECORDING.events, {
+      certificate: { id: 'c1', origins: ['https://a.test'] },
+    });
+    expect(summarizeRecording(withRequests)).toEqual(
+      summarizeRecording(without),
+    );
+    expect(JSON.stringify(summarizeRecording(withRequests))).not.toContain(
+      'c.test',
+    );
+  });
 });

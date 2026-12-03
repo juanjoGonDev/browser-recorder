@@ -12,6 +12,7 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import { chosenBrowser, loadBrowserOptions } from './browser-options.ts';
 import type { NewRecordingRequest } from './ports/app-services.ts';
 import { resolveAssignment } from '../domain/certificate-picker.ts';
+import { certificateRequestNotice } from '../domain/certificate-request-notice.ts';
 
 export interface RecordingFlow {
   /** Detects the browsers for the open form; never rejects. */
@@ -113,12 +114,13 @@ class LiveRecordingFlow implements RecordingFlow {
     this.isEnding = true;
     this.deps.store.dispatch({ type: 'recording-stopping' });
     let failure: string | null = null;
+    let saved: readonly string[] = [];
     try {
-      await live.stop();
+      saved = (await live.stop()).certificateRequests;
     } catch (error) {
       failure = messageOf(error);
     }
-    await this.leave(failure);
+    await this.leave(failure, saved);
   }
 
   async answerDiscard(isYes: boolean): Promise<void> {
@@ -182,11 +184,19 @@ class LiveRecordingFlow implements RecordingFlow {
     this.deps.store.dispatch({ type: 'recording-updated', update });
     // A closing update that arrives while stop or discard is still running
     // would leave first and lose the failure that call is about to report.
-    if (update.isClosed && !this.isEnding) void this.leave(null);
+    if (update.isClosed && !this.isEnding) {
+      void this.leave(null, update.certificateRequests);
+    }
   }
 
-  /** Releases the session and returns to the library, showing any failure. */
-  private async leave(failure: string | null): Promise<void> {
+  /**
+   * Releases the session and returns to the library, showing any failure, or
+   * else the notice for the origins the save stored.
+   */
+  private async leave(
+    failure: string | null,
+    savedRequests: readonly string[] = [],
+  ): Promise<void> {
     if (this.live === null) return;
     this.unsubscribe();
     this.live = null;
@@ -194,6 +204,11 @@ class LiveRecordingFlow implements RecordingFlow {
     await this.showLibrary();
     if (failure !== null) {
       this.deps.store.dispatch({ type: 'library-error', message: failure });
+      return;
+    }
+    const notice = certificateRequestNotice(savedRequests);
+    if (notice !== null) {
+      this.deps.store.dispatch({ type: 'library-notice', message: notice });
     }
   }
 }

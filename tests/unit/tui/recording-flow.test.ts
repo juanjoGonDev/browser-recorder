@@ -32,6 +32,12 @@ async function startRecording(harness: Harness): Promise<void> {
   await harness.press(named('return'));
 }
 
+/** Lets the flow's pending library load and notice finish. */
+const settle = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
 const closing = (
   certificateRequests: readonly string[] = [],
 ): RecordingUpdateView => ({
@@ -64,6 +70,71 @@ function endsBeforeStopSettles(
 }
 
 describe('src/tui/application/recording-flow.ts', () => {
+  describe('the certificate request notice', () => {
+    const noticeTail =
+      'asked for a client certificate. Import one under Certificates, then assign it with c in the Library.';
+
+    it('names the saved origins after the user stops', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      harness.fake.live.savedCertificateRequests = ['https://secure.test'];
+      await harness.press(char('s'));
+      expect(library(harness).certificateNotice).toBe(
+        `https://secure.test ${noticeTail}`,
+      );
+      expect(library(harness).error).toBeNull();
+    });
+
+    it('lists several origins in order when the closing update arrives first', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      endsBeforeStopSettles(harness, 'save', [
+        'https://a.test',
+        'https://b.test',
+      ]);
+      await harness.press(char('s'));
+      expect(library(harness).certificateNotice).toBe(
+        `https://a.test and https://b.test ${noticeTail}`,
+      );
+    });
+
+    it('shows it when the user closes the browser', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      harness.fake.live.emit(closing(['https://secure.test']));
+      await settle();
+      expect(library(harness).certificateNotice).toBe(
+        `https://secure.test ${noticeTail}`,
+      );
+      expect(harness.fake.live.stopCount).toBe(0);
+    });
+
+    it('shows nothing when no origin was saved, as before', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      await harness.press(char('s'));
+      expect(library(harness).certificateNotice).toBeNull();
+      expect(library(harness).error).toBeNull();
+    });
+
+    it('shows nothing when the browser closes with no origin saved', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      harness.fake.live.emit(closing());
+      await settle();
+      expect(library(harness).certificateNotice).toBeNull();
+    });
+
+    it('shows the failure and no notice when the save fails', async () => {
+      const harness = setup();
+      await startRecording(harness);
+      endsBeforeStopSettles(harness, 'fail', ['https://secure.test']);
+      await harness.press(char('s'));
+      expect(library(harness).error).toBe('disk full');
+      expect(library(harness).certificateNotice).toBeNull();
+    });
+  });
+
   describe('a failed save when the recording ends', () => {
     it('is shown in the library even though the closing update arrives first', async () => {
       const harness = setup();
@@ -86,8 +157,7 @@ describe('src/tui/application/recording-flow.ts', () => {
       const harness = setup();
       await startRecording(harness);
       harness.fake.live.emit(closing());
-      await Promise.resolve();
-      await Promise.resolve();
+      await settle();
       expect(library(harness).error).toBeNull();
       expect(harness.fake.live.stopCount).toBe(0);
     });
