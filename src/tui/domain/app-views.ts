@@ -18,12 +18,51 @@ export type LibraryEntryView =
       readonly stepCount: number;
       /** What the recording ran on; absent when the source cannot tell. */
       readonly browser?: BrowserChoice;
+      /** The assigned certificate, joined with its vault status. */
+      readonly certificate?: LibraryCertificateView;
     }
   | {
       readonly kind: 'invalid';
       readonly slug: string;
       readonly reason: string;
     };
+
+export type CertificateStatusView = 'valid' | 'expiring-soon' | 'expired';
+
+/** A stored certificate as the Certificates screen lists it: no secret. */
+export interface CertificateView {
+  readonly id: string;
+  readonly label: string;
+  readonly commonName: string;
+  /** ISO 8601 end of validity. */
+  readonly validTo: string;
+  readonly status: CertificateStatusView;
+  readonly daysLeft: number;
+}
+
+/** What import step 2 shows read-only before the label is confirmed. */
+export interface CertificatePreviewView {
+  readonly commonName: string;
+  readonly validTo: string;
+  readonly status: CertificateStatusView;
+  readonly daysLeft: number;
+}
+
+/** The result of import step 1: an opaque token, never the secret itself. */
+export interface PendingImportView {
+  readonly token: string;
+  readonly suggestedLabel: string;
+  readonly preview: CertificatePreviewView;
+}
+
+/** `missing`: not in the vault; `unknown`: the vault could not be read. */
+export interface LibraryCertificateView {
+  readonly id: string;
+  readonly origins: readonly string[];
+  readonly label: string | null;
+  readonly status: CertificateStatusView | 'missing' | 'unknown';
+  readonly daysLeft: number | null;
+}
 
 export type EnvironmentView =
   | {

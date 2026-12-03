@@ -1,5 +1,6 @@
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
 import { MANUAL_INSTALL_COMMAND } from '../environment-setup/application/ensure-browser.ts';
+import type { ClientCertificateSource } from '../replay/application/ports/client-certificate-source.ts';
 import type { ProcessSpawner } from '../replay/application/ports/process-spawner.ts';
 import { startReplay } from '../replay/application/replay-runner.ts';
 import type { LiveReplay } from '../replay/application/replay-runner.ts';
@@ -25,6 +26,8 @@ export interface ReplayLaunchDeps {
   readonly planner: Pick<LaunchPlanner, 'forReplay'>;
   readonly installation: Pick<BrowserInstallation, 'isInstalled'>;
   readonly replay: ReplayDeps;
+  /** Absent until the certificate vault is wired. */
+  readonly certificates?: ClientCertificateSource;
 }
 
 export interface ReplayLaunchOptions {

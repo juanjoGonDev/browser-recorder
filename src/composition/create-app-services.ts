@@ -21,6 +21,7 @@ import type {
 } from '../tui/domain/app-views.ts';
 import type { LaunchPlan, LaunchPlanner } from './browser-launch-plan.ts';
 import type { BrowserViews } from './browser-views.ts';
+import { unavailableCertificateServices } from './certificate-app-services.ts';
 import { toLiveRecordingView } from './recording-views.ts';
 import { launchReplay, type ReplayDeps } from './launch-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
@@ -106,6 +107,7 @@ class Composition {
 
   services(): ComposedServices {
     const { library } = this.deps;
+    const vault = unavailableCertificateServices();
     return {
       environment: {
         ensureBrowser: (onLine) => this.ensureBrowser(onLine),
@@ -122,7 +124,10 @@ class Composition {
           await library.changeBrowser(slug, choice);
         },
         remove: (slug) => library.remove(slug),
+        assignCertificate: vault.assignCertificate,
+        suggestedOrigins: vault.suggestedOrigins,
       },
+      certificates: vault.certificates,
       browsers: { list: () => this.deps.browserViews.options() },
       recording: {
         start: (request) => this.startRecording(request),

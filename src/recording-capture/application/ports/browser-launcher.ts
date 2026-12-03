@@ -1,3 +1,4 @@
+import type { ClientCertificateHandoff } from '../../../shared/domain/client-certificate.ts';
 import type { Locator } from '../../../shared/domain/locator.ts';
 import type {
   DialogType,
@@ -21,6 +22,8 @@ export interface LaunchOptions {
   readonly display: Display;
   readonly isHeadless: boolean;
   readonly target: LaunchTarget;
+  /** Offered to the listed origins only; absent keeps today's launch options. */
+  readonly clientCertificate?: ClientCertificateHandoff;
 }
 
 export interface DialogResponse {

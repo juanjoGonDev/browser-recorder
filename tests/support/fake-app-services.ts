@@ -1,4 +1,5 @@
 import type { BrowserChoice } from '../../src/shared/domain/browser-choice.ts';
+import type { CertificateAssignment } from '../../src/shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
 import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
@@ -97,7 +98,13 @@ export interface FakeServicesHandle {
   readonly replay: FakeLiveReplay;
   readonly startRequests: (NewRecordingRequest & {
     readonly browser: BrowserChoice;
+    readonly certificate?: CertificateAssignment | null;
   })[];
+  /** Every `assignCertificate` call, in order. */
+  readonly assigned: {
+    slug: string;
+    assignment: CertificateAssignment | null;
+  }[];
   readonly removed: string[];
   readonly renamed: { slug: string; name: string }[];
   readonly changedBrowsers: { slug: string; choice: BrowserChoice }[];
@@ -128,6 +135,7 @@ export function createFakeServices(): FakeServicesHandle {
     live,
     replay,
     startRequests: [],
+    assigned: [],
     removed: [],
     renamed: [],
     changedBrowsers: [],
@@ -184,6 +192,24 @@ export function createFakeServices(): FakeServicesHandle {
           handle.removed.push(slug);
           return Promise.resolve();
         },
+        assignCertificate: (slug, assignment) => {
+          handle.assigned.push({ slug, assignment });
+          return Promise.resolve();
+        },
+        suggestedOrigins: () => Promise.resolve([]),
+      },
+      certificates: {
+        list: () => Promise.resolve([]),
+        inspectImport: () =>
+          Promise.reject(new Error('No certificate fixture configured.')),
+        commitImport: () =>
+          Promise.reject(new Error('No certificate fixture configured.')),
+        discardImport: () => undefined,
+        rename: () =>
+          Promise.reject(new Error('No certificate fixture configured.')),
+        remove: () => Promise.resolve(),
+        countAssigned: () => Promise.resolve(0),
+        validateLabel: () => null,
       },
       browsers: {
         list: async () => {

@@ -47,11 +47,11 @@ Chain strategy: size-exception
 
 ## Phase 1: shared kernel and port contracts (own commit, main worktree)
 
-- [ ] 1.1 RED/GREEN `src/shared/domain/certificate-assignment.ts`: `CertificateAssignment`, `normalizeOrigin` (lowercase, default port dropped, path/query/fragment stripped, non-https -> failure), `parseOriginsText` (commas/whitespace, strips paths, 1-32, inline error kinds), `mergeOrigins` (user first, dedupe, cap 32). Tests `tests/unit/shared/certificate-assignment.test.ts`: `HTTPS://A.test:443/path?q=1#f`+`https://a.test` -> one; `http://`, `not a url`, 33 origins, empty; paths stripped example from tui spec; merge order and 30+5 cap.
-- [ ] 1.2 RED/GREEN `src/shared/domain/client-certificate.ts`: `ClientCertificateHandoff`, `OPENSSL_LEGACY_PROVIDER_FLAG` (type + constant; test pins the string).
-- [ ] 1.3 `src/shared/domain/recording.ts`: `readonly certificate?: CertificateAssignment`; typecheck only.
-- [ ] 1.4 `src/tui/application/ports/app-services.ts` and `src/tui/domain/app-views.ts`: add `certificates` port, `library.assignCertificate/suggestedOrigins`, `recording.start({browser, certificate})`, `LibraryEntryView.certificate` types (type-only; compile fixes in fake services under `tests/support/`).
-- [ ] 1.5 `src/recording-capture/application/ports/browser-launcher.ts`: `LaunchOptions.clientCertificate?` type; `src/replay/application` port for `ReplayLaunchDeps.certificates` shape (type-only).
+- [x] 1.1 RED/GREEN `src/shared/domain/certificate-assignment.ts`: `CertificateAssignment`, `normalizeOrigin` (lowercase, default port dropped, path/query/fragment stripped, non-https -> failure), `parseOriginsText` (commas/whitespace, strips paths, 1-32, inline error kinds), `mergeOrigins` (user first, dedupe, cap 32). Tests `tests/unit/shared/certificate-assignment.test.ts`: `HTTPS://A.test:443/path?q=1#f`+`https://a.test` -> one; `http://`, `not a url`, 33 origins, empty; paths stripped example from tui spec; merge order and 30+5 cap.
+- [x] 1.2 RED/GREEN `src/shared/domain/client-certificate.ts`: `ClientCertificateHandoff`, `OPENSSL_LEGACY_PROVIDER_FLAG` (type + constant; test pins the string).
+- [x] 1.3 `src/shared/domain/recording.ts`: `readonly certificate?: CertificateAssignment`; typecheck only.
+- [x] 1.4 `src/tui/application/ports/app-services.ts` and `src/tui/domain/app-views.ts`: add `certificates` port, `library.assignCertificate/suggestedOrigins`, `recording.start({browser, certificate})`, `LibraryEntryView.certificate` types (type-only; compile fixes in fake services under `tests/support/`).
+- [x] 1.5 `src/recording-capture/application/ports/browser-launcher.ts`: `LaunchOptions.clientCertificate?` type; `src/replay/application` port for `ReplayLaunchDeps.certificates` shape (type-only).
 
 ## Phase 2: vault domain, pure (spec: certificate-vault) `[P]`
 

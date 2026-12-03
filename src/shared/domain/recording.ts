@@ -1,4 +1,5 @@
 import type { BrowserChoice } from './browser-choice.ts';
+import type { CertificateAssignment } from './certificate-assignment.ts';
 import type { RecordingEvent } from './recording-event.ts';
 
 /**
@@ -24,5 +25,7 @@ export interface Recording {
   readonly durationMs: number;
   readonly display: Display;
   readonly browser: BrowserChoice;
+  /** Optional so recordings written before certificates stay valid. */
+  readonly certificate?: CertificateAssignment;
   readonly events: readonly RecordingEvent[];
 }
