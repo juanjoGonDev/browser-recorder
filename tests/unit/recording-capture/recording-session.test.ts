@@ -414,6 +414,120 @@ describe('src/recording-capture/application/recording-session.ts', () => {
     });
   });
 
+  describe('client certificate requests', () => {
+    const requested = (origin: string): SessionSignal => ({
+      kind: 'certificate-requested',
+      origin,
+    });
+
+    it('adds no event and moves no offset', async () => {
+      const plain = await begin();
+      const noisy = await begin();
+      for (const harness of [plain, noisy]) click(harness, 10);
+      noisy.browser.emit(requested('https://secure.test'));
+      for (const harness of [plain, noisy]) {
+        click(harness, 30);
+        click(harness, 70);
+      }
+      const [withoutRequest, withRequest] = await Promise.all([
+        plain.live.stop(),
+        noisy.live.stop(),
+      ]);
+      expect(withRequest.events).toHaveLength(3);
+      expect(withRequest.events).toEqual(withoutRequest.events);
+    });
+
+    it('saves the origins in first-seen order without repeats', async () => {
+      const harness = await begin();
+      for (const origin of [
+        'https://secure.test',
+        'https://secure.test',
+        'https://other.test',
+        'https://secure.test',
+      ]) {
+        harness.browser.emit(requested(origin));
+      }
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual([
+        'https://secure.test',
+        'https://other.test',
+      ]);
+      expect(harness.saves.at(-1)?.certificateRequests).toEqual([
+        'https://secure.test',
+        'https://other.test',
+      ]);
+    });
+
+    it('writes no key at all when no site asked, like before the feature', async () => {
+      const harness = await begin();
+      click(harness, 10);
+      const recording = await harness.live.stop();
+      expect('certificateRequests' in recording).toBe(false);
+      expect('certificateRequests' in (harness.saves.at(-1) ?? {})).toBe(false);
+    });
+
+    it('does not collect an origin the launch certificate covers', async () => {
+      const handoff = {
+        label: 'Work',
+        pfxBase64: 'UEZY',
+        passphrase: 'pw',
+        origins: ['https://a.test', 'https://b.test'],
+      };
+      const harness = await begin('https://a.test/', undefined, handoff);
+      harness.browser.emit(requested('https://a.test'));
+      harness.browser.emit(requested('https://c.test'));
+      harness.browser.emit(requested('https://b.test'));
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual(['https://c.test']);
+    });
+
+    it('collects covered-looking origins when no certificate was handed over', async () => {
+      const harness = await begin('https://a.test/');
+      harness.browser.emit(requested('https://a.test'));
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual(['https://a.test']);
+    });
+
+    it('keeps up to 64 distinct origins so covered ones can be dropped later', async () => {
+      const harness = await begin();
+      for (let index = 0; index < 70; index += 1) {
+        harness.browser.emit(requested(`https://site${String(index)}.test`));
+      }
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toHaveLength(64);
+      expect(recording.certificateRequests?.[63]).toBe('https://site63.test');
+    });
+
+    it('saves a new origin on its own after the debounce, and a repeat adds no save', async () => {
+      const harness = await begin();
+      harness.browser.emit(requested('https://secure.test'));
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(harness.saves).toHaveLength(1);
+      expect(harness.saves[0]).toMatchObject({
+        status: 'recording',
+        certificateRequests: ['https://secure.test'],
+      });
+      harness.browser.emit(requested('https://secure.test'));
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
+      expect(harness.saves).toHaveLength(1);
+    });
+
+    it('keeps the origin when the user closes the browser', async () => {
+      const harness = await begin();
+      harness.browser.emit(requested('https://secure.test'));
+      harness.browser.emit({
+        kind: 'browser-closed',
+        receivedAt: START_MS + 20,
+        pageId: 'page1',
+      });
+      await harness.live.stop();
+      expect(harness.saves.at(-1)).toMatchObject({
+        status: 'complete',
+        certificateRequests: ['https://secure.test'],
+      });
+    });
+  });
+
   describe('dialogs', () => {
     const opened: SessionSignal = {
       kind: 'dialog-opened',

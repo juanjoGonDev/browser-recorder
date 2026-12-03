@@ -58,16 +58,16 @@ Chain strategy: size-exception
 
 ## Phase 1: detection domain, pure `[P]`
 
-- [ ] 1.1 RED `tests/unit/recording-capture/certificate-requests.test.ts` "certificateRequestOrigin": table of the spec scenarios (needed error, bad cert error with `HTTPS://Secure.test:443/x?y=1#z`, port `8443` kept, `ERR_CONNECTION_REFUSED` and `ERR_CERT_AUTHORITY_INVALID` ignored, `http://` ignored, `not a url` ignored without throwing). GREEN `src/recording-capture/domain/certificate-requests.ts` on `normalizeOrigin` and an exact-match error set. Triangulate: a different host and an error text that merely contains the code (`xnet::ERR_BAD_SSL_CLIENT_AUTH_CERT`) yields null.
-- [ ] 1.2 RED "addCertificateRequest": appends in first-seen order, ignores repeats, skips `covered` (handoff) origins, stops at 32 (40 distinct origins keep the first 32), returns the same array reference on a no-op. GREEN. Triangulate with a covered origin that must not take a cap slot.
+- [x] 1.1 RED `tests/unit/recording-capture/certificate-requests.test.ts` "certificateRequestOrigin": table of the spec scenarios (needed error, bad cert error with `HTTPS://Secure.test:443/x?y=1#z`, port `8443` kept, `ERR_CONNECTION_REFUSED` and `ERR_CERT_AUTHORITY_INVALID` ignored, `http://` ignored, `not a url` ignored without throwing). GREEN `src/recording-capture/domain/certificate-requests.ts` on `normalizeOrigin` and an exact-match error set. Triangulate: a different host and an error text that merely contains the code (`xnet::ERR_BAD_SSL_CLIENT_AUTH_CERT`) yields null.
+- [x] 1.2 RED "addCertificateRequest": appends in first-seen order, ignores repeats, skips `covered` (handoff) origins, stops at 32 (40 distinct origins keep the first 32), returns the same array reference on a no-op. GREEN. Triangulate with a covered origin that must not take a cap slot.
 
 ## Phase 2: `RecordingRun` collection (spec: recording-capture "collected and saved")
 
-- [ ] 2.1 RED `tests/unit/recording-capture/recording-session.test.ts` "certificate-requested signal adds no event": three events plus one signal leave `events` at three with unchanged offsets. GREEN: `RecordingRun.handle` consumes `certificate-requested` before `applySignal`.
-- [ ] 2.2 RED "snapshot carries certificateRequests": one origin gives `["https://secure.test"]`; repeated and mixed origins keep first-seen order (`secure`, `other`); no key at all (`'certificateRequests' in snapshot` false) when none were seen. GREEN: `addCertificateRequest` plus conditional spread in `snapshot()`. Triangulate: byte-identical JSON to a run without the feature.
-- [ ] 2.3 RED "handoff origins skipped": an origin covered by the launch handoff is not collected. GREEN: pass the handoff origins as `covered`.
-- [ ] 2.4 RED "new origin schedules the debounced save": with fake timers, a signal alone triggers the debounced save and the saved snapshot holds the origin (spec "Saved on interruption"). A repeated origin schedules no extra save. GREEN.
-- [ ] 2.5 REFACTOR: keep `recording-session.ts` under 300 lines and every function under 40 (extract helpers if needed). `pnpm deps:check`.
+- [x] 2.1 RED `tests/unit/recording-capture/recording-session.test.ts` "certificate-requested signal adds no event": three events plus one signal leave `events` at three with unchanged offsets. GREEN: `RecordingRun.handle` consumes `certificate-requested` before `applySignal`.
+- [x] 2.2 RED "snapshot carries certificateRequests": one origin gives `["https://secure.test"]`; repeated and mixed origins keep first-seen order (`secure`, `other`); no key at all (`'certificateRequests' in snapshot` false) when none were seen. GREEN: `addCertificateRequest` plus conditional spread in `snapshot()`. Triangulate: byte-identical JSON to a run without the feature.
+- [x] 2.3 RED "handoff origins skipped": an origin covered by the launch handoff is not collected. GREEN: pass the handoff origins as `covered`.
+- [x] 2.4 RED "new origin schedules the debounced save": with fake timers, a signal alone triggers the debounced save and the saved snapshot holds the origin (spec "Saved on interruption"). A repeated origin schedules no extra save. GREEN.
+- [x] 2.5 REFACTOR: keep `recording-session.ts` under 300 lines and every function under 40 (extract helpers if needed). `pnpm deps:check`.
 
 ## Phase 3: Patchright adapter (spec: detection, popup and subresource)
 
