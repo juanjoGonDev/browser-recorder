@@ -33,6 +33,7 @@ export interface RelaunchProcess {
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly platform: NodeJS.Platform;
+  readonly versions: { readonly openssl?: string };
   on(event: NodeJS.Signals, listener: SignalListener): unknown;
   off(event: NodeJS.Signals, listener: SignalListener): unknown;
 }

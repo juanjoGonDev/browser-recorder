@@ -19,6 +19,7 @@ class FakeChild extends EventEmitter implements RelaunchChild {
 function setup(options: {
   env?: Record<string, string>;
   execArgv?: string[];
+  openssl?: string;
   platform?: NodeJS.Platform;
   spawn?: RelaunchDeps['spawn'];
 }) {
@@ -30,6 +31,7 @@ function setup(options: {
     process: {
       execPath: '/usr/bin/node',
       execArgv: options.execArgv ?? [],
+      versions: { openssl: options.openssl ?? '3.0.13' },
       argv: ['/usr/bin/node', '/app/main.js'],
       env: options.env ?? { DEBUG: 'pw:channel' },
       platform: options.platform ?? 'linux',
@@ -41,6 +43,12 @@ function setup(options: {
 }
 
 describe('relaunchTui', () => {
+  it('skips without spawning when OpenSSL is older than 3', async () => {
+    const { spawn, deps } = setup({ openssl: '1.1.1w' });
+    await expect(relaunchTui(deps)).resolves.toStrictEqual({ kind: 'skipped' });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it('spawns exactly one child with inherited stdio, the flag and the guard', async () => {
     const { child, spawn, deps } = setup({});
     const outcome = relaunchTui(deps);

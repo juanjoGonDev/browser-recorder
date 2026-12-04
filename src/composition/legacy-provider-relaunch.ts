@@ -16,6 +16,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 export interface RelaunchContext {
   readonly execArgv: readonly string[];
   readonly env: Env;
+  readonly versions: { readonly openssl?: string };
 }
 
 export interface RelaunchPlan {
@@ -35,11 +36,20 @@ function hasFlagInNodeOptions(nodeOptions: string | undefined): boolean {
     .includes(OPENSSL_LEGACY_PROVIDER_FLAG);
 }
 
-/** False when the flag is already active or the guard says we are the child. */
+const FIRST_OPENSSL_WITH_PROVIDERS = 3;
+
+/** Node registers the flag only on OpenSSL 3; older builds exit with "bad option". */
+function hasOpenSslProviders(openssl: string | undefined): boolean {
+  const major = Number.parseInt(openssl ?? '', 10);
+  return major >= FIRST_OPENSSL_WITH_PROVIDERS;
+}
+
+/** False when the flag is already active, unsupported, or we are the child. */
 export function shouldRelaunchForLegacyProvider(
   context: RelaunchContext,
 ): boolean {
   if (context.env[LEGACY_PROVIDER_GUARD] === GUARD_ON) return false;
+  if (!hasOpenSslProviders(context.versions.openssl)) return false;
   if (context.execArgv.includes(OPENSSL_LEGACY_PROVIDER_FLAG)) return false;
   return !hasFlagInNodeOptions(context.env['NODE_OPTIONS']);
 }
