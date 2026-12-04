@@ -69,6 +69,28 @@ ${body}
 const PRINT_DEFAULT_FINGERPRINTS = `const crypto = process.getBuiltinModule('node:crypto');
 console.log(JSON.stringify(tls.getCACertificates('default').map((pem) => new crypto.X509Certificate(pem).fingerprint256)));`;
 
+/** Reads the default list around the hand-off and prints both fingerprint sets. */
+function listAroundHandoff(tlsName: 'tls' | 'realTls'): string {
+  return `const fingerprints = () => ${tlsName}.getCACertificates('default').map((pem) => new (process.getBuiltinModule('node:crypto').X509Certificate)(pem).fingerprint256);
+const before = fingerprints();
+${READ}
+console.log(JSON.stringify({ entries: certificates.length, before, after: fingerprints() }));`;
+}
+
+interface ListAround {
+  readonly entries: number;
+  readonly before: string[];
+  readonly after: string[];
+}
+
+/** Node's default list as a set, before and after, and that it was not empty. */
+function expectListUnchanged(stdout: string): void {
+  const { entries, before, after } = JSON.parse(stdout.trim()) as ListAround;
+  expect(entries).toBe(2);
+  expect(before.length).toBeGreaterThan(1);
+  expect(new Set(after)).toEqual(new Set(before));
+}
+
 function errorMessage(stdout: string): string {
   const match = /^::error - (.*)$/mu.exec(stdout);
   return match === null ? '' : (JSON.parse(match[1]) as string);
@@ -187,25 +209,33 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
     expect(size).toBeGreaterThan(1);
   });
 
-  it('stays silent for a malformed PEM and still returns the entries', async () => {
+  it('stays silent for a malformed PEM, keeps the list and still returns the entries', async () => {
     const result = await run(
-      `${READ}
-      console.log(certificates.length);`,
-      handoff({ extraCaCertificates: [MALFORMED_PEM] }),
+      listAroundHandoff('tls'),
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM, MALFORMED_PEM] }),
     );
-    expect(result.stdout.trim()).toBe('2');
+    expectListUnchanged(result.stdout);
     expect(result.stderr).toBe('');
     expect(result.exitCode).toBe(0);
   });
 
-  it('stays silent when setting the default list throws', async () => {
+  it('stays silent when setting the default list throws and keeps the list', async () => {
     const result = await runWithTls(
       `setDefaultCACertificates: () => { throw new Error('refused'); }`,
-      `${READ}
-      console.log(certificates.length);`,
+      listAroundHandoff('realTls'),
       handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
     );
-    expect(result.stdout.trim()).toBe('2');
+    expectListUnchanged(result.stdout);
+    expect(result.stderr).toBe('');
+  });
+
+  it('stays silent when reading the list throws and keeps the list', async () => {
+    const result = await runWithTls(
+      `getCACertificates: () => { throw new Error('no store'); }`,
+      listAroundHandoff('realTls'),
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    expectListUnchanged(result.stdout);
     expect(result.stderr).toBe('');
   });
 

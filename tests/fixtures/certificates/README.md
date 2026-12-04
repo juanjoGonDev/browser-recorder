@@ -97,3 +97,53 @@ openssl x509 -in leaf.pem -outform DER -out aia-leaf.cer
 # Leaf only: no -certfile, so the server never sends its intermediate.
 openssl pkcs12 -export -inkey leaf.key -in leaf.pem -out aia-server.p12 -passout pass:test-aia-server
 ```
+
+## Forged-identifier set (signature check) and self-signed server
+
+The AIA root key was deleted, so a certificate signed by that root cannot be
+made again. A second throwaway PKI therefore holds the impostor that only a
+signature check can reject: it has the intermediate's subject **and** subject
+key identifier (SKID), a different key, and is signed by the trusted root, so
+the name and key-identifier checks pass and only `verify` fails. All keys were
+deleted after signing; validity is 36500 days.
+
+| File                          | Content                                                                                | Password          |
+| ----------------------------- | -------------------------------------------------------------------------------------- | ----------------- |
+| `aia-forged-root.pem`         | Self-signed root `CN=Browser Recorder Forged Test Root`                                | none              |
+| `aia-forged-intermediate.cer` | DER, `CN=Browser Recorder Forged Test Intermediate`, `CA:TRUE`, signed by the root     | none              |
+| `aia-forged-impostor.cer`     | DER, same subject and same SKID as the intermediate, another key, signed by the root   | none              |
+| `aia-forged-leaf.cer`         | DER, `CN=localhost`, signed by the intermediate (AIA names port `29392`, never served) | none              |
+| `selfsigned-server.p12`       | A self-signed `CN=localhost` leaf (SAN `localhost`, `127.0.0.1`) and its key           | `test-selfsigned` |
+
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out aia-forged-root.pem -days 36500 \
+  -subj "/CN=Browser Recorder Forged Test Root" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+
+printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n' > intermediate.ext
+openssl req -newkey rsa:2048 -nodes -keyout intermediate.key -out intermediate.csr \
+  -subj "/CN=Browser Recorder Forged Test Intermediate"
+openssl x509 -req -in intermediate.csr -CA aia-forged-root.pem -CAkey root.key -CAcreateserial \
+  -out intermediate.pem -days 36500 -extfile intermediate.ext
+
+# The impostor reuses the intermediate's SKID, copied from the line below.
+SKID=$(openssl x509 -in intermediate.pem -noout -ext subjectKeyIdentifier | sed -n 2p | tr -d ' ')
+printf "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=$SKID\nauthorityKeyIdentifier=keyid\n" > impostor.ext
+openssl req -newkey rsa:2048 -nodes -keyout impostor.key -out impostor.csr \
+  -subj "/CN=Browser Recorder Forged Test Intermediate"
+openssl x509 -req -in impostor.csr -CA aia-forged-root.pem -CAkey root.key -CAcreateserial \
+  -out impostor.pem -days 36500 -extfile impostor.ext
+
+printf 'basicConstraints=CA:FALSE\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nsubjectAltName=DNS:localhost,IP:127.0.0.1\nauthorityInfoAccess=caIssuers;URI:http://127.0.0.1:29392/intermediate.cer\n' > leaf.ext
+openssl req -newkey rsa:2048 -nodes -keyout leaf.key -out leaf.csr -subj "/CN=localhost"
+openssl x509 -req -in leaf.csr -CA intermediate.pem -CAkey intermediate.key -CAcreateserial \
+  -out leaf.pem -days 36500 -extfile leaf.ext
+
+for n in intermediate impostor leaf; do openssl x509 -in $n.pem -outform DER -out aia-forged-$n.cer; done
+
+openssl req -x509 -newkey rsa:2048 -nodes -keyout selfsigned.key -out selfsigned.pem -days 36500 \
+  -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -addext "basicConstraints=critical,CA:FALSE"
+openssl pkcs12 -export -inkey selfsigned.key -in selfsigned.pem -out selfsigned-server.p12 \
+  -passout pass:test-selfsigned
+```

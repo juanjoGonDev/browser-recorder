@@ -11,6 +11,13 @@ const AIA_FILES = [
   'aia-leaf.cer',
   'aia-server.p12',
 ] as const;
+const FORGED_FILES = [
+  'aia-forged-root.pem',
+  'aia-forged-intermediate.cer',
+  'aia-forged-impostor.cer',
+  'aia-forged-leaf.cer',
+] as const;
+const ALL_AIA_FILES = [...AIA_FILES, ...FORGED_FILES];
 
 function read(file: string): string {
   return readFileSync(file, 'utf8');
@@ -21,7 +28,7 @@ describe('tests/fixtures/certificates AIA set', () => {
 
   it('is committed in full', () => {
     expect(
-      AIA_FILES.filter((file) => !existsSync(path.join(FIXTURES, file))),
+      ALL_AIA_FILES.filter((file) => !existsSync(path.join(FIXTURES, file))),
     ).toEqual([]);
   });
 
@@ -29,7 +36,7 @@ describe('tests/fixtures/certificates AIA set', () => {
     const present = readdirSync(FIXTURES).filter((file) =>
       file.startsWith('aia-'),
     );
-    expect([...present].sort()).toEqual([...AIA_FILES].sort());
+    expect([...present].sort()).toEqual([...ALL_AIA_FILES].sort());
     for (const file of present) expect(readme).toContain(`\`${file}\``);
     expect(readme).toContain('29391');
   });

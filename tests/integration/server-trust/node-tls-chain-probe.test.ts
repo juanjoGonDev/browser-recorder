@@ -7,6 +7,8 @@ import type { TlsEndpoint } from '../../support/tls-endpoint.ts';
 import { certificateFixture } from '../../support/mtls-server.ts';
 
 const SHORT_TIMEOUT_MS = 150;
+const LONG_TIMEOUT_MS = 3000;
+const ABORT_AFTER_MS = 50;
 const probe = createNodeChainProbe();
 const signal = () => new AbortController().signal;
 
@@ -127,7 +129,7 @@ describe('src/server-trust/adapters/node-tls-chain-probe.ts', () => {
     });
   });
 
-  it('destroys the socket and gives nothing when the signal aborts', async () => {
+  it('destroys the socket and gives nothing as soon as the signal aborts, not at the timeout', async () => {
     const closed: Promise<void>[] = [];
     const silent = net.createServer((socket) => {
       socket.resume();
@@ -144,13 +146,17 @@ describe('src/server-trust/adapters/node-tls-chain-probe.ts', () => {
     );
     const { port } = silent.address() as net.AddressInfo;
     const controller = new AbortController();
-    const pending = probe.peerChain(
+    const slowProbe = createNodeChainProbe({ timeoutMs: LONG_TIMEOUT_MS });
+    const startedAt = Date.now();
+    const pending = slowProbe.peerChain(
       `https://127.0.0.1:${String(port)}`,
       controller.signal,
     );
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, ABORT_AFTER_MS));
     controller.abort();
     await expect(pending).resolves.toEqual([]);
+    // The 3 s timeout would also give [], so only a prompt end proves the abort did it.
+    expect(Date.now() - startedAt).toBeLessThan(LONG_TIMEOUT_MS / 2);
     expect(closed).toHaveLength(1);
     await closed[0];
     await new Promise<void>((resolve) => {

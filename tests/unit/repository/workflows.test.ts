@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MINIMUM_NODE } from '../../../src/environment-setup/domain/minimum-node-version.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
@@ -267,6 +268,66 @@ describe('ci.yml test job', () => {
     expect(ci).not.toMatch(/^\s+needs:/m);
     expect(ci).not.toContain('edited');
     expect(ci).not.toContain('pull_request.title');
+  });
+});
+
+const NODE_VERSION_LINE = /^ +node-version: (\S+)$/gm;
+
+function nodeVersionsOf(block: string): string[] {
+  return [...block.matchAll(NODE_VERSION_LINE)].map(
+    ([, version = '']) => version,
+  );
+}
+
+/** A bare major means the latest release of that major, so it is enough when the major is. */
+function isAtLeastMinimum(version: string): boolean {
+  const given = version.split('.').map(Number);
+  const minimum = MINIMUM_NODE.split('.').map(Number);
+  if (given.length === 1) return (given[0] ?? 0) >= (minimum[0] ?? 0);
+  for (const [index, wanted] of minimum.entries()) {
+    const actual = given[index] ?? 0;
+    if (actual !== wanted) return actual > wanted;
+  }
+  return true;
+}
+
+describe('Node versions of the jobs that run package code', () => {
+  it('finds exactly one Node version in each job it checks', () => {
+    const jobs = ciJobs();
+    for (const job of [jobs.quality, jobs.test, jobs.package]) {
+      expect(nodeVersionsOf(job)).toHaveLength(1);
+    }
+  });
+
+  it.each(['22', '22.19.0', '22.20.1', '23', '24.1.0'])(
+    'accepts %s as not below the minimum',
+    (version) => {
+      expect(isAtLeastMinimum(version)).toBe(true);
+    },
+  );
+
+  it.each(['20', '21', '22.18.9', '22.13.0', '22.14.0', '20.19.0'])(
+    'rejects %s as below the minimum',
+    (version) => {
+      expect(isAtLeastMinimum(version)).toBe(false);
+    },
+  );
+
+  it('keeps every ci.yml job and the publish validation at or above the minimum', () => {
+    const jobs = ciJobs();
+    const [validation = ''] = readWorkflow('publish-npm.workflow.yml').split(
+      '  publish:',
+    );
+    const versions = [
+      jobs.quality,
+      jobs.test,
+      jobs.package,
+      validation,
+    ].flatMap(nodeVersionsOf);
+    expect(versions).toHaveLength(4);
+    expect(versions.filter((version) => !isAtLeastMinimum(version))).toEqual(
+      [],
+    );
   });
 });
 

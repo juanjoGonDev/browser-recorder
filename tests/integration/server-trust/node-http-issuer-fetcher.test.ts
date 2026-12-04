@@ -19,8 +19,11 @@ interface Seen {
 describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
   let server: http.Server;
   let secure: https.Server;
+  let bystander: http.Server;
   let base = '';
   let secureBase = '';
+  let bystanderOrigin = '';
+  const bystanderSeen: Seen[] = [];
   const seen: Seen[] = [];
   const streamClosed: string[] = [];
 
@@ -42,19 +45,29 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
     },
     '/to-ftp': redirectTo('ftp://ca.test/i.cer'),
     '/to-file': redirectTo('file:///etc/passwd'),
-    '/to-credentials': redirectTo('http://u:p@127.0.0.1/i.cer'),
+    '/to-credentials': (response) => {
+      redirectTo(`http://u:p@${bystanderOrigin}/target`)(response);
+    },
+    '/to-user-only': (response) => {
+      redirectTo(`http://u@${bystanderOrigin}/target`)(response);
+    },
+    '/to-ftp-bystander': (response) => {
+      redirectTo(`ftp://${bystanderOrigin}/target`)(response);
+    },
+    '/to-clean': (response) => {
+      redirectTo(`http://${bystanderOrigin}/target`)(response);
+    },
     '/big-length': (response) => {
       response.end(Buffer.alloc(MAX_ISSUER_BYTES * 2, 1));
     },
     '/exact-cap': (response) => {
       response.end(Buffer.alloc(MAX_ISSUER_BYTES, 1));
     },
+    // Twice the cap in one burst, then silence with the response left open:
+    // only the size cap can end this fetch before its timeout.
     '/streamed': (response) => {
-      const timer = setInterval(() => {
-        response.write(Buffer.alloc(8192, 1));
-      }, 5);
+      response.write(Buffer.alloc(MAX_ISSUER_BYTES * 2, 1));
       response.on('close', () => {
-        clearInterval(timer);
         streamClosed.push('/streamed');
       });
     },
@@ -77,6 +90,13 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
 
   beforeAll(async () => {
     server = http.createServer(route);
+    bystander = http.createServer((request, response) => {
+      bystanderSeen.push({
+        path: request.url ?? '/',
+        headers: request.headers,
+      });
+      response.end(DER);
+    });
     secure = https.createServer(
       {
         pfx: certificateFixture('aia-server.p12'),
@@ -87,7 +107,9 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
     await Promise.all([
       new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)),
       new Promise<void>((resolve) => secure.listen(0, '127.0.0.1', resolve)),
+      new Promise<void>((resolve) => bystander.listen(0, '127.0.0.1', resolve)),
     ]);
+    bystanderOrigin = `127.0.0.1:${String((bystander.address() as AddressInfo).port)}`;
     base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
     secureBase = `https://127.0.0.1:${String((secure.address() as AddressInfo).port)}`;
   });
@@ -95,7 +117,11 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
   afterAll(async () => {
     server.closeAllConnections();
     secure.closeAllConnections();
+    bystander.closeAllConnections();
     await Promise.all([
+      new Promise((resolve) => {
+        bystander.close(resolve);
+      }),
       new Promise((resolve) => {
         server.close(resolve);
       }),
@@ -131,7 +157,7 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
     ).resolves.toBeNull();
   });
 
-  it.each(['/to-ftp', '/to-file', '/to-credentials'])(
+  it.each(['/to-ftp', '/to-file'])(
     'does not follow the redirect %s',
     async (path) => {
       await expect(
@@ -139,6 +165,25 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
       ).resolves.toBeNull();
     },
   );
+
+  it.each(['/to-credentials', '/to-user-only', '/to-ftp-bystander'])(
+    'never contacts the server a redirect %s names',
+    async (path) => {
+      bystanderSeen.length = 0;
+      await expect(
+        fetcher.fetch(`${base}${path}`, signal()),
+      ).resolves.toBeNull();
+      expect(bystanderSeen).toEqual([]);
+    },
+  );
+
+  it('follows a redirect to a clean URL and sends it no authorization', async () => {
+    bystanderSeen.length = 0;
+    const body = await fetcher.fetch(`${base}/to-clean`, signal());
+    expect(Buffer.from(body ?? []).equals(DER)).toBe(true);
+    expect(bystanderSeen.map((request) => request.path)).toEqual(['/target']);
+    expect(bystanderSeen[0]?.headers['authorization']).toBeUndefined();
+  });
 
   it('discards a body whose content-length is over 64 KiB', async () => {
     await expect(
@@ -151,10 +196,16 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
     expect(body?.length).toBe(MAX_ISSUER_BYTES);
   });
 
-  it('stops reading a streamed body over 64 KiB and closes the connection', async () => {
+  it('stops reading a streamed body over 64 KiB long before the timeout', async () => {
+    const slowTimeoutMs = 3000;
+    const startedAt = Date.now();
     await expect(
-      fetcher.fetch(`${base}/streamed`, signal()),
+      createNodeIssuerFetcher({ timeoutMs: slowTimeoutMs }).fetch(
+        `${base}/streamed`,
+        signal(),
+      ),
     ).resolves.toBeNull();
+    expect(Date.now() - startedAt).toBeLessThan(slowTimeoutMs / 2);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(streamClosed).toEqual(['/streamed']);
   });
@@ -205,8 +256,10 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
     await expect(
       fetcher.fetch('ftp://ca.test/i.cer', signal()),
     ).resolves.toBeNull();
+    bystanderSeen.length = 0;
     await expect(
-      fetcher.fetch('http://u:p@127.0.0.1/i.cer', signal()),
+      fetcher.fetch(`http://u:p@${bystanderOrigin}/der`, signal()),
     ).resolves.toBeNull();
+    expect(bystanderSeen).toEqual([]);
   });
 });

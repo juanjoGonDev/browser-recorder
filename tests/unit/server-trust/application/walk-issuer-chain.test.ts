@@ -211,6 +211,42 @@ describe('src/server-trust/application/walk-issuer-chain.ts', () => {
     await expect(result).resolves.toEqual([]);
   });
 
+  it('stops at the second fetch when two CAs point at each other', async () => {
+    const a: FakeCertificate = {
+      name: 'a',
+      issuer: 'b',
+      aia: ['http://ca.test/b.cer'],
+    };
+    const b: FakeCertificate = {
+      name: 'b',
+      issuer: 'a',
+      aia: ['http://ca.test/a.cer'],
+    };
+    const { result, fetcher } = walk([a], {
+      'http://ca.test/a.cer': fakeBytes(a),
+      'http://ca.test/b.cer': fakeBytes(b),
+    });
+    await expect(result).resolves.toEqual([]);
+    // Without loop detection the walk would only stop at the hop limit (3).
+    expect(fetcher.calls).toEqual([
+      'http://ca.test/b.cer',
+      'http://ca.test/a.cer',
+    ]);
+  });
+
+  it('stops at the first fetch when a probed CA is served again as its own issuer', async () => {
+    const selfIssued: FakeCertificate = {
+      name: 'self',
+      issuer: 'self',
+      aia: ['http://ca.test/self.cer'],
+    };
+    const { result, fetcher } = walk([selfIssued], {
+      'http://ca.test/self.cer': fakeBytes(selfIssued),
+    });
+    await expect(result).resolves.toEqual([]);
+    expect(fetcher.calls).toEqual(['http://ca.test/self.cer']);
+  });
+
   it('never fetches a sixth URL', async () => {
     const urls = Array.from(
       { length: 7 },

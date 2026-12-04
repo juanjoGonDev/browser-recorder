@@ -112,6 +112,44 @@ describe('src/server-trust/application/complete-server-chains.ts', () => {
     expect(fetched).toEqual([]);
   });
 
+  it('probes and fetches again on every completion, caching nothing across launches', async () => {
+    const { deps, probed, fetched } = rig(() =>
+      Promise.resolve(chainOf(A_LEAF)),
+    );
+    const first = await completeServerChains(deps, ['https://a.test']);
+    const second = await completeServerChains(deps, ['https://a.test']);
+    expect(second).toEqual(first);
+    expect(first).toEqual([fakeText(MID)]);
+    expect(probed).toEqual(['https://a.test', 'https://a.test']);
+    expect(fetched).toEqual([
+      'http://ca.test/mid.cer',
+      'http://ca.test/mid.cer',
+    ]);
+  });
+
+  it('gives an origin nothing when only part of its probed chain parses', async () => {
+    const { deps, fetched } = rig(() =>
+      Promise.resolve([...chainOf(A_LEAF), new Uint8Array([1, 2, 3])]),
+    );
+    await expect(
+      completeServerChains(deps, ['https://a.test']),
+    ).resolves.toEqual([]);
+    expect(fetched).toEqual([]);
+  });
+
+  it('keeps nothing for a self-signed untrusted leaf without an issuer URL', async () => {
+    const selfSigned: FakeCertificate = {
+      name: 'self-signed',
+      issuer: 'self-signed',
+      isCa: false,
+    };
+    const { deps, fetched } = rig(() => Promise.resolve(chainOf(selfSigned)));
+    await expect(
+      completeServerChains(deps, ['https://a.test']),
+    ).resolves.toEqual([]);
+    expect(fetched).toEqual([]);
+  });
+
   it('trusts a root that only the system store holds', async () => {
     const sysRoot: FakeCertificate = { name: 'sys-root', issuer: 'sys-root' };
     const leaf = leafOf(

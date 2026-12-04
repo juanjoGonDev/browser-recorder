@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { X509Certificate } from 'node:crypto';
 import { createNodeCertificateInspector } from '../../../src/server-trust/adapters/node-x509-certificate-inspector.ts';
 import { certificateFixture } from '../../support/mtls-server.ts';
 
@@ -43,6 +44,20 @@ describe('src/server-trust/adapters/node-x509-certificate-inspector.ts', () => {
     const leaf = inspect('aia-leaf.cer');
     const impostor = inspect('aia-impostor.cer');
     expect(impostor.facts.isCa).toBe(true);
+    expect(impostor.isIssuerOf(leaf)).toBe(false);
+  });
+
+  it('refuses an impostor with the same name and the same key identifier: only the signature tells', () => {
+    const leaf = inspect('aia-forged-leaf.cer');
+    const intermediate = inspect('aia-forged-intermediate.cer');
+    const impostor = inspect('aia-forged-impostor.cer');
+    // The precondition: the name and key identifier checks cannot tell them apart.
+    const raw = (file: string) => new X509Certificate(certificateFixture(file));
+    expect(
+      raw('aia-forged-leaf.cer').checkIssued(raw('aia-forged-impostor.cer')),
+    ).toBe(true);
+    expect(inspect('aia-forged-root.pem').isIssuerOf(impostor)).toBe(true);
+    expect(intermediate.isIssuerOf(leaf)).toBe(true);
     expect(impostor.isIssuerOf(leaf)).toBe(false);
   });
 
