@@ -77,7 +77,10 @@ describe('client certificate request notice against a mutual-TLS server (headles
   }
 
   beforeAll(async () => {
-    mtls = await startMtlsServer({ maxVersion: 'TLSv1.2' });
+    mtls = await startMtlsServer({
+      maxVersion: 'TLSv1.2',
+      shouldLingerOnClose: true,
+    });
     plain = await startPlainTlsServer();
     scratch = createScratchDir('mtls-notice-');
     services = createAppServices(

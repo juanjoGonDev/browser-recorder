@@ -214,7 +214,15 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
         .find((page) => page !== rig.firstPage());
       if (popup === undefined) throw new Error('no popup');
       await popup.waitForLoadState('load');
-      await popup.locator('#close-me').click();
+      // The button closes its own page, so the click itself may settle with
+      // "Target page ... has been closed"; the close event is what counts.
+      await Promise.all([
+        popup.waitForEvent('close'),
+        popup
+          .locator('#close-me')
+          .click()
+          .catch(() => undefined),
+      ]);
       await rig.waitForSignal('page-closed');
       expect(rig.signalsOfKind('page-closed')).toMatchObject([
         { pageId: 'page2' },

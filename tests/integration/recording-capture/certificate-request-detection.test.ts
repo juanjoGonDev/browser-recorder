@@ -27,10 +27,13 @@ const CLIENT_AUTH_ERRORS = [
   'net::ERR_SSL_CLIENT_AUTH_CERT_NEEDED',
 ];
 
-/** A logged failure (`url errorText`) of the origin that is not a client-auth error. */
+/** A retrigger cancels the request still in flight: neither outcome. */
+const IGNORED_ERRORS = [...CLIENT_AUTH_ERRORS, 'net::ERR_ABORTED'];
+
+/** A logged failure (`url errorText`) of the origin that is neither a client-auth error nor ignored. */
 function isOtherFailureOf(origin: string, failure: string): boolean {
-  if (!failure.startsWith(origin)) return false;
-  return !CLIENT_AUTH_ERRORS.some((error) => failure.endsWith(error));
+  if (!failure.startsWith(`${origin}/`)) return false;
+  return !IGNORED_ERRORS.some((error) => failure.endsWith(error));
 }
 /** How long a failure may take to surface before nothing is assumed. */
 const QUIET_PERIOD_MS = 500;
@@ -44,7 +47,10 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts client ce
   const sessions: BrowserSession[] = [];
 
   beforeAll(async () => {
-    mtls = await startMtlsServer({ maxVersion: 'TLSv1.2' });
+    mtls = await startMtlsServer({
+      maxVersion: 'TLSv1.2',
+      shouldLingerOnClose: true,
+    });
     plain = await startPlainTlsServer({
       '/with-script': `<!doctype html><title>t</title><script src="${mtls.origin}/lib.js"></script><p>page</p>`,
       '/with-popup': `<!doctype html><title>t</title><a id="open" href="#" onclick="window.open('${mtls.origin}/popup');return false">open</a>`,
@@ -128,13 +134,16 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts client ce
     origin: string,
     retrigger: () => Promise<unknown>,
   ): Promise<void> {
+    const seen: string[] = [];
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       if (await settle(recorded, origin)) return;
-      recorded.failures.splice(0);
+      seen.push(...recorded.failures.splice(0));
       await retrigger().catch(() => undefined);
     }
     throw new Error(
-      `${origin} failed ${String(MAX_ATTEMPTS)} times without a client-auth error`,
+      `${origin} failed ${String(MAX_ATTEMPTS)} times without a client-auth error; ` +
+        `failed requests: [${seen.join(', ')}]; ` +
+        `server TLS errors: [${mtls.tlsClientErrors.join(', ')}]`,
     );
   }
 
