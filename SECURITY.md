@@ -99,9 +99,11 @@ vault](#client-certificates-and-the-vault), below.
   rights and never reads around the block. Granting Full Disk Access gives that
   terminal, and everything started from it, read access to protected data of
   other apps, so grant it only to a terminal you trust.
-- **No network service and no telemetry.** The app listens on no port and sends
-  nothing anywhere. The only network access is Patchright downloading Chromium
-  on first use.
+- **No service of its own and no telemetry.** The app hosts no server and
+  sends no usage data anywhere. Its network access is Patchright downloading
+  Chromium on first use, the pages you visit and, when a client certificate is
+  in use, the connections described under "Client certificates and the vault"
+  below (including a local proxy port).
 - **No privilege escalation.** The app never runs `sudo` or an installer with
   elevated rights. On Linux it prints the command for missing system libraries
   and leaves running it to you.
@@ -137,6 +139,24 @@ on differently from recordings.
   problems for origins the certificate is not offered to. A recording or replay
   with a certificate is therefore not a place to judge whether another site's TLS
   is healthy.
+- **A certificate launch opens a local proxy port.** While a certificate is in
+  use, the Patchright engine runs a SOCKS5 proxy on `127.0.0.1` on a random
+  port for as long as that browser is open. The proxy accepts connections with
+  no authentication and, for the listed origins, performs the TLS handshake with
+  your certificate. Any local process or account on the same machine can
+  connect to it for that time and reach the listed sites as you. The proxy
+  belongs to the engine, so this repository cannot close it. Do not use client
+  certificates on shared or multi-user machines.
+- **A certificate launch connects to the listed sites.** Before the browser
+  starts, browser-recorder connects to every origin in the list to read its
+  certificate chain, and may fetch AIA issuer URLs named by a server
+  certificate (see the threat matrix for the limits).
+- **Proxy variables are ignored by the chain probe and the issuer fetcher.**
+  They connect directly and do not read `HTTPS_PROXY` or `NO_PROXY`, although
+  the browser's own certificate tunnel does. Behind a proxy that blocks direct
+  connections, each probe waits for its timeout, chain completion cannot
+  succeed and a server that omits its intermediate certificate shows the 503
+  page. Proxy support is not implemented.
 - **The certificate is offered to every origin in the list.** List only the
   sites that should see it, and prefer exact origins to broad ones.
 - **Which authorities are trusted.** While a client certificate is in use,
