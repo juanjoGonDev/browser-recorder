@@ -72,6 +72,10 @@
     <button id="report" type="button">Report</button>
     <script>
       const baseline = new Set(Object.getOwnPropertyNames(window));
+      // How many wheel ticks reached the page, so a test can tell that a
+      // replay really wheeled and did not only jump.
+      let wheelCount = 0;
+      document.addEventListener('wheel', () => (wheelCount += 1), true);
       document.getElementById('report').addEventListener('click', () => {
         const card = document.getElementById('card').shadowRoot;
         const box = card.getElementById('box');
@@ -81,6 +85,7 @@
         const state = {
           box: [box.scrollLeft, box.scrollTop],
           deep: [deep.scrollLeft, deep.scrollTop],
+          wheels: wheelCount,
           spyCalls: spy.calls,
           addedGlobals: Object.getOwnPropertyNames(window).filter(
             (name) => !baseline.has(name),
