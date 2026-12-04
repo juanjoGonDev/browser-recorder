@@ -213,4 +213,42 @@ describe('src/certificate-vault/application/vault-store.ts', () => {
       0, 0, 0,
     ]);
   });
+
+  describe('a vault reset while the app keeps running', () => {
+    it('creates and stores a new key when the folder and its key are both gone', async () => {
+      const { store, keys, file, build } = rig();
+      await store.update(append('1'));
+      await store.load();
+      file.overwrite(null);
+      keys.forget();
+
+      await store.update(append('2'));
+
+      expect(keys.held()).toHaveLength(32);
+      const reopened = await build().load();
+      expect(reopened.entries.map((entry) => entry.id)).toEqual(['2']);
+    });
+
+    it('reuses the keystore entry when only the vault file is gone, without a second key', async () => {
+      const { store, keys, file, build } = rig();
+      await store.update(append('1'));
+      const original = keys.held();
+      file.overwrite(null);
+
+      await store.update(append('2'));
+
+      expect(keys.held()).toEqual(original);
+      expect(keys.saveCalls()).toBe(1);
+      const reopened = await build().load();
+      expect(reopened.entries.map((entry) => entry.id)).toEqual(['2']);
+    });
+
+    it('never makes a second key while the vault file still exists', async () => {
+      const { store, keys } = rig();
+      await store.update(append('1'));
+      await store.update(append('2'));
+
+      expect(keys.saveCalls()).toBe(1);
+    });
+  });
 });

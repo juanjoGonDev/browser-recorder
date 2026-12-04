@@ -45,7 +45,7 @@ const noop = (): void => undefined;
 
 interface KeyHolder {
   forRead(): Promise<Uint8Array>;
-  forWrite(): Promise<Uint8Array>;
+  forWrite(isStored: boolean): Promise<Uint8Array>;
 }
 
 /** Caches the master key for the process; creates it only on a first write. */
@@ -59,10 +59,11 @@ function createKeyHolder(deps: VaultStoreDeps): KeyHolder {
       cached = key;
       return key;
     },
-    // Reached only after a read: a stored vault already cached its key, so a
-    // missing key here means no vault file exists yet.
-    async forWrite() {
-      if (cached !== null) return cached;
+    // The cache is trusted only while a vault file stands behind it: a reset
+    // removes the file (and on Windows the key blob), so a vault written after
+    // one must go back to the keystore instead of reusing a key nobody holds.
+    async forWrite(isStored) {
+      if (isStored && cached !== null) return cached;
       const existing = await deps.keys.load();
       const key = existing ?? deps.crypto.newKey();
       if (existing === null) await deps.keys.save(key);
@@ -96,7 +97,7 @@ async function writeSnapshot(
     if (isStored) await ctx.file.remove();
     return;
   }
-  const key = await ctx.holder.forWrite();
+  const key = await ctx.holder.forWrite(isStored);
   const keyId = ctx.crypto.keyIdOf(key);
   const sealed = ctx.crypto.seal(key, serializeContents(next), aadFor(keyId));
   await ctx.file.write(serializeEnvelope(keyId, sealed));
