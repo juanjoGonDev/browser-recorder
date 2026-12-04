@@ -87,7 +87,8 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
       return;
     }
     // '/hang' and anything else never answers.
-    handlers.get(path)?.(response);
+    const handler = handlers.get(path);
+    if (typeof handler === 'function') handler(response);
   }
 
   beforeAll(async () => {
