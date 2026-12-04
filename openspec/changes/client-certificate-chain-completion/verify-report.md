@@ -1,17 +1,17 @@
 ```yaml
 schema: gentle-ai.verify-result/v1
-evidence_revision: sha256:d2b79fe8d007d0fcdc906d89a99907289fff2c7e08abbc8e20b6dc1ea73dece0
-verdict: fail
-blockers: 1
-critical_findings: 1
-requirements: 11/18
-scenarios: 99/110
-test_command: pnpm quality && pnpm test:coverage
+evidence_revision: sha256:a90b18e90eb73836b06caf00f528ac23e4483942f3803a5e737417609c0b8462
+verdict: pass-with-warnings
+blockers: 0
+critical_findings: 0
+requirements: 17/18
+scenarios: 109/110
+test_command: pnpm quality
 test_exit_code: 0
-test_output_hash: sha256:5dc2e27e20d771db668b505471f612e6f2e0814a5ef3409c6b0d7bc77ba11f44
+test_output_hash: sha256:08ea372a24b36a331e69c958220608d3ddde1190a61d582e5268be3025dfb8f8
 build_command: pnpm build
 build_exit_code: 0
-build_output_hash: sha256:df81a00fdbb93bbf4493453f13e9c899fffe6203ef2b93cc5a8ca56cf67315bf
+build_output_hash: sha256:a58a8ad118c0eb362ab6ea76ef5c2d681a7d0d5f721112e217c4375716dbe55a
 ```
 
 ## Verification Report
@@ -19,10 +19,10 @@ build_output_hash: sha256:df81a00fdbb93bbf4493453f13e9c899fffe6203ef2b93cc5a8ca5
 **Change**: client-certificate-chain-completion
 **Version**: delta specs server-trust (new), replay, script-generation, recording-capture, environment-setup, cli, repository-quality (18 requirements, 110 scenarios)
 **Mode**: Strict TDD
-**Candidate**: branch `feat/certificate-vault`, HEAD `86868b4` (`a1bee7c..86868b4` on top of `2ed35b3`), compared with `14c8da6`. `2ed35b3` is the test-only determinism fix for `client-certificate-request-notice` and was checked too.
+**Candidate**: re-verification of HEAD `6bd8d08` (`86868b4..6bd8d08`: `94a43e7`, `ad4baa4`, `6bd8d08`). The first verification, kept below, covered HEAD `86868b4` (`a1bee7c..86868b4` on top of `2ed35b3`), compared with `14c8da6`. `2ed35b3` is the test-only determinism fix for `client-certificate-request-notice` and was checked too.
 **Persistence**: the validator is unavailable (gentle-ai 3.7.0 has no `sdd-verify-validate`). The report is persisted because the orchestrator explicitly asked for hybrid persistence, as in earlier verify reports of this project. The envelope counts were checked by hand against the specs (`grep -c` of `### Requirement:` and `#### Scenario:`).
 
-**Verdict**: FAIL. One CRITICAL: the scenario "No caching across launches" has no covering test. The behavior is correct (a scratch test proved two completions fetch twice), so the fix is one small test. The implementation is secure, every gate is green, the no-certificate path is byte-identical, and the flakiness runs were clean. There are 11 WARNINGs (mostly tests that pass for the wrong reason, found by mutation testing) and 7 SUGGESTIONs.
+**Verdict**: PASS WITH WARNINGS after the final gate run at `75b0921` (see "Final gate" at the end). Before that: FAIL, on gate evidence only (re-verification at `6bd8d08`). The remediation closes the first CRITICAL ("No caching across launches" now has a test that fails when results are cached), W1-W5, W7-W11 and S1-S3, and every re-applied mutant is killed. 109/110 scenarios are compliant; the one partial is W6, accepted. The single blocker is that the one `pnpm quality` run exited 1 on a flaky test outside this change (`certificate-request-detection`, from `client-certificate-request-notice`). One green `pnpm quality` run turns this into PASS WITH WARNINGS. See "Re-verification" at the end; the sections between here and it record the first verification at `86868b4`.
 
 ### Completeness
 
@@ -358,3 +358,133 @@ No tautologies, no ghost loops (the header loop in the fetcher test follows a `t
 FAIL
 
 One spec scenario ("No caching across launches") has no covering test. The rest of the change is secure and correct, and its gates are green. Add that test and, ideally, close W1-W5. Then the change should pass with warnings.
+
+## Re-verification (HEAD `6bd8d08`)
+
+**Scope**: the remediation commits `94a43e7` (refactor: drop the unused `adapters` parameter of `createServerTrust`), `ad4baa4` (tests and fixtures) and `6bd8d08` (docs and this report), 23 files, +917/-56. Tasks are still 58/58. `package.json` is still 0.3.0. The three messages are Conventional Commits with no AI trailer, and the owner's banned words appear 0 times in the diff and in the messages. The worktree stayed clean and the `recordings/` mtimes did not change.
+
+**Method**: every mutant ran in a `git archive HEAD` export in the scratchpad (`pnpm install --offline --frozen-lockfile --ignore-scripts`), one at a time, and the hash of the exported `src` tree was checked after each restore. Nothing was mutated in the worktree. `evidence_revision` is the sha256 of the gate log, the build log and the three mutant logs, concatenated.
+
+### Gate run (worktree, once)
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm quality` | 1 | typecheck (node, in-page, tests) clean; `lint:strict` 0 warnings; Prettier clean; knip clean; depcruise "no dependency violations" (337 modules / 1026 deps, 694 modules / 2791 deps). Vitest: 310 files (307 passed, 1 failed, 2 skipped), 3416 tests (3408 passed, 1 failed, 7 skipped). 125 s. Log sha256 `ab150bd4...` |
+| `pnpm build` (in the scratch export of the same HEAD, so the worktree stays untouched) | 0 | Log sha256 `a58a8ad1...` |
+| `pnpm test:coverage` | not re-run | apply-progress records statements 98.18%, branches 94.84%, functions 98.2%, lines 98.96% |
+
+The one failure is `I/recording-capture/certificate-request-detection > reports the origin of a start page that requires a certificate`. It waited the full 8 s for a `certificate-requested` signal (no `requestfailed`; server TLS errors `CERTIFICATE_UNKNOWN`, `ECONNRESET`, `PEER_DID_NOT_RETURN_A_CERTIFICATE`). The evidence says it is a load-dependent flake outside this change:
+
+- The test file and `patchright-browser-session.ts` are unchanged since `2ed35b3`. The test drives `startPatchrightSession` directly with no certificate assigned, so no chain completion code is on its path.
+- On the same bytes in the scratch export, the file passed 5 times out of 5 on its own and passed again in one full `vitest run` under full-suite load. That run's only 10 failures are tests that need `.git` (gitignore, `.gitattributes` binary marking, package resolution, release dry run), and all of them passed in the worktree run.
+- The totals match apply-progress's green run (308 files, 3409 tests passed or failed).
+
+Every non-skipped test therefore passed in at least one full run of the candidate bytes, but the declared gate run is red. The decision table maps a non-zero test command to CRITICAL (R-C1).
+
+### Previous findings
+
+Mutant counts are for the server-trust unit and integration tests plus the wiring and self-signed tests (125 tests), unless noted.
+
+| Finding | Status | Evidence |
+|---|---|---|
+| CRITICAL "No caching across launches" | Closed | `U/server-trust/application/complete-server-chains > probes and fetches again on every completion, caching nothing across launches` runs two completions with the same deps and origin and expects 2 probes, 2 fetches and equal results, which matches the GIVEN/WHEN/THEN. A per-deps memo of the results, a memo of the probe only and a memo of the fetcher only each fail exactly this test (124/125). A session memo inside `createServerTrust` survives all 2957 unit and integration tests, but `E/server-trust/aia-chain-completion > adds nothing and sends no certificate when the root is trusted nowhere` kills it (the cached intermediate leaks into the later launch) |
+| W1 signature | Closed | Dropping `&& subject.verify(issuer.publicKey)` fails only `refuses an impostor with the same name and the same key identifier: only the signature tells` |
+| W2 loop | Closed | Dropping `seen.has` and starting `seen` empty each fail the two new walk tests (2 fetches, not the hop limit's 3; 1 fetch) |
+| W3 redirects | Closed | Replacing `redirectTarget` with a plain `new URL` fails the `/to-credentials` and `/to-user-only` bystander tests. Removing the initial `isFetchableIssuerUrl` check fails `gives nothing for a URL it must not fetch` (the bystander is contacted). The `/to-ftp-bystander` case cannot tell the difference (Node's `http` refuses `ftp:` either way); the other two carry the proof |
+| W4 streaming cap | Closed | Disabling the cap fails `stops reading a streamed body over 64 KiB long before the timeout` |
+| W5 source scan | Closed | `U/repository/tls-verification` passes, and its regex self-check triangulates; not re-mutated here (apply-progress records 3 killed mutants) |
+| W6 ports carry no secrets | Open, accepted | Unchanged; typecheck and the probe's no-certificate test only |
+| W7 prelude list unchanged | Closed | The three failure tests compare the default list's fingerprint set before and after, with a non-empty baseline; passed; not re-mutated here |
+| W8 CI Node | Closed | `workflows > keeps every ci.yml job and the publish validation at or above the minimum` checks the Quality, Test and Package jobs and the publish validation (4 versions) |
+| W9 abort | Closed | Removing the abort listener fails the abort test (3 s probe timeout, 1.5 s bound) |
+| W10a already read chain | Closed | Removing `if (isDone) return` fails both fake-socket tests |
+| W10b self-signed leaf | Closed | A walk that keeps the probed leaf when no issuer is found fails 7 tests, including the new integration test and the new unit test |
+| W11 triangulation | Closed | Follows from the rows above |
+| S1 partial parse | Closed | Dropping `probed.length !== der.length` fails only the new test |
+| S2 503 page docs | Done | README limits and SECURITY.md; one wording nit (R-S2) |
+| S3 unused seam | Done | See "S3 guarantees" |
+| S4-S7 | Unchanged | Informational, as before |
+
+### S3 guarantees
+
+`createServerTrust()` lost its parameter and the outer `try/catch` of `trust`.
+
+- **Never rejects**: `adapt()` now runs inside the function that `completeQuietly` awaits inside its `try`, so even a throw while building the adapters resolves `[]`. Removing `completeQuietly` alone survives (equivalent: `completeServerChains` has its own outer catch). Removing both fails `server-trust-wiring > never rejects when the trust store throws` and `complete-server-chains > gives nothing when the default list cannot be read`. Covered.
+- **No-op restore**: `createNodeTrustStore()` only builds an object, and `trustExtraCertificates` catches failures to read and to replace the list. Removing that catch fails `server-trust-wiring > returns a no-op restore for an empty list when the store throws` and two unit tests. Covered.
+- Not covered, and not part of S3: the catch inside the returned restore (`trust-extra-certificates.ts:34-38`). Removing it passes all 312 server-trust and composition unit tests (R-S1).
+
+### Spec delta changes
+
+Only one spec line changed. "Self-signed untrusted leaf" now ends with "THEN nothing is kept and Node's CA list is unchanged, so the browser's own verification still decides (it is not testable without a browser)". This is acceptable and describes real behavior: both observable parts are tested (`I/composition/server-trust-self-signed` with the real probe and store, and `complete-server-chains > keeps nothing for a self-signed untrusted leaf without an issuer URL`), completion never writes the CA list, and nothing else disables verification. Two nits for the archive merge (R-S3): the parenthetical is a note about testing inside a THEN, and for certificate origins the chain check happens in Patchright's Node-side client-certificate connection (which is why the Node CA list matters at all). "The browser's own verification" is the shorthand the rest of the spec already uses, so it is consistent.
+
+The README and SECURITY.md additions agree with design.md and the replay spec. Nit (R-S2): "the replay still reports success" is what the e2e proves for a recording that only opens a page and navigates; a recording whose later steps need the real page fails on those steps.
+
+### New fixtures
+
+- `aia-forged-root.pem`, `aia-forged-intermediate.cer`, `aia-forged-impostor.cer` and `aia-forged-leaf.cer` hold certificates only; no tracked fixture contains a PEM private key. The impostor has the intermediate's subject and SKID (`24:DD:52:54:...`) with a different public key, and the forged root signed both; the leaf's AKID is that SKID. Validity runs from 2026-12-04 to 2126-11-10, and no test checks it. The forged root's key is not committed, and the forged root is never added to a trust list (only `node-x509-certificate-inspector.test.ts` inspects it), so nothing in the repository can sign a certificate that any test or product path trusts.
+- `selfsigned-server.p12` (password `test-selfsigned`) holds one self-signed `CN=localhost` leaf (`CA:FALSE`, SAN `localhost` and `127.0.0.1`) and that leaf's own key, encrypted with PBES2/AES-256. It is a throwaway server test key that is never trusted.
+- The regeneration commands in `tests/fixtures/certificates/README.md` ran unchanged in the scratchpad with OpenSSL 3.6.2 (exit 0). They produced the same properties: the intermediate and the impostor share subject and SKID, `openssl verify` accepts the leaf under the intermediate and rejects it under the impostor with an RSA signature error, and the p12 holds a `CA:FALSE` self-signed leaf.
+- `certificate-fixtures.test.ts` requires every `aia-*` file to be committed and named in the README. `selfsigned-server.p12` is documented but outside that check (minor; not raised).
+
+### Updated compliance
+
+109/110 scenarios are compliant and 1 is partial ("Ports carry no secrets", W6). 17/18 requirements are fully compliant; "No secrets in the process" stays partial. Every test named here passed in the gate run.
+
+| Scenario | First verify | Now | Test |
+|---|---|---|---|
+| Already read chain not overwritten | PARTIAL | COMPLIANT | `U/server-trust/adapters/node-tls-chain-probe` (fake socket), 2 tests |
+| Size cap | PARTIAL | COMPLIANT | `I/server-trust/node-http-issuer-fetcher > stops reading a streamed body over 64 KiB long before the timeout`, plus the content-length test |
+| Redirect to a credentialed URL | PARTIAL | COMPLIANT | `... > never contacts the server a redirect %s names`, `... > follows a redirect to a clean URL and sends it no authorization` |
+| No caching across launches | UNTESTED | COMPLIANT | `complete-server-chains > probes and fetches again on every completion, caching nothing across launches` |
+| Issuer loop | PARTIAL | COMPLIANT | `walk-issuer-chain > stops at the second fetch when two CAs point at each other`, `> stops at the first fetch when a probed CA is served again as its own issuer` |
+| Name matches but signature does not | PARTIAL | COMPLIANT | `node-x509-certificate-inspector > refuses an impostor with the same name and the same key identifier` |
+| Self-signed untrusted leaf (reworded) | PARTIAL | COMPLIANT | `I/composition/server-trust-self-signed`; `complete-server-chains > keeps nothing for a self-signed untrusted leaf without an issuer URL` |
+| Probe is the only unverified connection | PARTIAL | COMPLIANT | `U/repository/tls-verification` |
+| Trust failure is silent | PARTIAL | COMPLIANT | the three prelude failure tests that keep the list |
+| No job below the supported minimum runs package code | PARTIAL | COMPLIANT | `workflows > Node versions of the jobs that run package code` |
+
+TDD compliance is now 6/6: triangulation is adequate, because every remediation test except W5 and W7 failed against its mutant in this re-verification, and apply-progress records those two.
+
+### Issues (re-verification)
+
+**CRITICAL**
+
+1. R-C1: the gate run `pnpm quality` exited 1. Its only failure is the flaky `certificate-request-detection > reports the origin of a start page that requires a certificate` described above, which is outside this change and passes on the same bytes alone (5/5) and under full-suite load (1/1). This change needs no code change. One green `pnpm quality` run clears it. If it fails again, stabilize that test under `client-certificate-request-notice`: it is in the same pull request (`2ed35b3`), and lefthook and CI run it.
+
+**WARNING**
+
+1. W6 (unchanged, accepted in apply-progress): "Ports carry no secrets" is held only by typecheck and the probe's no-certificate test.
+
+**SUGGESTION**
+
+1. R-S1: no test covers the catch inside the restore that `trustExtraCertificates` returns. A restore whose `replaceDefaults` throws (with a working first replace) would make it observable.
+2. R-S2: README "Incomplete server chains": say that the navigation does not fail, rather than that the replay always reports success.
+3. R-S3: at the archive merge, drop the parenthetical from "Self-signed untrusted leaf" and consider naming Patchright's client-certificate connection instead of "the browser's own verification".
+4. R-S4: the no-caching proof at the wiring layer is indirect (only the e2e kills a session memo in `createServerTrust`). A wiring test that completes twice against local servers would make it direct.
+5. R-S5: the CI Node check covers `ci.yml` and the publish validation only. The other workflows use a bare `22`, which passes the rule today but is not checked.
+6. S5-S7 from the first verification still apply.
+
+### Verdict (re-verification)
+
+FAIL
+
+This is a FAIL on gate evidence only. The remediation is complete and correct: the first CRITICAL and W1-W5, W7-W11 and S1-S3 are closed, and every re-applied mutant is killed. The single `pnpm quality` run is red because of a flaky test outside this change. After one green `pnpm quality` run, the verdict is PASS WITH WARNINGS (W6 and the suggestions above).
+
+## Final gate (HEAD `75b0921`)
+
+The flaky detection test was reproduced once in four full `pnpm test` runs. Chromium ended the
+client-certificate handshake with `net::ERR_SOCKET_NOT_CONNECTED` instead of the client-auth error,
+which is not a certificate request by design. `75b0921` makes the detection tests (integration and
+e2e) load the request again, at most three times, when the origin fails with another error. With the
+classifier forced to `null`, all four detection tests still fail, so the retrigger cannot hide a
+regression.
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm quality` | 0 | 3409 passed, 7 skipped (3416) |
+| `pnpm test` (second full run) | 0 | 3409 passed, 7 skipped (3416) |
+| `pnpm test:coverage` | 0 | statements 98.18, branches 94.84, functions 98.2, lines 98.96 |
+| `pnpm build` | 0 | |
+
+R-C1 is closed. The remaining items are W6 (accepted) and the suggestions above.
+
