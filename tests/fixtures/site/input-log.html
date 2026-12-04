@@ -126,6 +126,12 @@
         { passive: true },
       );
       document.addEventListener('keydown', (e) => report('keydown', e.key));
+      // A chat box sends on a plain Enter and breaks the line on Shift+Enter.
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        report('enter', e.shiftKey ? 'shift' : 'plain');
+        if (!e.shiftKey) e.preventDefault();
+      });
       document.addEventListener('keyup', (e) => report('keyup', e.key));
       document.addEventListener('input', (e) => {
         if (e.target.id === 'field' || e.target.id === 'notes') {

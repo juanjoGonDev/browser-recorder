@@ -7,10 +7,7 @@
 // prelude: no backticks and no dollar-brace. Needs the input budget and
 // typing rhythm preludes.
 export const typingPrelude = String.raw`function createTyping({ pointing, sleep, now, guard, isFailed }) {
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
@@ -35,6 +32,14 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
     await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
+  // A line break is Shift+Enter, which breaks the line in a textarea and in a
+  // contenteditable and sends nothing in a chat box that sends on Enter; typing
+  // the character itself would press a plain Enter.
+  function pressKey(locator, item, timeout) {
+    if (item.key === LINE_BREAK_KEY) return locator.press(LINE_BREAK_CHORD, { delay: item.holdMs, timeout });
+    return locator.pressSequentially(item.key, { delay: item.holdMs, timeout });
+  }
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, the rest is left to the closing fill.
   async function typeKeys(locator, plan, deadline) {
@@ -44,7 +49,7 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
       await waitUntil(due);
       if (deadline !== null && now() >= deadline) return;
       const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-      await guard(locator.pressSequentially(item.key, { delay: item.holdMs, timeout }));
+      await guard(pressKey(locator, item, timeout));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
   }
@@ -56,12 +61,12 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
     if (rhythm.keys.length === 0) return;
     try {
       if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return;
-      if (isFocused) arm();
-      else await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
+      if (!isFocused) await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
       const remaining = deadline === null ? null : deadline - now();
       const fitted = fitTyping(rhythm, remaining);
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+      if (isFocused) arm();
       await clearField(locator, deadline);
       await typeKeys(locator, fitted, deadline);
     } catch (error) {
@@ -70,10 +75,12 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
   }
 
   // The field ends with the exact value: masked, date and contenteditable
-  // fields may not take typed text as is. This is the only strict point, and
-  // its error is Patchright's own, which never carries the value.
+  // fields may not take typed text as is. The read is bounded, so a missing field
+  // fails once, at the fill. The fill is the only strict point. Its
+  // error is Patchright's own, and its call log quotes the value: the failure
+  // prelude prints the first line of the message only.
   async function finish(locator, value) {
-    const typed = await guard(locator.inputValue().catch(() => null));
+    const typed = await guard(locator.inputValue({ timeout: KEY_TIMEOUT_MS }).catch(() => null));
     if (typed !== value) await guard(locator.fill(value));
   }
 

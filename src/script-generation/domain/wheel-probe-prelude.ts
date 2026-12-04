@@ -9,10 +9,12 @@ export const wheelProbePrelude = String.raw`// Where a wheel would reach the ele
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
+// It also answers how far the target can scroll on each axis, so a wheel never
+// aims past it and chains into the scroller behind.
 function armWheelProbe(type, settings) {
-  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
-  const state = { isFound: false, fractions: [], error: '' };
-  const record = { state, handler: null, target: null, onScroll: null, lastSeen: null };
+  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75]];
+  const state = { isFound: false, fractions: [], error: '', max: null };
+  const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
     return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
@@ -20,8 +22,8 @@ function armWheelProbe(type, settings) {
   const scrollsOn = (element) => {
     const style = getComputedStyle(element);
     const canScroll = (overflow, size, client) => /auto|scroll|overlay/u.test(overflow) && size > client;
-    const isY = settings.hasY && canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
-    const isX = settings.hasX && canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
+    const isY = canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
+    const isX = canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
     return isY || isX;
   };
   const deepHit = (x, y) => {
@@ -51,7 +53,7 @@ function armWheelProbe(type, settings) {
     const bottom = Math.min(box.top + box.height, window.innerHeight);
     if (right <= left || bottom <= top || box.width === 0 || box.height === 0) return [];
     const clear = [];
-    for (const [shareX, shareY] of candidateFractions.slice(0, settings.candidates)) {
+    for (const [shareX, shareY] of candidateFractions) {
       const x = left + shareX * (right - left);
       const y = top + shareY * (bottom - top);
       const hit = deepHit(x, y);
@@ -60,19 +62,26 @@ function armWheelProbe(type, settings) {
     return clear;
   };
   // A page that removes the element in response to a scroll leaves a detached
-  // element, which reads zero. The listener runs first at the target (capture),
-  // before the page's own, so the position the scroll led to is kept.
+  // element, which reads zero. A scroll event does not bubble and does not
+  // leave its tree, so the first node of its path is the window, or the shadow
+  // root that holds the element. A capture listener there runs before the
+  // page's own on every node below (the document, the ancestors and the element
+  // itself), so the position the scroll led to is kept. Only a page listener
+  // that was registered earlier on that very node runs first.
   const watchScrolls = (target) => {
     if (target === document.scrollingElement) return;
-    record.onScroll = () => {
-      record.lastSeen = [target.scrollLeft, target.scrollTop];
+    const root = target.getRootNode();
+    record.scrollNode = root instanceof ShadowRoot ? root : window;
+    record.onScroll = (event) => {
+      if (event.target === target) record.lastSeen = [target.scrollLeft, target.scrollTop];
     };
-    target.addEventListener('scroll', record.onScroll, true);
+    record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
   const accept = (target) => {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
+    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;
@@ -108,7 +117,7 @@ function readWheelPosition(type) {
 function releaseWheelProbe(type) {
   const record = window[Symbol.for(type)];
   if (record?.handler) window.removeEventListener(type, record.handler, true);
-  if (record?.onScroll) record.target.removeEventListener('scroll', record.onScroll, true);
+  if (record?.onScroll) record.scrollNode.removeEventListener('scroll', record.onScroll, true);
   delete window[Symbol.for(type)];
 }
 `;

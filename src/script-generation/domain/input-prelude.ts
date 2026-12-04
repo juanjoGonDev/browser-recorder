@@ -17,13 +17,13 @@ export const inputPrelude = String.raw`function createInput(settings) {
   function makePlan(steps) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
-    const state = { shouldArm: false, isArmed: false, isLed: false };
+    const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
     const helpers = {
       random: (purpose) => timing.inputRandom(ordinal, purpose),
       armOnce() {
         if (!state.shouldArm || state.isArmed) return;
         state.isArmed = true;
-        settling.arm();
+        settling.arm(state.page);
       },
     };
     async function lead(deadline) {
@@ -36,8 +36,9 @@ export const inputPrelude = String.raw`function createInput(settings) {
       }
     }
     return {
-      setArming(shouldArm) {
+      setArming(shouldArm, page = null) {
         state.shouldArm = shouldArm;
+        state.page = page;
       },
       lead,
       async perform() {
@@ -50,13 +51,12 @@ export const inputPrelude = String.raw`function createInput(settings) {
 
   // A click, double click, check, hover or select: approach, then act at the
   // position the approach proved, or as the action always did without one.
-  function pointerPlan(locator, { trial, act }) {
+  function pointerPlan(locator, { trial, act, isPointerMoved = true }) {
     let position = null;
     return makePlan({
       async lead(helpers, deadline) {
-        if (!locator) return;
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial })).position;
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
       },
       async perform(helpers) {
         helpers.armOnce();
@@ -69,7 +69,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
 
   // The button goes down on the source and comes up on the drop, whatever
   // happens in between. Both ends keep the strict actionability of the hover.
-  async function carryDrag(helpers, source, target, { position, deadline }) {
+  async function carryDrag(helpers, { source, target }, { position, deadline }) {
     const page = source.page();
     await guard(source.hover({ position }));
     helpers.armOnce();
@@ -94,12 +94,13 @@ export const inputPrelude = String.raw`function createInput(settings) {
         if (position === null) {
           helpers.armOnce();
           await guard(source.dragTo(target));
+          await pointing.rest(target, null);
           return;
         }
         // The carry ends before the next step, which the offsets bound.
         const isBounded = !timing.isHuman && nextOffsetMs !== null;
         const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
-        await carryDrag(helpers, source, target, { position, deadline });
+        await carryDrag(helpers, { source, target }, { position, deadline });
       },
     });
   }
@@ -123,7 +124,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, position, { random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);
@@ -153,7 +154,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
         act: (position) => hovering.hover(locator, position),
       }),
     // A native popup cannot be driven: the approach only, no click and no trial.
-    select: (locator, values) => pointerPlan(locator, { trial: null, act: () => locator.selectOption(values) }),
+    select: (locator, values) => pointerPlan(locator, { trial: null, isPointerMoved: false, act: () => locator.selectOption(values) }),
     fill,
     scroll,
     drag,
@@ -163,7 +164,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });

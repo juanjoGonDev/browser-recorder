@@ -18,7 +18,6 @@ const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
-const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
 // What one mouse.wheel call takes besides the gap before it: the median of 498
 // calls measured in headless Chromium (p90 54 ms).
@@ -79,14 +78,16 @@ function wheelSpanMs(plan) {
 }
 
 // A window that is too short shrinks every gap in proportion, after the call
-// of every tick took its share. One that leaves a tick less than the floor
-// gives nothing, and the scroll jumps at once.
+// of every tick took its share. One that leaves a gap less than the floor
+// gives nothing, and the scroll jumps at once. The floor is for compressed
+// gaps only and counts the gaps between ticks: a natural plan is always kept,
+// and a single tick has no gap to compress.
 function fitWheel(plan, windowMs) {
   const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
   const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
   const factor = fitFactor(plan.totalMs, gapsWindowMs);
-  if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
-  if (factor === 1) return plan;
+  if (factor === 1 || plan.ticks.length === 1) return plan;
+  if ((plan.totalMs * factor) / (plan.ticks.length - 1) < WHEEL_TICK_FLOOR_MS) return null;
   const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
   return { ticks, totalMs: plan.totalMs * factor };
 }

@@ -167,14 +167,12 @@ describe('src/script-generation/domain/script-prelude.ts', () => {
     expect(first.every((gap) => gap >= 40 && gap <= 120)).toBe(true);
   });
 
-  it('reports a failure with the current step and exit code 1', async () => {
+  it('reports a failure with the current step, the first line of its message and exit code 1', async () => {
     const result = await run(`
       rt.start();
       rt.mark(3);
       rt.fail(new Error('boom "quoted"\\nsecond line'));`);
-    expect(lines(result.stdout)[1]).toBe(
-      '::error 3 "boom \\"quoted\\"\\nsecond line"',
-    );
+    expect(lines(result.stdout)[1]).toBe('::error 3 "boom \\"quoted\\""');
     expect(result.exitCode).toBe(1);
   });
 

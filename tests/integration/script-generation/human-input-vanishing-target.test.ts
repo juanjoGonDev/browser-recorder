@@ -12,6 +12,12 @@ const NEXT_OFFSET_MS = 2500;
 const MARKER_TOLERANCE_MS = 100;
 const RECORDED = { BROWSER_RECORDER_TIMING: 'recorded' };
 
+const COUNT_CLICKS = `await page.locator('#report').evaluate((button) => {
+    button.addEventListener('click', () => {
+      button.dataset.clicks = String(Number(button.dataset.clicks ?? '0') + 1);
+    });
+  });`;
+
 // The page removes the list as soon as it reaches the goal. With `isWheelHeld`
 // it also refuses the last wheel tick, so only the exact scrollTo reaches it.
 function vanishing(isWheelHeld: boolean): string {
@@ -25,11 +31,7 @@ function vanishing(isWheelHeld: boolean): string {
       if (list.scrollTop === goal) list.remove();
     });
   }, [${String(GOAL_PX)}, ${String(isWheelHeld)}]);
-  await page.locator('#report').evaluate((button) => {
-    button.addEventListener('click', () => {
-      button.dataset.clicks = String(Number(button.dataset.clicks ?? '0') + 1);
-    });
-  });`;
+  ${COUNT_CLICKS}`;
 }
 
 const clicksOf = (lines: readonly string[]): string | undefined =>
@@ -98,6 +100,43 @@ describe('human input scrolls against a list that the page removes', () => {
       expect(markerOf(lines, 1)).toBeLessThanOrEqual(
         NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
       );
+    });
+  });
+
+  describe('removed by a capture listener once the wheel brought it to the position', () => {
+    // The page's listener is registered before the replay's and sits on the
+    // document, or on the list itself: both run after the window's.
+    const removeInCapture = (owner: string): string =>
+      `await page.locator('#list').evaluate((list, [goal, owner]) => {
+        const node = owner === 'document' ? document : list;
+        node.addEventListener('scroll', () => {
+          if (list.scrollTop === goal) list.remove();
+        }, true);
+      }, [${String(GOAL_PX)}, ${JSON.stringify(owner)}]);
+      ${COUNT_CLICKS}`;
+
+    it.each(['document', 'list'])(
+      'counts the step as done in recorded mode when the %s removes it',
+      async (owner) => {
+        const { lines } = await rig.run(
+          scenario(removeInCapture(owner)),
+          RECORDED,
+        );
+
+        expect(
+          lines.find((line) => line.startsWith('failed: ')),
+        ).toBeUndefined();
+        expect(clicksOf(lines)).toBe('1');
+      },
+    );
+
+    it('counts it as done in human mode too', async () => {
+      const { lines } = await rig.run(
+        scenario(removeInCapture('document')),
+        humanEnv('7'),
+      );
+
+      expect(lines.find((line) => line.startsWith('failed: '))).toBeUndefined();
     });
   });
 

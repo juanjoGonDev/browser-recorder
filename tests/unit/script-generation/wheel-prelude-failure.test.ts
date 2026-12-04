@@ -62,7 +62,7 @@ function wheelingWith(hanging: Hanging) {
       probeElement: () =>
         Promise.resolve({ type: 'probe', worlds: [7], states: [FOUND] }),
       worldsOf: () => Promise.resolve([7]),
-      callInWorld: (_session, _world, fn) => {
+      callInWorld: (_where, fn) => {
         if (fn.name === 'readWheelProbe') return Promise.resolve(FOUND);
         if (fn.name === 'readWheelPosition') {
           calls.push('position');
@@ -82,11 +82,13 @@ function wheelingWith(hanging: Hanging) {
       glide: () => Promise.resolve({ x: 101, y: 201 }),
     },
     sleep,
+    timeout: () => new Promise<never>(() => undefined),
     now: () => 0,
     guard: signal.guard,
     isFailed: signal.isFailed,
   });
-  const run = wheeling.lead(page, [{ name: 'list' }], [0, 900], {
+  const run = wheeling.lead(page, [{ name: 'list' }], {
+    goal: [0, 900],
     random: seededRandom(3),
     approachRandom: seededRandom(4),
     deadline: null,

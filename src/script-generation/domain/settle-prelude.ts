@@ -18,33 +18,44 @@ function withTimeout(promise, ms, message) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-// The same comparison the recording makes: origin and pathname only.
+// The same comparison the recording makes: origin and pathname only, without
+// the ;name=value parameters of a path segment (a servlet container adds
+// ;jsessionid=...), which the replay may meet in another value or not at all.
+// Query and fragment are not part of the pathname. A URL that does not parse
+// is compared as it is.
 function originAndPath(url) {
   try {
     const parsed = new URL(url);
-    return parsed.origin + parsed.pathname;
+    const path = parsed.pathname.split('/').map((segment) => segment.split(';')[0]).join('/');
+    return parsed.origin + path;
   } catch {
     return url;
   }
 }
 
-// A log of main-frame navigations. An action arms it; a follow-up then waits
-// for the first navigation newer than that, so one that happened before the
-// action never counts, even to the same URL the page already shows.
+// A log of main-frame navigations. An action arms the log of its own page; a
+// follow-up then waits for the first navigation of that page newer than that,
+// so one that happened before the action never counts, even to the same URL
+// the page already shows. An action in another tab does not hide what a page
+// did on its own. An action that names no page arms every page.
 function createNavigationTracker({ timeoutMs, describeStep, guard }) {
   const log = [];
   const consumed = new Set();
   const listeners = new Set();
-  let armedSeq = 0;
+  let armedAllSeq = 0;
+  const armedSeqs = new Map();
+  const armedSeqOf = (page) => Math.max(armedAllSeq, armedSeqs.get(page) ?? 0);
 
-  const findMatch = (page, expected) =>
-    log.find(
+  const findMatch = (page, pattern) => {
+    const expected = originAndPath(pattern);
+    return log.find(
       (entry) =>
         entry.page === page &&
-        entry.seq > armedSeq &&
+        entry.seq > armedSeqOf(page) &&
         !consumed.has(entry.seq) &&
         originAndPath(entry.url) === expected,
     );
+  };
 
   function arrivalOf(page, expected, check) {
     return new Promise((resolve) => {
@@ -67,12 +78,13 @@ function createNavigationTracker({ timeoutMs, describeStep, guard }) {
         for (const check of [...listeners]) check.run();
       });
     },
-    arm() {
-      armedSeq = log.length;
+    arm(page) {
+      if (page) armedSeqs.set(page, log.length);
+      else armedAllSeq = log.length;
     },
     async waitFor(page, expected) {
       const check = {};
-      const message = 'Timed out waiting for the navigation of step ' + describeStep() + ' to ' + expected;
+      const message = 'Timed out waiting for the navigation of step ' + describeStep() + ' to ' + originAndPath(expected);
       try {
         await withTimeout(guard(arrivalOf(page, expected, check)), timeoutMs, message);
       } finally {

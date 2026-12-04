@@ -25,6 +25,9 @@ const KEY_OVERHEAD_MS = 8;
 const KEY_TIMEOUT_MS = 1000;
 const KEY_DRAWS = 5;
 const PUNCTUATION_PATTERN = /^[.,;:!?]$/u;
+const LINE_BREAK_KEY = '\n';
+const LINE_BREAK_CHORD = 'Shift+Enter';
+const LINE_BREAK_PATTERN = /\r\n?/gu;
 
 // Box-Muller: two uniform draws make one normal value.
 function gaussian(first, second) {
@@ -53,6 +56,8 @@ function gapBefore(draws, previous, burst) {
   return base + pauseAfter(previous, draws[4]);
 }
 
+// A line break is one key whatever it was recorded as: a field normalizes
+// CRLF and CR to LF, so the person pressed the key once.
 // A fixed number of draws per key, so the plan of a value never shifts the
 // values of the plans after it. The first key waits for the click-in to settle.
 function planTyping(value, random) {
@@ -60,7 +65,7 @@ function planTyping(value, random) {
   const burst = { left: 0 };
   const keys = [];
   let previous = '';
-  for (const key of Array.from(value)) {
+  for (const key of Array.from(value.replace(LINE_BREAK_PATTERN, '\n'))) {
     const draws = Array.from({ length: KEY_DRAWS }, () => random());
     const isFirst = keys.length === 0;
     if (isFirst) burst.left = burstLength(draws[3]);
@@ -74,14 +79,18 @@ function planTyping(value, random) {
 }
 
 // A window that is too short slows nothing down: every gap and hold shrinks
-// in proportion. One that leaves a key less than the floor gives nothing, and
-// the field is filled at once instead.
+// in proportion. The per-key overhead is what a key call takes besides its
+// hold, so it does not shrink: the rest is fitted into the window without it.
+// One that leaves a key less than the floor gives nothing, and the field is
+// filled at once instead.
 function fitTyping(plan, windowMs) {
   if (plan.keys.length === 0) return plan;
-  const factor = fitFactor(plan.totalMs, windowMs);
-  if ((plan.totalMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
+  const overheadMs = plan.keys.length * KEY_OVERHEAD_MS;
+  const rhythmMs = plan.totalMs - overheadMs;
+  const factor = fitFactor(rhythmMs, windowMs === null || windowMs === undefined ? null : windowMs - overheadMs);
+  if ((rhythmMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
   if (factor === 1) return plan;
   const keys = plan.keys.map((item) => ({ key: item.key, gapMs: item.gapMs * factor, holdMs: item.holdMs * factor }));
-  return { keys, totalMs: plan.totalMs * factor };
+  return { keys, totalMs: rhythmMs * factor + overheadMs };
 }
 `;

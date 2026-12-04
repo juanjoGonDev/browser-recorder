@@ -12,13 +12,37 @@ import type {
 
 const probe = loadWheelProbePrelude();
 const TYPE = 'br-probe-test';
-const VERTICAL: WheelProbeSettings = {
-  isPage: false,
-  candidates: 4,
-  hasX: false,
-  hasY: true,
-};
+const VERTICAL: WheelProbeSettings = { isPage: false };
 const LIST_OFFSET = 250;
+
+// Page-side snippets, as strings: they run in the page's own world, where the
+// probe runs in these tests.
+const SCROLL_LISTENER_SPY = `(() => {
+  const live = new Set();
+  const proto = EventTarget.prototype;
+  const add = proto.addEventListener;
+  const remove = proto.removeEventListener;
+  proto.addEventListener = function (type, listener, ...rest) {
+    if (type === 'scroll') live.add(listener);
+    return add.call(this, type, listener, ...rest);
+  };
+  proto.removeEventListener = function (type, listener, ...rest) {
+    if (type === 'scroll') live.delete(listener);
+    return remove.call(this, type, listener, ...rest);
+  };
+  window.liveScrollListeners = () => live.size;
+})()`;
+const LIVE_SCROLL_LISTENERS = 'window.liveScrollListeners()';
+const SHADOW_ROOT = `document.getElementById('host').shadowRoot`;
+const SHADOW_LIST = `${SHADOW_ROOT}.getElementById('shadow-list')`;
+const SHADOW_LIST_IS_GONE = `${SHADOW_LIST} === null`;
+const REMOVE_SHADOW_LIST_IN_CAPTURE = `${SHADOW_LIST}.addEventListener('scroll', (event) => event.target.remove(), true)`;
+const REMOVE_IN_CAPTURE = `(owner) => {
+  const node = owner === 'document' ? document : document.getElementById(owner);
+  node.addEventListener('scroll', (event) => {
+    if (event.target.id === 'list') event.target.remove();
+  }, true);
+}`;
 
 describe('the wheel probe functions in a real isolated world', () => {
   let server: FixtureServer;
@@ -98,6 +122,40 @@ describe('the wheel probe functions in a real isolated world', () => {
     }
   });
 
+  it('reports how far the element scrolls on each axis', async () => {
+    const reach = await page
+      .locator('#list')
+      .evaluate((element) => [
+        element.scrollWidth - element.clientWidth,
+        element.scrollHeight - element.clientHeight,
+      ]);
+
+    const state = await probeElement('#list');
+
+    expect(state.max).toStrictEqual(reach);
+    expect(state.max?.[1]).toBeGreaterThan(0);
+  });
+
+  it('reports how far the page scrolls for a page probe', async () => {
+    await runIn(probe.armWheelProbe, TYPE, { ...VERTICAL, isPage: true });
+
+    const state = await runIn(probe.readWheelProbe, TYPE);
+
+    const reach = await page.evaluate(() => [
+      Math.max(
+        0,
+        document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      Math.max(
+        0,
+        document.documentElement.scrollHeight -
+          document.documentElement.clientHeight,
+      ),
+    ]);
+    expect(state.max).toStrictEqual(reach);
+  });
+
   it('finds clear points inside an open shadow root', async () => {
     const state = await probeElement('#shadow-list');
 
@@ -120,21 +178,6 @@ describe('the wheel probe functions in a real isolated world', () => {
 
     expect(state.isFound).toBe(true);
     expect(state.fractions).toStrictEqual([]);
-  });
-
-  it('finds no point on a list that does not scroll on the requested axis', async () => {
-    const horizontal = { ...VERTICAL, hasX: true, hasY: false };
-
-    const state = await probeElement('#list', horizontal);
-
-    expect(state.isFound).toBe(true);
-    expect(state.fractions).toStrictEqual([]);
-  });
-
-  it('tests no more candidates than it is given', async () => {
-    const one = await probeElement('#list', { ...VERTICAL, candidates: 1 });
-
-    expect(one.fractions).toHaveLength(1);
   });
 
   it('reports an unreachable element as an error and not as a point', async () => {
@@ -240,6 +283,23 @@ describe('the wheel probe functions in a real isolated world', () => {
       expect(after).toBeNull();
     });
 
+    describe('the scroll listener it keeps on the element', () => {
+      it.each(['#list', '#shadow-list', '#wheelless', '#covered'])(
+        'is there once the probe accepted %s and gone once it is released',
+        async (selector) => {
+          await page.evaluate(SCROLL_LISTENER_SPY);
+          await probeElement(selector);
+          const whileArmed = await page.evaluate(LIVE_SCROLL_LISTENERS);
+
+          await runIn(probe.releaseWheelProbe, TYPE);
+          const afterRelease = await page.evaluate(LIVE_SCROLL_LISTENERS);
+
+          expect(whileArmed).toBe(1);
+          expect(afterRelease).toBe(0);
+        },
+      );
+    });
+
     describe('for an element the page removes in response to the scroll', () => {
       // The page's own listener is registered first, as it would be on a real
       // page, and removes the list as soon as it scrolled.
@@ -278,6 +338,39 @@ describe('the wheel probe functions in a real isolated world', () => {
         const position = await runIn(probe.readWheelPosition, TYPE);
 
         expect(position).toStrictEqual([0, LIST_OFFSET + LIST_OFFSET]);
+      });
+
+      describe('from a listener in the capture phase', () => {
+        // The page's listener is registered first, as it would be on a real
+        // page. The probe's runs first anyway, since it sits on the first node
+        // of the event's path, the window, and the page's is further down.
+        it.each(['document', 'list'])(
+          'answers where it was last seen when a capture listener on the %s removes it',
+          async (owner) => {
+            await page.evaluate(
+              `(${REMOVE_IN_CAPTURE})(${JSON.stringify(owner)})`,
+            );
+            await probeElement('#list');
+
+            await scrollListTo(LIST_OFFSET);
+            const position = await runIn(probe.readWheelPosition, TYPE);
+
+            expect(position).toStrictEqual([0, LIST_OFFSET]);
+          },
+        );
+
+        it('answers where it was last seen for an element in a shadow root, whose scrolls end at its root', async () => {
+          await page.evaluate(REMOVE_SHADOW_LIST_IN_CAPTURE);
+          await probeElement('#shadow-list');
+
+          await page.evaluate(
+            `${SHADOW_LIST}.scrollTop = ${String(LIST_OFFSET)}`,
+          );
+          await page.waitForFunction(SHADOW_LIST_IS_GONE);
+          const position = await runIn(probe.readWheelPosition, TYPE);
+
+          expect(position).toStrictEqual([0, LIST_OFFSET]);
+        });
       });
 
       it('answers nothing for an element that went away without any scroll', async () => {

@@ -44,11 +44,22 @@ function blockError(): BlockError {
 }
 
 describe('src/script-generation/domain/failure-prelude.ts', () => {
+  it('prints the first line of the message only, so a call log never leaves the script', async () => {
+    const { failure, events } = rig();
+    const log =
+      'locator.fill: Timeout 800ms exceeded.\nCall log:\n  - fill("s3cret-Value")';
+
+    await failure.fail(new Error(log));
+
+    expect(events[0]).toBe('::error 3 "locator.fill: Timeout 800ms exceeded."');
+    expect(events.join('\n')).not.toContain('s3cret');
+  });
+
   it('prints the error marker, captures evidence, then closes and releases', async () => {
     const { failure, events } = rig();
     await failure.fail(new Error('boom "quoted"\nsecond'));
     expect(events).toStrictEqual([
-      '::error 3 "boom \\"quoted\\"\\nsecond"',
+      '::error 3 "boom \\"quoted\\""',
       'exit-code',
       'capture',
       'close',

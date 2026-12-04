@@ -163,14 +163,56 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
       });
     });
 
-    it('gives nothing when a tick would get less than the floor besides its call', () => {
-      const count = natural.ticks.length;
-      const perTick =
-        constants.WHEEL_TICK_FLOOR_MS + constants.WHEEL_CALL_COST_MS;
-      expect(fitWheel(natural, count * perTick - 1)).toBeNull();
-      expect(fitWheel(natural, count * perTick)).not.toBeNull();
+    it('gives nothing when a gap would get less than the floor, counting the gaps and not the ticks', () => {
+      const gaps = natural.ticks.length - 1;
+      const room = constants.WHEEL_TICK_FLOOR_MS * gaps;
+      expect(fitWheel(natural, callsMs + room - 1)).toBeNull();
+      expect(fitWheel(natural, callsMs + room)).not.toBeNull();
       expect(fitWheel(natural, callsMs)).toBeNull();
       expect(fitWheel(natural, 0)).toBeNull();
+    });
+  });
+
+  describe('a short scroll', () => {
+    const smallScrolls = [50, 80, 100, 150, 180, 200];
+
+    it.each(smallScrolls)(
+      'has a plan with no window for %d px, in every seed',
+      (distance) => {
+        for (const seed of SEEDS) {
+          const fitted = fitWheel(plan(0, distance, seed), null);
+          expect(fitted).not.toBeNull();
+          expect(sum((fitted?.ticks ?? []).map((tick) => tick.dy))).toBe(
+            distance,
+          );
+        }
+      },
+    );
+
+    it('is one tick of its own size when it is below a notch', () => {
+      const fitted = fitWheel(plan(0, 80), null);
+
+      expect(fitted?.ticks.map((tick) => tick.dy)).toStrictEqual([80]);
+    });
+
+    it('still gives a single tick a window shorter than its call', () => {
+      expect(fitWheel(plan(0, 80), 1)).not.toBeNull();
+    });
+
+    it('compresses two ticks only down to the floor of their one gap', () => {
+      const two = plan(0, 180);
+      const gap = two.ticks[1]?.gapMs ?? 0;
+      const callsOfTwo = 2 * constants.WHEEL_CALL_COST_MS;
+
+      const tight = fitWheel(two, callsOfTwo + constants.WHEEL_TICK_FLOOR_MS);
+      const tooTight = fitWheel(
+        two,
+        callsOfTwo + constants.WHEEL_TICK_FLOOR_MS - 1,
+      );
+
+      expect(gap).toBeGreaterThan(0);
+      expect(tight).not.toBeNull();
+      expect(tooTight).toBeNull();
     });
   });
 });

@@ -42,6 +42,8 @@ interface FieldOptions {
   readonly isMismatching?: boolean;
   readonly shouldFailClick?: boolean;
   readonly isMissing?: boolean;
+  /** A key call takes its hold, as the real one does. */
+  readonly isPressTimed?: boolean;
 }
 
 function rig(position: Point | null = CLICK_POSITION): Rig {
@@ -111,7 +113,16 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
           text = value;
           return Promise.resolve();
         },
-        pressSequentially: (key, keyOptions) => {
+        press: (chord, keyOptions) => {
+          log.push(`press:${chord}`);
+          pressTimes.push(clock.now());
+          holds.push(keyOptions.delay);
+          if (options.isMismatching !== true) text += '\n';
+          return Promise.resolve();
+        },
+        pressSequentially: async (key, keyOptions) => {
+          if (options.isPressTimed === true)
+            await clock.sleep(keyOptions.delay);
           typed += 1;
           log.push('type');
           pressTimes.push(clock.now());
@@ -160,6 +171,32 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       ]);
     });
 
+    it('breaks a line with Shift+Enter and never types the line feed itself', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      await subject.lead(field, 'a\nb');
+
+      expect(subject.log.filter((entry) => entry !== 'lead')).toStrictEqual([
+        'arm',
+        'click',
+        'read',
+        'type',
+        'press:Shift+Enter',
+        'type',
+      ]);
+      expect(field.text()).toBe('a\nb');
+    });
+
+    it('plans a CRLF and a lone CR as one line break', () => {
+      const keysOf = (value: string): string[] =>
+        planTyping(value, seededRandom(3)).keys.map((item) => item.key);
+
+      expect(keysOf('a\r\nb')).toStrictEqual(['a', '\n', 'b']);
+      expect(keysOf('a\rb')).toStrictEqual(['a', '\n', 'b']);
+      expect(keysOf('a\n\nb')).toStrictEqual(['a', '\n', '\n', 'b']);
+    });
+
     it('holds each key for its planned hold and bounds each key call', async () => {
       const subject = rig();
       const field = subject.field();
@@ -178,6 +215,27 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       await subject.lead(field, 'ab', { isFocused: true });
 
       expect(subject.log).toStrictEqual(['arm', 'read', 'type', 'type']);
+    });
+
+    it('arms a focused field right before its first acting call, not at the start of the gap', async () => {
+      const subject = rig();
+      const field = subject.field();
+      const armedAt: number[] = [];
+      const natural = planTyping('ab', seededRandom(3));
+      const typing = subject.typing;
+
+      await typing.lead(field, {
+        rhythm: natural,
+        deadline: FAR_DEADLINE_MS,
+        isFocused: true,
+        random: seededRandom(4),
+        arm: () => armedAt.push(subject.clock.now()),
+      });
+
+      expect(armedAt).toHaveLength(1);
+      expect(armedAt[0]).toBeGreaterThanOrEqual(
+        FAR_DEADLINE_MS - natural.totalMs,
+      );
     });
 
     it('clicks at the motion position, and plainly when the approach gave none', async () => {
@@ -294,6 +352,25 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.holds[0]).toBeLessThan(natural.keys[0]?.holdMs ?? 0);
     });
 
+    it.each([0.3, 0.6])(
+      'types every key of a long value before the deadline when the window is %f of the natural one',
+      async (share) => {
+        const subject = rig();
+        const field = subject.field({ isPressTimed: true });
+        const value = 'a longer value of forty-four characters, typed';
+        const natural = planTyping(value, seededRandom(3));
+        const window = natural.totalMs * share;
+
+        await subject.lead(field, value, { deadline: window, isFocused: true });
+
+        expect(subject.log.filter((entry) => entry === 'type')).toHaveLength(
+          value.length,
+        );
+        expect(lastOf(subject.pressTimes)).toBeLessThan(window);
+        expect(field.text()).toBe(value);
+      },
+    );
+
     it('types nothing, clicks nothing and leaves the field to the fill when the window is below the floor', async () => {
       const subject = rig();
       const field = subject.field();
@@ -402,6 +479,20 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       await expect(subject.typing.finish(broken, 'x')).rejects.toThrow(
         'Timeout 30000ms exceeded.',
       );
+    });
+
+    it('bounds its read, so a missing field fails once at the strict fill and not after two default timeouts', async () => {
+      const subject = rig();
+      const missing = subject.field({ isMissing: true });
+
+      await expect(subject.typing.finish(missing, 'x')).rejects.toThrow(
+        'not found',
+      );
+
+      const read = subject.timeouts.find((entry) => entry.call === 'read');
+      const fill = subject.timeouts.find((entry) => entry.call === 'fill');
+      expect(read?.ms).toBeLessThanOrEqual(KEY_TIMEOUT_MS);
+      expect(fill?.at).toBeLessThanOrEqual(KEY_TIMEOUT_MS);
     });
 
     it('recovers a field that dropped keys during typing', async () => {

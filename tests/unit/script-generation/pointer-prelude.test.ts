@@ -347,6 +347,109 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
     });
   });
 
+  describe('where the pointer is after an action without motion of ours', () => {
+    const noTime = (subject: Rig): number => subject.clock.now() + 1;
+
+    it('measures nothing and opens no session when the window is below the floor of any motion', async () => {
+      const subject = rig();
+
+      const result = await subject.pointing.lead(
+        subject.locator([BUTTON]),
+        subject.options({ deadline: noTime(subject) }),
+      );
+
+      expect(result).toStrictEqual({ position: null });
+      expect(subject.boxTimeouts).toStrictEqual([]);
+      expect(subject.calls).toStrictEqual([]);
+    });
+
+    it('forgets the point of the page, since the plain action ends at a box it never measured', async () => {
+      const subject = rig();
+      const page = subject.page();
+      await subject.pointing.lead(
+        subject.locator([BUTTON], page),
+        subject.options(),
+      );
+      expect(subject.pointing.stateOf(page)).toBeDefined();
+
+      await subject.pointing.lead(
+        subject.locator([BUTTON], page),
+        subject.options({ deadline: noTime(subject) }),
+      );
+
+      expect(subject.pointing.stateOf(page)).toBeUndefined();
+    });
+
+    it('keeps the point for an action that sends no mouse event, in a window with no time too', async () => {
+      const subject = rig();
+      const page = subject.page();
+      await subject.pointing.lead(
+        subject.locator([BUTTON], page),
+        subject.options(),
+      );
+      const before = subject.pointing.stateOf(page);
+
+      await subject.pointing.lead(
+        subject.locator([BUTTON], page),
+        subject.options({ deadline: noTime(subject), isPointerMoved: false }),
+      );
+
+      expect(subject.pointing.stateOf(page)).toStrictEqual(before);
+    });
+
+    it('rests at the centre of the box after a plain action, and not after a select', async () => {
+      const plain = rig({ metrics: 'fails' });
+      const plainPage = plain.page();
+      await plain.pointing.lead(
+        plain.locator([BUTTON], plainPage),
+        plain.options(),
+      );
+      const select = rig({ metrics: 'fails' });
+      const selectPage = select.page();
+      await select.pointing.lead(
+        select.locator([BUTTON], selectPage),
+        select.options({ isPointerMoved: false }),
+      );
+
+      expect(plain.pointing.stateOf(plainPage)).toStrictEqual({
+        x: 960,
+        y: 420,
+      });
+      expect(select.pointing.stateOf(selectPage)).toBeUndefined();
+    });
+
+    it('rests at the centre of the drop box when a carry had no motion, and forgets it with no box', async () => {
+      const subject = rig({ metrics: 'fails' });
+      const page = subject.page();
+
+      const dropped = await subject.pointing.carry(
+        subject.locator([BUTTON], page),
+        { random: seededRandom(5), deadline: null },
+      );
+      const afterBox = subject.pointing.stateOf(page);
+      await subject.pointing.carry(subject.locator([null], page), {
+        random: seededRandom(5),
+        deadline: null,
+      });
+
+      expect(dropped).toBeNull();
+      expect(afterBox).toStrictEqual({ x: 960, y: 420 });
+      expect(subject.pointing.stateOf(page)).toBeUndefined();
+    });
+
+    it('rests at the centre of a box that a plain drag ended on', async () => {
+      const subject = rig();
+      const page = subject.page();
+
+      await subject.pointing.rest(subject.locator([BUTTON], page), null);
+      const afterBox = subject.pointing.stateOf(page);
+      await subject.pointing.rest(subject.locator([null], page), null);
+
+      expect(afterBox).toStrictEqual({ x: 960, y: 420 });
+      expect(subject.pointing.stateOf(page)).toBeUndefined();
+    });
+  });
+
   describe('the pointer state of a page', () => {
     it('starts the next approach where the last one ended', async () => {
       const subject = rig();

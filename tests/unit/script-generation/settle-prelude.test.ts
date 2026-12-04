@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { originAndPath } from '../../../src/script-generation/domain/origin-and-path.ts';
 import { scriptPrelude } from '../../../src/script-generation/domain/script-prelude.ts';
 import { runNodeModule } from '../../support/run-node-module.ts';
 
@@ -186,6 +187,106 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
       await hover.perform();
       console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
     expect(text).toBe('resolved');
+  });
+
+  describe('path parameters', () => {
+    const loginUrl = 'https://idp.test/sso/login';
+
+    // The recorded pattern may still carry a session id (an old recording).
+    it.each([
+      ['another session id', `${loginUrl};jsessionid=NEW`],
+      ['no session id', loginUrl],
+      ['a parameter on an earlier segment', 'https://idp.test/sso;v=2/login'],
+    ])('matches a live URL with %s', async (_name, live) => {
+      const text = await outcome(`
+        const page = fakePage('${SITE}');
+        rt.start(); context.emit('page', page);
+        await rt.at(0);
+        setTimeout(() => page.navigate('${live}?next=1'), 20);
+        console.log(await attempt(rt.waitForNavigation(page, '${loginUrl};jsessionid=OLD')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('still ignores a different path, with or without parameters', async () => {
+      const text = await outcome(`
+        const page = fakePage('${SITE}');
+        rt.start(); context.emit('page', page);
+        await rt.at(0);
+        setTimeout(() => page.navigate('https://idp.test/sso/logout;jsessionid=OLD'), 20);
+        console.log(await attempt(rt.waitForNavigation(page, '${loginUrl};jsessionid=OLD')));`);
+      expect(text).toContain('Timed out');
+    });
+
+    it('compares the same way the recording side renders a pattern', async () => {
+      const urls = [
+        'https://idp.test/a;x=1/b;y=2;z=3?q=a;b#f;g',
+        'https://idp.test/;x=1',
+        'https://idp.test',
+        'not a url;x=1',
+        'https://idp.test/a%3Bb/c',
+      ];
+      const results = await Promise.all(
+        urls.map(async (url) => {
+          const result = await run(
+            `console.log(JSON.stringify(originAndPath(${JSON.stringify(url)})));`,
+          );
+          return JSON.parse(
+            result.stdout.trim().split('\n').at(-1) ?? '""',
+          ) as string;
+        }),
+      );
+
+      expect(results).toStrictEqual(urls.map((url) => originAndPath(url)));
+    });
+  });
+
+  describe('arming per page', () => {
+    // page1 redirects itself, and an action in page2 replays after it.
+    it('lets an action on another page leave a hop that page started on its own visible', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: second });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('still hides a hop that happened before an action on that same page', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: first });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
+
+    it('arms only the page of an input step, when its action runs', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        const click = rt.click({ click: async () => {} });
+        await rt.at(0, { page: second, input: click });
+        first.navigate('https://site.test/next');
+        await click.perform();
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('arms every page for an action that names none', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        first.navigate('https://site.test/next');
+        await rt.at(0);
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
   });
 
   it('ignores navigations of child frames', async () => {

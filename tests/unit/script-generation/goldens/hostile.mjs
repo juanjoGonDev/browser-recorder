@@ -284,9 +284,9 @@ function createScrolling(context, { elementTimeoutMs }) {
     return new Error(description.split('\n')[0].replace(/^Error: /, ''));
   }
 
-  async function call(session, executionContextId, fn, args) {
+  async function call({ session, world }, fn, args) {
     const result = await session.send('Runtime.callFunctionOn', {
-      executionContextId,
+      executionContextId: world,
       functionDeclaration: fn.toString(),
       arguments: args.map((value) => ({ value })),
       returnByValue: true,
@@ -323,7 +323,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   async function probeElement(session, chain, probe) {
     const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
-    for (const world of worlds) await call(session, world, probe.arm, [type, ...probe.args]);
+    for (const world of worlds) await call({ session, world }, probe.arm, [type, ...probe.args]);
     let dispatchError = null;
     try {
       await chain[chain.length - 1].dispatchEvent(
@@ -335,12 +335,12 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call(session, world, probe.read, [type]));
+    for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
     if (dispatchError) throw dispatchError;
     return { type, worlds, states };
   }
 
-  async function scrollElement(session, chain, [left, top], lookupMs) {
+  async function scrollElement(session, chain, { position: [left, top], lookupMs }) {
     const { states } = await probeElement(session, chain, {
       arm: armScrollProbe,
       read: readScrollProbe,
@@ -366,11 +366,11 @@ function createScrolling(context, { elementTimeoutMs }) {
     }
   }
 
-  function scrollInWorld(page, chain, position, lookupMs) {
+  function scrollInWorld(page, chain, { position, lookupMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
-      if (chain.length > 0) return scrollElement(session, chain, position, lookupMs);
+      if (chain.length > 0) return scrollElement(session, chain, { position, lookupMs });
       const [world] = await worldsOf(session);
-      await call(session, world, scrollWindowInIsolatedWorld, position);
+      await call({ session, world }, scrollWindowInIsolatedWorld, position);
     });
   }
 
@@ -379,7 +379,7 @@ function createScrolling(context, { elementTimeoutMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
       if (chain.length === 0) {
         const [world] = await worldsOf(session);
-        return call(session, world, readWindowPosition, []);
+        return call({ session, world }, readWindowPosition, []);
       }
       const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [], lookupMs });
       return states.find((state) => state.position)?.position ?? null;
@@ -387,7 +387,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   return {
-    scrollTo: (page, chain, position) => scrollInWorld(page, chain, position, strictLookupMs),
+    scrollTo: (page, chain, position) => scrollInWorld(page, chain, { position, lookupMs: strictLookupMs }),
     scrollWithin: scrollInWorld,
     positionOf: positionInWorld,
     withSession,
@@ -413,33 +413,44 @@ function withTimeout(promise, ms, message) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-// The same comparison the recording makes: origin and pathname only.
+// The same comparison the recording makes: origin and pathname only, without
+// the ;name=value parameters of a path segment (a servlet container adds
+// ;jsessionid=...), which the replay may meet in another value or not at all.
+// Query and fragment are not part of the pathname. A URL that does not parse
+// is compared as it is.
 function originAndPath(url) {
   try {
     const parsed = new URL(url);
-    return parsed.origin + parsed.pathname;
+    const path = parsed.pathname.split('/').map((segment) => segment.split(';')[0]).join('/');
+    return parsed.origin + path;
   } catch {
     return url;
   }
 }
 
-// A log of main-frame navigations. An action arms it; a follow-up then waits
-// for the first navigation newer than that, so one that happened before the
-// action never counts, even to the same URL the page already shows.
+// A log of main-frame navigations. An action arms the log of its own page; a
+// follow-up then waits for the first navigation of that page newer than that,
+// so one that happened before the action never counts, even to the same URL
+// the page already shows. An action in another tab does not hide what a page
+// did on its own. An action that names no page arms every page.
 function createNavigationTracker({ timeoutMs, describeStep, guard }) {
   const log = [];
   const consumed = new Set();
   const listeners = new Set();
-  let armedSeq = 0;
+  let armedAllSeq = 0;
+  const armedSeqs = new Map();
+  const armedSeqOf = (page) => Math.max(armedAllSeq, armedSeqs.get(page) ?? 0);
 
-  const findMatch = (page, expected) =>
-    log.find(
+  const findMatch = (page, pattern) => {
+    const expected = originAndPath(pattern);
+    return log.find(
       (entry) =>
         entry.page === page &&
-        entry.seq > armedSeq &&
+        entry.seq > armedSeqOf(page) &&
         !consumed.has(entry.seq) &&
         originAndPath(entry.url) === expected,
     );
+  };
 
   function arrivalOf(page, expected, check) {
     return new Promise((resolve) => {
@@ -462,12 +473,13 @@ function createNavigationTracker({ timeoutMs, describeStep, guard }) {
         for (const check of [...listeners]) check.run();
       });
     },
-    arm() {
-      armedSeq = log.length;
+    arm(page) {
+      if (page) armedSeqs.set(page, log.length);
+      else armedAllSeq = log.length;
     },
     async waitFor(page, expected) {
       const check = {};
-      const message = 'Timed out waiting for the navigation of step ' + describeStep() + ' to ' + expected;
+      const message = 'Timed out waiting for the navigation of step ' + describeStep() + ' to ' + originAndPath(expected);
       try {
         await withTimeout(guard(arrivalOf(page, expected, check)), timeoutMs, message);
       } finally {
@@ -606,6 +618,19 @@ function lerp(low, high, share) {
   return low + (high - low) * share;
 }
 
+// Waits until the clock reaches a time; a time that has passed waits for
+// nothing. The sleep is guarded, so a failure of the replay ends it.
+async function waitUntilTime(due, { sleep, now, guard }) {
+  const wait = due - now();
+  if (wait > 0) await guard(sleep(wait));
+}
+
+// A failure of the replay ends the work at once; every other error is the
+// work's own and the caller decides what it means.
+function rethrowIfFailed(error, isFailed) {
+  if (isFailed()) throw error;
+}
+
 const PATH_PX_PER_STEP = 12;
 const PATH_MIN_STEPS = 8;
 const PATH_MAX_STEPS = 60;
@@ -628,8 +653,23 @@ const CORRECTION_STEPS = 4;
 const INNER_MARGIN_RATIO = 0.2;
 const EDGE_GUARD_PX = 2;
 const ARC_SAMPLES = 64;
-const PATH_DRAWS = 10;
+const PATH_DRAWS = 12;
 const DRAG_SLOWDOWN = 1.3;
+const CONTROL_ALONG_NEAR = [0.2, 0.4];
+const CONTROL_ALONG_FAR = [0.6, 0.8];
+const MIDDLE = 0.5;
+const MIDDLE_SPAN = 2;
+const BEZIER_ORDER = 3;
+const DRAW_TARGET_X = [0, 1];
+const DRAW_TARGET_Y = [10, 11];
+const DRAW_NEAR_ALONG = 2;
+const DRAW_NEAR_SPREAD = 3;
+const DRAW_FAR_ALONG = 4;
+const DRAW_FAR_SPREAD = 5;
+const DRAW_JITTER = 7;
+const DRAW_ORIGIN_X = 8;
+const DRAW_ORIGIN_Y = 9;
+const DRAW_OVERSHOOT = 6;
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -675,24 +715,26 @@ function innerRegion(box, visible) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-// Triangular: mostly near the middle, never on the border of the region.
-function innerPoint(region, first, second) {
+// Triangular on each axis, with two draws of its own per axis: mostly near
+// the middle, never on the border of the region, and x and y independent.
+function innerPoint(region, xDraws, yDraws) {
   return {
-    x: region.x + region.width * ((first + second) / 2),
-    y: region.y + region.height * ((second + first * 0.5) / 1.5),
+    x: region.x + region.width * ((xDraws[0] + xDraws[1]) / MIDDLE_SPAN),
+    y: region.y + region.height * ((yDraws[0] + yDraws[1]) / MIDDLE_SPAN),
   };
+}
+
+function exitOnAxis(from, step, { low, size }) {
+  if (step > 0) return (low + size - from) / step;
+  if (step < 0) return (low - from) / step;
+  return Infinity;
 }
 
 // How far a ray from a point inside a box goes before it leaves the box.
 function rayExit(origin, direction, box) {
-  const reach = (from, step, low, size) => {
-    if (step > 0) return (low + size - from) / step;
-    if (step < 0) return (low - from) / step;
-    return Infinity;
-  };
   return Math.min(
-    reach(origin.x, direction.x, box.x, box.width),
-    reach(origin.y, direction.y, box.y, box.height),
+    exitOnAxis(origin.x, direction.x, { low: box.x, size: box.width }),
+    exitOnAxis(origin.y, direction.y, { low: box.y, size: box.height }),
   );
 }
 
@@ -715,11 +757,11 @@ function entryPoint(start, target, box) {
   return { x: target.x + direction.x * reach, y: target.y + direction.y * reach };
 }
 
-function controlPoint(from, to, along, spreadDraw) {
+function controlPoint(from, to, { along, spreadDraw }) {
   const length = distanceBetween(from, to);
   const sideways = unitFrom(from, to) ?? { x: 0, y: 0 };
-  const sign = spreadDraw < 0.5 ? -1 : 1;
-  const share = lerp(CONTROL_SPREAD_MIN_SHARE, 1, Math.abs(2 * spreadDraw - 1));
+  const sign = spreadDraw < MIDDLE ? -1 : 1;
+  const share = lerp(CONTROL_SPREAD_MIN_SHARE, 1, Math.abs(MIDDLE_SPAN * spreadDraw - 1));
   const offset = sign * share * Math.min(CONTROL_SPREAD_RATIO * length, CONTROL_SPREAD_MAX_PX);
   return {
     x: lerp(from.x, to.x, along) - sideways.y * offset,
@@ -730,17 +772,23 @@ function controlPoint(from, to, along, spreadDraw) {
 function bezierAt(points, t) {
   const [a, b, c, d] = points;
   const mix = (axis) =>
-    Math.pow(1 - t, 3) * a[axis] +
-    3 * Math.pow(1 - t, 2) * t * b[axis] +
-    3 * (1 - t) * t * t * c[axis] +
+    Math.pow(1 - t, BEZIER_ORDER) * a[axis] +
+    BEZIER_ORDER * Math.pow(1 - t, 2) * t * b[axis] +
+    BEZIER_ORDER * (1 - t) * t * t * c[axis] +
     t * t * t * d[axis];
   return { x: mix('x'), y: mix('y') };
 }
 
 // The curve from the start to the entry, then the straight stretch to the end.
-function routeOf(start, entry, end, draws) {
-  const control1 = controlPoint(start, entry, lerp(0.2, 0.4, draws[2]), draws[3]);
-  const control2 = controlPoint(start, entry, lerp(0.6, 0.8, draws[4]), draws[5]);
+function routeOf({ start, entry, end }, draws) {
+  const control1 = controlPoint(start, entry, {
+    along: lerp(CONTROL_ALONG_NEAR[0], CONTROL_ALONG_NEAR[1], draws[DRAW_NEAR_ALONG]),
+    spreadDraw: draws[DRAW_NEAR_SPREAD],
+  });
+  const control2 = controlPoint(start, entry, {
+    along: lerp(CONTROL_ALONG_FAR[0], CONTROL_ALONG_FAR[1], draws[DRAW_FAR_ALONG]),
+    spreadDraw: draws[DRAW_FAR_SPREAD],
+  });
   const route = [];
   for (let sample = 0; sample <= ARC_SAMPLES; sample += 1) {
     route.push(bezierAt([start, control1, control2, entry], sample / ARC_SAMPLES));
@@ -775,12 +823,12 @@ function sampleRoute(route, count) {
 
 // Long moves may run past the target and come back, but only as far as the
 // inner region allows: the turn happens over the target.
-function overshootEnd(start, target, region, draws, isAllowed) {
+function overshootEnd({ start, target, region }, draws, isAllowed) {
   const direction = unitFrom(start, target);
   const reach = distanceBetween(start, target);
-  const isChosen = isAllowed && reach >= OVERSHOOT_MIN_DISTANCE_PX && draws[6] < OVERSHOOT_CHANCE;
+  const isChosen = isAllowed && reach >= OVERSHOOT_MIN_DISTANCE_PX && draws[DRAW_OVERSHOOT] < OVERSHOOT_CHANCE;
   if (!isChosen || direction === null) return null;
-  const ratio = lerp(OVERSHOOT_RATIO_MIN, OVERSHOOT_RATIO_MAX, draws[6] / OVERSHOOT_CHANCE);
+  const ratio = lerp(OVERSHOOT_RATIO_MIN, OVERSHOOT_RATIO_MAX, draws[DRAW_OVERSHOOT] / OVERSHOOT_CHANCE);
   const length = Math.min(ratio * reach, rayExit(target, direction, region));
   if (length < OVERSHOOT_MIN_PX) return null;
   return { x: target.x + direction.x * length, y: target.y + direction.y * length };
@@ -797,11 +845,11 @@ function correctionMoves(from, to) {
 }
 
 // Fitts's law: a farther or smaller target takes longer, with a little jitter.
-function naturalDuration(distance, box, slowdown, jitterDraw) {
+function naturalDuration({ distance, box, slowdown }, jitterDraw) {
   const width = Math.max(Math.min(box.width, box.height), 1);
   const bits = Math.log2(1 + distance / width);
   const base = clamp(MOVE_BASE_MS + MOVE_MS_PER_BIT * bits, MOVE_MIN_MS, MOVE_MAX_MS);
-  return base * (1 + MOVE_JITTER * (2 * jitterDraw - 1)) * slowdown;
+  return base * (1 + MOVE_JITTER * (MIDDLE_SPAN * jitterDraw - 1)) * slowdown;
 }
 
 // A fixed number of draws whatever the geometry, so one plan never shifts
@@ -811,20 +859,20 @@ function planPath({ start, box, visible, canOvershoot, slowdown }, random) {
   const region = innerRegion(box, visible);
   if (region === null) return null;
   const origin = start ?? {
-    x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[8]),
-    y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[9]),
+    x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[DRAW_ORIGIN_X]),
+    y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[DRAW_ORIGIN_Y]),
   };
-  const target = innerPoint(region, draws[0], draws[1]);
+  const target = innerPoint(region, DRAW_TARGET_X.map((at) => draws[at]), DRAW_TARGET_Y.map((at) => draws[at]));
   const entry = entryPoint(origin, target, box);
-  const turn = overshootEnd(origin, target, region, draws, canOvershoot);
+  const turn = overshootEnd({ start: origin, target, region }, draws, canOvershoot);
   const reach = distanceBetween(origin, target);
   const steps = reach === 0 ? 1 : pathSteps(reach);
-  const route = routeOf(origin, entry, turn ?? target, draws);
+  const route = routeOf({ start: origin, entry, end: turn ?? target }, draws);
   const approach = reach === 0 ? [target] : sampleRoute(route, steps);
   const moves = (turn === null ? approach : [...approach, ...correctionMoves(turn, target)]).map(
     (move) => clampToVisible(move, visible),
   );
-  const durationMs = naturalDuration(reach, box, slowdown, draws[7]);
+  const durationMs = naturalDuration({ distance: reach, box, slowdown }, draws[DRAW_JITTER]);
   return { start: origin, target, entry, moves, durationMs, stepMs: durationMs / moves.length };
 }
 
@@ -866,6 +914,9 @@ const KEY_OVERHEAD_MS = 8;
 const KEY_TIMEOUT_MS = 1000;
 const KEY_DRAWS = 5;
 const PUNCTUATION_PATTERN = /^[.,;:!?]$/u;
+const LINE_BREAK_KEY = '\n';
+const LINE_BREAK_CHORD = 'Shift+Enter';
+const LINE_BREAK_PATTERN = /\r\n?/gu;
 
 // Box-Muller: two uniform draws make one normal value.
 function gaussian(first, second) {
@@ -894,6 +945,8 @@ function gapBefore(draws, previous, burst) {
   return base + pauseAfter(previous, draws[4]);
 }
 
+// A line break is one key whatever it was recorded as: a field normalizes
+// CRLF and CR to LF, so the person pressed the key once.
 // A fixed number of draws per key, so the plan of a value never shifts the
 // values of the plans after it. The first key waits for the click-in to settle.
 function planTyping(value, random) {
@@ -901,7 +954,7 @@ function planTyping(value, random) {
   const burst = { left: 0 };
   const keys = [];
   let previous = '';
-  for (const key of Array.from(value)) {
+  for (const key of Array.from(value.replace(LINE_BREAK_PATTERN, '\n'))) {
     const draws = Array.from({ length: KEY_DRAWS }, () => random());
     const isFirst = keys.length === 0;
     if (isFirst) burst.left = burstLength(draws[3]);
@@ -915,15 +968,19 @@ function planTyping(value, random) {
 }
 
 // A window that is too short slows nothing down: every gap and hold shrinks
-// in proportion. One that leaves a key less than the floor gives nothing, and
-// the field is filled at once instead.
+// in proportion. The per-key overhead is what a key call takes besides its
+// hold, so it does not shrink: the rest is fitted into the window without it.
+// One that leaves a key less than the floor gives nothing, and the field is
+// filled at once instead.
 function fitTyping(plan, windowMs) {
   if (plan.keys.length === 0) return plan;
-  const factor = fitFactor(plan.totalMs, windowMs);
-  if ((plan.totalMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
+  const overheadMs = plan.keys.length * KEY_OVERHEAD_MS;
+  const rhythmMs = plan.totalMs - overheadMs;
+  const factor = fitFactor(rhythmMs, windowMs === null || windowMs === undefined ? null : windowMs - overheadMs);
+  if ((rhythmMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
   if (factor === 1) return plan;
   const keys = plan.keys.map((item) => ({ key: item.key, gapMs: item.gapMs * factor, holdMs: item.holdMs * factor }));
-  return { keys, totalMs: plan.totalMs * factor };
+  return { keys, totalMs: rhythmMs * factor + overheadMs };
 }
 
 const WHEEL_NOTCH_PX = 100;
@@ -940,7 +997,6 @@ const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
-const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
 // What one mouse.wheel call takes besides the gap before it: the median of 498
 // calls measured in headless Chromium (p90 54 ms).
@@ -1001,14 +1057,16 @@ function wheelSpanMs(plan) {
 }
 
 // A window that is too short shrinks every gap in proportion, after the call
-// of every tick took its share. One that leaves a tick less than the floor
-// gives nothing, and the scroll jumps at once.
+// of every tick took its share. One that leaves a gap less than the floor
+// gives nothing, and the scroll jumps at once. The floor is for compressed
+// gaps only and counts the gaps between ticks: a natural plan is always kept,
+// and a single tick has no gap to compress.
 function fitWheel(plan, windowMs) {
   const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
   const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
   const factor = fitFactor(plan.totalMs, gapsWindowMs);
-  if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
-  if (factor === 1) return plan;
+  if (factor === 1 || plan.ticks.length === 1) return plan;
+  if ((plan.totalMs * factor) / (plan.ticks.length - 1) < WHEEL_TICK_FLOOR_MS) return null;
   const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
   return { ticks, totalMs: plan.totalMs * factor };
 }
@@ -1019,10 +1077,12 @@ function fitWheel(plan, windowMs) {
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
+// It also answers how far the target can scroll on each axis, so a wheel never
+// aims past it and chains into the scroller behind.
 function armWheelProbe(type, settings) {
-  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
-  const state = { isFound: false, fractions: [], error: '' };
-  const record = { state, handler: null, target: null, onScroll: null, lastSeen: null };
+  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75]];
+  const state = { isFound: false, fractions: [], error: '', max: null };
+  const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
     return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
@@ -1030,8 +1090,8 @@ function armWheelProbe(type, settings) {
   const scrollsOn = (element) => {
     const style = getComputedStyle(element);
     const canScroll = (overflow, size, client) => /auto|scroll|overlay/u.test(overflow) && size > client;
-    const isY = settings.hasY && canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
-    const isX = settings.hasX && canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
+    const isY = canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
+    const isX = canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
     return isY || isX;
   };
   const deepHit = (x, y) => {
@@ -1061,7 +1121,7 @@ function armWheelProbe(type, settings) {
     const bottom = Math.min(box.top + box.height, window.innerHeight);
     if (right <= left || bottom <= top || box.width === 0 || box.height === 0) return [];
     const clear = [];
-    for (const [shareX, shareY] of candidateFractions.slice(0, settings.candidates)) {
+    for (const [shareX, shareY] of candidateFractions) {
       const x = left + shareX * (right - left);
       const y = top + shareY * (bottom - top);
       const hit = deepHit(x, y);
@@ -1070,19 +1130,26 @@ function armWheelProbe(type, settings) {
     return clear;
   };
   // A page that removes the element in response to a scroll leaves a detached
-  // element, which reads zero. The listener runs first at the target (capture),
-  // before the page's own, so the position the scroll led to is kept.
+  // element, which reads zero. A scroll event does not bubble and does not
+  // leave its tree, so the first node of its path is the window, or the shadow
+  // root that holds the element. A capture listener there runs before the
+  // page's own on every node below (the document, the ancestors and the element
+  // itself), so the position the scroll led to is kept. Only a page listener
+  // that was registered earlier on that very node runs first.
   const watchScrolls = (target) => {
     if (target === document.scrollingElement) return;
-    record.onScroll = () => {
-      record.lastSeen = [target.scrollLeft, target.scrollTop];
+    const root = target.getRootNode();
+    record.scrollNode = root instanceof ShadowRoot ? root : window;
+    record.onScroll = (event) => {
+      if (event.target === target) record.lastSeen = [target.scrollLeft, target.scrollTop];
     };
-    target.addEventListener('scroll', record.onScroll, true);
+    record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
   const accept = (target) => {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
+    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;
@@ -1118,7 +1185,7 @@ function readWheelPosition(type) {
 function releaseWheelProbe(type) {
   const record = window[Symbol.for(type)];
   if (record?.handler) window.removeEventListener(type, record.handler, true);
-  if (record?.onScroll) record.target.removeEventListener('scroll', record.onScroll, true);
+  if (record?.onScroll) record.scrollNode.removeEventListener('scroll', record.onScroll, true);
   delete window[Symbol.for(type)];
 }
 
@@ -1127,9 +1194,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
 
   // A failure of the replay ends the lead at once; every other error is the
   // motion's own and only means that there is no motion.
-  function rethrowFailure(error) {
-    if (isFailed()) throw error;
-  }
+  const rethrowFailure = (error) => rethrowIfFailed(error, isFailed);
 
   // The visible area in the page's own coordinates, with no Runtime or
   // Console: the layout viewport is the same with a window or an emulation.
@@ -1196,12 +1261,12 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   // The point is kept only while it is still inside the box, because a box
   // that moved or is covered would turn it into a miss. A trial then proves
   // the point can be acted on without acting.
-  async function settle(locator, target, { deadline, trial }) {
+  async function settle(locator, target, { deadline, trial, isPointerMoved }) {
     const page = locator.page();
     const box = await measure(locator, deadline);
     if (box === null) return { position: null };
     if (!isWithin(target, box, EDGE_GUARD_PX)) {
-      positions.set(page, centreOf(box));
+      if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
     }
     const position = { x: target.x - box.x, y: target.y - box.y };
@@ -1211,41 +1276,63 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
       return { position };
     } catch (error) {
       rethrowFailure(error);
-      positions.set(page, centreOf(box));
+      if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
     }
   }
 
   // The approach before an action: the position to act at, or null when the
-  // action should run as it always did.
-  async function lead(locator, { random, deadline, canOvershoot, trial }) {
-    const box = await measure(locator, deadline);
-    if (box === null) return { position: null };
-    const target = await glide(locator.page(), box, { random, deadline, canOvershoot, slowdown: 1 });
-    if (target === null) {
-      positions.set(locator.page(), centreOf(box));
+  // action should run as it always did. An action that sends no mouse event
+  // (a select) leaves the pointer where the approach put it; any other plain
+  // action ends at the centre of the box, or somewhere unknown when the box
+  // was never measured. A window below the floor of any motion measures
+  // nothing and opens no session.
+  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true }) {
+    if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) {
+      if (isPointerMoved) positions.delete(locator.page());
       return { position: null };
     }
-    return settle(locator, target, { deadline, trial });
+    const box = await measure(locator, deadline);
+    if (box === null) return { position: null };
+    const page = locator.page();
+    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1 });
+    if (target === null) {
+      if (isPointerMoved) positions.set(page, centreOf(box));
+      return { position: null };
+    }
+    return settle(locator, target, { deadline, trial, isPointerMoved });
   }
 
   // The carry of a drag: slower, never overshooting, to a point of the drop box.
+  // Without a point the plain hover that follows ends at the centre of the box.
   async function carry(locator, { random, deadline }) {
     const box = await measure(locator, deadline);
-    if (box === null) return null;
-    const target = await glide(locator.page(), box, { random, deadline, canOvershoot: false, slowdown: DRAG_SLOWDOWN });
-    if (target === null) return null;
-    return (await settle(locator, target, { deadline, trial: null })).position;
+    if (box === null) {
+      positions.delete(locator.page());
+      return null;
+    }
+    const page = locator.page();
+    const target = await glide(page, box, { random, deadline, canOvershoot: false, slowdown: DRAG_SLOWDOWN });
+    if (target === null) {
+      positions.set(page, centreOf(box));
+      return null;
+    }
+    return (await settle(locator, target, { deadline, trial: null, isPointerMoved: true })).position;
   }
 
-  return { lead, carry, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
+  // Where the pointer is after a plain action ended on the centre of this box:
+  // the drag of the engine moves it there.
+  async function rest(locator, deadline) {
+    const box = await measure(locator, deadline);
+    if (box === null) positions.delete(locator.page());
+    else positions.set(locator.page(), centreOf(box));
+  }
+
+  return { lead, carry, rest, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
 }
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
@@ -1270,6 +1357,14 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
+  // A line break is Shift+Enter, which breaks the line in a textarea and in a
+  // contenteditable and sends nothing in a chat box that sends on Enter; typing
+  // the character itself would press a plain Enter.
+  function pressKey(locator, item, timeout) {
+    if (item.key === LINE_BREAK_KEY) return locator.press(LINE_BREAK_CHORD, { delay: item.holdMs, timeout });
+    return locator.pressSequentially(item.key, { delay: item.holdMs, timeout });
+  }
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, the rest is left to the closing fill.
   async function typeKeys(locator, plan, deadline) {
@@ -1279,7 +1374,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
       await waitUntil(due);
       if (deadline !== null && now() >= deadline) return;
       const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-      await guard(locator.pressSequentially(item.key, { delay: item.holdMs, timeout }));
+      await guard(pressKey(locator, item, timeout));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
   }
@@ -1291,12 +1386,12 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     if (rhythm.keys.length === 0) return;
     try {
       if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return;
-      if (isFocused) arm();
-      else await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
+      if (!isFocused) await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
       const remaining = deadline === null ? null : deadline - now();
       const fitted = fitTyping(rhythm, remaining);
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+      if (isFocused) arm();
       await clearField(locator, deadline);
       await typeKeys(locator, fitted, deadline);
     } catch (error) {
@@ -1305,39 +1400,39 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   }
 
   // The field ends with the exact value: masked, date and contenteditable
-  // fields may not take typed text as is. This is the only strict point, and
-  // its error is Patchright's own, which never carries the value.
+  // fields may not take typed text as is. The read is bounded, so a missing field
+  // fails once, at the fill. The fill is the only strict point. Its
+  // error is Patchright's own, and its call log quotes the value: the failure
+  // prelude prints the first line of the message only.
   async function finish(locator, value) {
-    const typed = await guard(locator.inputValue().catch(() => null));
+    const typed = await guard(locator.inputValue({ timeout: KEY_TIMEOUT_MS }).catch(() => null));
     if (typed !== value) await guard(locator.fill(value));
   }
 
   return { lead, finish };
 }
 
-function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
-  const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
-  // Set by every tick sent, read and cleared by the finish that follows.
-  let hasTicked = false;
-  // Where the settle saw the element last; read and cleared by the same finish.
-  let settledAt = null;
+function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
+  const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
+  // What the lead of the scroll in progress found: whether a tick was sent and
+  // where the settle saw the element last. A lead that was cut short keeps
+  // writing into its own record, so its late findings reach no other scroll.
+  const freshOutcome = () => ({ hasTicked: false, settledAt: null });
+  let outcome = freshOutcome();
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.
   async function armTarget(session, chain, lookupMs) {
-    const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
+    const settings = { isPage: chain.length === 0 };
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
-      await call(session, world, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
+      await call({ session, world }, armWheelProbe, [type, settings]);
+      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
     }
     const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
@@ -1345,10 +1440,10 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   async function release(session, probe) {
-    for (const world of probe.worlds) await call(session, world, releaseWheelProbe, [probe.type]).catch(() => {});
+    for (const world of probe.worlds) await call({ session, world }, releaseWheelProbe, [probe.type]).catch(() => {});
   }
 
-  const positionOf = (session, probe) => guard(call(session, probe.world, readWheelPosition, [probe.type]));
+  const positionOf = (session, probe) => guard(call({ session, world: probe.world }, readWheelPosition, [probe.type]));
 
   // The box the probe's fractions are measured against, in main-frame
   // coordinates: the visible area for the page, the element's box otherwise.
@@ -1362,7 +1457,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks(page, session, probe, plan, deadline) {
+  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
     let due = now();
     const start = await positionOf(session, probe);
     let seen = start;
@@ -1374,7 +1469,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       // The last tick is due at the deadline itself, so only later is late.
       if (deadline !== null && now() > deadline) break;
       await guard(page.mouse.wheel(tick.dx, tick.dy));
-      hasTicked = true;
+      own.hasTicked = true;
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
@@ -1385,15 +1480,12 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return start === null ? null : [start[0] + sent[0], start[1] + sent[1]];
   }
 
-  // The latest moment a settle may poll: its own bound, and in a recorded
-  // window the deadline. Ticks that ran late get room for two reads, but never
-  // more than the lead's end margin past the deadline, so a settle that starts
-  // after the deadline cannot push the step's marker.
-  function settleLimit(deadline) {
+  // The latest moment a settle poll may start: its own bound, and in a recorded
+  // window a poll's time before the deadline, so no poll can end past it. A
+  // tick that lands later is the read-back's job.
+  function lastPollStart(deadline) {
     const limit = now() + WHEEL_SETTLE_MAX_MS;
-    if (deadline === null) return limit;
-    const room = Math.min(now() + WHEEL_POLL_MS * 2, deadline + LEAD_END_MARGIN_MS);
-    return Math.min(limit, Math.max(deadline, room));
+    return deadline === null ? limit : Math.min(limit, deadline) - WHEEL_POLL_MS;
   }
 
   // mouse.wheel returns before Chromium applies the scroll, so the last tick may
@@ -1405,7 +1497,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // for it costs nothing and gives a slow tick all the time there is. Answers
   // where the element was last seen.
   async function settle(session, probe, { deadline, expected }) {
-    const limit = settleLimit(deadline);
+    const limit = lastPollStart(deadline);
     let seen = await positionOf(session, probe);
     let stableSince = now();
     const isStable = () => deadline === null && expected !== null && now() - stableSince >= WHEEL_STABLE_MS;
@@ -1420,48 +1512,77 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return seen;
   }
 
-  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline }) {
+  // The wheel aims at the goal within what the target can scroll: a tick past
+  // its end would chain into the scroller behind it. The exact scrollTo that
+  // closes the step clamps by itself and does the rest.
+  function reachableGoal(goal, max) {
+    if (!max) return goal;
+    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+  }
+
+  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
-    const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
+    const reach = reachableGoal(goal, probe.state.max);
+    const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     const area = plan === null ? null : await areaOf(page, chain, deadline);
     if (area === null) return;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
     const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
     // The ticks end a settle reserve before the deadline, so the last of them
-    // has time to land inside the window.
+    // has time to land inside the window. They are fitted first, with the
+    // floor of an approach kept aside; the approach then gets what the fitted
+    // ticks leave, and the fit is done again if it ran over.
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
-    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(plan);
+    const roomMs = ticksEnd === null ? null : ticksEnd - now();
+    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS);
+    if (first === null) return;
+    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
     const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
-    const fitted = landed === null ? null : fitWheel(plan, ticksEnd === null ? null : ticksEnd - now());
+    const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks(page, session, probe, fitted, ticksEnd);
-    settledAt = await settle(session, probe, { deadline, expected });
+    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
+    own.settledAt = await settle(session, probe, { deadline, expected });
   }
 
-  async function inSession(page, chain, session, options) {
+  // The probe is released on every path once armed, also when the target has
+  // no clear point for the wheel: it may already watch the element's scrolls.
+  async function inSession({ page, chain }, session, options) {
     const probe = await armTarget(session, chain, options.lookupMs);
-    if (probe === null || probe.state.fractions.length === 0) return;
+    if (probe === null) return;
     try {
-      await wheelOn(page, chain, session, probe, options);
+      if (probe.state.fractions.length > 0) await wheelOn({ page, chain, session, probe }, options);
     } finally {
       await release(session, probe);
     }
+  }
+
+  // Waits for work but not past the limit. What is left of it runs on, and its
+  // failure is nobody's any more.
+  function within(work, limit) {
+    work.catch(() => {});
+    if (limit === null) return work;
+    return Promise.race([work, timeout(Math.max(limit - now(), 0))]);
   }
 
   // The part of a scroll that runs ahead of the step's marker. Every lookup of
   // the element is bounded by what is left before the deadline and raced against
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
-  async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+  // In a recorded window the whole lead, the release of the probe and the detach
+  // of the session included, ends by the deadline plus the end margin, which is
+  // the step's own offset: a page with long tasks makes each call wait.
+  async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
-    settledAt = null;
+    const own = freshOutcome();
+    outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
-    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs });
+    const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
+    const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
-      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
+      await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
     } catch (error) {
       if (isFailed()) throw error;
     }
@@ -1482,13 +1603,13 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // position, it is redundant, and an element the page removed in response to
   // the scroll counts as done: answers false then. An element that was not
   // there yet keeps the strict failure of the plain scrollTo.
-  async function applyExact(page, chain, position, wasReached) {
+  async function applyExact(page, chain, { position, wasReached }) {
     if (!wasReached) {
       await guard(scrolling.scrollTo(page, chain, position));
       return true;
     }
     try {
-      await guard(scrolling.scrollWithin(page, chain, position, readBackLookupMs));
+      await guard(scrolling.scrollWithin(page, chain, { position, lookupMs: readBackLookupMs }));
       return true;
     } catch (error) {
       if (isFailed()) throw error;
@@ -1498,17 +1619,17 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
 
   // Whatever the wheel did, the element ends at exactly the recorded position:
   // the exact scrollTo, and after a wheel a read-back, since a tick that landed
-  // after the scrollTo moves the element on again; one more scrollTo undoes it.
+  // after the scrollTo moves the element on again; one more scrollTo undoes it,
+  // with the read-back's short bound: the element was there a moment ago.
   async function finish(page, chain, position) {
-    const didTick = hasTicked;
+    const { hasTicked: didTick, settledAt } = outcome;
     const wasReached = isSame(settledAt, position);
-    hasTicked = false;
-    settledAt = null;
-    const isThere = await applyExact(page, chain, position, wasReached);
+    outcome = freshOutcome();
+    const isThere = await applyExact(page, chain, { position, wasReached });
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
     const landed = await readBack(page, chain);
-    if (landed !== null && !isSame(landed, position)) await guard(scrolling.scrollTo(page, chain, position));
+    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, { position, wasReached: true });
   }
 
   return { lead, finish };
@@ -1524,13 +1645,13 @@ function createInput(settings) {
   function makePlan(steps) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
-    const state = { shouldArm: false, isArmed: false, isLed: false };
+    const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
     const helpers = {
       random: (purpose) => timing.inputRandom(ordinal, purpose),
       armOnce() {
         if (!state.shouldArm || state.isArmed) return;
         state.isArmed = true;
-        settling.arm();
+        settling.arm(state.page);
       },
     };
     async function lead(deadline) {
@@ -1543,8 +1664,9 @@ function createInput(settings) {
       }
     }
     return {
-      setArming(shouldArm) {
+      setArming(shouldArm, page = null) {
         state.shouldArm = shouldArm;
+        state.page = page;
       },
       lead,
       async perform() {
@@ -1557,13 +1679,12 @@ function createInput(settings) {
 
   // A click, double click, check, hover or select: approach, then act at the
   // position the approach proved, or as the action always did without one.
-  function pointerPlan(locator, { trial, act }) {
+  function pointerPlan(locator, { trial, act, isPointerMoved = true }) {
     let position = null;
     return makePlan({
       async lead(helpers, deadline) {
-        if (!locator) return;
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial })).position;
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
       },
       async perform(helpers) {
         helpers.armOnce();
@@ -1576,7 +1697,7 @@ function createInput(settings) {
 
   // The button goes down on the source and comes up on the drop, whatever
   // happens in between. Both ends keep the strict actionability of the hover.
-  async function carryDrag(helpers, source, target, { position, deadline }) {
+  async function carryDrag(helpers, { source, target }, { position, deadline }) {
     const page = source.page();
     await guard(source.hover({ position }));
     helpers.armOnce();
@@ -1601,12 +1722,13 @@ function createInput(settings) {
         if (position === null) {
           helpers.armOnce();
           await guard(source.dragTo(target));
+          await pointing.rest(target, null);
           return;
         }
         // The carry ends before the next step, which the offsets bound.
         const isBounded = !timing.isHuman && nextOffsetMs !== null;
         const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
-        await carryDrag(helpers, source, target, { position, deadline });
+        await carryDrag(helpers, { source, target }, { position, deadline });
       },
     });
   }
@@ -1630,7 +1752,7 @@ function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, position, { random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);
@@ -1660,7 +1782,7 @@ function createInput(settings) {
         act: (position) => hovering.hover(locator, position),
       }),
     // A native popup cannot be driven: the approach only, no click and no trial.
-    select: (locator, values) => pointerPlan(locator, { trial: null, act: () => locator.selectOption(values) }),
+    select: (locator, values) => pointerPlan(locator, { trial: null, isPointerMoved: false, act: () => locator.selectOption(values) }),
     fill,
     scroll,
     drag,
@@ -1670,7 +1792,7 @@ function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });
@@ -1783,6 +1905,9 @@ function blockMarkerOf(error, step, ms) {
   };
 }
 
+// Only the first line of a message leaves the script: the rest of a Patchright
+// error is a call log that quotes the page's markup and the values it was
+// given, a typed password included.
 // One failure per run: the first wins, reports at once (block before error),
 // wakes every guarded wait, then captures evidence and closes the browser.
 function createFailure(settings) {
@@ -1795,7 +1920,7 @@ function createFailure(settings) {
     const marker = blockMarkerOf(error, step, elapsed());
     if (marker) print('::block ' + JSON.stringify(marker));
     const message = error instanceof Error ? error.message : String(error);
-    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message));
+    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message.split('\n')[0]));
     markFailed();
     signal.reject(error);
     cancelTimers?.();
@@ -2271,8 +2396,8 @@ function createRuntime(context, options = {}) {
     // An input step leads before its marker: in recorded mode the approach, the
     // wheel or the typing runs inside the time the person had, and ends a
     // little before the offset. Human mode leads inside the step instead.
-    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null } = {}) {
-      if (plan !== null) plan.setArming(!isFollowUp && !isPassive);
+    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null, page = null } = {}) {
+      if (plan !== null) plan.setArming(!isFollowUp && !isPassive, page);
       if (plan !== null && !timing.isHuman) {
         await failing.guard(detection.idle());
         await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
@@ -2282,7 +2407,7 @@ function createRuntime(context, options = {}) {
       await failing.guard(detection.idle());
       // A plan arms the wait for the navigation itself, right before its
       // first acting event; a step without one arms it from here.
-      if (plan === null && !isFollowUp && !isPassive) settling.arm();
+      if (plan === null && !isFollowUp && !isPassive) settling.arm(page);
     },
     click: input.click,
     dblclick: input.dblclick,
@@ -2349,16 +2474,16 @@ rt.onAbort(close);
 try {
   const page1 = context.pages()[0] ?? (await context.newPage());
   rt.start();
-  await rt.at(0); rt.mark(0);
+  await rt.at(0, { page: page1 }); rt.mark(0);
   await page1.goto("https://example.com/?q=\"); process.exit(1); (\"");
   const input1 = rt.fill(page1.getByPlaceholder("\"); process.exit(1); (\"", { exact: true }), "\"); process.exit(1); (\"");
-  await rt.at(100, { input: input1 }); rt.mark(1);
+  await rt.at(100, { input: input1, page: page1 }); rt.mark(1);
   await input1.perform();
   const input2 = rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
-  await rt.at(200, { input: input2 }); rt.mark(2);
+  await rt.at(200, { input: input2, page: page1 }); rt.mark(2);
   await input2.perform();
   const input3 = rt.select(page1.getByText("</script>", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
-  await rt.at(300, { input: input3 }); rt.mark(3);
+  await rt.at(300, { input: input3, page: page1 }); rt.mark(3);
   await input3.perform();
   const input4 = rt.scroll(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);
   await rt.at(400, { isPassive: true, input: input4 }); rt.mark(4);

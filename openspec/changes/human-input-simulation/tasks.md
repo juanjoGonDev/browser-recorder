@@ -121,3 +121,22 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 10.5 W10 (optional). Not done: a single re-apply was always enough in 204 forced races and the bounded loop adds 30 to 40 ms per corrected scroll for a window that nothing measured; recorded in apply-progress.
 - [x] 10.6 Docs. Design decisions 11, 20, 21 and constants; spec "Wheel scroll" (three scenarios and the requirement text); SECURITY.md; goldens regenerated with each prelude change.
 - [x] 10.7 Gate: `pnpm quality` (twice), `pnpm test:coverage`, `pnpm build`.
+
+## Phase 11: remediation round 4 (branch `fix/human-input-r4`, one commit per group)
+
+- [x] 11.1 C5 (aeee1fc, 3eceafa). RED `wheel-prelude-deadline.test.ts` (virtual concurrent clock; the lead ended 150 ms past the deadline) and `generated-script-busy-wheel.test.ts` (a page that is busy on every wheel event; 22 of 30 markers late before the fix, at most +4 ms after). GREEN: the `timeout` port, `within`, `lastPollStart`, a per-lead outcome record. Decision 11.
+- [x] 11.2 W13 and W14. The probe's scroll listener sits on the window or the target's shadow root in the capture phase and is removed on every path once armed. Mutant W12f (never removed) dies in four integration tests. The same-node limit is in decision 21.
+- [x] 11.3 W15. The I-WT test allows the one key in flight at the abort and still requires a field shorter than the value. The product was right; the assertion was wrong.
+- [x] 11.4 S14. The wheel-tick guard replays ten times; the miss probability of a 45% bug is 0.55^10, about 0.25% (test comment).
+- [x] 11.5 S15. The strict re-apply goes through `scrollWithin`; a `positionOf` frame-host test kills mutant C4d.
+- [x] 11.6 S16 and S17. Decision 11 states the real numbers (last tick dropped in about 9% of idle runs; the skip at 600 ms was a cause fixed by B3); a settle that restarts its stable window kills mutant S13c.
+- [x] 11.7 B1 (3c8c87d). RED: a strict `fill` failure printed the typed value through the call log. GREEN: only the first line of a failure is printed. SECURITY.md paragraph updated.
+- [x] 11.8 B2 (a9dd7f8). A line break is pressed as Shift+Enter (textarea and contenteditable verified in Chromium); CRLF and lone CR normalize to one key.
+- [x] 11.9 B3, B4 and B5 (963c155, 29ef75f). A recorded wheel is compressed into a short window and every short scroll wheels; the glide fake honours its deadline; the goal is clamped to the scrollable range.
+- [x] 11.10 B6 and B7 and B8 (fc67a91, 57087cd). The typing overhead stays out of the scaled rhythm; the closing read is bounded; a focused field arms its navigation wait right before the first key.
+- [x] 11.11 A2-1 and A2-5 (8b4c6da, 907807c). The navigation arm is per page; `;name=value` path parameters are stripped on both sides of the replay comparison (prelude copy with a parity test against `origin-and-path.ts`).
+- [x] 11.12 B9, B10 and B11 (f63b34a, 73632cf). Independent x and y draws (`PATH_DRAWS` 12); the kept pointer point is true after select, plain drag and a carry without motion; a late pointer lead measures nothing and opens no session.
+- [x] 11.13 B12 and B13 and B14 (06c556e, 4295920). Probe release pinned for a throwing call; the dead fifth candidate and the `candidates`, `hasX` and `hasY` settings are gone (the distance is unknown when the probe arms, so the axes cannot be derived there; the probe keeps both); `renderInputPlan` asserts the page variable.
+- [x] 11.14 B16 (fbe6261). The shared wait and rethrow live in the budget prelude; the dead locator guard is gone. Rejected in part: `stateOf` stays, the tests need it to observe the kept point.
+- [x] 11.15 B15 (8a39e70). Option objects for every function with more than three parameters, named constants in the path geometry, and `prelude-limits.test.ts`; exceptions in decision 17. Goldens regenerated.
+- [x] 11.16 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

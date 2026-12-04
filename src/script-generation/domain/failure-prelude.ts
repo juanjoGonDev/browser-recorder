@@ -50,6 +50,9 @@ function blockMarkerOf(error, step, ms) {
   };
 }
 
+// Only the first line of a message leaves the script: the rest of a Patchright
+// error is a call log that quotes the page's markup and the values it was
+// given, a typed password included.
 // One failure per run: the first wins, reports at once (block before error),
 // wakes every guarded wait, then captures evidence and closes the browser.
 function createFailure(settings) {
@@ -62,7 +65,7 @@ function createFailure(settings) {
     const marker = blockMarkerOf(error, step, elapsed());
     if (marker) print('::block ' + JSON.stringify(marker));
     const message = error instanceof Error ? error.message : String(error);
-    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message));
+    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message.split('\n')[0]));
     markFailed();
     signal.reject(error);
     cancelTimers?.();

@@ -64,7 +64,8 @@ vault](#client-certificates-and-the-vault), below.
   the scrolled element also lives in the isolated world and stores only a
   position. The input runtime never prints, logs or
   puts a typed value in an error: a failure names the step and the action
-  only. (The run log is separate: its free text may quote short values, as
+  only, and the `::error` marker carries the first line of the engine's message,
+  never its call log, which quotes the values an action was given. (The run log is separate: its free text may quote short values, as
   described below.)
 - **Run logs hold page evidence in plaintext.** A failed replay saves a
   screenshot and the HTML of each open tab under

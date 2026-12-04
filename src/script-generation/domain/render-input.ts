@@ -6,7 +6,11 @@ import type {
 } from '../../shared/domain/recording-event.ts';
 import { isFieldFocused, nextOffsetMs } from './input-context.ts';
 import { jsNumber, jsString, jsStringArray } from './js-literal.ts';
-import { renderTarget, renderTargetChain } from './render-target.ts';
+import {
+  assertPageVariable,
+  renderTarget,
+  renderTargetChain,
+} from './render-target.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
@@ -137,5 +141,6 @@ export function renderInputPlan(
     >
   )[event.kind];
   if (renderer === undefined) return [];
+  assertPageVariable(event.pageId);
   return [renderer(event, { index, page: event.pageId, events })];
 }

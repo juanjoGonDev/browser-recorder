@@ -42,6 +42,14 @@ describe('src/script-generation/domain/render-step.ts', () => {
       ['await rt.waitForNavigation(page1, "https://example.com/a/b");'],
     ],
     [
+      'wait-for-url drops the path parameters of an old recording',
+      at({
+        kind: 'wait-for-url',
+        url: 'https://idp.test/sso/login;jsessionid=OLD?x=1',
+      }),
+      ['await rt.waitForNavigation(page1, "https://idp.test/sso/login");'],
+    ],
+    [
       'wait-for-url on another page waits for a navigation of that page',
       at({ kind: 'wait-for-url', url: 'https://other.test/' }, 'page2'),
       ['await rt.waitForNavigation(page2, "https://other.test/");'],

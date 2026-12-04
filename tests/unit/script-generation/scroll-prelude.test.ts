@@ -330,14 +330,33 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
       it('lets a finish bound the lookup of its scrollTo', async () => {
         const { scrolling, page, seen } = scrollRig();
 
-        await scrolling.scrollWithin(
-          page,
-          [timedTarget(seen)],
-          [0, 5],
+        await scrolling.scrollWithin(page, [timedTarget(seen)], {
+          position: [0, 5],
           lookupMs,
-        );
+        });
 
         expect(seen).toStrictEqual([leadLookupMs]);
+      });
+
+      it('bounds the lookup of every frame host of a read-back too, not only its dispatch', async () => {
+        const { scrolling, page, seen } = scrollRig();
+        const chain = [timedTarget(seen), timedTarget(seen)];
+
+        await scrolling.positionOf(page, chain, lookupMs);
+
+        expect(seen).toStrictEqual([leadLookupMs, leadLookupMs]);
+      });
+
+      it('bounds the lookup of every frame host of a bounded scrollTo too', async () => {
+        const { scrolling, page, seen } = scrollRig();
+        const chain = [timedTarget(seen), timedTarget(seen)];
+
+        await scrolling.scrollWithin(page, chain, {
+          position: [0, 5],
+          lookupMs,
+        });
+
+        expect(seen).toStrictEqual([leadLookupMs, leadLookupMs]);
       });
 
       it('bounds the lookup of the read-back by what the caller says', async () => {

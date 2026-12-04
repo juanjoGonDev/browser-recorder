@@ -175,8 +175,8 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     // An input step leads before its marker: in recorded mode the approach, the
     // wheel or the typing runs inside the time the person had, and ends a
     // little before the offset. Human mode leads inside the step instead.
-    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null } = {}) {
-      if (plan !== null) plan.setArming(!isFollowUp && !isPassive);
+    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null, page = null } = {}) {
+      if (plan !== null) plan.setArming(!isFollowUp && !isPassive, page);
       if (plan !== null && !timing.isHuman) {
         await failing.guard(detection.idle());
         await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
@@ -186,7 +186,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
       await failing.guard(detection.idle());
       // A plan arms the wait for the navigation itself, right before its
       // first acting event; a step without one arms it from here.
-      if (plan === null && !isFollowUp && !isPassive) settling.arm();
+      if (plan === null && !isFollowUp && !isPassive) settling.arm(page);
     },
     click: input.click,
     dblclick: input.dblclick,

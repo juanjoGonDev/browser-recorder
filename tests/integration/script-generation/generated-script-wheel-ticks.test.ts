@@ -18,8 +18,11 @@ import { createScratchDir } from '../../support/scratch-root.ts';
 const SCROLL_AT_MS = 600;
 const GOAL_PX = 217;
 const READ_AFTER_MS = 700;
-const RUNS = 5;
-const RUN_TIMEOUT_MS = 90_000;
+// Without the settle and the read-back, 45% of the replays (36 of 80) end off
+// the goal, so ten replays miss that bug with probability 0.55^10, about 0.25%
+// (five would miss it 5% of the time).
+const RUNS = 10;
+const RUN_TIMEOUT_MS = 180_000;
 
 const DEEP: Target = {
   locator: { kind: 'css', selector: '#deep' },

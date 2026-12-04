@@ -30,6 +30,7 @@ function rig(options: RigOptions = {}) {
   const approachOptions: { deadline: number | null; canOvershoot: boolean }[] =
     [];
   const carryOptions: { deadline: number | null }[] = [];
+  const leadFlags: (boolean | undefined)[] = [];
   const calls: object[] = [];
   const failIf = (name: string): Promise<void> =>
     options.failsOn === name
@@ -71,9 +72,11 @@ function rig(options: RigOptions = {}) {
         deadline: number | null;
         canOvershoot: boolean;
         trial: ((o: object) => Promise<void>) | null;
+        isPointerMoved?: boolean;
       },
     ) => {
       log.push('approach');
+      leadFlags.push(leadOptions.isPointerMoved);
       if (options.isApproachHanging === true) {
         return new Promise<never>(() => undefined);
       }
@@ -87,6 +90,10 @@ function rig(options: RigOptions = {}) {
       return Promise.resolve({
         position: options.position === undefined ? POSITION : options.position,
       });
+    },
+    rest: (_locator: unknown, _deadline: number | null) => {
+      log.push('rest');
+      return Promise.resolve();
     },
     carry: (_locator: unknown, carryOption: { deadline: number | null }) => {
       log.push('carry');
@@ -120,11 +127,11 @@ function rig(options: RigOptions = {}) {
   };
   const wheeling = {
     lead: (
-      ...call: [unknown, unknown, unknown, { deadline: number | null }]
+      ...call: [unknown, unknown, { deadline: number | null; goal: unknown }]
     ) => {
-      const [, , position, leadOptions] = call;
+      const [, , leadOptions] = call;
       log.push(
-        `wheel.lead:${String(leadOptions.deadline)}:${JSON.stringify(position)}`,
+        `wheel.lead:${String(leadOptions.deadline)}:${JSON.stringify(leadOptions.goal)}`,
       );
       return Promise.resolve();
     },
@@ -164,6 +171,7 @@ function rig(options: RigOptions = {}) {
     ordinals,
     approachOptions,
     carryOptions,
+    leadFlags,
     calls,
     locator,
     page,
@@ -288,6 +296,16 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
       await run(subject.input.hover(subject.locator('menu')));
 
       expect(subject.log).toContain('hovering.hover:null');
+    });
+
+    it('tells the approach that a select sends no mouse event, and that every other action does', async () => {
+      const select = rig();
+      await run(select.input.select(select.locator('size'), ['m']));
+      const click = rig();
+      await run(click.input.click(click.locator('save')));
+
+      expect(select.leadFlags).toStrictEqual([false]);
+      expect(click.leadFlags).toStrictEqual([true]);
     });
 
     it('selects the options with no position and no click, after the approach', async () => {
@@ -515,7 +533,12 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
         subject.input.drag(subject.locator('source'), subject.locator('drop')),
       );
 
-      expect(subject.log).toStrictEqual(['approach', 'arm', 'source.dragTo']);
+      expect(subject.log).toStrictEqual([
+        'approach',
+        'arm',
+        'source.dragTo',
+        'rest',
+      ]);
       expect(subject.calls.at(-1)).toMatchObject({ name: 'source.dragTo' });
     });
 

@@ -97,9 +97,9 @@ function createScrolling(context, { elementTimeoutMs }) {
     return new Error(description.split('\n')[0].replace(/^Error: /, ''));
   }
 
-  async function call(session, executionContextId, fn, args) {
+  async function call({ session, world }, fn, args) {
     const result = await session.send('Runtime.callFunctionOn', {
-      executionContextId,
+      executionContextId: world,
       functionDeclaration: fn.toString(),
       arguments: args.map((value) => ({ value })),
       returnByValue: true,
@@ -136,7 +136,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   async function probeElement(session, chain, probe) {
     const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
-    for (const world of worlds) await call(session, world, probe.arm, [type, ...probe.args]);
+    for (const world of worlds) await call({ session, world }, probe.arm, [type, ...probe.args]);
     let dispatchError = null;
     try {
       await chain[chain.length - 1].dispatchEvent(
@@ -148,12 +148,12 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call(session, world, probe.read, [type]));
+    for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
     if (dispatchError) throw dispatchError;
     return { type, worlds, states };
   }
 
-  async function scrollElement(session, chain, [left, top], lookupMs) {
+  async function scrollElement(session, chain, { position: [left, top], lookupMs }) {
     const { states } = await probeElement(session, chain, {
       arm: armScrollProbe,
       read: readScrollProbe,
@@ -179,11 +179,11 @@ function createScrolling(context, { elementTimeoutMs }) {
     }
   }
 
-  function scrollInWorld(page, chain, position, lookupMs) {
+  function scrollInWorld(page, chain, { position, lookupMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
-      if (chain.length > 0) return scrollElement(session, chain, position, lookupMs);
+      if (chain.length > 0) return scrollElement(session, chain, { position, lookupMs });
       const [world] = await worldsOf(session);
-      await call(session, world, scrollWindowInIsolatedWorld, position);
+      await call({ session, world }, scrollWindowInIsolatedWorld, position);
     });
   }
 
@@ -192,7 +192,7 @@ function createScrolling(context, { elementTimeoutMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
       if (chain.length === 0) {
         const [world] = await worldsOf(session);
-        return call(session, world, readWindowPosition, []);
+        return call({ session, world }, readWindowPosition, []);
       }
       const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [], lookupMs });
       return states.find((state) => state.position)?.position ?? null;
@@ -200,7 +200,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   return {
-    scrollTo: (page, chain, position) => scrollInWorld(page, chain, position, strictLookupMs),
+    scrollTo: (page, chain, position) => scrollInWorld(page, chain, { position, lookupMs: strictLookupMs }),
     scrollWithin: scrollInWorld,
     positionOf: positionInWorld,
     withSession,

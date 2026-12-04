@@ -207,15 +207,14 @@ export function loadWheelPlanPrelude(): WheelPlanModule {
 
 export interface WheelProbeSettings {
   readonly isPage: boolean;
-  readonly candidates: number;
-  readonly hasX: boolean;
-  readonly hasY: boolean;
 }
 
 export interface WheelProbeState {
   readonly isFound: boolean;
   readonly fractions: readonly (readonly [number, number])[];
   readonly error: string;
+  /** How far the target scrolls on each axis; null when unknown. */
+  readonly max?: readonly [number, number] | null;
 }
 
 /** The isolated-world functions of the wheel probe, to run in a real page. */
@@ -273,6 +272,8 @@ export interface LeadOptions {
   readonly deadline: number | null;
   readonly canOvershoot: boolean;
   readonly trial: ((options: TrialOptions) => Promise<void>) | null;
+  /** False for an action that sends no mouse event, such as a select. */
+  readonly isPointerMoved?: boolean;
 }
 
 export interface Pointing {
@@ -284,6 +285,10 @@ export interface Pointing {
     locator: FakeLocator,
     options: Pick<LeadOptions, 'random' | 'deadline'>,
   ) => Promise<Point | null>;
+  readonly rest: (
+    locator: FakeLocator,
+    deadline: number | null,
+  ) => Promise<void>;
   readonly glide: (
     page: FakePage,
     box: Box,
@@ -344,6 +349,10 @@ export interface TypingLocator {
   ) => Promise<void>;
   readonly pressSequentially: (
     key: string,
+    options: { readonly delay: number; readonly timeout: number },
+  ) => Promise<void>;
+  readonly press: (
+    chord: string,
     options: { readonly delay: number; readonly timeout: number },
   ) => Promise<void>;
 }
@@ -426,8 +435,7 @@ export interface WheelSettings {
     readonly worldsOf: (session: unknown) => Promise<number[]>;
     readonly callInWorld: (
       ...call: [
-        session: unknown,
-        world: number,
+        where: { session: unknown; world: number },
         fn: (...args: never[]) => unknown,
         args: readonly unknown[],
       ]
@@ -441,8 +449,10 @@ export interface WheelSettings {
       ...call: [
         page: WheelPage,
         chain: readonly unknown[],
-        position: readonly [number, number],
-        lookupMs: () => number,
+        options: {
+          position: readonly [number, number];
+          lookupMs: () => number;
+        },
       ]
     ) => Promise<void>;
     readonly positionOf: (
@@ -469,6 +479,8 @@ export interface WheelSettings {
     ) => Promise<Point | null>;
   };
   readonly sleep: (ms: number) => Promise<void>;
+  /** A timer that runs beside the work it bounds, never in its sequence. */
+  readonly timeout: (ms: number) => Promise<void>;
   readonly now: () => number;
   readonly guard: <T>(promise: Promise<T>) => Promise<T>;
   readonly isFailed: () => boolean;
@@ -479,8 +491,8 @@ export interface Wheeling {
     ...call: [
       page: WheelPage,
       chain: readonly unknown[],
-      position: readonly [number, number],
       options: {
+        readonly goal: readonly [number, number];
         readonly random: Random;
         readonly approachRandom: Random;
         readonly deadline: number | null;
@@ -507,7 +519,6 @@ export interface WheelModule {
       | 'WHEEL_READBACK_LOOKUP_MS'
       | 'WHEEL_POLL_MS'
       | 'WHEEL_STALL_BURSTS'
-      | 'WHEEL_POINT_CANDIDATES'
       | 'MOVE_FLOOR_MS',
       number
     >
@@ -518,7 +529,7 @@ export interface WheelModule {
 export function loadWheelPrelude(): WheelModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}\n${wheelProbePrelude}\n${wheelPrelude}`,
-    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, WHEEL_POINT_CANDIDATES, MOVE_FLOOR_MS } }',
+    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, MOVE_FLOOR_MS } }',
   ) as WheelModule;
 }
 

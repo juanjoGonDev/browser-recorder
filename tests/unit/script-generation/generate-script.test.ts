@@ -174,7 +174,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     expect(planAt).toBeGreaterThan(0);
     expect(lines[planAt + 1]).toBe(
-      '  await rt.at(900, { input: input3 }); rt.mark(3);',
+      '  await rt.at(900, { input: input3, page: page1 }); rt.mark(3);',
     );
     expect(lines[planAt + 2]).toBe('  await input3.perform();');
   });
@@ -257,7 +257,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     const follow = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?\);/gu,
+        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?(?:, \{ page: page\d+ \})?\);/gu,
       ),
     ].map((match) => [
       Number(match[1]),
@@ -275,6 +275,37 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     ]);
   });
 
+  it('names the page an acting step acts on, so only its navigation log is armed', () => {
+    const base = { pageId: 'page2' } as const;
+    const script = generateScript(
+      recordingOf([
+        { kind: 'reload', offsetMs: 0, pageId: 'page1' },
+        {
+          kind: 'page-opened',
+          offsetMs: 100,
+          pageId: 'page2',
+          openerPageId: 'page1',
+          cause: 'user',
+          url: 'https://example.com/b',
+        },
+        { ...base, kind: 'reload', offsetMs: 200 },
+        {
+          ...base,
+          kind: 'wait-for-url',
+          offsetMs: 300,
+          url: 'https://example.com/c',
+        },
+        { ...base, kind: 'press', offsetMs: 400, target: null, key: 'Enter' },
+      ] as never),
+    );
+
+    expect(script).toContain('await rt.at(0, { page: page1 });');
+    expect(script).toContain('await rt.at(100);');
+    expect(script).toContain('await rt.at(200, { page: page2 });');
+    expect(script).toContain('await rt.at(300, { isFollowUp: true });');
+    expect(script).toContain('await rt.at(400, { page: page2 });');
+  });
+
   it('marks scroll and hover as passive so they never re-arm the navigation log', () => {
     const base = { pageId: 'page1' } as const;
     const target = BASIC_RECORDING.events.find(
@@ -290,7 +321,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     const passive = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?<passive>, \{ isPassive: true(?:, input: input\d+)? \})?(?:, \{ input: input\d+ \})?\);/gu,
+        /await rt\.at\((\d+)(?<passive>, \{ isPassive: true(?:, input: input\d+)? \})?(?:, \{ (?:input: input\d+)?(?:, )?(?:page: page\d+)? \})?\);/gu,
       ),
     ].map((match) => [
       Number(match[1]),

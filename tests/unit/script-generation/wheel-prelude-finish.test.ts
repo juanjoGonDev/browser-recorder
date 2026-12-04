@@ -53,6 +53,32 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
       ).rejects.toBe(failure);
     });
 
+    it('applies it again with the short bound, not the strict one, when a late tick moved the element', async () => {
+      // The last tick lands after the exact scrollTo and before the read-back.
+      const lastTick = GOAL[1] / 100 - 1;
+      const lagMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        (lastTick + 1) * constants.WHEEL_CALL_COST_MS -
+        1;
+      const subject = rig({
+        landingLagMs: (index) => (index === lastTick ? lagMs : 0),
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.finishes).toHaveLength(2);
+      expect(subject.log.filter((entry) => entry === 'scrollTo')).toHaveLength(
+        1,
+      );
+      expect(
+        subject.lookups.filter((lookup) => lookup.call === 'scrollWithin'),
+      ).toContainEqual({
+        call: 'scrollWithin',
+        ms: constants.WHEEL_READBACK_LOOKUP_MS,
+      });
+    });
+
     it('answers nothing to correct when the read-back fails for any other reason', async () => {
       const subject = rig({ readBackFailure: new Error('detached') });
       await subject.lead(CHAIN, GOAL, DEADLINE_MS);
