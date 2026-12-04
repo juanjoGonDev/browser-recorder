@@ -185,3 +185,38 @@ The ordering could not be made to fail deterministically in a real browser: a re
 - `pnpm build`: exit 0.
 - `pnpm quality` run 2: exit 0 (4035 passed, 7 skipped). Run 3: exit 0 (4035 passed, 7 skipped). Neither run showed the shadow-tree failure or the pointer compression failure.
 - A 40-run loop of the shadow-tree recording (#deep alone at 200 ms) on the final tree: 40 of 40 exact (the re-verify measured 7 of 20 ticking runs off by one tick before the fix).
+
+## Phase 10: re-verify round 2 remediation
+
+Verdict of the round-2 re-verify at 2da6335 was FAIL (1 CRITICAL, 4 WARNING, 4 SUGGESTION). Commits: 4cdcceb `fix:` (C4, C2j), 37b719d `fix:` (W12), ce9bec0 `fix:` (S10, S11, S12, S13), ac79d00 `test:` (W11), and the `docs:` commit of this phase.
+
+### Findings and fixes
+
+- **C4.** The read-back after a wheel looked the element up with the strict element timeout (10 s in generated scripts), so a page that removed the scrolled element delayed every later step by about 9 s. RED: `scroll-prelude.test.ts` (a 7 ms and a 9 ms lookup came out as 100), `wheel-prelude-finish.test.ts` (a read-back of a vanished element took 10 040 ms against a 100 ms budget) and `human-input-vanishing-target.test.ts` (next marker at 3571 ms against 2500 ms). Fix: `lookupMs` is required by `withSession`, `probeElement` and `positionOf` (no default); only the step's own `scrollTo` keeps the strict timeout, by name; the read-back passes `WHEEL_READBACK_LOOKUP_MS` (50 ms). Audit of every call reachable from a lead or a finish: `lead` passes `boundedMs(PROBE_TIMEOUT_MS, deadline, now)` to `withSession` and `probeElement`; `finish` passes the read-back bound to `positionOf` and (W12) to `scrollWithin`; the only strict call left is the plain `scrollTo`. The in-page test support loaders mirror the signatures so a missing bound is a type error.
+- **C2j.** A test that the read-back rethrows when the replay failed, and one that swallows any other failure. Mutant C2j (swallow everything) now fails the first.
+- **W12 (owner decision, design 21).** Implemented as decided. A first attempt failed: the page removes the list in its scroll handler and a detached element reads `[0, 0]`, so the settle never saw the goal. The wheel probe now keeps the position of the last `scroll` event of its target (capture listener on the target, before the page's own) and `readWheelPosition` answers it for a detached element. `finish` applies a bounded `scrollWithin` when the settle saw the recorded position, and treats a gone element as done. Gone before the position was reached keeps the strict `scrollTo` failure. Spec scenarios for both cases and for the read-back were added.
+- **W11.** `generated-script-wheel-ticks.test.ts` replays the 600 ms #deep recording five times through the generated script; `scroll-shadow.html` now counts wheel events so the test also asserts that the runs really wheeled. Without the C2 fix (the four wheel preludes of 1a6c47a in a scratch copy) it failed 8 of 8 loops (`[0, 317]` against `[0, 217]`); with the fix it passed 6 of 6 loops. It takes about 11 s. It does not kill the C2a mutant (no read-back): the settle alone is enough there, and the unit tests cover the read-back.
+- **S10.** The settle allowance is `min(now + 2 polls, deadline + LEAD_END_MARGIN_MS)`.
+- **S11.** `fitWheel` and the new `wheelSpanMs` count `WHEEL_CALL_COST_MS` (15 ms, the median of 498 measured `mouse.wheel` calls; p90 54 ms) per tick; the ticks start that much earlier and the approach ends before them. The last tick is no longer dropped.
+- **S12.** Three tests on a last tick that returns just past the deadline (reads twice inside the margin, does not read twice past it, does not poll after it). Mutants C2e (no allowance) and the pre-S10 allowance both die.
+- **S13.** `WHEEL_STABLE_MS` (150 ms): without a deadline, a position that has stayed put that long short of the expected one ends the settle. In a recorded window the stop is not applied: the deadline is the bound, waiting costs nothing and a slow tick (up to 158 ms measured under long tasks) keeps all its time.
+- **W10 (optional), not done.** A single re-apply was always enough in 204 forced races; the bounded loop would add 30 to 40 ms per corrected scroll for a window nothing measured, and the read-back already runs one poll plus a lookup after the exact scroll. Recorded as an accepted residual.
+
+### Test support changes
+
+The unit rig of `wheel-prelude.test.ts` moved to `tests/support/wheel-rig.ts` (the test file would have passed 800 lines). It gained per-call `wheelCostMs` and `landingLagMs` functions, `maxScroll`, `isElementGone` and `isReadBackGone`. C4, C2j, W12 and S11 unit tests live in the new `wheel-prelude-finish.test.ts`.
+
+### TDD Cycle Evidence (Phase 10)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 10.1 | `scroll-prelude.test.ts`, `wheel-prelude-finish.test.ts`, `human-input-vanishing-target.test.ts` | Unit + Integration | 13/13, 47/47 | 100 against 7, 10 040 against 100 ms, 3571 against 2600 ms | all green | read-back bound, scroll bound, strict step scroll; failure rethrown and other failure swallowed | rig extracted |
+| 10.2 | `wheel-prelude-finish.test.ts`, `wheel-probe.test.ts`, `human-input-vanishing-target.test.ts` | Unit + Integration | 47/47, 13/13 | step failed after the element timeout; detached element read `[0, 0]` | all green | gone before the position, stopped short, no tick, replay failure | none |
+| 10.3 | `wheel-prelude.test.ts`, `wheel-plan-prelude.test.ts` | Unit | 55/55 | `[30, 30]` polls after the margin; 420 ms against 210; last tick dropped (800 of 900) | all green | three late-tick cases, human and recorded stop, three plan fits | none |
+| 10.4 | `generated-script-wheel-ticks.test.ts` | Integration | n/a (new) | fails 8 of 8 loops at 1a6c47a | 6 of 6 loops pass | five runs per loop | none |
+
+### Gate results
+
+- `pnpm quality` run 1 and run 2: exit 0 (357 files passed, 2 skipped; 4073 tests passed, 7 skipped).
+- `pnpm test:coverage`: exit 0, 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
+- `pnpm build`: exit 0.

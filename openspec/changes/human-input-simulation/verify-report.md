@@ -1,14 +1,14 @@
 ```yaml
 schema: gentle-ai.verify-result/v1
-evidence_revision: sha256:57b9ed167b6107fa0330c7aeb157274b5b57935c47cf6a331e4a10bf3fcc8bf2
+evidence_revision: sha256:e765525c6802c886b37d75fe66b7eaa5cacfcb0d4ae0463ec4e2dce3dd7d6e1e
 verdict: fail
-blockers: 2
-critical_findings: 2
-requirements: 11/15
-scenarios: 76/80
+blockers: 1
+critical_findings: 1
+requirements: 13/15
+scenarios: 81/81
 test_command: pnpm quality && pnpm test:coverage
 test_exit_code: 0
-test_output_hash: sha256:81c9637e0fecc730b02ea341595df92831549e2ac10180f90ddce94741887589
+test_output_hash: sha256:bca74158d0487403ad5b147cb202aab5af6b8b08de621d86f11daae90fed2416
 build_command: pnpm build
 build_exit_code: 0
 build_output_hash: sha256:d0adce0fcaca44b2bdd8c0f3b57eed849835e6b6205a3d7c02ee8e9c4bdbf392
@@ -16,106 +16,166 @@ build_output_hash: sha256:d0adce0fcaca44b2bdd8c0f3b57eed849835e6b6205a3d7c02ee8e
 
 ## Verification Report
 
-**Change**: human-input-simulation (re-verify after remediation)
-**Version**: delta specs human-input-simulation (10 requirements, 51 scenarios) and script-generation (5 modified requirements, 29 scenarios): 15 requirements, 80 scenarios, counted from `specs/*/spec.md` at 1a6c47a. The remediation added three scenarios to "Recorded-mode budget".
+**Change**: human-input-simulation (re-verify, round 2, after the second remediation)
+**Version**: delta specs human-input-simulation (10 requirements, 52 scenarios) and script-generation (5 modified requirements, 29 scenarios): 15 requirements, 81 scenarios, counted from `specs/*/spec.md` at 2da6335. The remediation added the scenario "Late tick" to "Wheel scroll".
 **Mode**: Strict TDD
-**Candidate**: branch `feat/certificate-vault` at 1a6c47a. Remediation commits: 9470dd7 (C1), f07d71e (pointer catch-up), 636d7ff (tests), 1a6c47a (docs).
-**Isolation**: the gates ran in the main worktree, which ended clean (`git status --short` empty before this report). Every mutant, probe and stress run used scratch copies under `/private/tmp/claude-501/s/800133669248/scratchpad/hisv-reverify/` (kept on disk):
-- `head`, `head2`: `git archive 1a6c47a` plus `node_modules`, for mutants (reverted with `git checkout` after each one).
-- `flake-head`: 1a6c47a, for the flake probes; `base`: `git archive 4f03cde`, the tree before this change.
-- `fixprobe`: 1a6c47a with one experimental edit of `finish` (re-apply), for the fix direction.
-- `tools/`: the mutant catalogue and runner (`catalogue.mjs`, `run-mutants.mjs`), the probe tests (`shadow-flake.test.ts`, `wheel-order.test.ts`, `wheel-chain.test.ts`, `late-target.test.ts`, `late-target-focused.test.ts`) and the stress scripts (`with-stress.sh`, `stress-matrix.sh`). Results next to them: `mutants.tsv`, `mutantsB.tsv`, `shadow-flake.jsonl`, `wheel-order.jsonl`, `wheel-chain.jsonl`, `late-target.jsonl`, `late-target-focused.jsonl`, `real-test-runs.txt`, the gate logs and the scratch suite logs (`load-suite-*.log`).
-**Evidence revision**: sha256 of the 1a6c47a commit id, the quality, coverage and build logs, both mutant tables, the probe results (`shadow-flake.jsonl`, `wheel-order.jsonl`, `wheel-chain.jsonl`, `late-target.jsonl`, `late-target-focused.jsonl`) and `real-test-runs.txt`. `test_output_hash` covers the quality log plus the coverage log.
-**Persistence**: the validator is unavailable (gentle-ai 3.7.0 answers `unknown command "sdd-verify-validate"`). The report is persisted because the orchestrator asked for it explicitly, as in the previous run. The envelope counts were checked by hand against the specs.
+**Candidate**: branch `feat/certificate-vault` at 2da6335. Remediation commits: 6cc84e0 (C2), 8e456e8 (C3), 77e7ecb (W8, W9), 2da6335 (docs).
+**Isolation**: the gates ran in the main worktree, which was clean before them and after them. Every probe, stress run and mutant used scratch copies under `/private/tmp/claude-501/s/800133669248/scratchpad/hisv-reverify2/` (kept on disk):
+- `head`, `head2`: `git archive 2da6335` plus `node_modules`, for the mutants (reverted with `git checkout` after each one) and the real-test loops. `probe`: the same tree plus the probe tests and three probe-only fixtures (`scroll-shadow-trace.html`, `scroll-shadow-busy.html`, `scroll-shadow-vanish.html`) and a CDP wrapper in `tests/support/input-scenario.ts` that also records function names and contexts.
+- The control run used the round-1 copy of 1a6c47a (`../hisv-reverify/flake-head`).
+- `tools/`: probes (`shadow-flake2.test.ts`, `wheel-order2.test.ts`, `cdp-readback.test.ts`, `vanish.test.ts`, `late-target-focused2.test.ts`), runners (`c2-matrix.sh`, `order-matrix.sh`, `control.sh`, `real-runs.sh`, `w9.sh`, `gates.sh`, `mutants.sh`, `run-mutants.mjs`), the catalogue (`catalogue2.mjs`) and the analysis scripts (`analyze2.py`, `analyze-order.py`). Results: `shadow-flake2.jsonl`, `wheel-order2.jsonl`, `late-target-focused2.jsonl`, `cdp-readback.jsonl`, `vanish.jsonl`, `w9-moves.jsonl`, `mutantsA.tsv`, `mutantsB.tsv` and `logs/`.
+**Evidence revision**: sha256 of the 2da6335 commit id, both quality logs, the coverage and build logs, both mutant tables, the probe results above, `logs/real-test-runs.txt` and `logs/w9.txt`. `test_output_hash` covers the first quality log plus the coverage log.
+**Persistence**: the validator is still unavailable (gentle-ai 3.7.0 answers `unknown command "sdd-verify-validate"`). The report is persisted because the orchestrator asked for it explicitly, as in the previous runs. The envelope counts were checked by hand against the specs.
 
-### Previous run
+### Previous runs
 
-Verdict FAIL at 1dd312a: 1 CRITICAL (C1, the wheel lead delayed a late scroll target's marker by about 0.8 s and a failure during it aborted 1.1 s late), 7 WARNING (W1 to W7) and 6 SUGGESTION (S1 to S6); 72 mutants, 59 killed. Status of those findings now:
+- 1dd312a: FAIL, 1 CRITICAL (C1), 7 WARNING, 6 SUGGESTION.
+- 1a6c47a: FAIL, 2 CRITICAL (C2, the wheel tick after `scrollTo`; C3, the double-spent clear bound), 3 WARNING (W7, W8, W9), 3 SUGGESTION (S7, S8, S9).
 
-| Finding | Status at 1a6c47a |
+| Finding | Status at 2da6335 |
 |---|---|
-| C1 | Fixed for the wheel, pointer approach and typing click-in (late targets keep `::step` at +0 to +2 ms). Not fixed for a fill marked as already focused (C3). 14 of 15 C1 mutants are killed; C1m survives. |
-| W1 | Resolved: M12a-f, M12h and M12j are killed. |
-| W2 | Resolved: M10i, M10m, M08c and M13e are killed. |
-| W3 | Resolved: M01 is now killed by the integration curve check too; the compression test exists (but see W9). |
-| W4 | Resolved: the three PARTIAL scenarios have committed tests; S3c is killed. |
-| W5 | Resolved by decision: design decision 18 and the spec record the attribution; three tests pin it. |
-| W6 | Resolved: both specs describe the drag path. |
-| W7 | Accepted follow-up (prelude JavaScript is not lint-gated). |
-| S1 | Skipped with a reason. S2 to S6 applied (S6 partly, as recorded). |
+| C1 | Fixed (round 1). All 15 C1 mutants are killed, C1m now by 3 tests. |
+| C2 | Fixed. 0 of 170 traced runs that ticked ended off by a tick (the same 600 ms recording on 1a6c47a: 20 of 33). The read-back corrected 144 of 204 forced races with no miss. A residual window remains (W10). |
+| C3 | Fixed. A late focused fill prints its marker +1 to +3 ms after the offset (was +537 to +543). C3a, the exact old bug, is killed by 3 tests. |
+| W1 to W6 | Still resolved: the guard mutants M12a-f, M12h and M12j are killed. |
+| W7 | Accepted follow-up, carried over. |
+| W8 | Resolved: the late-target tests assert the action, with a focused fill. |
+| W9 | Resolved: 3 of 3 idle and 8 of 8 under 12 busy loops; 48 to 51 moves against 80 planned. |
+| S7, S8 | Applied (design decision 18; `withSession({ page, chain, lookupMs }, run)`). |
+| S9 | Applied, but the "40 of 40 exact" evidence it records came from runs with no tick (W11). |
 
 ### Completeness
 | Metric | Value |
 |--------|-------|
-| Tasks total | 42 |
-| Tasks complete | 42 |
+| Tasks total | 49 |
+| Tasks complete | 49 |
 | Tasks incomplete | 0 |
 
-`tasks.md` has 42 checkboxes, all `[x]`: P0 to P7 (32) and Phase 8 (10). The Phase 8 tasks match the code: 8.1 in 9470dd7, 8.2 in f07d71e, 8.3 to 8.6 in 636d7ff, 8.7 to 8.9 in 1a6c47a, 8.10 confirmed by the gates below.
+`tasks.md` has 49 checkboxes, all `[x]`: P0 to P7 (32), Phase 8 (10) and Phase 9 (7). Phase 9 matches the code: 9.1 in 6cc84e0, 9.2 in 8e456e8, 9.3 and 9.4 in 77e7ecb, 9.5 in 6cc84e0 and 2da6335, 9.6 in 2da6335 (goldens in 6cc84e0 and 8e456e8), 9.7 confirmed by the gates below.
 
 ### Build & Tests Execution
 **Build**: Passed. `pnpm build` exit 0.
 
-**Tests**: Passed. `pnpm quality` exit 0 on the first run.
-- typecheck (node, in-page, tests), `lint:strict`, `format:check`, `deadcode` and `deps:check` were clean.
-- Vitest: 354 files passed, 2 skipped; 4016 tests passed, 7 skipped. The 7 skips are the opt-in suites (headed dialog 2, real keystore 1, real browser 4).
+**Tests**: Passed. `pnpm quality` exit 0 in both runs (20:37 and 20:39).
+- typecheck (node, in-page, tests), `lint:strict`, `format:check` ("All matched files use Prettier code style!"), `deadcode` and `deps:check` ("no dependency violations found") were clean.
+- Vitest: 354 files passed, 2 skipped; 4035 tests passed, 7 skipped, in both runs. The 7 skips are the opt-in suites.
 
-**Coverage**: `pnpm test:coverage` exit 0 (4016 passed): 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines. No threshold is configured.
+**Coverage**: `pnpm test:coverage` exit 0 (4035 passed): 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
 
-**Flakes seen** (none in the three gate runs, which all passed on the first try):
+**Flakes**: none. Both quality runs, the coverage run, 32 isolated runs of the shadow-tree tests, the mutant baseline (668 of 668) and 11 runs of the pointer compression test (8 under load) all passed on the first try.
 
-| Where | Test | Result | Verdict |
+### Focus 1: C2 under idle conditions
+
+**Traced probe** (`shadow-flake2.test.ts`). The #deep recording of `generated-script.test.ts`, replayed through the real generated script with a traced runtime; a scroll listener in a probe-only copy of the fixture records when each scroll lands. Where #deep ends is read at two report clicks, 700 ms and 1500 ms after the scroll step. Idle and sequential unless noted.
+
+| Recording (tree) | Runs | Ticked | Off by a tick | Settle saw the expected position | Read-back moved, re-applied |
+|---|---|---|---|---|---|
+| #deep 217 at 200 ms, the real test's recording (2da6335) | 60 | 0 | 0 | n/a | 0 |
+| #deep 217 at 600 ms (2da6335) | 80 | 77 | 0 | 77 of 77 | 0 |
+| #deep 517 at 1000 ms, multi-burst (2da6335) | 40 | 40 | 0 | 40 of 40 | 0 |
+| #deep 217, human mode (2da6335) | 30 | 30 | 0 | 30 of 30 | 0 |
+| busy page, 60 ms task every 80 ms, 1000 ms (2da6335) | 40 | 17 | 0 | 17 of 17 | 0 |
+| busy page, 150 ms task every 200 ms, 1000 ms (2da6335) | 40 | 6 | 0 | 6 of 6 | 0 |
+| **control**: #deep 217 at 600 ms (1a6c47a, before the fix) | 40 | 33 | **20** (all `[0, 317]`) | n/a | n/a |
+
+- 117 idle recorded runs ticked; 170 ticked in total. None ended off by a tick at either report. The control shows the probe catches the bug when it is there.
+- The settle never reached its limit: in every ticking run it saw the position the ticks lead to, so the read-back never had to correct anything.
+- The scroll step's marker was +0 to +3 ms late in all 260 recorded runs. The settle ended at most 12 ms after the lead's deadline (busy page), inside `LEAD_END_MARGIN_MS`.
+- Every recorded run that ticked dropped its last tick (S11), so the exact `scrollTo` always did the last 17 px.
+- Main world: 230 runs recorded the fixture's spy (170 of them ticked); all had 0 page API calls, no new global and no own property on #deep.
+
+**Landing lag** (from the scroll events of #deep):
+
+| Load | Any tick, after its `mouse.wheel` returned | Last tick, after it returned | Any tick, from the call start | Last landing to read-back |
+|---|---|---|---|---|
+| idle, 600 ms | p50 28, max 70 ms | p50 9, p90 16, max 18 ms | p50 65, max 85 ms | min 104, p50 138 ms |
+| idle, 1000 ms (517) | p50 16, max 70 ms | p50 16, max 18 ms | max 85 ms | min 148 ms |
+| idle, human mode | p50 16, max 67 ms | max 18 ms | max 81 ms | min 70 ms |
+| 60 ms tasks every 80 ms | p50 60, max 91 ms | max 64 ms | max 147 ms | min 152 ms |
+| 150 ms tasks every 200 ms | p50 41, max 158 ms | max 158 ms | max 192 ms | min 184 ms |
+
+**Browser-level check** (`wheel-order2.test.ts`). Raw `mouse.wheel` ticks over #deep, then after 0, 5 or 10 ms either the bare `scrollTo` (the round-1 check) or the runtime's `finish`, forced to read back as after a wheel lead that ticked. Where #deep is right after and 300 ms later:
+
+| Setup | Bare `scrollTo`: off by a tick | `finish`: off by a tick | `finish`: read-back saw a moved element, re-applied |
 |---|---|---|---|
-| Scratch, 12 isolated runs of the shadow-tree tests at HEAD, idle | `generated-script.test.ts > scrolling > inside shadow trees > runs nothing in the main world…` | 1 of 12 failed: `expected [ +0, 317 ] to strictly equal [ +0, 217 ]` | Real ordering bug of this change (C2) |
-| Scratch suite with a parallel probe | `human-input-pointer.test.ts > compresses an approach into a gap shorter than its natural time…` | `expected 37 to be less than 36`; isolated re-runs: 6/6 pass idle, 5/6 under 12 busy loops (`expected 50 to be less than 47`) | Load-sensitive assertion added by this change (W9) |
-| Scratch suites | `production-services.test.ts > resolves the package…` | fails in every scratch copy (the folder is not named `browser-recorder`) | Artifact of the scratch copy |
-| Two scratch suites at once | `e2e/server-trust/aia-chain-completion.test.ts` | `EADDRINUSE` on a fixed port | Artifact of running two suites at once |
-| Two mutant runs at once (during C1c) | `settle-prelude.test.ts > waits for a pending request plus the quiet window` | failed once; isolated re-run 21/21 | Timing under load; not counted as a kill |
+| 1 tick, unthrottled | 8 of 30 | 0 of 30 | 15 |
+| 1 tick, CPU throttled 4x | 15 of 30 | 0 of 30 | 16 |
+| 1 tick, CPU throttled 6x | n/a | 0 of 30 | 16 |
+| 3 ticks back to back, unthrottled / 4x | n/a | 0 of 20 / 0 of 20 | 19 / 20 |
+| 1 tick, 60 ms tasks every 80 ms | 19 of 30 | 0 of 30 | 20 |
+| 1 tick / 3 ticks, 150 ms tasks every 200 ms | n/a | 0 of 24 / 0 of 20 | 19 / 19 |
 
-### Investigation of the suspected flake (focus 5)
+In total, the bare `scrollTo` ended off by a tick in 42 of 90 races and `finish` in 0 of 204. One re-apply was always enough, also for three ticks and for 150 ms long tasks. The read-back makes a wheel scroll's `perform` about 50 ms longer (52 to 97 ms against 3 to 10 ms). That time comes after the marker.
 
-**It reproduces, and it is an ordering bug of this change.** A wheel tick sent before the exact `scrollTo` can be applied after it, so the element ends one tick past the recorded position.
+**Real test file**: `generated-script.test.ts -t "inside shadow trees"`, 32 isolated runs on the pristine copy: 32 passed. At 200 ms the wheel never ticks any more (0 of 60 traced runs), so these runs do not exercise the C2 path (W11).
 
-**Which test.** The brief names "restores the exact position of elements in open and nested shadow roots" (#box at 200 ms, #deep at 300 ms). In that recording #deep cannot get a wheel tick: its lead window is at most 75 ms (from the #box marker at 200 ms or later to the deadline at 275 ms), below the approach floor (60 ms) plus the time of its three ticks. In 113 traced runs of that recording, #deep never got a tick. The failure reproduces in its sibling in the same `describe`, "inside shadow trees > runs nothing in the main world…", which scrolls #deep alone at 200 ms and asserts `report.deep` first, with the same message. The apply notes most likely named the wrong test of the pair.
+**Remaining race window.** A tick can still end the element off only if both of these hold:
+1. The settle ends at its limit without seeing the position the ticks lead to.
+2. The tick lands after the read-back, which runs `WHEEL_READBACK_MS` plus one isolated-world read after the exact `scrollTo`. In recorded mode that is at least `LEAD_END_MARGIN_MS` + `scrollTo` + 40 ms after the deadline, so at least about 165 ms after the tick end.
 
-**Run counts.** "Ticked" means the wheel sent at least one tick (the plan does not fit every window; the stream is unseeded in these tests).
+Neither happened in any run. The slowest tick seen landed 158 ms after its call returned, on a page with 150 ms long tasks. There the settle's own read was held up by the same long task and returned after the tick had landed. In every trace, Chromium applied a queued wheel before it ran an isolated-world call queued after it. So one re-apply with no final check is enough for everything measured. A bounded loop would close the theoretical rest for about 30 to 40 ms more per corrected scroll: read again one poll after a re-apply, at most two or three times. W10 records this as a WARNING, as requested.
 
-| Tree | Load | Real test file runs (both shadow-tree tests) | Traced probe, #deep alone: runs / ticked / off by a tick |
-|---|---|---|---|
-| 1a6c47a | idle | 12 runs, 1 failed (317) | 30 / 20 / 7 |
-| 1a6c47a | 12 busy loops (`yes`) | 12 runs, 0 failed | 30 / 3 / 0 |
-| 1a6c47a | a parallel unit + integration suite | (suite passed it) | 37 recorded of 40 / 9 / 4 |
-| 4f03cde | idle | 12 runs, 0 failed | 30 / 0 / 0 |
-| 4f03cde | 12 busy loops | 12 runs, 0 failed | 30 / 0 / 0 |
-| 4f03cde | a parallel unit + integration suite | (suite passed it) | 37 recorded of 40 / 0 / 0 |
+### Focus 2: C3
 
-- At 1a6c47a every off-by-a-tick run ended at exactly `[0, 317]`: 11 of 32 ticking runs, and 0 of 65 runs without a tick.
-- At 4f03cde there is no wheel, and 0 of 121 runs (97 traced plus 24 real) were off. It is not pre-existing.
-- CPU stress makes it rarer, not more frequent: under load the lead window shrinks below what an approach plus ticks needs, so the wheel is skipped and only the exact `scrollTo` runs.
+- **Marker.** `late-target-focused2.test.ts`, 5 runs of the 4 late targets, recorded, offset 600 ms, target attached at 1.5 s. Every marker was +1 to +3 ms after the offset; the focused fill too (+1, +2, +2, +1, +2), where 1a6c47a gave +537 to +543. The actions after the marker happened every time: list at 400, click registered, value exact.
+- **Mutants.** C1m (both clear calls unbounded) and C3a (the fill reuses the read bound, the exact old bug) each fail 3 tests: `typing-prelude.test.ts` > "spends one bound on the whole clear…" and "asks each call of the clear for what is left…", plus `human-input-lead-bounds.test.ts` > "a late focusedFill target > keeps the step marker…". C3b (read unbounded) and C3c (fill capped at `KEY_TIMEOUT_MS` only) are killed by the same tests.
+- **Not skipping `fill('')` when `inputValue` fails is sound.**
+  - When the field is missing, the read uses up the window, the fill gets `boundedMs(...)` = 1 ms, and the cost is one protocol round trip (the markers above).
+  - When the field is there but unreadable (contenteditable), the clear still empties it. Typing then starts from empty, and the person's keystrokes are reproduced without an append that only the closing fallback `fill(value)` would undo.
+  - Skipping would save one round trip only when the deadline has already passed. Neither option affects the final value: `finish` is the strict point.
 
-**Mechanism (from the traces).**
-1. #deep at 200 ms to 217 px plans three ticks (100, 100, 17), fitted to end at the lead deadline (175 ms, `LEAD_END_MARGIN_MS` before the offset).
-2. In all 32 ticking runs of the #deep-alone probe, only two ticks went out. The second `mouse.wheel` call took 20 to 52 ms to return, after the deadline in 31 of 32 runs (178 to 217 ms; the other returned at 173 ms). `sendTicks` then dropped the third tick, so the last tick sent was a full 100 px notch.
-3. `settle` polls only while `now() < deadline` (`wheel-prelude.ts:71`), so it made one read and returned. The marker followed at once because the offset had already passed.
-4. `finish` started the isolated-world `scrollTo(217)` 1 to 27 ms after that last wheel call returned. All 11 bad runs had gaps of 1 to 7 ms.
-5. Chromium then applied the pending 100 px wheel scroll on top of the exact position.
+### Focus 3: W8 and W9
 
-**Browser-level confirmation** (`wheel-order.test.ts`: a lone `mouse.wheel(0, 100)` over #deep, then the runtime's `rt.scrollTo(page, [#deep], [0, 217])` after a delay):
-- `mouse.wheel` returns in 2 to 3 ms, before the scroll it causes is applied (Playwright documents that wheel does not wait for scrolling).
-- Unthrottled: 0 ms gap, 5 of 7 trials end at 317; 5 ms, 1 of 3; 10 ms or more, 0 of 32.
-- With `Emulation.setCPUThrottlingRate` 4: 0 ms, 2 of 4; 10 ms, 1 of 4; 25 ms or more, 0 of 12.
-- The race window grows with renderer load, and the runtime's gap is often only a few milliseconds.
+- **W8.** The 4 late-target tests now read the outcome after `step(...)`: the list at 400, `dataset.clicks` equal to `'1'`, and the value for the fill and the focused fill. The element is attached at 1.5 s and the marker is due at 600 ms, so the action necessarily waited for it after the marker. The exact click count also shows the lead did not click.
+- **W9.** The baseline is now a human-mode run with the same seed, which sends every planned move. The test passed 3 of 3 runs idle and 8 of 8 under 12 `yes` loops. A scratch copy that logs the counts showed 49, 49 and 49 recorded moves idle, and 48 to 51 under load, against 80 planned. The lower bound (more than 10) has a wide margin. The marks stayed +0 to +3 ms after their offsets.
 
-**Does the code wait for the wheel to settle before the final `scrollTo`?**
-- Recorded mode: in effect, no. The ticks are fitted so the last one is due at the deadline, and `settle` is bounded by the same deadline, so its loop never runs after an on-time or late last tick. The design's answer to open question 2 ("the exact finish does not depend on [the settle poll]") is contradicted by these runs.
-- Human mode: `settle` polls every 30 ms and stops at the first unchanged pair of reads. By inference (not measured), a scroll that Chromium has not started yet also reads as unchanged, so this is no proof that the wheel is idle.
-- `finish` applies `scrollTo` once and never reads the result back.
+### Focus 4: regressions
 
-**Fix direction (validated in `fixprobe`).** An experimental `finish` that applies `scrollTo`, waits `2 × WHEEL_POLL_MS` and applies it again gave 30 of 30 exact runs, 21 of them with ticks (against 7 of 20 ticking runs off by a tick without it). A robust version:
-- after the last tick, wait for scroll idle (for example `scrollend` on the target in the isolated world, or a stable position across two animation frames), bounded;
-- in recorded mode, reserve that settle time inside the window instead of ending the ticks at the deadline;
-- after `scrollTo`, read the position back in the isolated world and re-apply once if it differs;
-- start with a RED test: the #deep-alone recording at 200 ms with a seed whose plan ticks, or a unit test whose fake wheel applies its delta after `scrollTo` resolves.
+**Mutants**: 42 on `head` and `head2`, after a clean baseline of the same suites (41 files, 668 tests passed). **40 killed, 2 survived.** As before, the five goldens embed the prelude text, so golden failures do not count as kills.
+
+| Group | Mutants | Result |
+|---|---|---|
+| C1 (lead lookups bounded and raced) | C1a to C1o (15) | All killed. The integration lead-bounds test kills C1a, C1b, C1c, C1h, C1j, C1k, C1l and C1m; the others die in unit tests only. |
+| C3 | C3a, C3b, C3c | All killed, 3 tests each. |
+| f07d71e | F1, F2, F3 | All killed (F1 and F3 also by `human-input-pointer.test.ts`). |
+| W1 guards | M12a-f, M12h, M12j | All killed, in unit tests (the `*-prelude-failure` files and `script-prelude-input.test.ts`). |
+| C2 (new code of 6cc84e0) | C2a no read-back; C2b no re-apply; C2c no settle reserve; C2d pre-fix settle; C2f no read-back wait; C2g ticks never flag the finish; C2h flag never cleared; C2i no expected position; C2k ticks past the tick end; C2l ticks end at the deadline; C2m human settle does not wait | All killed, **by the unit tests only**: `human-input-wheel-typing.test.ts` (including the new recorded guard) passes every one of them (W11). |
+| C2 | C2e: the settle without the two-read allowance | **Survived** (S12). |
+| C2 | C2j: the read-back swallows the replay failure | **Survived**: no test covers a failing read-back (see C4). |
+
+**CDP trace of the read-back** (`cdp-readback.test.ts`). A recorded and a human run, each wheeling an inner list, a list in a shadow root and the page:
+- No `Runtime.enable` or `Console.enable`.
+- The only methods were `Page.getFrameTree`, `Page.createIsolatedWorld`, `Runtime.callFunctionOn` and `Page.getLayoutMetrics`.
+- Every `Runtime.callFunctionOn` ran in an isolated world the runtime created: 0 calls outside them.
+- The read-back showed up as `armPositionProbe` (2 calls: the list and the shadow list) and `readWindowPosition` (1 call: the page).
+- All three ended exact (list 517, shadow 317, window `[0, 300]`).
+
+The committed CDP test (`human-input-pointer.test.ts` > "never enables Runtime or Console…") only clicks, so it does not reach the read-back; this probe does. No page-world code is added: `positionOf` uses the existing dispatch technique, and the shadow-tree probe runs above recorded no main-world side effect.
+
+### New finding: the read-back waits the strict element timeout (C4)
+
+**What happens.** `finish` reads the position back through `scrolling.positionOf(page, chain)`. That calls `withSession({ page, chain })` without a `lookupMs`, so the lookup falls back to `strictLookupMs`, which is `elementTimeoutMs`: `DEFAULT_WAIT_MS`, 10 000 ms, in generated scripts. If the page removes the scrolled element as soon as it reaches its position (in its own scroll handler), the element is gone 40 ms later. The dispatch then waits the full timeout before `readBack` turns the error into `null`.
+
+**Evidence (`vanish.test.ts`, `scroll-shadow-vanish.html`):**
+
+| Run | Result |
+|---|---|
+| Generated script at 2da6335, recorded, #deep 217 at 600 ms, the page removes #deep once it is at 217 (4 runs) | The exact `scrollTo` ended at about 608 ms. The read-back returned `null` at 10 660 to 10 671 ms. `::step 3` (offset 1300) printed at 10 662 to 10 675 ms and `::step 4` (offset 2100) at 10 701 to 10 703 ms, about 9.4 s and 8.6 s late, in 4 of 4 runs. |
+| Input rig (element timeout 2 s), recorded, list 517 at 1500 ms, next step at 2500 ms | Next marker at 3567 ms, +1067 ms. The same page without the removal: 2502 ms. |
+| The same page at 200 ms on 2da6335 (no tick, so no read-back), 2 runs; and at 600 ms on 1a6c47a (no read-back), 3 runs | Next markers on time: 901 and 1702 ms; 1302 and 2100 to 2102 ms. |
+
+**Why it matters.**
+- It breaks "Recorded-mode budget": in recorded mode the script "MUST NOT delay any step past its recorded offset because of simulation", and "the ±100 ms tolerance MUST hold". It also breaks script-generation "Absolute-offset scheduling".
+- It was introduced by 6cc84e0. The comment above `readBack` says "an element that went away leaves nothing to correct", but the code waits the strict timeout first.
+- The trigger is narrow: the page has to remove the scrolled element, without a replacement that matches the same locator, within about 40 ms of the exact scroll. Its effect is large, though: every later step is about 9 s late until the recording has a longer gap.
+- This report rates it CRITICAL, by the same standard as C3: a narrow trigger, a measured marker violation, a simple fix.
+
+**Fix direction.**
+- Give the read-back a short lookup bound. For example, `positionOf(page, chain, lookupMs)` with `() => PROBE_TIMEOUT_MS`, or a named read-back constant. The element was found by the `scrollTo` a few milliseconds earlier, so a lookup that waits means it went away.
+- RED tests:
+  - a unit test where `positionOf` or the dispatch waits for its timeout, which checks that `finish` ends within that bound;
+  - an integration test where the list is removed once scrolled, which checks that the next marker stays on its offset;
+  - a unit test that `readBack` rethrows when the replay failed. This one kills C2j.
 
 ### Spec Compliance Matrix
 
@@ -129,13 +189,13 @@ Abbreviations:
 - `I-GEN`: `.../generated-script.test.ts`
 - `U-*`: `tests/unit/script-generation/*.test.ts`
 
-Every test named below passed in `pnpm quality` and `pnpm test:coverage`. A scenario is ❌ FAILING when a covering test failed in this run's repeated executions, and ⚠️ PARTIAL when the passing tests do not cover the whole THEN.
+Every test named below passed in both `pnpm quality` runs and in `pnpm test:coverage`.
 
-#### human-input-simulation (51 scenarios)
+#### human-input-simulation (52 scenarios)
 
 | Requirement | Scenario | Test | Result |
 |---|---|---|---|
-| Pointer approach | Click is preceded by a curved path | `U-pointer-path-prelude > is curved…`, `I-PTR > moves along a curve…` (now 10 px; kills M01) | ✅ COMPLIANT |
+| Pointer approach | Click is preceded by a curved path | `U-pointer-path-prelude > is curved…`, `I-PTR > moves along a curve…` | ✅ COMPLIANT |
 | Pointer approach | Dblclick, hover and check | `I-PTR > hovers the menu…and a dblclick lands too`, `I-PTR > checks a box…`, `U-input-prelude` | ✅ COMPLIANT |
 | Pointer approach | Drag approaches and carries | `I-PTR > holds the button while the drag carries…`, `> drops an element on an HTML5 drop zone`, `U-input-prelude > approaches the source…` | ✅ COMPLIANT |
 | Pointer approach | Select-option approach only | `I-PTR > checks a box and picks an option without a button event` | ✅ COMPLIANT |
@@ -153,11 +213,12 @@ Every test named below passed in `pnpm quality` and `pnpm test:coverage`. A scen
 | Moving or covered targets | Covered target keeps strict failure | `I-STR > fails a click on a covered target with the strict timeout…` | ✅ COMPLIANT |
 | Moving or covered targets | Unmeasurable target | `U-pointer-prelude > does not move when the box cannot be measured`, `I-GEN > keeps a click on a missing element strict…` | ✅ COMPLIANT |
 | Moving or covered targets | Motion error is swallowed | `U-pointer-prelude > answers with no position when a move throws…`, `U-input-prelude` | ✅ COMPLIANT |
-| Wheel scroll | Wheel reaches the position | `I-WT > scrolls an inner list exactly…` (human mode, seed 7), `U-wheel-plan-prelude` | ⚠️ PARTIAL: passes in human mode; in recorded mode a pending tick can land after the exact `scrollTo` (C2) |
+| Wheel scroll | Wheel reaches the position | `I-WT > scrolls an inner list exactly…` (human), `I-WT > ends exactly on every goal of recorded scrolls that wheel in a short window` (recorded), `U-wheel-plan-prelude`; probes: 117 recorded ticking runs exact | ✅ COMPLIANT |
 | Wheel scroll | Non-wheel box finished by scrollTo | `I-WT > scrolls a box that takes no wheel…`, `U-wheel-prelude > stops after a few bursts that make no progress…` | ✅ COMPLIANT |
 | Wheel scroll | No overshoot into outer scroller | `I-STR > wheels a list to its very end without scrolling the page behind it` | ✅ COMPLIANT |
-| Wheel scroll | Bounded wait | `U-wheel-prelude > stops at its bound while the position keeps changing`, `> always ends with the exact scrollTo…` | ✅ COMPLIANT |
-| Wheel scroll | Shadow root target | `I-WT > scrolls a list inside a shadow root exactly` passes; `I-GEN > inside shadow trees > runs nothing in the main world…` failed 1 of 12 runs (`[0, 317]`) | ❌ FAILING (intermittent, C2) |
+| Wheel scroll | Late tick | `U-wheel-prelude > a tick that lands after its call returned` (lags 20 to 90 ms, a dropped tick, human mode, read-back at 110 ms, bounded settle), `I-WT` recorded guard | ✅ COMPLIANT (only the unit tests fail without the fix; W11) |
+| Wheel scroll | Bounded wait | `U-wheel-prelude > stops at its bound while the position keeps changing`, `> lets the settle wait for the tick to land but never past the deadline plus two polls` | ✅ COMPLIANT |
+| Wheel scroll | Shadow root target | `I-WT > scrolls a list inside a shadow root exactly` (human, ticks), `I-GEN > inside shadow trees` (2 tests, 32 of 32 runs; recorded at 200 ms, no tick) | ✅ COMPLIANT |
 | Key-by-key typing | One key event per character | `I-WT > types one key down and up per character…` | ✅ COMPLIANT |
 | Key-by-key typing | Exact value with special characters | `I-WT > ends a multi-line value with quotes and a euro sign exactly`, `U-script-prelude-fill` | ✅ COMPLIANT |
 | Key-by-key typing | Pauses after punctuation | `U-typing-rhythm-prelude > pauses longer after a space…`, `> pauses even longer after punctuation…` | ✅ COMPLIANT |
@@ -165,24 +226,24 @@ Every test named below passed in `pnpm quality` and `pnpm test:coverage`. A scen
 | Key-by-key typing | Skip the click after a click on the same target | `I-WT > skips the click into a field that a click just focused`, `U-input-context` | ✅ COMPLIANT |
 | Key-by-key typing | Skip the click after Tab | `U-input-context > is true right after a Tab press`, `U-generate-script`, `U-typing-prelude` | ✅ COMPLIANT |
 | Key-by-key typing | Fill fallback | `U-typing-prelude > fills with the value when the typed text differs`, `> recovers a field that dropped keys…` | ✅ COMPLIANT |
-| Key-by-key typing | Password privacy | `I-STR > a typed secret > is in no evidence file and no output…`, `> is in no output when typing it fails…` (kills S3c), `I-WT > prints a typed secret nowhere` (exact lines), `U-script-prelude-fill` | ✅ COMPLIANT |
+| Key-by-key typing | Password privacy | `I-STR > a typed secret > is in no evidence file…`, `> is in no output when typing it fails…`, `I-WT > prints a typed secret nowhere`, `U-script-prelude-fill` | ✅ COMPLIANT |
 | Recorded-mode budget | Step stays on its offset | `I-PTR > lands each recorded step on its offset within the tolerance` | ✅ COMPLIANT |
-| Recorded-mode budget | Late target | `I-LB > a late scroll / click / fill target > keeps the step marker on its offset` passes; a fill marked as already focused (`isFocused: true`) is not tested and printed its marker +537 to +543 ms late in 4 of 4 probe runs | ❌ FAILING (runtime probe, untested variant, C3) |
+| Recorded-mode budget | Late target | `I-LB > a late scroll / click / fill / focusedFill target > keeps the step marker on its offset, and the action after it still happens`; `U-typing-prelude` clear-bound tests | ✅ COMPLIANT (the requirement is still broken by C4) |
 | Recorded-mode budget | Failure during a lead | `I-LB > … aborts the step at once…`, `I-WT > a block while typing in recorded mode…`, `U-*-prelude-failure`, `U-script-prelude-input > … blames the step it came from` | ✅ COMPLIANT |
-| Recorded-mode budget | Compression of a pointer approach | `U-pointer-prelude > skips the moves it is already late for…`, `I-PTR > compresses an approach into a gap shorter…` | ✅ COMPLIANT (the integration check is load-sensitive, W9) |
-| Recorded-mode budget | Compression | `U-typing-prelude > compresses the rhythm…`, `> ends the typing at the deadline…` | ✅ COMPLIANT |
+| Recorded-mode budget | Compression of a pointer approach | `U-pointer-prelude > skips the moves it is already late for…`, `I-PTR > compresses an approach…` | ✅ COMPLIANT |
+| Recorded-mode budget | Compression | `U-typing-prelude > compresses the rhythm…`, `> ends the typing at the deadline…`, `U-wheel-prelude > compresses the ticks into a short window…` | ✅ COMPLIANT |
 | Recorded-mode budget | Fallback to the instant action | `U-typing-prelude > types nothing, clicks nothing…`, `U-script-prelude-fill` | ✅ COMPLIANT |
 | Recorded-mode budget | Pointer fallback | `I-PTR > runs an instant action when the gap is too short for any motion` | ✅ COMPLIANT |
 | Recorded-mode budget | Drag carry bounded by the next step | `U-input-prelude > bounds the carry by the next step…`, `> releases the button when the drop cannot be reached…` | ✅ COMPLIANT |
-| Recorded-mode budget | Already late step | `I-PTR` instant-action test, `U-pointer-prelude > moves nothing when the deadline leaves no room…` | ✅ COMPLIANT |
+| Recorded-mode budget | Already late step | `I-PTR` instant-action test, `U-pointer-prelude > moves nothing when the deadline leaves no room…`, `U-wheel-prelude > looks up nothing when the window is below the floor…` | ✅ COMPLIANT |
 | Human mode adds natural duration | Natural duration | `U-input-prelude > runs the lead in perform without a deadline in human mode…`, `U-pointer-prelude` | ✅ COMPLIANT |
 | Human mode adds natural duration | Inter-step delay unchanged | `U-timing-prelude > keeps the seed-7 inter-step waits byte-identical…` | ✅ COMPLIANT |
 | Determinism under seed | Same seed, same input | `I-PTR > gives the same pointer path twice for a seed…`, `U-typing-rhythm-prelude` | ✅ COMPLIANT |
 | Determinism under seed | Different seed | `I-PTR` (same test, seed 8 differs) | ✅ COMPLIANT |
 | Determinism under seed | Inter-step delays preserved | `U-timing-prelude` characterization | ✅ COMPLIANT |
 | Determinism under seed | No seed | `U-timing-prelude` readSeed cases | ✅ COMPLIANT |
-| No page-world code and no new dependency | No page code | `I-PTR > never enables Runtime or Console on the sessions it opens`, `I-PIN` | ✅ COMPLIANT |
-| No page-world code and no new dependency | Imports unchanged | `U-generate-script > imports only patchright and node builtins in %s`; `package.json` and the lockfile unchanged since 4f03cde | ✅ COMPLIANT |
+| No page-world code and no new dependency | No page code | `I-PTR > never enables Runtime or Console on the sessions it opens`, `I-PIN`, `I-GEN > inside shadow trees > runs nothing in the main world…`; the CDP probe for the read-back | ✅ COMPLIANT |
+| No page-world code and no new dependency | Imports unchanged | `U-generate-script > imports only patchright and node builtins in %s`; `package.json` and the lockfile unchanged | ✅ COMPLIANT |
 | No page-world code and no new dependency | Markers unchanged | `I-WT > keeps the markers the replay reads…` | ✅ COMPLIANT |
 | No page-world code and no new dependency | Failure evidence unchanged | `block-detection > stops when a popup lands on a block page…`, `I-STR > a typed secret > is in no evidence file…` | ✅ COMPLIANT |
 | No page-world code and no new dependency | Deterministic output | `U-render-input > is the same when run twice…`, golden byte tests | ✅ COMPLIANT |
@@ -193,10 +254,10 @@ Every test named below passed in `pnpm quality` and `pnpm test:coverage`. A scen
 |---|---|---|---|
 | Absolute-offset scheduling | Offset wait | `I-GEN > absorbs a slow step instead of shifting the steps after it` | ✅ COMPLIANT |
 | Absolute-offset scheduling | Late step | `I-GEN` late-step cases | ✅ COMPLIANT |
-| Absolute-offset scheduling | Pointer motion does not delay the step | `I-PTR > lands each recorded step on its offset…`, `I-LB` | ✅ COMPLIANT (the requirement itself is still broken by C3 for a focused fill) |
+| Absolute-offset scheduling | Pointer motion does not delay the step | `I-PTR > lands each recorded step on its offset…`, `I-LB` | ✅ COMPLIANT (the requirement is broken by C4) |
 | Event-to-code mapping | Multi-tab | `U-generate-script` multi-tab golden and page2 cases | ✅ COMPLIANT |
 | Event-to-code mapping | Unknown event type | `U-generate-script` unsupported type | ✅ COMPLIANT |
-| Event-to-code mapping | Scroll inside a shadow root | `I-GEN > inside shadow trees` (1 of 12 file runs failed, `[0, 317]`), e2e `record-replay-roundtrip > replays scrolls inside shadow roots…` | ❌ FAILING (intermittent, C2) |
+| Event-to-code mapping | Scroll inside a shadow root | `I-GEN > inside shadow trees` (32 of 32 runs), e2e `record-replay-roundtrip > replays scrolls inside shadow roots…` | ✅ COMPLIANT |
 | Event-to-code mapping | Same-URL reload awaited | `I-GEN` navigation cases | ✅ COMPLIANT |
 | Event-to-code mapping | Cross-URL navigation awaited | `I-GEN` | ✅ COMPLIANT |
 | Event-to-code mapping | Earlier navigation never satisfies | `I-GEN`, `U-settle-prelude` | ✅ COMPLIANT |
@@ -221,173 +282,81 @@ Every test named below passed in `pnpm quality` and `pnpm test:coverage`. A scen
 | Best-effort hover | Click strictness unchanged | `I-GEN > keeps a click on a missing element strict after a skipped hover` | ✅ COMPLIANT |
 | Best-effort hover | Hover moves first | `I-PTR > hovers the menu through real mouse moves…` | ✅ COMPLIANT |
 
-**Compliance summary**: 76/80 scenarios compliant, 1 partial, 3 failing. 11/15 requirements are complete:
-- Wheel scroll: one partial and one failing scenario (C2).
-- Event-to-code mapping (delta): the shadow-root scroll scenario fails intermittently (C2).
-- Recorded-mode budget: the late-target scenario fails for a focused fill (C3).
-- Absolute-offset scheduling (delta): its scenarios pass, but "MUST NOT delay any step past its offset" is broken by C3, as C1 broke it in the previous run.
-
-### Focus 1: C1 for every lead
-
-| Lead | Late target (recorded, offset 600 ms, target attached 1.5 s after load) | Failure during the lead |
-|---|---|---|
-| Wheel | Marker +0 to +2 ms (committed test and probe); the action after it scrolls the list to 400 | `I-LB` abort ≤ 150 ms; C1f, C1g and C1h are killed |
-| Pointer approach (click, dblclick, check, hover, select, drag source) | Click marker +0 to +2 ms; the click lands after the marker | `I-LB` abort; `U-pointer-prelude-failure` |
-| Typing click-in (fill without focus) | Marker +1 to +2 ms; the value is exact after the marker | `I-LB` abort; `U-typing-prelude-failure` |
-| Typing clear (fill marked as already focused) | **Marker +537 to +543 ms in 4 of 4 probe runs** (C3) | guarded (`makePlan` races every lead) |
-| Drag carry | Runs after the marker, bounded by the next offset (unchanged) | `U-input-prelude` |
-
-**C3 (residual C1).** `clearField` computes one bound and spends it twice:
-
-```js
-const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-const text = await guard(locator.inputValue({ timeout }).catch(() => null));
-if (text !== '') await guard(locator.fill('', { timeout }));
-```
-
-When the field is not there, `inputValue` waits until the deadline and returns `null`. Then `fill('')` waits the same amount again, so the lead overruns its deadline by up to `min(KEY_TIMEOUT_MS, window)` (1000 ms at most). This path is reached only when the click-in is skipped: a fill right after a click on the same field or after Tab (`isFocused: true`, decided at generation), whose field was re-rendered or detached. The committed late-fill test uses a fill without focus, whose click-in gives up at the deadline first, so mutant C1m (an unbounded clear) survives the whole suite.
-
-### Mutation probes (scratch copies `head` and `head2`)
-
-32 mutants: 31 killed, 1 survived. As before, the five goldens embed the prelude text, so golden failures are not counted as kills.
-
-| Mutant | Change | Result (killing tests) |
-|---|---|---|
-| C1a | Wheel lead lookups take 10 s | Killed: `U-wheel-prelude` (2), `I-LB` scroll marker |
-| C1b | Wheel probe falls back to the strict element timeout | Killed: `U-wheel-prelude` (2), `I-LB` scroll marker |
-| C1c | `probeElement` ignores the lead bound | Killed: `U-scroll-prelude`, `I-LB` scroll marker |
-| C1d | Frame lookups ignore the lead bound | Killed: `U-scroll-prelude > bounds the lookup of every frame host…` (unit only) |
-| C1e | Wheel lead does not pass the bound to `withSession` | Killed: `U-wheel-prelude` (2) (unit only) |
-| C1f | Wheel lead not raced | Killed: `U-wheel-prelude > ends the lead at once…` (unit only; the plan race still covers it at runtime) |
-| C1g | Plan lead not raced | Killed: `U-input-prelude > ends a lead at once…` (unit only; the wheel race still covers it) |
-| C1h | Neither race | Killed: unit (2) and `I-LB > … aborts the step at once…` |
-| C1i | No skip below `MOVE_FLOOR_MS` | Killed: `U-wheel-prelude > looks up nothing when the window is below the floor…` |
-| C1j | `boundedMs` ignores the deadline | Killed: unit (2), two `I-LB` marker tests |
-| C1k | Pointer box lookup unbounded | Killed: `U-pointer-prelude`, two `I-LB` marker tests |
-| C1l | Click-in uses the default timeout | Killed: `U-typing-prelude`, `I-LB` fill marker |
-| C1m | Typing clear lookups unbounded | **Survived** (unit and `I-LB`). A focused-fill probe kills it (marker +1299 ms against +541 ms at HEAD) |
-| C1n | Pointer trial unbounded | Killed: `U-pointer-prelude > does a trial…with the trial timeout` |
-| C1o | Per-key timeout unbounded | Killed: `U-typing-prelude > passes the key timeout to every key call` |
-| F1 | Catch-up also without a window (human mode) | Killed: `U-pointer-prelude > sends every move…when there is no window…`, `I-PTR > gives the same pointer path twice for a seed…` |
-| F2 | Catch-up may skip the target move | Killed: `U-pointer-prelude > skips the moves…and still ends on the target` |
-| F3 | No catch-up (before f07d71e) | Killed: `U-pointer-prelude`, `I-PTR > compresses an approach…` |
-| M12a | Typing wait not guarded | Killed: `U-typing-prelude-failure` (the integration block test passes) |
-| M12b | Move slice not guarded | Killed: `U-pointer-prelude-failure` |
-| M12c | Wheel wait not guarded | Killed: `U-wheel-prelude-failure` |
-| M12d | Settle poll not guarded | Killed: `U-wheel-prelude-failure` |
-| M12e | Key call not guarded | Killed: `U-typing-prelude-failure` |
-| M12f | Typing lead swallows the failure | Killed: `U-typing-prelude-failure` (5) |
-| M12h | Lead before the document check | Killed: `U-script-prelude-input > does not start a lead on a page whose body is still being checked…` |
-| M12j | Mouse move not guarded | Killed: `U-pointer-prelude-failure` |
-| M10i | Wheel keeps going past the deadline | Killed: `U-wheel-prelude > stops sending ticks once they run past the deadline…` |
-| M10m | `LEAD_END_MARGIN_MS = 0` | Killed: `U-script-prelude-input > hands the lead a deadline that ends the lead margin…` |
-| M08c | An iframe is not a scroller | Killed: `I-PROBE` (2 frame tests) |
-| M13e | Plan number taken at first draw | Killed: `U-input-prelude > keeps the number a plan got when it was made…` |
-| M01 | Straight path | Killed: `U-pointer-path-prelude > is curved…` and now `I-PTR > moves along a curve…` |
-| S3c | Typing error path writes the value to stderr | Killed: `I-STR > is in no output when typing it fails because the field went away` |
-
-### Runtime probes (scratch copy `flake-head`, headless Chromium)
-
-| Probe | Observed |
-|---|---|
-| Late targets, recorded, offset 600 ms (`late-target.test.ts`, 2 runs) | Scroll: marker +1/+2 ms, list at 400 after the marker. Click: marker +1/+2 ms, click registered. Fill: marker +1/+2 ms, value exact. |
-| Late focused fill (`late-target-focused.test.ts`, 4 runs) | Marker +541, +543, +537, +543 ms; the value is exact after the marker. With C1m: +1299 ms. |
-| Shadow-root flake (`shadow-flake.test.ts`) | See the investigation above: 11 of 97 runs at 1a6c47a with #deep alone ended at 317, all among runs that ticked; 0 of 97 at 4f03cde. |
-| Wheel then exact `scrollTo` (`wheel-order.test.ts`) | 0 ms gap: off by a tick in 5 of 7 (2 of 4 at 4× CPU throttling); 10 ms or more: 0 of 32 unthrottled. |
-| A late tick at the end of an inner list (`wheel-chain.test.ts`, 16 trials) | List at its end (1480), page at 0 in all trials: no chaining into the outer scroller seen. |
-| Fix direction (`fixprobe`, `finish` re-applies after `2 × WHEEL_POLL_MS`) | 30 of 30 exact, 21 of them with ticks. |
-
-### Focus 2: f07d71e (`runMoves` catch-up)
-
-- **Recorded mode, inside a window:** `due = floor((now − startedAt) / stepMs)`, then `index = max(index + 1, min(due, last))`. A late call jumps to the move whose slice is current, never goes back, and `min(…, last)` keeps the last move. F2 and F3 are killed.
-- **Human mode:** without a deadline, `isWindowed` is false and `due` is 0, so every move is sent in order. F1 is killed by the unit test and by the seed test.
-- **Same path for a seed:** `planPath` and its draws are untouched; only the sending loop changed. `I-PTR` (seed 7 twice, seed 8 differs) passes.
-- **The pointer ends at the target:** the unit test checks that the last move sent equals the stored pointer position (`fitted.target`). `stepMs` is at least `MOVE_FLOOR_MS / moves` (more than 0), so `due` is never `NaN`.
-- **One weakness (W9):** the integration check `moves < roomy.moves` compares two recorded-mode runs, and both skip moves under load.
-
-### Focus 4: W5 decision
-
-- **Sound.** In recorded mode, step N's lead runs in the time the runtime used to spend waiting for N's offset. A failure in that window was attributed to step N−1 before this change. Printing `::step N` early would break the "never early" rule.
-- **Pinned.** Three tests in `U-script-prelude-input`: `::error 0` with no `::step 1` in recorded mode, `::error -` for the first step, and `::error 1` in human mode, where the lead runs after the marker. Removing the lead guard (C1h) is caught.
-- **Documented.** Design decision 18, the "Recorded-mode budget" requirement ("attributed to the previous step (to no step for the first one)") and the "Failure during a lead" scenario.
-- **One nuance (S7).** The rationale "a failure that lands during step N's lead window comes from what the previous step started" is not always true. Step N's own click-in, keys or wheel can trigger the failing response. The rule is fine; the reason should say that the marker-never-early rule wins.
+**Compliance summary**: 81/81 scenarios compliant. 13/15 requirements are complete:
+- "Recorded-mode budget" is broken by C4: no scenario covers it, but the requirement's MUST does.
+- script-generation "Absolute-offset scheduling" is broken the same way.
 
 ### Correctness (Static Evidence)
 | Requirement | Status | Notes |
 |---|---|---|
-| Pointer approach | ✅ Implemented | Unchanged; f07d71e adds the windowed catch-up. |
-| Per-page pointer position | ✅ Implemented | |
-| Targets inside iframes | ✅ Implemented | |
-| Moving or covered targets | ✅ Implemented | Covered-target strictness now tested. |
-| Wheel scroll | ❌ Ordering bug | Ticks are fitted to end at the deadline, `settle` stops at the deadline, `finish` applies `scrollTo` once and never reads it back: a pending tick can land after it (C2). |
-| Key-by-key typing | ✅ Implemented | |
-| Recorded-mode budget | ❌ Broken for a focused fill | `clearField` spends one bound twice (C3). Wheel, pointer and click-in leads are bounded and raced. |
-| Human mode adds natural duration | ✅ Implemented | |
-| Determinism under seed | ✅ Implemented | |
-| No page-world code and no new dependency | ✅ Implemented | The remediation only changes timeouts and races; no new protocol call. |
-| Absolute-offset scheduling (delta) | ❌ Broken for a focused fill | Same as C3. |
-| Event-to-code mapping (delta) | ❌ Shadow-root scroll not always exact | Same as C2; drag wording reconciled (W6). |
-| Timing environment contract, Human timing mode, Best-effort hover (delta) | ✅ Implemented | |
+| Pointer approach, Per-page pointer position, Targets inside iframes, Moving or covered targets | ✅ Implemented | Unchanged since round 1. |
+| Wheel scroll | ✅ Implemented | The ticks end `WHEEL_SETTLE_RESERVE_MS` before the deadline. The settle waits for the position the ticks lead to. `finish` reads back after a wheel and re-applies once. The wheel is skipped below `MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS`. A residual window remains (W10). |
+| Key-by-key typing | ✅ Implemented | The clear computes each bound right before its call. |
+| Recorded-mode budget | ❌ Broken by the read-back | A vanished element makes the read-back wait `elementTimeoutMs` (C4). The leads are bounded and raced. |
+| Human mode adds natural duration, Determinism under seed | ✅ Implemented | |
+| No page-world code and no new dependency | ✅ Implemented | The read-back runs only in isolated worlds; there is no new protocol domain and no new dependency. |
+| Absolute-offset scheduling (delta) | ❌ Broken by the read-back | Same as C4. |
+| Event-to-code mapping, Timing environment contract, Human timing mode, Best-effort hover (delta) | ✅ Implemented | The scroll mapping now mentions the read-back. |
 
 ### Coherence (Design)
 | Decision | Followed? | Notes |
 |---|---|---|
-| 3 Failure signal | ✅ Yes | Every lead is raced in `makePlan`; inner waits stay guarded (M12 kills). |
-| 8 Moving or covered targets | ✅ Yes | Box, trial and probe caps through `boundedMs`. |
-| 11 Wheel run | ⚠️ Partly | "Scroll position polled… bounded", but in recorded mode the poll never runs after the last tick, and the exact finish is not verified (C2). Open question 2's answer ("the exact finish does not depend on [the settle poll]") is contradicted by the runs above. |
-| 15 Recorded windows | ⚠️ Partly | A focused fill's clear overruns the window (C3). |
-| 17 Layout and lint limits by convention | ⚠️ Partly | Accepted follow-up (W7); `withSession` now takes 4 parameters (S8). |
-| 18 Failure attribution in a lead | ✅ Yes | Rationale wording, see S7. |
-| 19 Lead lookups | ⚠️ Partly | "Every lookup a lead makes goes through `boundedMs`…": the clear's second call reuses a bound computed before the first wait (C3). The pointer catch-up matches the text. |
+| 3 Failure signal | ✅ Yes | Every lead is raced; every inner wait is guarded (M12 kills). The read-back is guarded and rethrows only on a replay failure, but that path is untested (C2j). |
+| 11 Wheel run | ⚠️ Partly | Reserve, settle on the expected position, read-back and re-apply as written. The read-back's lookup is the strict one, which the decision does not state, and it can stall the replay (C4). |
+| 15 Recorded windows | ✅ Yes | The focused-fill clear is fixed (C3). |
+| 17 Layout and lint limits by convention | ⚠️ Partly | `withSession` takes two parameters now. `sendTicks` and `wheelOn` (five parameters each, from P4) are still over the convention: accepted follow-up W7. |
+| 18 Failure attribution in a lead | ✅ Yes | The rationale now gives the marker rule (S7). |
+| 19 Lead lookups | ✅ Yes | The bound is computed per call; the wheel floor includes the reserve. |
+| Open question 2 | ✅ Corrected | It now says the finish depends on the settle and the read-back. |
 
 ### Security
-- No new domain, protocol call or page-world code in the remediation. `scroll-prelude.ts` only threads a timeout function, and the wheel probe still runs in the isolated world.
-- Typed secrets: the new `I-STR` tests check the evidence HTML and the output of a failing replay, and the typing error path (S3c killed). `I-WT` now compares the exact non-marker lines.
-- `package.json` and `pnpm-lock.yaml` are unchanged since 4f03cde; `dependencies` is still `patchright 1.63.0`.
-- SECURITY.md now scopes "never printed" to the input runtime and points to the run log for engine errors, which matches the code.
+- The read-back runs only in isolated worlds: the CDP probe saw 0 `Runtime.callFunctionOn` calls outside them, and no `Runtime` or `Console` domain enabled. The shadow-tree probe saw no main-world side effect in 230 runs. This matches SECURITY.md ("Wheel progress is read in a DevTools isolated world, never in the page's own world").
+- No new dependency: `package.json` and `pnpm-lock.yaml` are unchanged by the remediation. No typed value is printed by the new code.
 
-### AGENTS.md compliance (remediation diff 1dd312a..1a6c47a)
-- **Strict TDD:** RED evidence is recorded for 8.1 (+1022 ms, 1351 ms) and 8.2 (+183 ms), and the guard tests were written against mutants. Every named test file exists and passes.
-- **Gates:** `lint:strict`, typecheck, `format:check`, `deadcode` and `deps:check` are clean. Test files stay under 800 lines (the largest touched, `input-prelude.test.ts`, has 598).
-- **Lint limits:** the new prelude functions are short (`runMoves` 12 lines, wheel `lead` 10). `withSession(page, chain, run, lookupMs)` has 4 parameters, against the 3-parameter convention for prelude JavaScript, which is not lint-gated (S8, part of the accepted W7 follow-up).
-- **Headless:** new tests launch `headless: true` through the rig. Evidence goes to `os.tmpdir()` folders that the test removes. No real profile or `recordings/` is touched.
-- **Commits:** 9470dd7, f07d71e, 636d7ff and 1a6c47a are Conventional Commits in English, with no AI attribution and no `Co-Authored-By`.
-- **No version bump:** consistent with tasks 7.3.
+### AGENTS.md compliance (remediation diff 1a6c47a..2da6335)
+- **Strict TDD:** RED is recorded for 9.1 (a virtual-clock fake whose tick lands late, `[0, 1000]` against `[0, 900]`) and 9.2 (+543 ms and +2 s of waits). The apply notes record that the browser-level guard passed before the fix. Every named test file exists and passes.
+- **Gates:** `lint:strict`, typecheck, `format:check`, `deadcode` and `deps:check` are clean. Test files stay under 800 lines (the largest touched, `wheel-prelude.test.ts`, has 600). The changed source files are 80 to 204 lines.
+- **Size limits:** the new prelude functions are short (`finish` 9 lines, `settle` 11, `settleLimit` 5, `positionInWorld` 10). `WHEEL_POLL_MS * 2` is a literal two ("room for two reads"); this is minor and named in the comment.
+- **Architecture:** the change stays inside `src/script-generation/domain/`. No feature imports another one, and `deps:check` passes.
+- **Headless:** every committed test and every probe ran headless. Probes used only the fixture server and temporary folders, and no real profile or `recordings/` was touched.
+- **Commits:** 6cc84e0, 8e456e8, 77e7ecb and 2da6335 are Conventional Commits in English by the owner. None has AI attribution or a `Co-Authored-By` trailer. Each groups one task: fix, fix, test, docs.
+- **Branch:** `feat/certificate-vault`, not `main`. Nothing was pushed.
 
 ### TDD Compliance
 | Check | Result | Details |
 |-------|--------|---------|
-| TDD Evidence reported | ✅ | "TDD Cycle Evidence (Phase 8)" table in apply-progress (8.1 to 8.6; 8.7 to 8.10 are docs and gates). |
-| All tasks have tests | ✅ | 8.1 to 8.6 name their test files. |
-| RED confirmed (tests exist) | ✅ | All named files exist: `human-input-lead-bounds`, `human-input-strictness`, the three `*-prelude-failure` files, `script-prelude-input` and `failure-signal.ts`. |
-| GREEN confirmed (tests pass) | ✅ | Pass in `pnpm quality` and `pnpm test:coverage`. |
-| Triangulation adequate | ⚠️ | No focused fill in the late-target suite (C1m survives, C3). The wheel exactness tests run only in human mode with seed 7, never with a recorded window cut by the deadline (C2). |
-| Safety Net for modified files | ✅ | 565/565 unit before 8.1; 23/23 before 8.2. |
+| TDD Evidence reported | ✅ | The "TDD Cycle Evidence (Phase 9)" table is in `apply-progress.md` and in Engram #1799 (9.1 to 9.4; 9.5 to 9.7 are docs and gates). |
+| All tasks have tests | ✅ | 9.1 to 9.4 name their test files. |
+| RED confirmed (tests exist) | ✅ | `wheel-prelude.test.ts`, `scroll-prelude.test.ts`, `wheel-prelude-failure.test.ts`, `typing-prelude.test.ts`, `human-input-lead-bounds.test.ts`, `human-input-pointer.test.ts` and `human-input-wheel-typing.test.ts` all exist. |
+| GREEN confirmed (tests pass) | ✅ | They pass in both quality runs and in coverage. |
+| Triangulation adequate | ⚠️ | C2 is triangulated in unit tests (4 lags, a dropped tick, human mode, one read-back per scroll). No browser test fails without the fix (W11), and no test covers a failing or waiting read-back (C4, C2j). |
+| Safety Net for modified files | ✅ | 47/47 (wheel), 20/20 and 7/7 (typing, lead bounds), 8/8, 12/12. |
 
 **TDD Compliance**: 5/6 checks passed
 
-### Test Layer Distribution (test files created or modified by the remediation)
+### Test Layer Distribution (test files modified by the remediation)
 | Layer | Tests | Files | Tools |
 |-------|-------|-------|-------|
-| Unit | 135 | 9 | vitest (`new Function` prelude loaders, fakes, `failure-signal.ts`) |
-| Integration | 46 | 5 | vitest + headless Patchright Chromium |
-| E2E | 3 | 1 | vitest + the composed app (`managed-profile-roundtrip`) |
-| **Total** | **184** | **15** | |
+| Unit | 72 | 4 | vitest (`new Function` prelude loaders, virtual clock, fakes); plus the 5 regenerated goldens checked by `generate-script.test.ts` |
+| Integration | 32 | 3 | vitest + headless Patchright Chromium |
+| E2E | 0 | 0 | none touched |
+| **Total** | **104** | **7** | |
 
 ### Changed File Coverage
 | File | Line % | Branch % | Uncovered Lines | Rating |
 |------|--------|----------|-----------------|--------|
-| `scroll-prelude.ts`, `wheel-prelude.ts`, `input-prelude.ts`, `pointer-prelude.ts` | 100 | 100 | none | ➖ Not meaningful: each module exports a string, so V8 cannot measure the JavaScript inside. Runtime behavior is covered by the loaders, the integration tests and the mutants above. |
+| `wheel-prelude.ts`, `scroll-prelude.ts`, `typing-prelude.ts`, `wheel-plan-prelude.ts` | 100 | 100 | none | ➖ Not meaningful: each module exports a string, so V8 cannot measure the JavaScript inside. The loaders, the integration tests, the 42 mutants and the probes cover the runtime behavior. |
 
-**Average changed-file coverage**: no measurable TypeScript module changed in the remediation. Totals are unchanged at 98.15% statements, 94.83% branches, 98.37% functions and 98.99% lines.
+**Average changed-file coverage**: no measurable TypeScript module changed. The totals are unchanged: 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
 
 ### Assertion Quality
-| File | Line | Assertion | Issue | Severity |
-|------|------|-----------|-------|----------|
-| `tests/integration/script-generation/human-input-pointer.test.ts` | 237 | `expect(moves).toBeLessThan(roomy.moves)` | Both runs are recorded mode, so the "roomy" baseline also skips moves under load. It failed in a scratch suite (37 vs 36) and in 1 of 6 runs under busy loops (50 vs 47). | WARNING |
-| `tests/integration/script-generation/human-input-lead-bounds.test.ts` | 61-63 | marker within `[0, 100]` only | The late-target scenario also requires the strict action to wait for the target after the marker; nothing asserts the scroll, click or value. No focused fill. | WARNING |
+**Assertion quality**: ✅ All assertions verify real behavior.
+- No tautologies.
+- `expect(subject.reads).toStrictEqual([])` has a companion test that expects one read.
+- The loop over `subject.timeouts` follows a non-empty `toStrictEqual(['read', 'fill'])`.
+- The call-count checks (`finishes` between 2 and at most 2; one read) are the behavior under test: one re-apply, one read-back.
 
-**Assertion quality**: 0 CRITICAL, 2 WARNING. No tautologies; loops over files and fractions are preceded by non-empty checks.
+The recorded wheel guard in `I-WT` asserts real positions but passes without the fix (W11).
 
 ### Quality Metrics
 **Linter**: ✅ No errors (`lint:strict`). The JavaScript held in preludes is not linted (W7).
@@ -397,50 +366,43 @@ When the field is not there, `inputValue` waits until the deadline and returns `
 
 **CRITICAL**
 
-- **C2. A wheel tick can land after the exact `scrollTo`, so a scrolled element ends one tick past its recorded position.**
-  - **Evidence:**
-    - `generated-script.test.ts > scrolling > inside shadow trees > runs nothing in the main world…` failed 1 of 12 isolated runs at 1a6c47a with `expected [ +0, 317 ] to strictly equal [ +0, 217 ]`.
-    - The traced probe of the same recording ended at 317 in 11 of 97 runs. All 11 were among the 32 runs that sent ticks: the third tick was dropped at the deadline, and `scrollTo` started 1 to 7 ms after the last wheel call returned.
-    - At 4f03cde: 0 of 121 runs.
-    - Browser level: a lone `mouse.wheel` followed by `scrollTo` within 0 to 5 ms ends off by a tick in 6 of 10 trials.
-  - **Cause:**
-    - In recorded mode the ticks end at the deadline, and `settle` only polls while `now() < deadline` (`wheel-prelude.ts:71`), so nothing waits for the last tick to be applied.
-    - `mouse.wheel` returns before Chromium applies the scroll.
-    - `finish` applies `scrollTo` once and never reads it back.
-    - It is not pre-existing: 4f03cde has no wheel. CPU stress makes it rarer, because the wheel is then skipped.
-  - **Breaks:** "Wheel scroll" ("In every case… the element ends at exactly the recorded position"; scenarios "Wheel reaches the position" and "Shadow root target") and script-generation "Scroll inside a shadow root". It also makes `pnpm quality` flaky.
-  - **Fix direction:**
-    - After the last tick, wait for scroll idle (for example `scrollend` on the target in the isolated world, or a position stable across two animation frames), bounded, and reserve that time inside the recorded window.
-    - Then `scrollTo`, read the position back and re-apply once if it differs. A re-apply experiment gave 30 of 30 exact runs.
-    - Start with a RED test: the #deep-alone recording with a seed whose plan ticks, or a unit fake whose wheel delta lands after `scrollTo`.
-    - Correct design decision 11 and open question 2.
-- **C3. C1 is not fixed for a fill marked as already focused: its clear can delay the marker by up to `KEY_TIMEOUT_MS`.**
-  - **Evidence:** a recorded fill with `{ isFocused: true }` on a field attached 1.5 s after load printed `::step` +537 to +543 ms after its 600 ms offset in 4 of 4 runs (scroll, click and unfocused fill: +0 to +2 ms). Mutant C1m (clear unbounded) survives the suite.
-  - **Cause:** `clearField` computes `boundedMs(KEY_TIMEOUT_MS, deadline, now)` once, waits up to it in `inputValue`, then again in `fill('')`.
-  - **Breaks:**
-    - "Recorded-mode budget": "every lookup a lead makes… MUST be bounded by what is left before the lead's deadline… ±100 ms" (scenario "Late target").
-    - script-generation "Absolute-offset scheduling".
-    - Design decision 19.
-  - **Fix direction:** compute the bound right before each call, or skip `fill('')` when `inputValue` failed (an unreadable field is left to the closing `fill` after the marker), and stop the lead once the deadline has passed. RED: add a focused fill to `human-input-lead-bounds.test.ts`; it fails today at about +540 ms and kills C1m.
+- **C4. After a wheel, the read-back waits the strict element timeout for an element that went away, and delays every later step by up to 10 s.**
+  - **Evidence:** in a generated script, the next markers came about 9.4 s and 8.6 s late in 4 of 4 runs when the page removed #deep on reaching 217. In the input rig (2 s timeout), the next marker came +1067 ms late; without the removal it was on time.
+  - **Cause:** `readBack` → `positionOf(page, chain)` → `withSession({ page, chain })` without `lookupMs`, so the lookup uses `elementTimeoutMs` (`DEFAULT_WAIT_MS`, 10 000 ms).
+  - **Breaks:** "Recorded-mode budget" and "Absolute-offset scheduling". Introduced by 6cc84e0.
+  - **Fix direction:** bound the read-back lookup (`PROBE_TIMEOUT_MS` or a named constant). RED with a unit fake whose dispatch waits for its timeout, and an integration case whose list goes away once scrolled. Add a test that `readBack` rethrows on a replay failure (C2j).
 
 **WARNING**
 
-- **W8. The late-target tests check only the marker.** The spec also requires the strict action to wait for the target after the marker. The probe shows it does (list at 400, click registered, value exact), but no committed test would catch a regression there, and there is no focused-fill case (see C3).
-- **W9. The pointer compression check is load-sensitive.** `expect(moves).toBeLessThan(roomy.moves)` compares two recorded-mode runs that both skip moves when calls are slow. It failed in a scratch suite (37 vs 36) and in 1 of 6 runs under busy loops (50 vs 47). Compare against the planned move count, or a human-mode baseline with the same seed.
-- **W7 (carried over, accepted).** Prelude JavaScript is not lint-gated.
+- **W10. A residual C2 window remains, with no miss measured.** A tick could still land after the read-back if the settle also ran out. Measured:
+  - landing lag of the last tick after its call returned: max 18 ms idle, 64 ms with 60 ms long tasks, 158 ms with 150 ms long tasks;
+  - time from the last landing to the read-back: at least 104 ms;
+  - the settle saw the expected position in 170 of 170 ticking runs;
+  - the read-back corrected 144 of 204 forced races with one re-apply each.
+
+  An optional bounded loop would close the theoretical rest: read again one poll after a re-apply, at most two or three times.
+- **W11. No committed browser test fails without the C2 fix.**
+  - All 11 killed C2 mutants pass `human-input-wheel-typing.test.ts`, including the new recorded guard. Only the virtual-clock unit tests kill them.
+  - The shadow-tree tests in `generated-script.test.ts` scroll at 200 ms, where the wheel no longer ticks (0 of 60 traced runs). So the "40 of 40 exact" loop in `apply-progress.md` did not exercise the wheel.
+  - The same recording at 600 ms ticks in 77 of 80 runs and ends off by a tick in 20 of 33 ticking runs on 1a6c47a: it is a real (probabilistic) RED. Move the shadow-tree test, or add a recorded one with a few repetitions, so that C2 has a browser-level guard.
+- **W12. A page that removes the scrolled element once it reaches its position now fails the step (from P4, not the remediation).**
+  - When the wheel itself brings the element to its goal (human mode, or recorded mode when every tick fits), the page's handler removes it before the exact `scrollTo`. That strict call then fails after the element timeout. In the rig: `failed: locator.dispatchEvent: Timeout 2000ms exceeded`.
+  - Before this change, the instant `scrollTo` ran first and the replay went on.
+  - This is an owner decision: accept it as faithful to a real wheel, or treat a vanished element after a wheel that sent every tick as done.
+- **W7 (carried over, accepted).** Prelude JavaScript is not lint-gated; `sendTicks` and `wheelOn` take five parameters.
 
 **SUGGESTION**
 
-- **S7.** Design decision 18's rationale says a failure during step N's lead "comes from what the previous step started". Step N's own click-in, keys or wheel can trigger it too. Keep the rule, but give the marker-never-early rule as the reason.
-- **S8.** `withSession(page, chain, run, lookupMs)` adds a fourth parameter to prelude JavaScript; add it to the W7 follow-up list, or pass an options object.
-- **S9.** The flake is recorded only in the Engram apply-progress, not in `apply-progress.md`. It names "restores the exact position…", but that test cannot wheel #deep (113 traced runs, no #deep tick); the failing test is its sibling "inside shadow trees > runs nothing in the main world…".
-- **Flakes seen, no action:** the `settle-prelude` timing test that failed once under two mutant runs passed its isolated re-run, and the scratch-only failures are artifacts of the scratch copies (see "Flakes seen" above).
+- **S10.** `settleLimit` allows `now() + 2 × WHEEL_POLL_MS` when the ticks ran late, so the settle can run about 90 ms plus one read past the moment it starts, even when that moment is already past the deadline. The measured maximum was +12 ms, inside the 25 ms margin. Capping the allowance at `LEAD_END_MARGIN_MS` would keep the marker safe on slower pages.
+- **S11.** Every recorded run that ticked dropped its last tick (77 of 77, 40 of 40, 17 of 17, 6 of 6). `fitWheel` fits the natural gaps, but a `mouse.wheel` call takes up to 68 ms idle and up to 83 ms on a busy page, so the ticks drift past `ticksEnd`. The result is exact (the `scrollTo` does the rest), but a recorded wheel never reaches its goal by itself. Budget a per-call cost in the fit. This was already seen in round 1.
+- **S12.** Mutant C2e (no two-read allowance) survives. Add a unit case where the last tick returns after the deadline and the settle still reads twice.
+- **S13.** When the expected position cannot be reached (a clamped target, or fractional offsets under zoom), the settle now waits until its limit: 400 ms in human mode, where the old settle stopped at the first stable pair. Consider also stopping when the position is stable and at the scroll end.
 
 ### Verdict
 FAIL
 
-All three gates exit 0, 31 of 32 mutants are killed, and C1 is fixed for the wheel, pointer and click-in leads. Two spec MUSTs are still broken:
-- A pending wheel tick can leave a scrolled element one tick off (C2). It reproduces in the existing suite and is new in this change.
-- A focused fill's clear delays its marker by about 540 ms when the field is missing (C3).
+All three gates exit 0 (quality twice), 40 of 42 mutants are killed, and both previous CRITICAL findings are fixed:
+- C2: 0 off in 170 ticking traced runs and 204 forced races. The pre-fix control fails 20 of 33.
+- C3: the focused-fill marker is at +1 to +3 ms.
 
-Route to sdd-apply with RED tests for both.
+The read-back added by the C2 fix introduces C4. A scrolled element that the page removes on reaching its position makes the read-back wait `elementTimeoutMs`, which pushes every later recorded step about 9 s past its offset. Route to sdd-apply with a bounded read-back lookup and RED tests for it, and preferably the browser-level C2 guard of W11.

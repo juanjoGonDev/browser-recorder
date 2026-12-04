@@ -59,7 +59,10 @@ vault](#client-certificates-and-the-vault), below.
   Positions come from element bounding boxes and the visible area from
   `Page.getLayoutMetrics`, over a short-lived protocol session. Wheel progress
   is read in a DevTools isolated world, never in the page's own world, and no
-  `Runtime` or `Console` domain is enabled. The input runtime never prints, logs or
+  `Runtime` or `Console` domain is enabled. The read-back after a wheel uses the
+  same technique with a short lookup bound, and the scroll listener it keeps on
+  the scrolled element also lives in the isolated world and stores only a
+  position. The input runtime never prints, logs or
   puts a typed value in an error: a failure names the step and the action
   only. (The run log is separate: its free text may quote short values, as
   described below.)

@@ -114,7 +114,7 @@ Just before acting, the script MUST re-measure the target's box. It MUST pass th
 
 ### Requirement: Wheel scroll
 
-A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal and returns before the browser applies a tick, so the script MUST poll the scroll position in the existing isolated world, bounded in time, and in a recorded window MUST end the ticks early enough for the last one to land before the deadline; when the wheel does not fit with that margin it MUST be skipped. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo` and, after a wheel, MUST read the position back and apply it again when a late tick moved it, so the element ends at exactly the recorded position. No code MUST run in the page's main world.
+A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal and returns before the browser applies a tick, so the script MUST poll the scroll position in the existing isolated world, bounded in time, and in a recorded window MUST end the ticks early enough for the last one to land before the deadline; when the wheel does not fit with that margin it MUST be skipped. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo` and, after a wheel, MUST read the position back, looking the element up for no more than a short bound of its own, and apply it again when a late tick moved it, so the element ends at exactly the recorded position. A wheel that brought the element to the recorded position counts the step as done even when the page then removed the element in response to the scroll; an element that was gone before that position was reached MUST keep the strict failure of the plain `scrollTo`. The ticks MUST account for the time each `mouse.wheel` call takes, so a recorded wheel does not drop its last tick. No code MUST run in the page's main world.
 
 #### Scenario: Wheel reaches the position
 - GIVEN a scrollable list and a recorded scroll to y=900
@@ -140,6 +140,21 @@ A recorded scroll step MUST move the pointer over a point where the wheel reache
 - GIVEN a wheel that never changes the position
 - WHEN the step runs
 - THEN polling stops at its bound and `scrollTo` finishes the move
+
+#### Scenario: Element removed once the wheel reached the position
+- GIVEN a list that the page removes as soon as it reaches the recorded position, and a wheel that brings it there
+- WHEN the step runs
+- THEN the step counts as done without waiting for the element timeout, no failure is reported and the next step stays on its offset
+
+#### Scenario: Element gone before the position was reached
+- GIVEN a list that the page removes on its first scroll, before it reached the recorded position
+- WHEN the step runs
+- THEN the plain `scrollTo` fails the step as it does without a wheel, after the element timeout
+
+#### Scenario: Read-back of a removed element
+- GIVEN a list that the page removes after the exact `scrollTo` and before the read-back, in a recorded window
+- WHEN the step runs
+- THEN the read-back waits only its own short bound, and every later step stays within ±100 ms of its offset
 
 #### Scenario: Shadow root target
 - GIVEN a recorded scroll inside an open shadow root
