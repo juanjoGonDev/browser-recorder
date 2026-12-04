@@ -284,9 +284,9 @@ function createScrolling(context, { elementTimeoutMs }) {
     return new Error(description.split('\n')[0].replace(/^Error: /, ''));
   }
 
-  async function call(session, executionContextId, fn, args) {
+  async function call({ session, world }, fn, args) {
     const result = await session.send('Runtime.callFunctionOn', {
-      executionContextId,
+      executionContextId: world,
       functionDeclaration: fn.toString(),
       arguments: args.map((value) => ({ value })),
       returnByValue: true,
@@ -323,7 +323,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   async function probeElement(session, chain, probe) {
     const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
-    for (const world of worlds) await call(session, world, probe.arm, [type, ...probe.args]);
+    for (const world of worlds) await call({ session, world }, probe.arm, [type, ...probe.args]);
     let dispatchError = null;
     try {
       await chain[chain.length - 1].dispatchEvent(
@@ -335,12 +335,12 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call(session, world, probe.read, [type]));
+    for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
     if (dispatchError) throw dispatchError;
     return { type, worlds, states };
   }
 
-  async function scrollElement(session, chain, [left, top], lookupMs) {
+  async function scrollElement(session, chain, { position: [left, top], lookupMs }) {
     const { states } = await probeElement(session, chain, {
       arm: armScrollProbe,
       read: readScrollProbe,
@@ -366,11 +366,11 @@ function createScrolling(context, { elementTimeoutMs }) {
     }
   }
 
-  function scrollInWorld(page, chain, position, lookupMs) {
+  function scrollInWorld(page, chain, { position, lookupMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
-      if (chain.length > 0) return scrollElement(session, chain, position, lookupMs);
+      if (chain.length > 0) return scrollElement(session, chain, { position, lookupMs });
       const [world] = await worldsOf(session);
-      await call(session, world, scrollWindowInIsolatedWorld, position);
+      await call({ session, world }, scrollWindowInIsolatedWorld, position);
     });
   }
 
@@ -379,7 +379,7 @@ function createScrolling(context, { elementTimeoutMs }) {
     return withSession({ page, chain, lookupMs }, async (session) => {
       if (chain.length === 0) {
         const [world] = await worldsOf(session);
-        return call(session, world, readWindowPosition, []);
+        return call({ session, world }, readWindowPosition, []);
       }
       const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [], lookupMs });
       return states.find((state) => state.position)?.position ?? null;
@@ -387,7 +387,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   return {
-    scrollTo: (page, chain, position) => scrollInWorld(page, chain, position, strictLookupMs),
+    scrollTo: (page, chain, position) => scrollInWorld(page, chain, { position, lookupMs: strictLookupMs }),
     scrollWithin: scrollInWorld,
     positionOf: positionInWorld,
     withSession,
@@ -655,6 +655,21 @@ const EDGE_GUARD_PX = 2;
 const ARC_SAMPLES = 64;
 const PATH_DRAWS = 12;
 const DRAG_SLOWDOWN = 1.3;
+const CONTROL_ALONG_NEAR = [0.2, 0.4];
+const CONTROL_ALONG_FAR = [0.6, 0.8];
+const MIDDLE = 0.5;
+const MIDDLE_SPAN = 2;
+const BEZIER_ORDER = 3;
+const DRAW_TARGET_X = [0, 1];
+const DRAW_TARGET_Y = [10, 11];
+const DRAW_NEAR_ALONG = 2;
+const DRAW_NEAR_SPREAD = 3;
+const DRAW_FAR_ALONG = 4;
+const DRAW_FAR_SPREAD = 5;
+const DRAW_JITTER = 7;
+const DRAW_ORIGIN_X = 8;
+const DRAW_ORIGIN_Y = 9;
+const DRAW_OVERSHOOT = 6;
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -704,21 +719,22 @@ function innerRegion(box, visible) {
 // the middle, never on the border of the region, and x and y independent.
 function innerPoint(region, xDraws, yDraws) {
   return {
-    x: region.x + region.width * ((xDraws[0] + xDraws[1]) / 2),
-    y: region.y + region.height * ((yDraws[0] + yDraws[1]) / 2),
+    x: region.x + region.width * ((xDraws[0] + xDraws[1]) / MIDDLE_SPAN),
+    y: region.y + region.height * ((yDraws[0] + yDraws[1]) / MIDDLE_SPAN),
   };
+}
+
+function exitOnAxis(from, step, { low, size }) {
+  if (step > 0) return (low + size - from) / step;
+  if (step < 0) return (low - from) / step;
+  return Infinity;
 }
 
 // How far a ray from a point inside a box goes before it leaves the box.
 function rayExit(origin, direction, box) {
-  const reach = (from, step, low, size) => {
-    if (step > 0) return (low + size - from) / step;
-    if (step < 0) return (low - from) / step;
-    return Infinity;
-  };
   return Math.min(
-    reach(origin.x, direction.x, box.x, box.width),
-    reach(origin.y, direction.y, box.y, box.height),
+    exitOnAxis(origin.x, direction.x, { low: box.x, size: box.width }),
+    exitOnAxis(origin.y, direction.y, { low: box.y, size: box.height }),
   );
 }
 
@@ -741,11 +757,11 @@ function entryPoint(start, target, box) {
   return { x: target.x + direction.x * reach, y: target.y + direction.y * reach };
 }
 
-function controlPoint(from, to, along, spreadDraw) {
+function controlPoint(from, to, { along, spreadDraw }) {
   const length = distanceBetween(from, to);
   const sideways = unitFrom(from, to) ?? { x: 0, y: 0 };
-  const sign = spreadDraw < 0.5 ? -1 : 1;
-  const share = lerp(CONTROL_SPREAD_MIN_SHARE, 1, Math.abs(2 * spreadDraw - 1));
+  const sign = spreadDraw < MIDDLE ? -1 : 1;
+  const share = lerp(CONTROL_SPREAD_MIN_SHARE, 1, Math.abs(MIDDLE_SPAN * spreadDraw - 1));
   const offset = sign * share * Math.min(CONTROL_SPREAD_RATIO * length, CONTROL_SPREAD_MAX_PX);
   return {
     x: lerp(from.x, to.x, along) - sideways.y * offset,
@@ -756,17 +772,23 @@ function controlPoint(from, to, along, spreadDraw) {
 function bezierAt(points, t) {
   const [a, b, c, d] = points;
   const mix = (axis) =>
-    Math.pow(1 - t, 3) * a[axis] +
-    3 * Math.pow(1 - t, 2) * t * b[axis] +
-    3 * (1 - t) * t * t * c[axis] +
+    Math.pow(1 - t, BEZIER_ORDER) * a[axis] +
+    BEZIER_ORDER * Math.pow(1 - t, 2) * t * b[axis] +
+    BEZIER_ORDER * (1 - t) * t * t * c[axis] +
     t * t * t * d[axis];
   return { x: mix('x'), y: mix('y') };
 }
 
 // The curve from the start to the entry, then the straight stretch to the end.
-function routeOf(start, entry, end, draws) {
-  const control1 = controlPoint(start, entry, lerp(0.2, 0.4, draws[2]), draws[3]);
-  const control2 = controlPoint(start, entry, lerp(0.6, 0.8, draws[4]), draws[5]);
+function routeOf({ start, entry, end }, draws) {
+  const control1 = controlPoint(start, entry, {
+    along: lerp(CONTROL_ALONG_NEAR[0], CONTROL_ALONG_NEAR[1], draws[DRAW_NEAR_ALONG]),
+    spreadDraw: draws[DRAW_NEAR_SPREAD],
+  });
+  const control2 = controlPoint(start, entry, {
+    along: lerp(CONTROL_ALONG_FAR[0], CONTROL_ALONG_FAR[1], draws[DRAW_FAR_ALONG]),
+    spreadDraw: draws[DRAW_FAR_SPREAD],
+  });
   const route = [];
   for (let sample = 0; sample <= ARC_SAMPLES; sample += 1) {
     route.push(bezierAt([start, control1, control2, entry], sample / ARC_SAMPLES));
@@ -801,12 +823,12 @@ function sampleRoute(route, count) {
 
 // Long moves may run past the target and come back, but only as far as the
 // inner region allows: the turn happens over the target.
-function overshootEnd(start, target, region, draws, isAllowed) {
+function overshootEnd({ start, target, region }, draws, isAllowed) {
   const direction = unitFrom(start, target);
   const reach = distanceBetween(start, target);
-  const isChosen = isAllowed && reach >= OVERSHOOT_MIN_DISTANCE_PX && draws[6] < OVERSHOOT_CHANCE;
+  const isChosen = isAllowed && reach >= OVERSHOOT_MIN_DISTANCE_PX && draws[DRAW_OVERSHOOT] < OVERSHOOT_CHANCE;
   if (!isChosen || direction === null) return null;
-  const ratio = lerp(OVERSHOOT_RATIO_MIN, OVERSHOOT_RATIO_MAX, draws[6] / OVERSHOOT_CHANCE);
+  const ratio = lerp(OVERSHOOT_RATIO_MIN, OVERSHOOT_RATIO_MAX, draws[DRAW_OVERSHOOT] / OVERSHOOT_CHANCE);
   const length = Math.min(ratio * reach, rayExit(target, direction, region));
   if (length < OVERSHOOT_MIN_PX) return null;
   return { x: target.x + direction.x * length, y: target.y + direction.y * length };
@@ -823,11 +845,11 @@ function correctionMoves(from, to) {
 }
 
 // Fitts's law: a farther or smaller target takes longer, with a little jitter.
-function naturalDuration(distance, box, slowdown, jitterDraw) {
+function naturalDuration({ distance, box, slowdown }, jitterDraw) {
   const width = Math.max(Math.min(box.width, box.height), 1);
   const bits = Math.log2(1 + distance / width);
   const base = clamp(MOVE_BASE_MS + MOVE_MS_PER_BIT * bits, MOVE_MIN_MS, MOVE_MAX_MS);
-  return base * (1 + MOVE_JITTER * (2 * jitterDraw - 1)) * slowdown;
+  return base * (1 + MOVE_JITTER * (MIDDLE_SPAN * jitterDraw - 1)) * slowdown;
 }
 
 // A fixed number of draws whatever the geometry, so one plan never shifts
@@ -837,20 +859,20 @@ function planPath({ start, box, visible, canOvershoot, slowdown }, random) {
   const region = innerRegion(box, visible);
   if (region === null) return null;
   const origin = start ?? {
-    x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[8]),
-    y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[9]),
+    x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[DRAW_ORIGIN_X]),
+    y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[DRAW_ORIGIN_Y]),
   };
-  const target = innerPoint(region, [draws[0], draws[1]], [draws[10], draws[11]]);
+  const target = innerPoint(region, DRAW_TARGET_X.map((at) => draws[at]), DRAW_TARGET_Y.map((at) => draws[at]));
   const entry = entryPoint(origin, target, box);
-  const turn = overshootEnd(origin, target, region, draws, canOvershoot);
+  const turn = overshootEnd({ start: origin, target, region }, draws, canOvershoot);
   const reach = distanceBetween(origin, target);
   const steps = reach === 0 ? 1 : pathSteps(reach);
-  const route = routeOf(origin, entry, turn ?? target, draws);
+  const route = routeOf({ start: origin, entry, end: turn ?? target }, draws);
   const approach = reach === 0 ? [target] : sampleRoute(route, steps);
   const moves = (turn === null ? approach : [...approach, ...correctionMoves(turn, target)]).map(
     (move) => clampToVisible(move, visible),
   );
-  const durationMs = naturalDuration(reach, box, slowdown, draws[7]);
+  const durationMs = naturalDuration({ distance: reach, box, slowdown }, draws[DRAW_JITTER]);
   return { start: origin, target, entry, moves, durationMs, stepMs: durationMs / moves.length };
 }
 
@@ -1391,7 +1413,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 }
 
 function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
-  const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
+  const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent and
   // where the settle saw the element last. A lead that was cut short keeps
   // writing into its own record, so its late findings reach no other scroll.
@@ -1409,8 +1431,8 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
-      await call(session, world, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
+      await call({ session, world }, armWheelProbe, [type, settings]);
+      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
     }
     const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
@@ -1418,10 +1440,10 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   }
 
   async function release(session, probe) {
-    for (const world of probe.worlds) await call(session, world, releaseWheelProbe, [probe.type]).catch(() => {});
+    for (const world of probe.worlds) await call({ session, world }, releaseWheelProbe, [probe.type]).catch(() => {});
   }
 
-  const positionOf = (session, probe) => guard(call(session, probe.world, readWheelPosition, [probe.type]));
+  const positionOf = (session, probe) => guard(call({ session, world: probe.world }, readWheelPosition, [probe.type]));
 
   // The box the probe's fractions are measured against, in main-frame
   // coordinates: the visible area for the page, the element's box otherwise.
@@ -1435,7 +1457,7 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks(page, session, probe, { plan, deadline, own }) {
+  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
     let due = now();
     const start = await positionOf(session, probe);
     let seen = start;
@@ -1498,7 +1520,7 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
   }
 
-  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline, own }) {
+  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
     const reach = reachableGoal(goal, probe.state.max);
@@ -1521,17 +1543,17 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks(page, session, probe, { plan: fitted, deadline: ticksEnd, own });
+    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
     own.settledAt = await settle(session, probe, { deadline, expected });
   }
 
   // The probe is released on every path once armed, also when the target has
   // no clear point for the wheel: it may already watch the element's scrolls.
-  async function inSession(page, chain, session, options) {
+  async function inSession({ page, chain }, session, options) {
     const probe = await armTarget(session, chain, options.lookupMs);
     if (probe === null) return;
     try {
-      if (probe.state.fractions.length > 0) await wheelOn(page, chain, session, probe, options);
+      if (probe.state.fractions.length > 0) await wheelOn({ page, chain, session, probe }, options);
     } finally {
       await release(session, probe);
     }
@@ -1552,12 +1574,12 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   // In a recorded window the whole lead, the release of the probe and the detach
   // of the session included, ends by the deadline plus the end margin, which is
   // the step's own offset: a page with long tasks makes each call wait.
-  async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+  async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
-    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs, own });
+    const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
     const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
       await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
@@ -1581,13 +1603,13 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   // position, it is redundant, and an element the page removed in response to
   // the scroll counts as done: answers false then. An element that was not
   // there yet keeps the strict failure of the plain scrollTo.
-  async function applyExact(page, chain, position, wasReached) {
+  async function applyExact(page, chain, { position, wasReached }) {
     if (!wasReached) {
       await guard(scrolling.scrollTo(page, chain, position));
       return true;
     }
     try {
-      await guard(scrolling.scrollWithin(page, chain, position, readBackLookupMs));
+      await guard(scrolling.scrollWithin(page, chain, { position, lookupMs: readBackLookupMs }));
       return true;
     } catch (error) {
       if (isFailed()) throw error;
@@ -1603,11 +1625,11 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     const { hasTicked: didTick, settledAt } = outcome;
     const wasReached = isSame(settledAt, position);
     outcome = freshOutcome();
-    const isThere = await applyExact(page, chain, position, wasReached);
+    const isThere = await applyExact(page, chain, { position, wasReached });
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
     const landed = await readBack(page, chain);
-    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, position, true);
+    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, { position, wasReached: true });
   }
 
   return { lead, finish };
@@ -1675,7 +1697,7 @@ function createInput(settings) {
 
   // The button goes down on the source and comes up on the drop, whatever
   // happens in between. Both ends keep the strict actionability of the hover.
-  async function carryDrag(helpers, source, target, { position, deadline }) {
+  async function carryDrag(helpers, { source, target }, { position, deadline }) {
     const page = source.page();
     await guard(source.hover({ position }));
     helpers.armOnce();
@@ -1706,7 +1728,7 @@ function createInput(settings) {
         // The carry ends before the next step, which the offsets bound.
         const isBounded = !timing.isHuman && nextOffsetMs !== null;
         const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
-        await carryDrag(helpers, source, target, { position, deadline });
+        await carryDrag(helpers, { source, target }, { position, deadline });
       },
     });
   }
@@ -1730,7 +1752,7 @@ function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, position, { random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);

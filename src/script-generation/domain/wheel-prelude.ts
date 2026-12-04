@@ -7,7 +7,7 @@
 // inside a string, like the rest of the prelude: no backticks and no
 // dollar-brace. Needs the input budget, wheel plan and wheel probe preludes.
 export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
-  const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
+  const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent and
   // where the settle saw the element last. A lead that was cut short keeps
   // writing into its own record, so its late findings reach no other scroll.
@@ -25,8 +25,8 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
-      await call(session, world, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
+      await call({ session, world }, armWheelProbe, [type, settings]);
+      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
     }
     const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
@@ -34,10 +34,10 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   }
 
   async function release(session, probe) {
-    for (const world of probe.worlds) await call(session, world, releaseWheelProbe, [probe.type]).catch(() => {});
+    for (const world of probe.worlds) await call({ session, world }, releaseWheelProbe, [probe.type]).catch(() => {});
   }
 
-  const positionOf = (session, probe) => guard(call(session, probe.world, readWheelPosition, [probe.type]));
+  const positionOf = (session, probe) => guard(call({ session, world: probe.world }, readWheelPosition, [probe.type]));
 
   // The box the probe's fractions are measured against, in main-frame
   // coordinates: the visible area for the page, the element's box otherwise.
@@ -51,7 +51,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks(page, session, probe, { plan, deadline, own }) {
+  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
     let due = now();
     const start = await positionOf(session, probe);
     let seen = start;
@@ -114,7 +114,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
   }
 
-  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline, own }) {
+  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
     const reach = reachableGoal(goal, probe.state.max);
@@ -137,17 +137,17 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks(page, session, probe, { plan: fitted, deadline: ticksEnd, own });
+    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
     own.settledAt = await settle(session, probe, { deadline, expected });
   }
 
   // The probe is released on every path once armed, also when the target has
   // no clear point for the wheel: it may already watch the element's scrolls.
-  async function inSession(page, chain, session, options) {
+  async function inSession({ page, chain }, session, options) {
     const probe = await armTarget(session, chain, options.lookupMs);
     if (probe === null) return;
     try {
-      if (probe.state.fractions.length > 0) await wheelOn(page, chain, session, probe, options);
+      if (probe.state.fractions.length > 0) await wheelOn({ page, chain, session, probe }, options);
     } finally {
       await release(session, probe);
     }
@@ -168,12 +168,12 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // In a recorded window the whole lead, the release of the probe and the detach
   // of the session included, ends by the deadline plus the end margin, which is
   // the step's own offset: a page with long tasks makes each call wait.
-  async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+  async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
-    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs, own });
+    const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
     const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
       await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
@@ -197,13 +197,13 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // position, it is redundant, and an element the page removed in response to
   // the scroll counts as done: answers false then. An element that was not
   // there yet keeps the strict failure of the plain scrollTo.
-  async function applyExact(page, chain, position, wasReached) {
+  async function applyExact(page, chain, { position, wasReached }) {
     if (!wasReached) {
       await guard(scrolling.scrollTo(page, chain, position));
       return true;
     }
     try {
-      await guard(scrolling.scrollWithin(page, chain, position, readBackLookupMs));
+      await guard(scrolling.scrollWithin(page, chain, { position, lookupMs: readBackLookupMs }));
       return true;
     } catch (error) {
       if (isFailed()) throw error;
@@ -219,11 +219,11 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const { hasTicked: didTick, settledAt } = outcome;
     const wasReached = isSame(settledAt, position);
     outcome = freshOutcome();
-    const isThere = await applyExact(page, chain, position, wasReached);
+    const isThere = await applyExact(page, chain, { position, wasReached });
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
     const landed = await readBack(page, chain);
-    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, position, true);
+    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, { position, wasReached: true });
   }
 
   return { lead, finish };

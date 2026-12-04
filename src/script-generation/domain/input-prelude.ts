@@ -69,7 +69,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
 
   // The button goes down on the source and comes up on the drop, whatever
   // happens in between. Both ends keep the strict actionability of the hover.
-  async function carryDrag(helpers, source, target, { position, deadline }) {
+  async function carryDrag(helpers, { source, target }, { position, deadline }) {
     const page = source.page();
     await guard(source.hover({ position }));
     helpers.armOnce();
@@ -100,7 +100,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
         // The carry ends before the next step, which the offsets bound.
         const isBounded = !timing.isHuman && nextOffsetMs !== null;
         const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
-        await carryDrag(helpers, source, target, { position, deadline });
+        await carryDrag(helpers, { source, target }, { position, deadline });
       },
     });
   }
@@ -124,7 +124,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, position, { random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);

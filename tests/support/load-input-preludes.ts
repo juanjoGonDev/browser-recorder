@@ -438,8 +438,7 @@ export interface WheelSettings {
     readonly worldsOf: (session: unknown) => Promise<number[]>;
     readonly callInWorld: (
       ...call: [
-        session: unknown,
-        world: number,
+        where: { session: unknown; world: number },
         fn: (...args: never[]) => unknown,
         args: readonly unknown[],
       ]
@@ -453,8 +452,10 @@ export interface WheelSettings {
       ...call: [
         page: WheelPage,
         chain: readonly unknown[],
-        position: readonly [number, number],
-        lookupMs: () => number,
+        options: {
+          position: readonly [number, number];
+          lookupMs: () => number;
+        },
       ]
     ) => Promise<void>;
     readonly positionOf: (
@@ -493,8 +494,8 @@ export interface Wheeling {
     ...call: [
       page: WheelPage,
       chain: readonly unknown[],
-      position: readonly [number, number],
       options: {
+        readonly goal: readonly [number, number];
         readonly random: Random;
         readonly approachRandom: Random;
         readonly deadline: number | null;

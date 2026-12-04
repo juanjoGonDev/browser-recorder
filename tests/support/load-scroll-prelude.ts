@@ -44,8 +44,7 @@ export interface Scrolling {
   readonly worldsOf: (session: FakeScrollSession) => Promise<number[]>;
   readonly callInWorld: (
     ...call: [
-      session: FakeScrollSession,
-      world: number,
+      where: { session: FakeScrollSession; world: number },
       fn: (...args: never[]) => unknown,
       args: readonly unknown[],
     ]
@@ -59,8 +58,10 @@ export interface Scrolling {
     ...call: [
       page: unknown,
       chain: readonly unknown[],
-      position: readonly [number, number],
-      lookupMs: () => number,
+      options: {
+        position: readonly [number, number];
+        lookupMs: () => number;
+      },
     ]
   ) => Promise<void>;
   readonly positionOf: (

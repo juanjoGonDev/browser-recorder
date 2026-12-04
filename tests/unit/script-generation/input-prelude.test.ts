@@ -127,11 +127,11 @@ function rig(options: RigOptions = {}) {
   };
   const wheeling = {
     lead: (
-      ...call: [unknown, unknown, unknown, { deadline: number | null }]
+      ...call: [unknown, unknown, { deadline: number | null; goal: unknown }]
     ) => {
-      const [, , position, leadOptions] = call;
+      const [, , leadOptions] = call;
       log.push(
-        `wheel.lead:${String(leadOptions.deadline)}:${JSON.stringify(position)}`,
+        `wheel.lead:${String(leadOptions.deadline)}:${JSON.stringify(leadOptions.goal)}`,
       );
       return Promise.resolve();
     },

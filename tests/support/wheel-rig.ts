@@ -204,7 +204,7 @@ export function rig(options: RigOptions = {}): WheelRig {
         });
       },
       worldsOf: () => Promise.resolve([7]),
-      callInWorld: async (_session, world, fn) => {
+      callInWorld: async ({ world }, fn) => {
         log.push(`${fn.name}@${String(world)}`);
         throwIf(fn.name);
         if (fn.name === 'readWheelProbe') {
@@ -232,7 +232,7 @@ export function rig(options: RigOptions = {}): WheelRig {
         return applyScroll(chain, target);
       },
       scrollWithin: async (...call) => {
-        const [, chain, target, lookupMs] = call;
+        const [, chain, { position: target, lookupMs }] = call;
         log.push('scrollWithin');
         lookups.push({ call: 'scrollWithin', ms: lookupMs() });
         if (options.isElementGone !== true) return applyScroll(chain, target);
@@ -300,7 +300,8 @@ export function rig(options: RigOptions = {}): WheelRig {
       goal: readonly [number, number] = GOAL,
       deadline: number | null = null,
     ) => {
-      const led = wheeling.lead(page, chain, goal, {
+      const led = wheeling.lead(page, chain, {
+        goal,
         random: seededRandom(3),
         approachRandom: seededRandom(4),
         deadline,
