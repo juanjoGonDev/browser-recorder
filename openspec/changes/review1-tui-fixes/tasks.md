@@ -14,3 +14,11 @@
 - [ ] D10 Correct the password and suggested-label claims.
 - [ ] D11 Correct the input-timing constant wording.
 - [ ] D13 Record the version decision (no `package.json` change).
+
+## Notes
+
+- D5: the import forms are fixed and pinned at 80x10. The new recording form
+  with a certificate, a profile note and an expired warning still overflows on
+  very short terminals; that overflow predates the vault and is left as is.
+- D10: docs corrected, code unchanged (see proposal).
+- D13: no `package.json` change; owner decision pending.

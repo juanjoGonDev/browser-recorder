@@ -96,17 +96,19 @@ every cross-origin hop of a login chain stays its own step.
 
 ### Keys
 
-| Where             | Keys                                                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere        | `Ctrl+C` saves a live recording and quits                                                                                                          |
-| Menus and lists   | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
-| New recording     | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser or profile, `Enter` start, `Esc` back, `Ctrl+U` clear                      |
-| Recording         | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
-| Recording dialogs | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
-| Library           | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
-| Certificates      | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
-| Timeline          | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
-| Replay            | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
+| Where                                   | Keys                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                          |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear         |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                    |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                  |
+| Recording                               | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
 
 `NO_COLOR` turns colors off.
 
@@ -211,8 +213,11 @@ events and opens no window.
 The tuning constants live in the generated runtime
 (`src/script-generation/domain/`): `MOVE_MIN_MS` and `MOVE_MAX_MS` (pointer
 duration), `OVERSHOOT_MIN_DISTANCE_PX` (shortest move that may overshoot),
-`WHEEL_NOTCH_PX` and `WHEEL_MAX_TICKS` (wheel tick size and count),
-`KEY_MIN_MS` (shortest key gap before the burst speed-up, so the real floor is 30 ms), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
+`WHEEL_NOTCH_PX` and `WHEEL_MAX_TICKS` (minimum wheel tick size, which grows on
+long scrolls, and maximum tick count),
+`KEY_MIN_MS` (shortest key gap before the burst speed-up, so the floor is 30 ms
+for a plan that is not compressed; recorded mode compresses a plan to fit the
+recorded window and can go lower), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
 the motion is skipped) and `LEAD_END_MARGIN_MS` (how long before the offset the
 motion ends).
 
@@ -238,11 +243,13 @@ Import has two steps so a wrong password never costs you a label:
 
 | Step | You see                                                                                     | Failures stay here                                                                                |
 | ---- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 1    | Path and password (the password is masked and cleared as soon as you press `Enter`).        | Wrong password, not a certificate, unsupported encryption, missing or unreadable file, duplicate. |
+| 1    | Path and password (the password is masked and cleared as soon as the file is inspected).    | Wrong password, not a certificate, unsupported encryption, missing or unreadable file, duplicate. |
 | 2    | The common name, the expiry and the status, read-only, and a label suggested from the name. | A label that is empty, too long or already taken.                                                 |
 
 `Esc` at either step throws the pending import away. The suggested label is
-built from the given name and surname, never from a national identity number.
+built from the given name and surname when the certificate has them, otherwise
+from the common name or the organization, never from a national identity
+number.
 You can rename a certificate at any time with `r`, whatever its status.
 Deleting one asks first and says how many recordings use it.
 
@@ -344,7 +351,7 @@ defaults).
 | The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder named in the message and import again.     |
 | The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.       |
 | The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                 |
-| Recording with a certificate is refused while DEBUG is set...                   | Unset `DEBUG` and start browser-recorder again.                             |
+| Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.           |
 
 Running an assigned `script.mjs` by hand: it waits for the certificate on its
 standard input and refuses to start without it (the message is
@@ -370,8 +377,9 @@ shows a warning that names the missing browser.
 
 To move a saved recording to another browser or profile, select it in the
 library and press `b`. The same browser and profile fields as the new recording
-form appear, preselected on the current choice (on the first option, the bundled
-Chromium, when that browser is no longer detected); `Left` / `Right` change a field, `Enter` saves
+form appear, preselected on the current choice (when that browser is no longer detected, on
+the first option: the bundled Chromium, or the first installed browser when the
+bundled install failed); `Left` / `Right` change a field, `Enter` saves
 and `Esc` cancels. Only the browser, the profile mode and the profile change:
 the name, the start URL and the steps stay as recorded. The browser is changed in
 the terminal UI only, there is no command line option for it.
