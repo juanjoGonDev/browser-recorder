@@ -12,6 +12,7 @@ const SAME_URL = 'https://a.test/x';
 
 const idle: NavigationHistory = {
   lastActionAtMs: null,
+  lastPageActionAtMs: null,
   lastNavigationAtMs: null,
   currentUrl: SAME_URL,
   previousEntryIndex: 3,
@@ -95,6 +96,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
         ...idle,
         lastNavigationAtMs: 8_800,
         lastActionAtMs: 8_900,
+        lastPageActionAtMs: 8_900,
       };
       const input = navigation({ nowMs: 10_000 });
       expect(classifyNavigation(input, history)).toEqual([
@@ -202,7 +204,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
       const history = {
         ...idle,
         lastNavigationAtMs: 1_000,
-        lastActionAtMs: 2_000,
+        lastPageActionAtMs: 2_000,
       };
       const input = navigation({ isPageInitiated: true });
       expect(classifyNavigation(input, history)).toEqual([
@@ -235,6 +237,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
         ...idle,
         lastNavigationAtMs: 8_000,
         lastActionAtMs: 8_500,
+        lastPageActionAtMs: 8_500,
       };
       expect(classifyNavigation(input, history)).toEqual([
         { kind: 'wait-for-url', url: SAME_URL },
@@ -246,6 +249,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
         ...idle,
         lastNavigationAtMs: 9_000,
         lastActionAtMs: 8_500,
+        lastPageActionAtMs: 8_500,
       };
       expect(classifyNavigation(reload, history)).toEqual([]);
     });
@@ -338,7 +342,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
       const history = {
         ...idle,
         lastNavigationAtMs: 5_000,
-        lastActionAtMs: 5_000,
+        lastPageActionAtMs: 5_000,
       };
       expect(classifyNavigation(flaggedReload, history)).toEqual([]);
     });
@@ -347,7 +351,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
       const history = {
         ...idle,
         lastNavigationAtMs: 5_000,
-        lastActionAtMs: 5_001,
+        lastPageActionAtMs: 5_001,
       };
       expect(classifyNavigation(flaggedReload, history)).toEqual(
         waitForSameUrl,
@@ -355,10 +359,20 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
     });
 
     it('counts any action when the page has no previous navigation', () => {
-      const history = { ...idle, lastActionAtMs: 0 };
+      const history = { ...idle, lastPageActionAtMs: 0 };
       expect(classifyNavigation(flaggedReload, history)).toEqual(
         waitForSameUrl,
       );
+    });
+
+    it('ignores an action on another page', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 5_000,
+        lastActionAtMs: 9_700,
+        lastPageActionAtMs: null,
+      };
+      expect(classifyNavigation(flaggedReload, history)).toEqual([]);
     });
 
     it('counts nothing when the user never acted', () => {
@@ -371,7 +385,7 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
       const history = {
         ...idle,
         lastNavigationAtMs: 9_000,
-        lastActionAtMs: 9_000,
+        lastPageActionAtMs: 9_000,
       };
       const input = navigation({ url: 'https://a.test/y' });
       expect(classifyNavigation(input, history)).toEqual([

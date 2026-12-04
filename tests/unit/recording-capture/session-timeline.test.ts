@@ -217,6 +217,38 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
     });
   });
 
+  describe('a self-reload and actions in other tabs', () => {
+    const selfReload = {
+      navigationType: 'reload',
+      isPageInitiated: true,
+    } as const;
+
+    it('drops the self-reload of a page when only another tab was acted on', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://dash.test/'),
+        pageOpenedSignal(3000, 'page2', 'https://other.test/'),
+        domSignal(60_700, clickPayload(), { pageId: 'page2' }),
+        navigationSignal(61_000, 'https://dash.test/', selfReload),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'page-opened', 'click']);
+    });
+
+    it('still waits for the URL when the same page was acted on', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://dash.test/'),
+        pageOpenedSignal(3000, 'page2', 'https://other.test/'),
+        domSignal(60_700, clickPayload(), { pageId: 'page1' }),
+        navigationSignal(61_000, 'https://dash.test/', selfReload),
+      ]);
+      expect(kinds(timeline)).toEqual([
+        'goto',
+        'page-opened',
+        'click',
+        'wait-for-url',
+      ]);
+    });
+  });
+
   describe('pages', () => {
     it('records a tab opened by an action with its opener', () => {
       const timeline = run([
