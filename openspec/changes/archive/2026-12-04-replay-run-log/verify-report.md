@@ -349,3 +349,14 @@ PASS WITH WARNINGS
 - All 9 previously surviving mutants are killed by the new tests, and so are the new C2, C3 and W6 mutants.
 - The 599b7aa fix is correct and shows an F5 block with its support ID whole at 80 columns. Its wrap is unbounded and covers multi-line engine errors (W1).
 - Gates: the second `pnpm quality`, `pnpm test:coverage` and `pnpm build` exit 0. The first `pnpm quality` failed once on a load-sensitive test outside the remediation; an isolated re-run of it passed.
+
+## Post-verify remediation
+
+The verdict above (PASS WITH WARNINGS, 0 CRITICAL) was followed by four commits that address the warnings and suggestions. They were not re-verified by a new run; the gates recorded above are the last gate evidence.
+
+- `7bb0b4d` caps the replay failure to its first line and a few rows (W1; `src/tui/render/failure-lines.ts`).
+- `64ca1b5` pins the replay step rows, bounds the screenshot wait and drops a vacuous check (W3, S1, S2).
+- `6a4c253` closes the re-verify findings in the docs (`SECURITY.md`, design, tasks, apply-progress).
+- `4663fce` corrects the pure rendering note in the apply progress.
+
+S6 and S7 are notes about the remote and CI and are not code changes.
