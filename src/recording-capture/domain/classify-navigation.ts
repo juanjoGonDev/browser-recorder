@@ -97,7 +97,7 @@ function documentSteps(
 /**
  * The page started this navigation itself: a different URL is a hop to wait
  * for at any delay; the same URL (a reload) only matters when the user acted
- * since the page loaded, because only then did the action cause it.
+ * since the page's previous navigation, because only then did the action cause it.
  */
 function pageInitiatedSteps(
   input: NavigationInput,

@@ -58,7 +58,7 @@ Late page-initiated hops are `wait-for-url`. Replay arms the navigation log on e
 readonly isPageInitiated: boolean;
 ```
 
-Order: history moves unchanged; page-initiated `navigate`/`reload` gives `[wait-for-url url]` when `url !== currentUrl` or acted since, else `[]`; otherwise today's rules.
+Order: history moves unchanged; page-initiated `navigate`/`reload` gives `[wait-for-url url]` when `url` differs from `currentUrl` (a `navigate` only) or the user acted since the page's previous navigation, else `[]`; a page-initiated `reload` counts as the same URL even when it lands elsewhere, so it needs the action; otherwise today's rules.
 
 ## Testing Strategy
 

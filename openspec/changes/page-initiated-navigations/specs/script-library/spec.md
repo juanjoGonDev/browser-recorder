@@ -11,10 +11,10 @@ The origins derived from a saved recording MUST include the https origin of ever
 - WHEN origins are derived from the saved recording
 - THEN the result is `https://sede.test`, `https://pasarela.clave.test`, `https://pasarela-ident.clave.test`, in that order
 
-#### Scenario: Hop that never became a step
-- GIVEN an intermediate hop on a host that the final step's URL does not mention
+#### Scenario: Cross-origin hop stays its own step
+- GIVEN an intermediate hop on a host that the final step's URL does not mention, committed as its own `wait-for-url` step, and an `http:` hop in the same chain
 - WHEN origins are derived
-- THEN that host's origin is still present, and a non-https hop in the same chain is ignored
+- THEN that host's origin is still present and the non-https hop is ignored; a server 302 hop that never committed has no step and no origin
 
 #### Scenario: Recordings without hop data
 - GIVEN a recording saved before this change, with only `goto` and `wait-for-url` URLs

@@ -132,8 +132,8 @@ Needs P1. `[P]` with P2 to P4.
 - [x] 10.3 R3 (S7) `hasActedSince` edge tests: equal timestamps, no previous navigation, no action history; confirmed by mutation.
 - [x] 10.4 R4 (S8) Remove the unreachable guard in `coalesce-events.ts` `isSameOriginWait`; commit `refactor:`.
 - [x] 10.5 R5 (W3) Spec delta `script-generation` (ADDED "Only navigating actions arm the navigation log"), design note, RED test, GREEN fix; commit `fix:`.
-- [ ] 10.6 R6 (docs) README time-window fallback and wording, spec scenario rename, design reload sentence, apply-progress corrections; commit `docs:`.
-- [ ] 10.7 Final gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+- [x] 10.6 R6 (docs) README time-window fallback and wording, spec scenario rename, design reload sentence, apply-progress corrections; commit `docs:`.
+- [x] 10.7 Final gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
 
 ## Dependency summary
 

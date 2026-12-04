@@ -20,7 +20,13 @@ describe('README.md navigation capture', () => {
 
   it('records a page-initiated reload or same URL only after an action', () => {
     expect(readme).toMatch(
-      /page-initiated reload or navigation to the same URL[^.]*only when you acted since the page loaded/iu,
+      /page-initiated reload or navigation to the same URL[^.]*only when you acted since the page's previous navigation/iu,
+    );
+  });
+
+  it('describes the time-window fallback for a page that gives no signal', () => {
+    expect(readme).toMatch(
+      /page gives no signal[^.]*within 1 s of an action or 1\.5 s of a redirect[^.]*`wait-for-url`/iu,
     );
   });
 

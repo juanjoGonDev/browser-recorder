@@ -86,8 +86,11 @@ Navigations are recorded by who started them. A navigation the page itself
 starts (a link, a form, a script, an automatic redirect) is a `wait-for-url`
 step however long after the previous step it happens. A page-initiated reload
 or navigation to the same URL is a `wait-for-url` step only when you acted since
-the page loaded, and is not recorded otherwise. A navigation the browser starts
-(typed URL, `goto`, reload from the browser) stays a `goto` or `reload` step.
+the page's previous navigation, and is not recorded otherwise. A navigation the
+browser starts (typed URL, `goto`, reload from the browser) stays a `goto` or
+`reload` step. When the page gives no signal about who started a navigation,
+time decides: a navigation within 1 s of an action or 1.5 s of a redirect
+without a new action is a `wait-for-url` step, and any other is a `goto`.
 Consecutive `wait-for-url` steps on one page merge only within one origin, so
 every cross-origin hop of a login chain stays its own step.
 

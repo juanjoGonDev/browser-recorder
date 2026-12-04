@@ -1,6 +1,6 @@
 # Apply progress: page-initiated-navigations
 
-Mode: Strict TDD. Delivery: single PR (#22), commit group per phase. All 9 phases, 47 of 47 tasks done.
+Mode: Strict TDD. Delivery: single PR (#22), commit group per phase. Phases 0-9 plus Phase 10 (verify remediation): 45 of 45 tasks done (38 before Phase 10, which added 7; the earlier "47 of 47" was a miscount).
 
 ## Commits
 
@@ -14,7 +14,14 @@ Mode: Strict TDD. Delivery: single PR (#22), commit group per phase. All 9 phase
 | P5 | eb80f4c | feat: merge wait-for-url steps only within one origin |
 | P6 | 9805364 | test: cover page-initiated navigations in a headless browser |
 | P7 | 07682b0 | docs: describe page-initiated navigation capture |
-| P8-P9 | see git log | docs: reconcile page-initiated specs with the design |
+| P8-P9 | 5980c72 | docs: reconcile page-initiated specs with the design |
+| P10 R1-R3 | 6e9bac6 | test: tighten page-initiated navigation tests after verify |
+| P10 R4 | 243e34e | refactor: drop an unreachable guard in the wait coalescing |
+| P10 R5 | f3ac749 | fix: keep scroll and hover from re-arming the navigation log |
+| P10 R6 | see git log | docs: close the verify findings of page-initiated navigations |
+
+Note: commit 6c76531 (P3) is typed `feat:` but contains only tests, because the wiring already
+landed in P1 and P2. The history is pushed, so it stays as is.
 
 ## Spike (P0)
 
@@ -40,6 +47,26 @@ so page-defined `window` helpers are not reachable; the callbacks are self-conta
 | 6.1-6.3 | tests/integration/recording-capture/page-initiated-navigation.test.ts | Integration | 3 failed when the pairing was forced false | 7 passed | six scenarios | none |
 | 7.1 | tests/unit/repository/navigation-docs.test.ts | Unit | 4 failed | 4 passed (364 repository tests) | 4 phrases | none |
 
+Safety Net note (W2): only P1 ran the full suite before changing code. P3 has no failing RED
+because the wiring landed in P1 and became active in P2, so its tests are characterization tests
+protected by mutation (flag hard-coded false, window not updated). P6 RED came from forcing the
+pairing to false, not from a missing implementation.
+
+## Phase 10: verify remediation
+
+| Task | Test file | RED | GREEN | Notes |
+|------|-----------|-----|-------|-------|
+| R1 (C1) | page-initiated-navigation.test.ts | N/A (deletion) | suite green | removed the env-variable assertion |
+| R2 (W1) | classify-navigation.test.ts | mutation: flag applied to push/replace failed 3 tests | 46 passed | flagged push/replace to another URL stays `goto` |
+| R3 (S7) | classify-navigation.test.ts | mutations `>=`, null-action guard, null-navigation guard each failed a test (the last needs an action at 0 ms) | 46 passed | five `hasActedSince` cases |
+| R4 (S8) | coalesce-events.test.ts | N/A (removal) | 33 passed | `isSuperseded` checks both kinds before `isSameOriginWait`, so the guard was unreachable; the helper now takes typed waits |
+| R5 (W3) | settle-prelude.test.ts, generate-script.test.ts | 2 prelude tests timed out, 1 generation test saw no `isPassive` | 272 script-generation tests passed | `scroll` and `hover` are passive, all other kinds keep arming; goldens updated only in those `rt.at` calls and the `at` runtime |
+| R6 | navigation-docs.test.ts | 2 failed | passed | README, spec title, design sentences |
+
+Accepted follow-ups (out of scope): S1 (cancelled request pairs with an identical next start),
+S2 (`isPaired()` mutates state; rename), S9 (a page-initiated start that never commits leaves the
+flag held).
+
 ## Work unit evidence
 
 | Unit | Focused command | Runtime harness | Rollback boundary |
@@ -60,8 +87,9 @@ so page-defined `window` helpers are not reachable; the callbacks are self-conta
 - Task 4.9 (history reporter extraction) moved into P1: adding `isPageInitiated` pushed
   `trackNavigation` over the 40-line lint limit, so the extraction was needed to commit P1.
 - Task 6.3 (skip unless headless Chromium is available): no other integration file skips for a
-  missing Chromium (they all assume it), so this one follows suit and asserts
-  `BROWSER_RECORDER_HEADLESS=1` instead.
+  missing Chromium (they all assume it), so this one follows suit. An earlier test asserted
+  `BROWSER_RECORDER_HEADLESS=1` without running production code; verify C1 removed it and 6.3 was
+  reworded. The browser is headless through `tests/support/persistent-context.ts`.
 - Design wins over the delta specs: P8 reworded "one merged wait-for-url step" and "not one
   step per hop" to "one wait per consecutive same-origin run", the Coalescing requirement to
   "same page and origin", and the script-library requirement text accordingly. Both design Open
