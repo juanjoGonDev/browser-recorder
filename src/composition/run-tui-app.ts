@@ -20,8 +20,12 @@ import {
 
 const EXIT_FAILURE = 1;
 const EXIT_OK = 0;
-/** A recording gets this long to be saved when the process is cut short. */
-const SAVE_DEADLINE_MS = 5000;
+/**
+ * A recording is saved and a replay cancelled when the process is cut short.
+ * A replay needs its abort grace and its forced kill (3 s and 2 s), then time
+ * to write its log.
+ */
+const SAVE_DEADLINE_MS = 8000;
 
 /** What the services may need to know about how this process was started. */
 export interface TuiAppContext {

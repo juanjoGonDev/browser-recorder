@@ -7,6 +7,6 @@
 - [x] 5. C2-7: drop `DEBUG` and `DEBUG_FILE` from the restart env case-insensitively.
 - [x] 6. C2-6: one pure helper gates `--openssl-legacy-provider` on OpenSSL 3 for the inspector and certificate replays.
 - [x] 7. C2-3: SIGTERM, outside SIGINT and a TUI crash cancel the live replay and wait for its log within the save deadline.
-- [ ] 8. C2-9: cancel escalates to a forced kill after a deadline.
+- [x] 8. C2-9: cancel escalates to a forced kill after a deadline.
 - [ ] 9. C2-8: keystore guard self-test, per-call scanner and a runtime guard that covers the e2e CLI child.
 - [ ] 10. Spec hygiene: every main spec has a single `## Requirements` section (docs only, separate commit).

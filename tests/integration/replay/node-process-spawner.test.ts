@@ -185,6 +185,27 @@ describe('nodeProcessSpawner', () => {
   );
 
   it(
+    'force-kills a child that ignores SIGTERM',
+    async () => {
+      const file = await script(
+        'stubborn.mjs',
+        "process.on('SIGTERM', () => undefined); process.stdout.write('ready\\n'); setInterval(() => undefined, 1000);",
+      );
+
+      const { child, outcome } = start(request(file));
+      await new Promise<void>((resolve) => {
+        child.onStdout(() => {
+          resolve();
+        });
+      });
+      child.kill(true);
+
+      expect((await outcome).code).toBeNull();
+    },
+    WAIT_MS,
+  );
+
+  it(
     'reports a spawn failure as stderr and a null exit code',
     async () => {
       const { outcome } = start({

@@ -33,6 +33,8 @@ export interface StartReplayDeps {
   readonly spawner: ProcessSpawner;
   readonly nodePath: string;
   readonly cancelGraceMs: number;
+  /** After the first kill, how long before the child is killed for good. */
+  readonly forceKillGraceMs?: number;
   /** The parent's environment; only the test seed is read from it. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
   /** Node options for a certificate replay; the legacy provider flag when absent. */
@@ -58,6 +60,8 @@ export interface StartReplayRequest {
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
 const RUN_DIR_ENV = 'BROWSER_RECORDER_RUN_DIR';
 const ABORT_LINE = 'abort\n';
+/** A script may absorb SIGTERM: quitting must still end in a bounded time. */
+const DEFAULT_FORCE_KILL_GRACE_MS = 2000;
 // Debug logging of the engine would print the certificate and its password.
 const DEBUG_OFF_ENV = { DEBUG: '', DEBUG_FILE: '' };
 
@@ -141,9 +145,19 @@ export function startReplay(
   }
   return new ReplayObserver(
     child,
-    deps.cancelGraceMs,
+    {
+      termMs: deps.cancelGraceMs,
+      forceMs: deps.forceKillGraceMs ?? DEFAULT_FORCE_KILL_GRACE_MS,
+    },
     createReplayProgress(request.stepOffsetsMs, progressOptions(request)),
   );
+}
+
+interface CancelGrace {
+  /** Wait for `abort` to work, then ask the child to stop. */
+  readonly termMs: number;
+  /** Wait for that request to work, then kill the child for good. */
+  readonly forceMs: number;
 }
 
 /** Tracks one running child: progress snapshots, listeners and cancel. */
@@ -151,7 +165,7 @@ class ReplayObserver implements LiveReplay {
   readonly finished: Promise<ReplayProgress>;
   readonly isSpawned = true;
   private readonly child: SpawnedProcess;
-  private readonly cancelGraceMs: number;
+  private readonly grace: CancelGrace;
   private progress: ReplayProgress;
   private isCancelRequested = false;
   private isExited = false;
@@ -161,11 +175,11 @@ class ReplayObserver implements LiveReplay {
 
   constructor(
     child: SpawnedProcess,
-    cancelGraceMs: number,
+    grace: CancelGrace,
     initialProgress: ReplayProgress,
   ) {
     this.child = child;
-    this.cancelGraceMs = cancelGraceMs;
+    this.grace = grace;
     this.progress = initialProgress;
     child.onStdout((chunk) => {
       this.stdoutLines.push(chunk).forEach(this.onStdoutLine);
@@ -191,11 +205,19 @@ class ReplayObserver implements LiveReplay {
     if (this.isExited) return;
     this.isCancelRequested = true;
     this.child.writeStdin(ABORT_LINE);
-    const killer = setTimeout(() => {
-      this.child.kill();
-    }, this.cancelGraceMs);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    timers.push(
+      setTimeout(() => {
+        this.child.kill();
+        timers.push(
+          setTimeout(() => {
+            this.child.kill(true);
+          }, this.grace.forceMs),
+        );
+      }, this.grace.termMs),
+    );
     await this.finished.finally(() => {
-      clearTimeout(killer);
+      timers.forEach(clearTimeout);
     });
   };
 
