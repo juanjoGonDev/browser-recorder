@@ -207,9 +207,6 @@ export function loadWheelPlanPrelude(): WheelPlanModule {
 
 export interface WheelProbeSettings {
   readonly isPage: boolean;
-  readonly candidates: number;
-  readonly hasX: boolean;
-  readonly hasY: boolean;
 }
 
 export interface WheelProbeState {

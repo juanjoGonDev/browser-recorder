@@ -12,12 +12,7 @@ import type {
 
 const probe = loadWheelProbePrelude();
 const TYPE = 'br-probe-test';
-const VERTICAL: WheelProbeSettings = {
-  isPage: false,
-  candidates: 4,
-  hasX: false,
-  hasY: true,
-};
+const VERTICAL: WheelProbeSettings = { isPage: false };
 const LIST_OFFSET = 250;
 
 // Page-side snippets, as strings: they run in the page's own world, where the
@@ -183,21 +178,6 @@ describe('the wheel probe functions in a real isolated world', () => {
 
     expect(state.isFound).toBe(true);
     expect(state.fractions).toStrictEqual([]);
-  });
-
-  it('finds no point on a list that does not scroll on the requested axis', async () => {
-    const horizontal = { ...VERTICAL, hasX: true, hasY: false };
-
-    const state = await probeElement('#list', horizontal);
-
-    expect(state.isFound).toBe(true);
-    expect(state.fractions).toStrictEqual([]);
-  });
-
-  it('tests no more candidates than it is given', async () => {
-    const one = await probeElement('#list', { ...VERTICAL, candidates: 1 });
-
-    expect(one.fractions).toHaveLength(1);
   });
 
   it('reports an unreachable element as an error and not as a point', async () => {
