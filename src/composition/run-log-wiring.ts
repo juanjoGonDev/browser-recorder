@@ -90,13 +90,20 @@ export function withRunLog(
   live: LiveReplay,
   context: RunLogContext,
 ): LiveReplay {
+  const finished = live.finished.then((progress) =>
+    writeLog(context, progress),
+  );
   return {
     isSpawned: live.isSpawned,
     subscribe: (listener) =>
       live.subscribe((progress) => {
         if (progress.status === 'running') listener(progress);
       }),
-    cancel: () => live.cancel(),
-    finished: live.finished.then((progress) => writeLog(context, progress)),
+    // Callers quit right after cancel: the log must exist by then.
+    cancel: async () => {
+      await live.cancel();
+      await finished;
+    },
+    finished,
   };
 }

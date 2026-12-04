@@ -251,6 +251,32 @@ describe('src/composition/run-log-wiring.ts through launchReplay', () => {
     expect(log.outcome).toBe('cancelled');
   });
 
+  it('writes run.json before cancel resolves, without awaiting finished', async () => {
+    const { deps, spawner } = setup();
+    const launched = await launchReplay(deps, 'demo', OPTIONS);
+    const child = spawner.children[0];
+    child.stdout('::step 0 3\n');
+    const cancelling = launched.live.cancel();
+    child.exit(null);
+    await cancelling;
+    const folder = path.join(root, 'demo', 'runs', runFolders()[0] ?? '');
+    const log = JSON.parse(
+      readFileSync(path.join(folder, 'run.json'), 'utf8'),
+    ) as { outcome: string };
+    expect(log.outcome).toBe('cancelled');
+  });
+
+  it('writes run.json before a late cancel resolves when the child already exited', async () => {
+    const { deps, spawner } = setup();
+    const launched = await launchReplay(deps, 'demo', OPTIONS);
+    const child = spawner.children[0];
+    child.stdout('::step 0 3\n');
+    child.exit(0);
+    await launched.live.cancel();
+    const folder = path.join(root, 'demo', 'runs', runFolders()[0] ?? '');
+    expect(existsSync(path.join(folder, 'run.json'))).toBe(true);
+  });
+
   it('adds a warning, not a failure, when the log cannot be saved', async () => {
     const { deps, spawner } = setup();
     const launched = await launchReplay(deps, 'demo', OPTIONS);
