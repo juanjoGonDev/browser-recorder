@@ -125,6 +125,8 @@ on differently from recordings.
   `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`. The operating system store is
   read through Node and holds public trust anchors only; the vault's keystore
   entry is never touched.
+  When the chain cannot be completed, nothing is added and Patchright shows a
+  503 page for that site while the replay still reports success.
 - **Plain-text recordings still apply.** A recording stores only the
   certificate's id and origins, but everything you type on the site is still
   plaintext in `recording.json` (see above).

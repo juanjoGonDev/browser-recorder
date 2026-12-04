@@ -75,8 +75,42 @@ Test summary: about 330 tests added across 30 files (unit, integration and
 1. Specs and design won over the task text: the CA list is `default + system + extra` even when `extra` is empty (tasks 2.4 and 7.2 said "no call"); fixed in tasks.md.
 2. A deferred read in the TLS 1.2 probe cannot be detected on Node 22.23.1 (the handle is still readable a tick later), so the "fails if the read is moved behind await" test cannot exist; the synchronous read is kept as the contract.
 3. Patchright answers a failed chain check with HTTP 503, so a replay with an incomplete chain still ends as succeeded. The e2e controls assert that the server accepted no client certificate; the replay spec scenario was reworded accordingly.
-4. `ProductionOptions.serverTrust` and `createServerTrust(adapters?)` were added as test seams (decision 15 still rejects a `trustStore` seam).
+4. `ProductionOptions.serverTrust` was added as a test seam (the `createServerTrust(adapters?)` parameter was removed again in the verify remediation) (decision 15 still rejects a `trustStore` seam).
 5. Tests named in tasks.md under `tests/unit/composition/create-app-services.test.ts` and `recording-launch.test.ts` live in `tests/integration/composition/certificate-services.test.ts` and `tests/unit/composition/recording-launch-server-trust.test.ts`.
 6. Task 5.4 does not apply: the recording runs in-process (covered by 7.2 and 7.4).
 7. The planning docs mentioned the owner's banned words as examples; they were scrubbed from the two committed files (unpushed history rewritten with filter-branch before any further commit).
 8. P0's full-suite claim covered unit tests only; the integration hand-off builder in `certificate-script.test.ts` was fixed in a follow-up commit once the gate found it.
+
+## Verify remediation
+
+Source: `verify-report.md` (verdict FAIL: 1 CRITICAL, 11 WARNING, 7 SUGGESTION). Each new or strengthened
+test below was run against its mutant (applied to the real source file, test run, file restored) and
+failed; it passes on the real code. The mutant harness only edits one source line and reverts it.
+
+| Finding | Fix | Mutant (file) | Result |
+|---|---|---|---|
+| CRITICAL No caching | `complete-server-chains.test.ts > probes and fetches again on every completion`: two completions, 2 probes, 2 fetches | per-deps memo of `completeOrigin` results | 1 failed (the new test only) |
+| W1 signature | New fixture set `aia-forged-*` (same subject and same SKID, other key, signed by the trusted root; `checkIssued` is asserted true); inspector test `refuses an impostor with the same name and the same key identifier` | drop `&& subject.verify(issuer.publicKey)` (`node-x509-certificate-inspector.ts:18`) | 1 failed |
+| W2 loop | `walk-issuer-chain.test.ts`: two CAs pointing at each other (2 fetches, not the hop limit's 3) and a probed CA served again (1 fetch) | drop `seen.has` check; start `seen` empty (`walk-issuer-chain.ts:59,66`) | 2 failed each |
+| W3 redirects | Fetcher test with a bystander server that records contacts and `Authorization`: redirects to `u:p@`, `u@` and `ftp://` never contact it; a clean redirect arrives with no `Authorization`; the initial `u:p@` URL never contacts it | `redirectTarget` replaced by a plain `new URL` (`:85`); initial `isFetchableIssuerUrl` removed (`:98`) | 2 failed; 1 failed |
+| W4 stream cap | `/streamed` writes 128 KiB in one burst and stays open; fetch timeout 3 s; asserts null in under 1.5 s and the connection closed | stream cap `if (size > MAX_ISSUER_BYTES)` disabled (`:36`) | 1 failed (3 s timeout) |
+| W5 scan | `tests/unit/repository/tls-verification.test.ts`: `rejectUnauthorized: false` only in the probe, `NODE_TLS_REJECT_UNAUTHORIZED` nowhere, with regex triangulation | `rejectUnauthorized: false` in the fetcher; the env name in the fetcher; probe set to `true` | 1 failed each |
+| W7 prelude | Failure tests print Node's default list as a fingerprint set before and after (non-empty baseline) for a malformed PEM beside a valid one, a throwing `setDefaultCACertificates` and a throwing `getCACertificates` | prelude filters out the malformed PEM and sets the valid ones; the `catch` clears the list | 1 failed; 2 failed |
+| W8 CI Node | `workflows.test.ts > Node versions of the jobs that run package code`: every `node-version` in `ci.yml` and the publish validation job is a bare major or at least `MINIMUM_NODE` | quality job on `20`; test job on `22.13.0` | 1 failed each |
+| W9 abort | Probe abort test uses a 3 s timeout, aborts at 50 ms and expects the end before 1.5 s | remove the abort listener (`node-tls-chain-probe.ts:67`) | 1 failed (3 s) |
+| W10a not overwritten | `tests/unit/server-trust/adapters/node-tls-chain-probe.test.ts` with a fake socket: secure then error then close; error then secure; the chain is read once and the socket destroyed once | remove `if (isDone) return` (`:55`) | 2 failed |
+| W10b self-signed | `server-trust-self-signed.test.ts` with the new `selfsigned-server.p12`: real probe, real store, nothing added and the default list is the same set; the unit case in `complete-server-chains.test.ts` | the walk keeps the leaf when no issuer is found | 1 failed |
+| S1 partial parse | `complete-server-chains.test.ts > gives an origin nothing when only part of its probed chain parses` | drop `probed.length !== der.length` | 1 failed |
+| S2 docs | README limits and `SECURITY.md`: an incomplete chain shows a 503 page while the replay reports success | n/a | n/a |
+| S3 seam | `createServerTrust()` has no parameter and no unreachable outer catch; the "never rejects" and "no-op restore" wiring tests still pass | n/a | n/a |
+
+Not addressed on purpose: W6 (ports carry no secrets) stays covered by typecheck and the probe's
+no-certificate test; W11 follows from the strengthened tests above. The browser-failure part of
+"Self-signed untrusted leaf" needs a browser, so the scenario in the delta spec now states the
+testable outcome (nothing kept, CA list unchanged). The forged-identifier set is separate from the AIA
+set because the AIA root key was deleted after signing; its commands are in the fixtures README.
+
+Gates after the remediation: `pnpm quality` exit 0 (308 files passed, 2 skipped; 3409 tests passed,
+7 skipped), `pnpm test:coverage` exit 0 (statements 98.18%, branches 94.84%, functions 98.2%, lines
+98.96%), `pnpm build` exit 0. `tests/e2e/server-trust` 5/5 three times; the server-trust integration
+tests (49 with the production replay and self-signed files) 49/49 three times.

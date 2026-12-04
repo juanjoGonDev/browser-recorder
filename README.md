@@ -253,6 +253,11 @@ after a failed save or a discard.
   certificate picker instead of failing, so detection is best effort there.
   Failures from service workers are assumed to be reported but are not covered
   by a test.
+- **Incomplete server chains**: when the intermediate cannot be completed (no
+  AIA link, an unreachable or untrusted issuer), Patchright shows a 503 page
+  instead of failing, so the replay still reports success even though the
+  site was not reached. Check the page, or fix the trust (see
+  [SECURITY.md](SECURITY.md)), when a certificate site shows an error page.
 
 ### Where it is stored
 

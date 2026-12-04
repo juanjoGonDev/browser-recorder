@@ -233,7 +233,7 @@ A fetched certificate MUST be kept only if all of these hold: it is a CA certifi
 #### Scenario: Self-signed untrusted leaf
 - GIVEN a probed self-signed leaf that is not trusted
 - WHEN completion runs
-- THEN nothing is kept and server verification still fails in the browser
+- THEN nothing is kept and Node's CA list is unchanged, so the browser's own verification still decides (it is not testable without a browser)
 
 ### Requirement: Failures are silent and never fatal
 
