@@ -35,9 +35,34 @@ export interface KeyStoreDeps {
   readonly vaultFolder: string;
 }
 
+const FORBID_REAL_KEYSTORE = 'BROWSER_RECORDER_FORBID_REAL_KEYSTORE';
+const ALLOW_REAL_KEYSTORE = 'BROWSER_RECORDER_REAL_KEYSTORE_TESTS';
+const ENABLED = '1';
+
+/**
+ * A guard for test runs: the test configuration sets the first variable, so a
+ * process a test spawns cannot reach the developer's keychain either, unless
+ * the opt-in real keystore tests are enabled.
+ */
+function isRealKeystoreForbidden(environment: Environment): boolean {
+  return (
+    environment[FORBID_REAL_KEYSTORE] === ENABLED &&
+    environment[ALLOW_REAL_KEYSTORE] !== ENABLED
+  );
+}
+
+function createForbiddenKeyStore(): MasterKeyStore {
+  const refuse = (): Promise<never> =>
+    Promise.reject(
+      new Error('A test tried to use the real keystore; inject a memory one.'),
+    );
+  return { load: refuse, save: refuse };
+}
+
 /** The OS keystore that guards the vault key on this platform. */
 export function createKeyStoreFor(deps: KeyStoreDeps): MasterKeyStore {
   const { runner, environment } = deps;
+  if (isRealKeystoreForbidden(environment)) return createForbiddenKeyStore();
   if (deps.platform === 'darwin') {
     return createMacosKeychainKeyStore({ runner, environment });
   }

@@ -27,7 +27,52 @@ async function firstCommandOf(
   return runner.requests[0]?.command;
 }
 
+const FORBID = 'BROWSER_RECORDER_FORBID_REAL_KEYSTORE';
+const ALLOW = 'BROWSER_RECORDER_REAL_KEYSTORE_TESTS';
+
 describe('src/composition/certificate-vault-wiring.ts', () => {
+  it('refuses the real keystore when a test forbids it, without running a command', async () => {
+    const runner = createFakeCommandRunner([]);
+    const store = createKeyStoreFor({
+      platform: 'darwin',
+      runner,
+      environment: { [FORBID]: '1' },
+      vaultFolder: '/app/certificates',
+    });
+    await expect(store.load()).rejects.toThrow(/real keystore/u);
+    await expect(store.save(new Uint8Array(32))).rejects.toThrow(
+      /real keystore/u,
+    );
+    expect(runner.requests).toHaveLength(0);
+  });
+
+  it('allows the real keystore when the opt-in variable is set as well', async () => {
+    const runner = createFakeCommandRunner([{ kind: 'missing' }]);
+    const store = createKeyStoreFor({
+      platform: 'darwin',
+      runner,
+      environment: { [FORBID]: '1', [ALLOW]: '1' },
+      vaultFolder: '/app/certificates',
+    });
+    await store.load().catch(() => undefined);
+    expect(runner.requests).toHaveLength(1);
+  });
+
+  it.skipIf(process.env[ALLOW] === '1')(
+    'is forbidden by the test configuration itself, so spawned CLIs inherit it',
+    async () => {
+      const runner = createFakeCommandRunner([]);
+      const store = createKeyStoreFor({
+        platform: process.platform,
+        runner,
+        environment: process.env,
+        vaultFolder: '/app/certificates',
+      });
+      await expect(store.load()).rejects.toThrow(/real keystore/u);
+      expect(runner.requests).toHaveLength(0);
+    },
+  );
+
   it('uses the macOS keychain tool on darwin', async () => {
     expect(await firstCommandOf('darwin')).toBe('/usr/bin/security');
   });

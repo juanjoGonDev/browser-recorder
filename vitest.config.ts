@@ -11,7 +11,12 @@ export default defineConfig({
   test: {
     reporters: ['tree', 'hanging-process'],
     // Generated scripts and browsers spawned by tests stay off-screen.
-    env: { BROWSER_RECORDER_HEADLESS: '1' },
+    // The real keystore is the developer's own keychain: tests, and the CLIs
+    // they spawn, refuse it unless BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1.
+    env: {
+      BROWSER_RECORDER_HEADLESS: '1',
+      BROWSER_RECORDER_FORBID_REAL_KEYSTORE: '1',
+    },
     slowTestThreshold: SLOW_TEST_THRESHOLD_MS,
     projects: [
       {
