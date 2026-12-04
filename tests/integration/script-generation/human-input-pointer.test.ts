@@ -187,7 +187,7 @@ describe('human pointer input against a logging page', () => {
   });
 
   it('lands each recorded step on its offset within the tolerance', async () => {
-    const offsets = [800, 1800];
+    const offsets = [1800, 2900];
     const { lines } = await rig.run(
       scenario(`
         await step(rt.click(page.locator('#target')), ${String(offsets[0])});

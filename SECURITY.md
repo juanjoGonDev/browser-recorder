@@ -54,6 +54,13 @@ vault](#client-certificates-and-the-vault), below.
   Node through Patchright events, so it adds no page code and never enables the
   `Runtime` or `Console` domains. Its warning counts requests and never prints
   their URLs, which may carry tokens.
+- **Human-like input sends input events and reads boxes only.** Pointer paths,
+  wheel ticks and typed keys are real input events sent through Patchright.
+  Positions come from element bounding boxes and the visible area from
+  `Page.getLayoutMetrics`, over a short-lived protocol session. Wheel progress
+  is read in a DevTools isolated world, never in the page's own world, and no
+  `Runtime` or `Console` domain is enabled. Typed values are never printed, put
+  in an error or logged: a failure names the step and the action only.
 - **Run logs hold page evidence in plaintext.** A failed replay saves a
   screenshot and the HTML of each open tab under
   `recordings/<slug>/runs/<time>/`, as the page showed them. That can include

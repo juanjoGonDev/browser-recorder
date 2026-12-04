@@ -89,7 +89,7 @@ Limits of the pins and one discovery:
 
 ## Status
 
-- P0 to P6 done. Next: P7 (docs and final gate).
+- All phases done (P0 to P7). Next: sdd-verify.
 
 ## P5 notes
 
@@ -102,3 +102,9 @@ Limits of the pins and one discovery:
 - The integration tests drive the real runtime in a headless Chromium child process, one scenario each, and read what the fixture page saw from `/__report`. Wheel-less boxes get no wheel dispatch and an exact `scrollTo`; recorded drift stays within 100 ms after the offset.
 - Runtime and Console are checked through the methods sent on every session the runtime opens (the event-delivery proof is the P1 pin).
 - A shared harness (`tests/support/input-scenario.ts`) keeps each test short.
+
+## Spec and design reconciliation (7.3)
+
+- Design names win for frozen contracts. P0 rewrote three spec statements to match the design: the recorded-mode budget (the lead ends `LEAD_END_MARGIN_MS` before the offset), the wheel scroll (ticks, then the exact isolated-world `scrollTo`) and the visible area (CDP `Page.getLayoutMetrics` only, with a "Metrics unreadable" scenario). The script-generation spec now says arming happens after the approach and before the first press, and passive plans never arm.
+- Deviations from the design, all small: an extra `input-budget-prelude.ts` (shared constants and `boundedMs`) and `step-kinds.ts` (moved out of `render-step.ts`), `composeInput` at the end of `input-prelude.ts` to keep `script-prelude.ts` under 300 lines, wheel point candidates computed with both axes enabled, and drag strictness decided as hover on both ends with a manual down and up in `finally`, falling back to `dragTo` without a position.
+- Docs: README (human-like input, tuning constants, headless) and SECURITY (input events, bounding boxes, isolated-world reads, no printed values). No `package.json` bump: the task list says it is covered by 0.3.0.

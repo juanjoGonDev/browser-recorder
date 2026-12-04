@@ -84,7 +84,7 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 7: Docs and gate (commit: `docs: document human-like input and finish gate`)
 
-- [ ] 7.1 `README.md`: human-like pointer, wheel and typing, tuning constants, headless note.
-- [ ] 7.2 `SECURITY.md`: input events, bounding boxes and isolated-world wheel reads only; typed values never printed.
-- [ ] 7.3 Record spec and design reconciliation in apply-progress; no `package.json` bump (covered by 0.3.0).
-- [ ] 7.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+- [x] 7.1 `README.md`: human-like pointer, wheel and typing, tuning constants, headless note.
+- [x] 7.2 `SECURITY.md`: input events, bounding boxes and isolated-world wheel reads only; typed values never printed.
+- [x] 7.3 Record spec and design reconciliation in apply-progress; no `package.json` bump (covered by 0.3.0).
+- [x] 7.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

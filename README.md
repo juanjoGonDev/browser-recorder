@@ -167,9 +167,9 @@ By default a replay waits until each step's recorded offset. In human mode it
 instead waits a random delay in the range after the previous step finished: no
 wait before the first step, and none before a step that only observes a
 consequence (a URL change, a dialog, a file chooser or a tab opened by an
-action). Typing is done key by key with a pause of a tenth of the range between
-keys, and the field always ends with the exact recorded value. Drift is not
-reported in human mode, because the recorded offsets no longer apply.
+action). Pointer, wheel and typing follow the human-like input described below.
+Drift is not reported in human mode, because the recorded offsets no longer
+apply.
 
 The mode is chosen at replay time and is not saved in the recording. The script
 reads it from the environment, so you can also run it by hand:
@@ -179,6 +179,40 @@ reads it from the environment, so you can also run it by hand:
 | `BROWSER_RECORDER_TIMING`      | `recorded` (default; any other value means recorded), `human` |
 | `BROWSER_RECORDER_HUMAN_DELAY` | `<min>-<max>` in milliseconds, default `250-900`              |
 | `BROWSER_RECORDER_SEED`        | Optional, up to ten digits: the same seed repeats the pauses  |
+
+### Human-like input
+
+Every replay, in either timing mode, moves the pointer, turns the wheel and
+types the way a person does, instead of jumping to the target:
+
+- **Pointer.** Before a click, double click, check, hover, select or drag the
+  pointer travels along a curved path to an inner point of the element (not
+  always its centre), with an easing speed that depends on distance and size.
+  Long moves may overshoot slightly and come back. The next step starts where
+  the previous one ended.
+- **Wheel.** A recorded scroll is sent as wheel ticks in bursts on the element
+  that was scrolled, and always ends with the exact recorded position. A box
+  that takes no wheel gets only the exact position.
+- **Typing.** A fill clicks into the field (unless a click or Tab just focused
+  it), then types one key at a time with a skewed rhythm, short bursts and
+  longer pauses after spaces and punctuation. The field always ends with the
+  exact recorded value.
+
+In recorded mode all of it happens inside the time the person had before the
+step, so the step still lands on its recorded offset; when the gap is too short
+for a motion the action runs at once, as before. In human mode the motion is
+part of the step. All of it is best effort: if a motion cannot run, the same
+strict action as always runs, so a replay never fails because of it. The same
+seed repeats the same motion. It works the same headless: it sends real input
+events and opens no window.
+
+The tuning constants live in the generated runtime
+(`src/script-generation/domain/`): `MOVE_MIN_MS` and `MOVE_MAX_MS` (pointer
+duration), `OVERSHOOT_MIN_DISTANCE_PX` (shortest move that may overshoot),
+`WHEEL_NOTCH_PX` and `WHEEL_MAX_TICKS` (wheel tick size and count),
+`KEY_MIN_MS` (fastest key gap), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
+the motion is skipped) and `LEAD_END_MARGIN_MS` (how long before the offset the
+motion ends).
 
 ## Client certificates
 
