@@ -361,7 +361,7 @@ defaults).
 | This certificate uses an encryption this Node.js cannot read.                   | Re-export it with AES-256, or use a Node.js build with the legacy provider. |
 | The macOS keychain could not be unlocked...                                     | Unlock the login keychain and try again.                                    |
 | No Secret Service is available...                                               | Install `libsecret-tools` and run a keyring such as GNOME Keyring.          |
-| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder named in the message and import again.     |
+| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder shown (`~` is home) and import again.      |
 | The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.       |
 | The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                 |
 | Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.           |

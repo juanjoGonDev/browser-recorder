@@ -18,7 +18,7 @@ The CI workflow MUST also satisfy CI gate parity:
 - A PR title edit MUST re-check only the title and MUST NOT re-run the OS matrix; the title check MUST run on every `edited` event, because a skipped run on the same head SHA could hide an earlier failure.
 - The PR title MUST NOT be interpolated into shell; it MUST be passed through an environment variable.
 - Existing `permissions` (`read-all` / `contents: read`), repository guard, draft guard, concurrency and pinned action SHAs MUST be preserved. Full-history checkout MUST be used only where the commit range is needed.
-(Previously: the package job used Node 22.13.0 and the publish workflow's `validate` job had no stated Node version.)
+(Previously: the package job ran once on Node 22.19.0 as `Package — clean npm install`, before that on Node 22.13.0, and the publish workflow's `validate` job had no stated Node version.)
 
 #### Scenario: Secret and OIDC contract
 - GIVEN the workflows
