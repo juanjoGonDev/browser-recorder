@@ -1,5 +1,7 @@
 import { expect } from 'vitest';
 
+import type { ConcurrentClock } from './concurrent-clock.ts';
+import { concurrentClock } from './concurrent-clock.ts';
 import {
   loadWheelPrelude,
   seededRandom,
@@ -46,6 +48,22 @@ export interface RigOptions {
   /** The farthest the element can scroll on the vertical axis. */
   readonly maxScroll?: number;
   readonly readBackFailure?: Error;
+  /**
+   * Waiting becomes concurrent (see `concurrentClock`), so a lead can be
+   * bounded by a timer beside its own work. Needed by the cost options below.
+   */
+  readonly isConcurrent?: boolean;
+  /**
+   * How long a position read takes, or the read with that index that starts at
+   * that moment (concurrent): a read waits for a long task of the page.
+   */
+  readonly readCostMs?: number | ((index: number, startMs: number) => number);
+  /** A read that ends in this failure once its cost has passed (concurrent). */
+  readonly readFailure?: Error;
+  /** How long releasing the probe takes; Infinity never ends (concurrent). */
+  readonly releaseCostMs?: number;
+  /** How long detaching the session takes; Infinity never ends (concurrent). */
+  readonly detachCostMs?: number;
   /** How long a wheel call takes, or how long the call with that index takes. */
   readonly wheelCostMs?: number | ((index: number) => number);
   /** How long after its call returned a tick lands, or the tick with that index. */
@@ -69,7 +87,9 @@ export interface WheelRig {
   readonly position: [number, number];
   /** Where the element ends once every tick has landed, however late. */
   readonly settled: () => [number, number];
-  readonly clock: ReturnType<typeof virtualTime>;
+  readonly clock: Pick<ConcurrentClock, 'now' | 'sleep' | 'sleeps'>;
+  /** Drives a concurrent rig's clock until the work ends. */
+  readonly run: ConcurrentClock['run'];
   readonly lead: (
     chain?: readonly unknown[],
     goal?: readonly [number, number],
@@ -77,8 +97,17 @@ export interface WheelRig {
   ) => Promise<void>;
 }
 
+const NEVER = new Promise<never>(() => undefined);
+
 export function rig(options: RigOptions = {}): WheelRig {
-  const clock = virtualTime();
+  const concurrent = options.isConcurrent === true ? concurrentClock() : null;
+  const clock = concurrent ?? virtualTime();
+  const costOf = (ms: number | undefined): Promise<void> =>
+    ms === undefined || concurrent === null
+      ? Promise.resolve()
+      : ms === Infinity
+        ? NEVER
+        : concurrent.sleep(ms);
   const log: string[] = [];
   const wheels: { dx: number; dy: number; at: number }[] = [];
   const glides: { box: Box; deadline: number | null }[] = [];
@@ -92,6 +121,7 @@ export function rig(options: RigOptions = {}): WheelRig {
   // Chromium applies a wheel tick after the call returned: a tick with a lag is
   // pending until the clock passes its landing time.
   const pending: { dx: number; dy: number; at: number }[] = [];
+  let positionReads = 0;
   const apply = (dx: number, dy: number): void => {
     position[0] += dx;
     position[1] = Math.min(position[1] + dy, options.maxScroll ?? Infinity);
@@ -104,20 +134,20 @@ export function rig(options: RigOptions = {}): WheelRig {
   };
   const page: WheelPage = {
     mouse: {
-      wheel: (dx, dy) => {
+      wheel: async (dx, dy) => {
         wheels.push({ dx, dy, at: clock.now() });
         const cost = options.wheelCostMs;
         if (cost !== undefined) {
           const costMs =
             typeof cost === 'number' ? cost : cost(wheels.length - 1);
-          clock.sleep(costMs).catch(() => undefined);
+          if (concurrent === null) clock.sleep(costMs).catch(() => undefined);
+          else await costOf(costMs);
         }
-        if (options.isScrolling === false) return Promise.resolve();
+        if (options.isScrolling === false) return;
         const lag = options.landingLagMs;
         const lagMs = typeof lag === 'function' ? lag(wheels.length - 1) : lag;
         if (lagMs === undefined) apply(dx, dy);
         else pending.push({ dx, dy, at: clock.now() + lagMs });
-        return Promise.resolve();
       },
     },
   };
@@ -149,6 +179,7 @@ export function rig(options: RigOptions = {}): WheelRig {
         try {
           return await run({ id: 'session' });
         } finally {
+          await costOf(options.detachCostMs);
           log.push('detach');
         }
       },
@@ -170,18 +201,27 @@ export function rig(options: RigOptions = {}): WheelRig {
         });
       },
       worldsOf: () => Promise.resolve([7]),
-      callInWorld: (_session, world, fn) => {
+      callInWorld: async (_session, world, fn) => {
         log.push(`${fn.name}@${String(world)}`);
         throwIf(fn.name);
         if (fn.name === 'readWheelProbe') {
-          return Promise.resolve(state(options.fractions ?? FRACTIONS));
+          return state(options.fractions ?? FRACTIONS);
         }
         if (fn.name === 'readWheelPosition') {
+          const cost = options.readCostMs;
+          const index = positionReads;
+          positionReads += 1;
+          await costOf(
+            typeof cost === 'function' ? cost(index, clock.now()) : cost,
+          );
+          if (options.readFailure !== undefined) throw options.readFailure;
           land();
           if (options.isAlwaysMoving === true) position[1] += 1;
-          return Promise.resolve([...position]);
+          return [...position];
         }
-        return Promise.resolve(null);
+        if (fn.name === 'releaseWheelProbe')
+          await costOf(options.releaseCostMs);
+        return null;
       },
       scrollTo: (_page, chain, target) => {
         log.push('scrollTo');
@@ -221,6 +261,7 @@ export function rig(options: RigOptions = {}): WheelRig {
       },
     },
     sleep: clock.sleep,
+    timeout: concurrent === null ? () => NEVER : concurrent.sleep,
     now: clock.now,
     guard: options.guard ?? ((promise) => promise),
     isFailed: options.isFailed ?? (() => false),
@@ -242,16 +283,19 @@ export function rig(options: RigOptions = {}): WheelRig {
       return [...position];
     },
     clock,
+    run: (work) => (concurrent === null ? work : concurrent.run(work)),
     lead: (
       chain: readonly unknown[] = CHAIN,
       goal: readonly [number, number] = GOAL,
       deadline: number | null = null,
-    ) =>
-      wheeling.lead(page, chain, goal, {
+    ) => {
+      const led = wheeling.lead(page, chain, goal, {
         random: seededRandom(3),
         approachRandom: seededRandom(4),
         deadline,
-      }),
+      });
+      return concurrent === null ? led : concurrent.run(led);
+    },
   };
 }
 

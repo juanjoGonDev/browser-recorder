@@ -163,7 +163,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });

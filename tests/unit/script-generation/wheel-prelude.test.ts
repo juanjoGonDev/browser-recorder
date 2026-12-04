@@ -67,6 +67,26 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       ).toStrictEqual(['releaseWheelProbe@7', 'releaseWheelProbe@8']);
       expect(subject.log.at(-1)).toBe('detach');
     });
+
+    it('releases the probe in every world when no point of the element is clear for the wheel', async () => {
+      const subject = rig({ fractions: [] });
+
+      await subject.lead();
+
+      expect(
+        subject.log.filter((entry) => entry.startsWith('releaseWheelProbe')),
+      ).toStrictEqual(['releaseWheelProbe@7', 'releaseWheelProbe@8']);
+    });
+
+    it('releases the probe in a recorded window with no clear point too', async () => {
+      const subject = rig({ fractions: [] });
+
+      await subject.lead(CHAIN, GOAL, FAR_DEADLINE_MS);
+
+      expect(
+        subject.log.filter((entry) => entry.startsWith('releaseWheelProbe')),
+      ).toStrictEqual(['releaseWheelProbe@7', 'releaseWheelProbe@8']);
+    });
   });
 
   describe('lead on the page', () => {
@@ -247,13 +267,13 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
 
     it('reads the position back after the scrollTo and applies it again when a late tick moved it', async () => {
       // The last of the nine ticks is sent nine calls before the end of the
-      // ticks and lands a moment after the deadline, when the settle gave up:
-      // after the exact scrollTo, before the read-back.
+      // ticks and lands one millisecond before the deadline, after the last
+      // read the settle makes: after the exact scrollTo, before the read-back.
       const lastTick = GOAL[1] / 100 - 1;
       const lagMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
-        (lastTick + 1) * constants.WHEEL_CALL_COST_MS +
-        constants.WHEEL_POLL_MS;
+        (lastTick + 1) * constants.WHEEL_CALL_COST_MS -
+        1;
       const subject = rig({
         landingLagMs: (index) => (index === lastTick ? lagMs : 0),
       });
@@ -380,12 +400,18 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(polls).toStrictEqual([]);
     });
 
-    it('still reads twice when the last tick returned just past the deadline, inside the margin', async () => {
+    it('reads once and leaves a late tick to the read-back', async () => {
       const subject = lateTick(5, 20);
 
       await subject.lead(CHAIN, threeNotches, deadlineMs);
+      const polls = subject.clock.sleeps.filter(
+        (ms) => ms === constants.WHEEL_POLL_MS,
+      );
+      await subject.wheeling.finish(subject.page, CHAIN, threeNotches);
 
-      expect(subject.position).toStrictEqual(threeNotches);
+      expect(polls).toStrictEqual([]);
+      expect(subject.finishes).toHaveLength(2);
+      expect(subject.settled()).toStrictEqual(threeNotches);
     });
 
     it('does not read twice when it would end past the margin', async () => {
@@ -443,7 +469,7 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       await subject.lead(CHAIN, GOAL, deadlineMs);
 
       const lastTickAt = subject.wheels.at(-1)?.at ?? 0;
-      expect(subject.clock.now() - lastTickAt).toBeGreaterThan(
+      expect(subject.clock.now() - lastTickAt).toBeGreaterThanOrEqual(
         constants.WHEEL_STABLE_MS + constants.WHEEL_POLL_MS * 2,
       );
     });

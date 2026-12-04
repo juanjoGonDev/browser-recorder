@@ -71,6 +71,20 @@
     <div id="late-host"></div>
     <button id="report" type="button">Report</button>
     <script>
+      const load = new URLSearchParams(location.search);
+      // `?busyOnWheelMs=150` makes every wheel tick start a task of that length
+      // a moment later, so the calls that follow the last tick meet it.
+      if (load.has('busyOnWheelMs')) {
+        document.addEventListener(
+          'wheel',
+          () =>
+            setTimeout(() => {
+              const end = performance.now() + Number(load.get('busyOnWheelMs'));
+              while (performance.now() < end);
+            }, 10),
+          true,
+        );
+      }
       const baseline = new Set(Object.getOwnPropertyNames(window));
       // How many wheel ticks reached the page, so a test can tell that a
       // replay really wheeled and did not only jump.

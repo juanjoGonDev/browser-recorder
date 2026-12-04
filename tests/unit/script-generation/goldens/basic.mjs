@@ -1022,7 +1022,7 @@ function fitWheel(plan, windowMs) {
 function armWheelProbe(type, settings) {
   const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
   const state = { isFound: false, fractions: [], error: '' };
-  const record = { state, handler: null, target: null, onScroll: null, lastSeen: null };
+  const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
     return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
@@ -1070,14 +1070,20 @@ function armWheelProbe(type, settings) {
     return clear;
   };
   // A page that removes the element in response to a scroll leaves a detached
-  // element, which reads zero. The listener runs first at the target (capture),
-  // before the page's own, so the position the scroll led to is kept.
+  // element, which reads zero. A scroll event does not bubble and does not
+  // leave its tree, so the first node of its path is the window, or the shadow
+  // root that holds the element. A capture listener there runs before the
+  // page's own on every node below (the document, the ancestors and the element
+  // itself), so the position the scroll led to is kept. Only a page listener
+  // that was registered earlier on that very node runs first.
   const watchScrolls = (target) => {
     if (target === document.scrollingElement) return;
-    record.onScroll = () => {
-      record.lastSeen = [target.scrollLeft, target.scrollTop];
+    const root = target.getRootNode();
+    record.scrollNode = root instanceof ShadowRoot ? root : window;
+    record.onScroll = (event) => {
+      if (event.target === target) record.lastSeen = [target.scrollLeft, target.scrollTop];
     };
-    target.addEventListener('scroll', record.onScroll, true);
+    record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
   const accept = (target) => {
     record.target = target;
@@ -1118,7 +1124,7 @@ function readWheelPosition(type) {
 function releaseWheelProbe(type) {
   const record = window[Symbol.for(type)];
   if (record?.handler) window.removeEventListener(type, record.handler, true);
-  if (record?.onScroll) record.target.removeEventListener('scroll', record.onScroll, true);
+  if (record?.onScroll) record.scrollNode.removeEventListener('scroll', record.onScroll, true);
   delete window[Symbol.for(type)];
 }
 
@@ -1315,12 +1321,13 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   return { lead, finish };
 }
 
-function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
+function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
   const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
-  // Set by every tick sent, read and cleared by the finish that follows.
-  let hasTicked = false;
-  // Where the settle saw the element last; read and cleared by the same finish.
-  let settledAt = null;
+  // What the lead of the scroll in progress found: whether a tick was sent and
+  // where the settle saw the element last. A lead that was cut short keeps
+  // writing into its own record, so its late findings reach no other scroll.
+  const freshOutcome = () => ({ hasTicked: false, settledAt: null });
+  let outcome = freshOutcome();
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
@@ -1362,7 +1369,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks(page, session, probe, plan, deadline) {
+  async function sendTicks(page, session, probe, { plan, deadline, own }) {
     let due = now();
     const start = await positionOf(session, probe);
     let seen = start;
@@ -1374,7 +1381,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       // The last tick is due at the deadline itself, so only later is late.
       if (deadline !== null && now() > deadline) break;
       await guard(page.mouse.wheel(tick.dx, tick.dy));
-      hasTicked = true;
+      own.hasTicked = true;
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
@@ -1385,15 +1392,12 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return start === null ? null : [start[0] + sent[0], start[1] + sent[1]];
   }
 
-  // The latest moment a settle may poll: its own bound, and in a recorded
-  // window the deadline. Ticks that ran late get room for two reads, but never
-  // more than the lead's end margin past the deadline, so a settle that starts
-  // after the deadline cannot push the step's marker.
-  function settleLimit(deadline) {
+  // The latest moment a settle poll may start: its own bound, and in a recorded
+  // window a poll's time before the deadline, so no poll can end past it. A
+  // tick that lands later is the read-back's job.
+  function lastPollStart(deadline) {
     const limit = now() + WHEEL_SETTLE_MAX_MS;
-    if (deadline === null) return limit;
-    const room = Math.min(now() + WHEEL_POLL_MS * 2, deadline + LEAD_END_MARGIN_MS);
-    return Math.min(limit, Math.max(deadline, room));
+    return deadline === null ? limit : Math.min(limit, deadline) - WHEEL_POLL_MS;
   }
 
   // mouse.wheel returns before Chromium applies the scroll, so the last tick may
@@ -1405,7 +1409,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // for it costs nothing and gives a slow tick all the time there is. Answers
   // where the element was last seen.
   async function settle(session, probe, { deadline, expected }) {
-    const limit = settleLimit(deadline);
+    const limit = lastPollStart(deadline);
     let seen = await positionOf(session, probe);
     let stableSince = now();
     const isStable = () => deadline === null && expected !== null && now() - stableSince >= WHEEL_STABLE_MS;
@@ -1420,7 +1424,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return seen;
   }
 
-  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline }) {
+  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
     const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
@@ -1437,31 +1441,46 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const fitted = landed === null ? null : fitWheel(plan, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks(page, session, probe, fitted, ticksEnd);
-    settledAt = await settle(session, probe, { deadline, expected });
+    const expected = await sendTicks(page, session, probe, { plan: fitted, deadline: ticksEnd, own });
+    own.settledAt = await settle(session, probe, { deadline, expected });
   }
 
+  // The probe is released on every path once armed, also when the target has
+  // no clear point for the wheel: it may already watch the element's scrolls.
   async function inSession(page, chain, session, options) {
     const probe = await armTarget(session, chain, options.lookupMs);
-    if (probe === null || probe.state.fractions.length === 0) return;
+    if (probe === null) return;
     try {
-      await wheelOn(page, chain, session, probe, options);
+      if (probe.state.fractions.length > 0) await wheelOn(page, chain, session, probe, options);
     } finally {
       await release(session, probe);
     }
+  }
+
+  // Waits for work but not past the limit. What is left of it runs on, and its
+  // failure is nobody's any more.
+  function within(work, limit) {
+    work.catch(() => {});
+    if (limit === null) return work;
+    return Promise.race([work, timeout(Math.max(limit - now(), 0))]);
   }
 
   // The part of a scroll that runs ahead of the step's marker. Every lookup of
   // the element is bounded by what is left before the deadline and raced against
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
+  // In a recorded window the whole lead, the release of the probe and the detach
+  // of the session included, ends by the deadline plus the end margin, which is
+  // the step's own offset: a page with long tasks makes each call wait.
   async function lead(page, chain, goal, { random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
-    settledAt = null;
+    const own = freshOutcome();
+    outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
-    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs });
+    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs, own });
+    const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
-      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
+      await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
     } catch (error) {
       if (isFailed()) throw error;
     }
@@ -1500,10 +1519,9 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // the exact scrollTo, and after a wheel a read-back, since a tick that landed
   // after the scrollTo moves the element on again; one more scrollTo undoes it.
   async function finish(page, chain, position) {
-    const didTick = hasTicked;
+    const { hasTicked: didTick, settledAt } = outcome;
     const wasReached = isSame(settledAt, position);
-    hasTicked = false;
-    settledAt = null;
+    outcome = freshOutcome();
     const isThere = await applyExact(page, chain, position, wasReached);
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
@@ -1670,7 +1688,7 @@ function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });
