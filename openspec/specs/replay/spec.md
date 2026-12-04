@@ -1,6 +1,6 @@
 # Delta for replay
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Replay by spawning the script
 

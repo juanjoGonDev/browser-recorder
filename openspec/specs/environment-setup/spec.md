@@ -1,6 +1,6 @@
 # Delta for environment-setup
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Chromium detection
 
