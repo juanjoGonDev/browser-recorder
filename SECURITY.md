@@ -139,7 +139,10 @@ on differently from recordings.
   with a certificate is therefore not a place to judge whether another site's TLS
   is healthy.
 - **The certificate is offered to every origin in the list.** List only the
-  sites that should see it, and prefer exact origins to broad ones.
+  sites that should see it, and prefer exact origins to broad ones. Saving a
+  recording made with a certificate adds every https origin the recording
+  visited to the list, login hops through an identity provider included, so
+  review the list afterwards and trim it with `c` in the library.
 - **Which authorities are trusted.** While a client certificate is in use,
   Node trusts its default store, the operating system's store and the
   intermediates browser-recorder fetched through AIA and verified: a CA
