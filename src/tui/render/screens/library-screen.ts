@@ -223,10 +223,10 @@ export function renderLibraryScreen(
           rank: STATUS_RANK,
         },
         ...blocks,
-        {
-          lines: listRowsFor(screen, context, heightOf(blocks)),
+        ...listRowsFor(screen, context, heightOf(blocks)).map((row) => ({
+          lines: [row],
           rank: ROWS_RANK,
-        },
+        })),
       ],
       context.height,
     ),

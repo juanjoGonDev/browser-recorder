@@ -77,9 +77,11 @@ function messageBlock(
 }
 
 function fieldBlock(spec: FieldLine, context: RenderContext): BodyBlock {
+  const lines = fieldLines(spec, context);
   return {
-    lines: fieldLines(spec, context),
+    lines,
     rank: spec.isFocused ? REQUIRED : OPTIONAL_RANK,
+    ...(spec.isFocused ? { compact: lines.slice(1) } : {}),
   };
 }
 
