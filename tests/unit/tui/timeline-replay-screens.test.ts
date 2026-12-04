@@ -385,6 +385,19 @@ describe('src/tui/render/screens/replay-screen.ts (block message)', () => {
     for (const line of body) expect(cellWidth(line)).toBeLessThanOrEqual(60);
   });
 
+  it('reserves exactly the rows the header takes for the step rows', () => {
+    const height = 24;
+    const context = plainContext({ width: 80, height });
+    const stepRows = (view: ReplayView): number =>
+      renderReplayScreen(replay(view, 40), context).body.filter((line) =>
+        /^[✓▶·] \+/u.test(line),
+      ).length;
+    const twoRows = `boom ${'word '.repeat(20)}`;
+    expect(stepRows(running)).toBe(height - 3);
+    expect(stepRows(blocked('short'))).toBe(height - 4);
+    expect(stepRows(blocked(twoRows))).toBe(height - 5);
+  });
+
   it('strips control sequences from a block message', () => {
     const body = renderReplayScreen(
       replay(blocked('Blocked at https://shop.test/\u001b[2J (HTTP 403)')),

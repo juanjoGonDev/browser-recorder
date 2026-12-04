@@ -50,7 +50,7 @@ async function snapshotOf(runs: string): Promise<Record<string, string>> {
   return Object.fromEntries(pairs);
 }
 
-describe('library service and the runs folder', () => {
+describe('src/script-library/adapters/file-system-recording-repository.ts (runs folder)', () => {
   beforeEach(async () => {
     root = join(await mkdtemp(join(tmpdir(), 'library-runs-')), 'recordings');
     service = createLibraryService({
