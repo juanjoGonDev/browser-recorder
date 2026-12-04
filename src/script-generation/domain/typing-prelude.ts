@@ -64,12 +64,12 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
     if (rhythm.keys.length === 0) return;
     try {
       if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return;
-      if (isFocused) arm();
-      else await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
+      if (!isFocused) await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
       const remaining = deadline === null ? null : deadline - now();
       const fitted = fitTyping(rhythm, remaining);
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+      if (isFocused) arm();
       await clearField(locator, deadline);
       await typeKeys(locator, fitted, deadline);
     } catch (error) {
@@ -78,11 +78,12 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
   }
 
   // The field ends with the exact value: masked, date and contenteditable
-  // fields may not take typed text as is. This is the only strict point. Its
+  // fields may not take typed text as is. The read is bounded, so a missing field
+  // fails once, at the fill. The fill is the only strict point. Its
   // error is Patchright's own, and its call log quotes the value: the failure
   // prelude prints the first line of the message only.
   async function finish(locator, value) {
-    const typed = await guard(locator.inputValue().catch(() => null));
+    const typed = await guard(locator.inputValue({ timeout: KEY_TIMEOUT_MS }).catch(() => null));
     if (typed !== value) await guard(locator.fill(value));
   }
 

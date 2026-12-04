@@ -217,6 +217,27 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.log).toStrictEqual(['arm', 'read', 'type', 'type']);
     });
 
+    it('arms a focused field right before its first acting call, not at the start of the gap', async () => {
+      const subject = rig();
+      const field = subject.field();
+      const armedAt: number[] = [];
+      const natural = planTyping('ab', seededRandom(3));
+      const typing = subject.typing;
+
+      await typing.lead(field, {
+        rhythm: natural,
+        deadline: FAR_DEADLINE_MS,
+        isFocused: true,
+        random: seededRandom(4),
+        arm: () => armedAt.push(subject.clock.now()),
+      });
+
+      expect(armedAt).toHaveLength(1);
+      expect(armedAt[0]).toBeGreaterThanOrEqual(
+        FAR_DEADLINE_MS - natural.totalMs,
+      );
+    });
+
     it('clicks at the motion position, and plainly when the approach gave none', async () => {
       const moved = rig();
       await moved.lead(moved.field(), 'x');
@@ -458,6 +479,20 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       await expect(subject.typing.finish(broken, 'x')).rejects.toThrow(
         'Timeout 30000ms exceeded.',
       );
+    });
+
+    it('bounds its read, so a missing field fails once at the strict fill and not after two default timeouts', async () => {
+      const subject = rig();
+      const missing = subject.field({ isMissing: true });
+
+      await expect(subject.typing.finish(missing, 'x')).rejects.toThrow(
+        'not found',
+      );
+
+      const read = subject.timeouts.find((entry) => entry.call === 'read');
+      const fill = subject.timeouts.find((entry) => entry.call === 'fill');
+      expect(read?.ms).toBeLessThanOrEqual(KEY_TIMEOUT_MS);
+      expect(fill?.at).toBeLessThanOrEqual(KEY_TIMEOUT_MS);
     });
 
     it('recovers a field that dropped keys during typing', async () => {
