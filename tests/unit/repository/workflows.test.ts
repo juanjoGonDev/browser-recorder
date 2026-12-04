@@ -661,6 +661,19 @@ describe('release.yml', () => {
   });
 });
 
+describe('opt-in real tests', () => {
+  it.each([
+    'BROWSER_RECORDER_REAL_KEYSTORE_TESTS',
+    'BROWSER_RECORDER_REAL_BROWSER_TESTS',
+    'BROWSER_RECORDER_HEADED_TESTS',
+  ])('no workflow turns %s on', (variable) => {
+    const offenders = workflowNames().filter((name) =>
+      readWorkflow(name).includes(variable),
+    );
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('local-only policy', () => {
   it('never pushes from product code or scripts', () => {
     const offenders = ['src', 'scripts']

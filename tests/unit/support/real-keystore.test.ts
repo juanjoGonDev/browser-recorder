@@ -11,11 +11,4 @@ describe('tests/support/real-keystore.ts', () => {
     ).toBe(false);
     expect(isRealKeystoreEnabled({})).toBe(false);
   });
-
-  it('is off in the test environment unless the developer opted in', () => {
-    const isOptedIn =
-      process.env['BROWSER_RECORDER_REAL_KEYSTORE_TESTS'] === '1';
-
-    expect(isRealKeystoreEnabled(process.env)).toBe(isOptedIn);
-  });
 });
