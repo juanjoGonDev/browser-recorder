@@ -296,8 +296,11 @@ defaults).
 Running an assigned `script.mjs` by hand: it waits for the certificate on its
 standard input and refuses to start without it (the message is
 "browser-recorder did not hand over the client certificate."). Replay it through
-the app instead. A site that does not trust your certificate authority needs
-`NODE_EXTRA_CA_CERTS` (see [SECURITY.md](SECURITY.md)).
+the app instead. When a certificate is used, the app also trusts the operating
+system's certificate store and completes a server chain whose intermediate is
+missing (it follows the certificate's AIA link, with limits). `NODE_EXTRA_CA_CERTS`
+is needed only for an authority that is in neither Node's list nor the operating
+system's store (see [SECURITY.md](SECURITY.md)).
 
 ## Browsers and profiles
 

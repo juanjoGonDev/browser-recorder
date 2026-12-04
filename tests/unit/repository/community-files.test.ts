@@ -177,6 +177,48 @@ describe('minimum Node version', () => {
   });
 });
 
+describe('server chain completion docs', () => {
+  const security = read('SECURITY.md');
+  // Prettier wraps prose, so phrases are matched across line breaks.
+  const flat = (text: string) => text.replace(/\s+/gu, ' ');
+  const readme = flat(read('README.md'));
+
+  it('SECURITY.md names the stores, the verified AIA intermediates and the guarantee', () => {
+    const prose = flat(security);
+    expect(prose).toContain(
+      "Node trusts its default store, the operating system's store and the intermediates",
+    );
+    expect(prose).toMatch(/currently valid/u);
+    expect(prose).toMatch(/issues the previous certificate by signature/u);
+    expect(prose).toMatch(/server verification is never disabled/iu);
+    expect(prose).not.toContain('not the operating system');
+  });
+
+  it('SECURITY.md has a threat row for AIA fetches with every limit', () => {
+    const row =
+      security.split('\n').find((line) => line.includes('AIA URL')) ?? '';
+    for (const limit of [
+      '`http:` and `https:`',
+      'no credentials',
+      '5 URLs',
+      '3 hops',
+      '64 KiB',
+      '10 s',
+    ]) {
+      expect(row).toContain(limit);
+    }
+  });
+
+  it('README asks for NODE_EXTRA_CA_CERTS only for an authority in neither list', () => {
+    expect(readme).toContain('only for an authority that is in neither');
+    expect(readme).not.toMatch(/NODE_EXTRA_CA_CERTS[^\n]*intermediate/u);
+  });
+
+  it('AGENTS.md lists the server-trust feature', () => {
+    expect(read('AGENTS.md')).toContain('`server-trust`');
+  });
+});
+
 describe('cross-OS hygiene', () => {
   it('.gitattributes normalizes to LF and marks binaries', () => {
     const text = read('.gitattributes');

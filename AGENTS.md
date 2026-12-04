@@ -60,7 +60,7 @@ skipped unless `BROWSER_RECORDER_HEADED_TESTS=1` is set.
 
 Screaming and hexagonal. One top-level folder per capability under `src/`
 (`recording-capture`, `script-generation`, `replay`, `script-library`,
-`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `tui`, `cli`), each split into `domain/` (pure),
+`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `server-trust`, `tui`, `cli`), each split into `domain/` (pure),
 `application/` (use cases and `ports/`) and `adapters/` (Node and Patchright
 IO). `src/shared/domain/` is the shared kernel. Only `src/main.ts` and
 `src/composition/` wire features together; features never import each other.
@@ -153,6 +153,15 @@ store. The only test that touches the real keystore is opt-in
 (`BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1`): it stores and deletes one throwaway
 entry and is never set in CI. Certificates and passphrases never go in argv,
 env, logs or files outside the encrypted vault.
+
+## Server trust
+
+The `server-trust` feature probes the assigned origins and follows AIA "CA
+Issuers" URLs, but only when a client certificate is in use; composition is the
+only caller and a failure is always silent. Tests probe `127.0.0.1` only: the one
+fixed port (29391, the fixtures' AIA URL) is bound by a single e2e file through
+`tests/support/aia-server.ts`, and every other server uses port 0. CA lists are
+compared as sets of fingerprints, because Node de-duplicates them.
 
 ## Recordings are plaintext
 

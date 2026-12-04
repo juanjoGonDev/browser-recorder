@@ -85,15 +85,16 @@ on differently from recordings.
 
 ### Threat matrix
 
-| Threat                                              | Response                                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone reads the files in your app-data folder     | `certificates/vault.json` is one AES-256-GCM ciphertext (metadata, pfx and password, so even an FNMT subject with the national identity number is encrypted), written with mode 0600 in a 0700 folder. The key is never stored there in the clear.                                                   |
-| The vault key is stolen from disk                   | The key lives in the OS keystore: macOS login keychain, Secret Service on Linux, and on Windows a DPAPI blob bound to your user. A stolen copy of the folder alone is useless.                                                                                                                       |
-| The vault is tampered with or the keystore is reset | A failed authentication tag or a key id mismatch gives `vault-unreadable`, and a key gone from the keystore gives `key-missing`. Nothing is used and the file is left untouched.                                                                                                                     |
-| The certificate or password leaks through a process | Secrets travel only on standard input: to the keystore tool, to the inspector child and to the replay script. They are never in argv, in the environment, in `recording.json`, in `script.mjs`, in logs or in messages.                                                                              |
-| Debug logs print the launch options                 | Patchright's `DEBUG` log would print the pfx and password. Recording with a certificate is refused while `DEBUG` is set; the relaunched TUI, the inspector and an assigned replay run with `DEBUG` and `DEBUG_FILE` cleared.                                                                         |
-| Shell interpretation of paths and keys              | Every child runs without a shell. The macOS `security -i` line carries fixed tokens and a key that must match a strict base64 pattern. Commands are absolute (`/usr/bin/security`, `powershell.exe` from `SystemRoot`, `process.execPath`); `secret-tool` is found on `PATH` and that is documented. |
-| A malicious or garbled helper output                | Inspector and keystore output is validated; anything unexpected gives a typed failure and the helper's stderr is never shown.                                                                                                                                                                        |
+| Threat                                                         | Response                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone reads the files in your app-data folder                | `certificates/vault.json` is one AES-256-GCM ciphertext (metadata, pfx and password, so even an FNMT subject with the national identity number is encrypted), written with mode 0600 in a 0700 folder. The key is never stored there in the clear.                                                                                                                                                                          |
+| The vault key is stolen from disk                              | The key lives in the OS keystore: macOS login keychain, Secret Service on Linux, and on Windows a DPAPI blob bound to your user. A stolen copy of the folder alone is useless.                                                                                                                                                                                                                                              |
+| The vault is tampered with or the keystore is reset            | A failed authentication tag or a key id mismatch gives `vault-unreadable`, and a key gone from the keystore gives `key-missing`. Nothing is used and the file is left untouched.                                                                                                                                                                                                                                            |
+| The certificate or password leaks through a process            | Secrets travel only on standard input: to the keystore tool, to the inspector child and to the replay script. They are never in argv, in the environment, in `recording.json`, in `script.mjs`, in logs or in messages.                                                                                                                                                                                                     |
+| An AIA URL in a server certificate points somewhere unexpected | Only `http:` and `https:` URLs with no credentials are fetched, at most 5 URLs per certificate and 3 hops per origin, 64 KiB per body, 2 redirects, 5 s per fetch and 10 s overall, with no cookies and no auth header. The answer is kept only if it is a CA certificate, currently valid, issues the previous certificate by signature and the walk ends at an already trusted issuer; anything else is dropped silently. |
+| Debug logs print the launch options                            | Patchright's `DEBUG` log would print the pfx and password. Recording with a certificate is refused while `DEBUG` is set; the relaunched TUI, the inspector and an assigned replay run with `DEBUG` and `DEBUG_FILE` cleared.                                                                                                                                                                                                |
+| Shell interpretation of paths and keys                         | Every child runs without a shell. The macOS `security -i` line carries fixed tokens and a key that must match a strict base64 pattern. Commands are absolute (`/usr/bin/security`, `powershell.exe` from `SystemRoot`, `process.execPath`); `secret-tool` is found on `PATH` and that is documented.                                                                                                                        |
+| A malicious or garbled helper output                           | Inspector and keystore output is validated; anything unexpected gives a typed failure and the helper's stderr is never shown.                                                                                                                                                                                                                                                                                               |
 
 ### Limits you should know
 
@@ -109,13 +110,21 @@ on differently from recordings.
   is healthy.
 - **The certificate is offered to every origin in the list.** List only the
   sites that should see it, and prefer exact origins to broad ones.
-- **Which authorities are trusted.** Patchright checks the server's certificate
-  with Node's built-in CA list, not the operating system's store. A server whose
-  authority is only in the OS store (common for government sites) fails until you
-  give Node the authority with `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`.
-  Reading certificates out of the OS stores (macOS keychain, Windows store, NSS)
-  is out of scope: `security export` cannot export a single identity and would
-  export all of them.
+- **Which authorities are trusted.** While a client certificate is in use,
+  Node trusts its default store, the operating system's store and the
+  intermediates browser-recorder fetched through AIA and verified: a CA
+  certificate, currently valid, that issues the previous certificate by
+  signature, in a chain that ends at an issuer that was already trusted. That is
+  what lets a server that omits its intermediate certificate work, as it does in
+  a normal browser. The lists are applied before the browser starts and only
+  for a launch with a certificate; a recording gets Node's previous list back
+  when it ends. Server verification is never disabled: only the probe that reads
+  the chain skips it, it sends no client certificate and no data, and nothing it
+  reads is trusted merely because it was seen. An authority that is in neither
+  Node's list nor the operating system's store still needs
+  `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`. The operating system store is
+  read through Node and holds public trust anchors only; the vault's keystore
+  entry is never touched.
 - **Plain-text recordings still apply.** A recording stores only the
   certificate's id and origins, but everything you type on the site is still
   plaintext in `recording.json` (see above).
