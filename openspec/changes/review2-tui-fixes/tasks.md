@@ -10,6 +10,7 @@
 - [x] D2-6 Docs mention the OpenSSL older than 3 skip of the relaunch.
 - [x] D2-7 CI runs Node 24.5.0 on one job.
 - [x] N1 README and CONTRIBUTING lead with the real Node range; runtime error states the range; rename `MINIMUM_NODE`.
+- [x] D2-10 The new recording form at 40x10 with a certificate chosen shows the whole DEBUG refusal (shorter message, same instruction).
 
 ## Notes
 - D2-5: asserted through the product's own `assertSupportedNode`; a bare major pin is read as its latest release.

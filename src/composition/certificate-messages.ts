@@ -93,7 +93,7 @@ const DESCRIBERS: Readonly<Record<VaultFailureDetail['kind'], Describe>> = {
     `The certificate "${labelOf(context)}" expired on ${context.expiredOn ?? 'an earlier date'}. Import the renewed one and assign it with c in the library.`,
   'legacy-provider-unavailable': legacyProvider,
   'debug-logging-enabled': () =>
-    'Recording with a certificate is refused while DEBUG is set, because Patchright debug logs would print the certificate and its password. Unset DEBUG and start browser-recorder again.',
+    'Recording with a certificate is refused while DEBUG is set: debug logs would print its password. Unset DEBUG and start browser-recorder again.',
 };
 
 /** A secret-free, human-readable text for one typed vault failure. */

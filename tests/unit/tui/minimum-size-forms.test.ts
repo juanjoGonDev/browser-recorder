@@ -9,6 +9,7 @@ import type {
 } from '../../../src/tui/domain/app-state.ts';
 import { initialState } from '../../../src/tui/domain/app-reducer.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
+import { describeVaultFailure } from '../../../src/composition/certificate-messages.ts';
 import { renderApp } from '../../../src/tui/render/render-app.ts';
 import {
   BROWSER_VIEWS,
@@ -21,6 +22,10 @@ import {
 const MINIMUM = { columns: 40, rows: 10 };
 const DEBUG_REFUSAL =
   'DEBUG is set, so the browser would print its traffic, secrets included. Unset DEBUG and start browser-recorder again.';
+const LONGEST_DEBUG_REFUSAL = describeVaultFailure(
+  { kind: 'debug-logging-enabled' },
+  { platform: 'darwin', vaultFolder: '/home/user/vault' },
+);
 const KEY_MISSING =
   'The vault key is gone from the macOS keychain. Delete the folder and import the certificates again.';
 const ORIGINS_ERROR =
@@ -160,6 +165,21 @@ describe('src/tui/render/screens/new-recording-screen.ts at 40x10', () => {
     );
     expect(text).toContain('https://typed.test');
     expect(flat(text)).toContain('start browser-recorder again.');
+  });
+});
+
+describe('src/tui/render/screens/new-recording-screen.ts with a certificate at 40x10', () => {
+  it('shows the whole certificate DEBUG refusal and the focused field', () => {
+    const text = frame(
+      newRecording({
+        focus: 'url',
+        startUrl: emptyField('https://typed.test'),
+        certificateIndex: 1,
+        error: LONGEST_DEBUG_REFUSAL,
+      }),
+    );
+    expect(text).toContain('https://typed.test');
+    expect(flat(text)).toContain(LONGEST_DEBUG_REFUSAL.replaceAll('\n', ' '));
   });
 });
 

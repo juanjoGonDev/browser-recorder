@@ -114,3 +114,9 @@ Focus MUST skip the origins field while "No certificate" is chosen, in the libra
 - GIVEN the new recording form at 40x10 with a certificate chosen and an error
 - WHEN the frame renders
 - THEN the focused field and the whole error MUST be present
+
+#### Scenario: Longest certificate error at the minimum size
+
+- GIVEN the new recording form at 40x10 with a certificate chosen and the DEBUG refusal, the longest error the recording start can show with a focused text field
+- WHEN the frame renders
+- THEN the focused field and every word of the refusal, including `Unset DEBUG and start browser-recorder again.`, MUST be present
