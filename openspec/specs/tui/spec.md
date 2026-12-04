@@ -459,7 +459,7 @@ The create form MUST include an optional certificate picker after the browser an
 
 ### Requirement: Legacy provider relaunch
 
-In TUI mode (no subcommand), before the TUI starts, the process MUST relaunch itself once as a child carrying `--openssl-legacy-provider`, with inherited stdio. The relaunch MUST be skipped when the flag is already in the process's execution arguments or in `NODE_OPTIONS`, or when the guard `BROWSER_RECORDER_LEGACY_PROVIDER=1` is set; the child MUST be started with the guard set and with `DEBUG` and `DEBUG_FILE` removed from its environment. The parent MUST ignore SIGINT (and SIGBREAK on Windows), MUST forward SIGTERM and SIGHUP to the child, and MUST propagate the child's exit code; when the child dies from signal `n` the parent MUST exit `128+n` on POSIX and `1` on Windows. If spawning the child fails, the TUI MUST run in-process; if a certificate recording is later attempted and fails with `legacy-provider-unavailable`, a one-line notice MUST explain it. CLI mode (any subcommand) MUST NEVER relaunch. The relaunch is transparent: no prompt, and no argument or environment value carries a secret.
+In TUI mode (no subcommand), before the TUI starts, the process MUST relaunch itself once as a child carrying `--openssl-legacy-provider`, with inherited stdio. The relaunch MUST be skipped when the flag is already in the process's execution arguments or in `NODE_OPTIONS`, or when the guard `BROWSER_RECORDER_LEGACY_PROVIDER=1` is set; the child MUST be started with the guard set and with `DEBUG` and `DEBUG_FILE` removed from its environment, matched case-insensitively. The parent MUST ignore SIGINT (and SIGBREAK on Windows), MUST forward SIGTERM and SIGHUP to the child, and MUST propagate the child's exit code; when the child dies from signal `n` the parent MUST exit `128+n` on POSIX and `1` on Windows. If spawning the child fails, the TUI MUST run in-process; if a certificate recording is later attempted and fails with `legacy-provider-unavailable`, a one-line notice MUST explain it. The relaunch MUST also be skipped when the Node build does not use OpenSSL 3 or later (or does not report it), because older builds reject `--openssl-legacy-provider` and need no provider. The same gate MUST apply to every other spawn that passes the flag: the certificate inspector and a certificate replay MUST NOT carry it on such a build. CLI mode (any subcommand) MUST NEVER relaunch. The relaunch is transparent: no prompt, and no argument or environment value carries a secret.
 
 #### Scenario: Relaunch once at start
 - GIVEN a TUI start with no flag in execution arguments or `NODE_OPTIONS` and no guard
@@ -501,6 +501,16 @@ In TUI mode (no subcommand), before the TUI starts, the process MUST relaunch it
 - GIVEN `browser-recorder replay demo`
 - WHEN run
 - THEN no relaunch child is spawned
+
+#### Scenario: Old OpenSSL
+- GIVEN Node reports OpenSSL `1.1.1w`
+- WHEN the TUI starts, a certificate is inspected or a certificate replay spawns
+- THEN no spawn carries `--openssl-legacy-provider`
+
+#### Scenario: Lowercase debug variable
+- GIVEN an environment holding `debug` and `Debug_File`
+- WHEN the TUI restarts itself
+- THEN the child environment holds neither
 
 ### Requirement: Certificate failure messages
 
