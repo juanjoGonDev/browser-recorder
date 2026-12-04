@@ -159,6 +159,34 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
     expect(JSON.parse(result.stdout.trim())).toBe('abort\n');
   });
 
+  it('passes a certificate that is also in the system store once', async () => {
+    const result = await runWithTls(
+      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind),
+      setDefaultCACertificates: (list) => { globalThis.passed = list; }`,
+      `${READ}
+      console.log(globalThis.passed.filter((pem) => pem === ${JSON.stringify(INTERMEDIATE_PEM)}).length);`,
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    expect(result.stdout.trim()).toBe('1');
+  });
+
+  it('calls setDefaultCACertificates once, with the default and system certificates for an empty list', async () => {
+    const result = await runWithTls(
+      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind),
+      setDefaultCACertificates: (list) => { (globalThis.calls ??= []).push(list); }`,
+      `${READ}
+      console.log(JSON.stringify([globalThis.calls.length, globalThis.calls[0].includes(${JSON.stringify(INTERMEDIATE_PEM)}), globalThis.calls[0].length]));`,
+      handoff({ extraCaCertificates: [] }),
+    );
+    const [calls, hasSystem, size] = JSON.parse(result.stdout.trim()) as [
+      number,
+      boolean,
+      number,
+    ];
+    expect([calls, hasSystem]).toEqual([1, true]);
+    expect(size).toBeGreaterThan(1);
+  });
+
   it('stays silent for a malformed PEM and still returns the entries', async () => {
     const result = await run(
       `${READ}

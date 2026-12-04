@@ -53,6 +53,18 @@ describe('src/composition/recording-launch.ts server trust', () => {
     expect(serverTrust.events).toEqual(['launch']);
   });
 
+  it('writes nothing of the completion to any saved file', async () => {
+    const { rig, id } = await rigWith(['PEM-ONE-MARKER']);
+    const live = await startWith(rig, id);
+    await live.stop();
+    const files = [...rig.repository.files.values()];
+    const recording = JSON.parse(files[0]?.recordingJson ?? '{}') as {
+      certificate?: { id: string };
+    };
+    expect(recording.certificate?.id).toBe(id);
+    expect(JSON.stringify(files)).not.toContain('PEM-ONE-MARKER');
+  });
+
   it('restores the list once when the recording is stopped', async () => {
     const { rig, serverTrust, id } = await rigWith();
     const live = await startWith(rig, id);

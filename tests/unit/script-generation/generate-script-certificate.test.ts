@@ -21,6 +21,15 @@ describe('src/script-generation/domain/generate-script.ts (certificate)', () => 
     expect(script).not.toContain('withClientCertificates');
   });
 
+  it('names the CA list API but carries no certificate text, assigned or not', () => {
+    const assigned = generateScript(ASSIGNED);
+    expect(assigned).toContain('setDefaultCACertificates');
+    expect(assigned).not.toContain('BEGIN CERTIFICATE');
+    expect(generateScript(BASIC_RECORDING)).not.toContain(
+      'setDefaultCACertificates',
+    );
+  });
+
   it('emits the import, the prelude and the wrapped launch when assigned', () => {
     const script = generateScript(ASSIGNED);
     expect(script).toContain("import tls from 'node:tls';");
