@@ -50,12 +50,19 @@ export function classifyPageOpenCause(
   return isActionRecent(lastActionAtMs, nowMs) ? 'action' : 'user';
 }
 
-function isRedirect(history: NavigationHistory, nowMs: number): boolean {
+/** The user did something since the page's previous navigation. */
+function hasActedSince(history: NavigationHistory): boolean {
   const { lastNavigationAtMs, lastActionAtMs } = history;
+  if (lastActionAtMs === null) return false;
+  return lastNavigationAtMs === null || lastActionAtMs > lastNavigationAtMs;
+}
+
+function isRedirect(history: NavigationHistory, nowMs: number): boolean {
+  const { lastNavigationAtMs } = history;
   if (lastNavigationAtMs === null) return false;
-  const hasActionSince =
-    lastActionAtMs !== null && lastActionAtMs > lastNavigationAtMs;
-  return nowMs - lastNavigationAtMs < REDIRECT_WINDOW_MS && !hasActionSince;
+  return (
+    nowMs - lastNavigationAtMs < REDIRECT_WINDOW_MS && !hasActedSince(history)
+  );
 }
 
 function historySteps(
@@ -88,6 +95,27 @@ function documentSteps(
 }
 
 /**
+ * The page started this navigation itself: a different URL is a hop to wait
+ * for at any delay; the same URL (a reload) only matters when the user acted
+ * since the page loaded, because only then did the action cause it.
+ */
+function pageInitiatedSteps(
+  input: NavigationInput,
+  history: NavigationHistory,
+): readonly NavigationStep[] {
+  const isSameUrl =
+    input.navigationType === 'reload' || input.url === history.currentUrl;
+  if (isSameUrl && !hasActedSince(history)) return [];
+  return [{ kind: 'wait-for-url', url: input.url }];
+}
+
+function isPageInitiatedDocument(input: NavigationInput): boolean {
+  const isDocument =
+    input.navigationType === 'navigate' || input.navigationType === 'reload';
+  return input.isPageInitiated && isDocument;
+}
+
+/**
  * The replay steps one main-frame navigation stands for. An empty list means
  * the navigation carries no information of its own and is dropped.
  */
@@ -95,11 +123,11 @@ export function classifyNavigation(
   input: NavigationInput,
   history: NavigationHistory,
 ): readonly NavigationStep[] {
-  if (input.navigationType === 'reload') return [{ kind: 'reload' }];
   const isHistoryMove =
     input.navigationType === 'back_forward' ||
     input.navigationType === 'traverse';
-  return isHistoryMove
-    ? historySteps(input, history)
-    : documentSteps(input, history);
+  if (isHistoryMove) return historySteps(input, history);
+  if (isPageInitiatedDocument(input)) return pageInitiatedSteps(input, history);
+  if (input.navigationType === 'reload') return [{ kind: 'reload' }];
+  return documentSteps(input, history);
 }

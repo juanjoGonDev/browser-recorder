@@ -183,6 +183,124 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
     });
   });
 
+  describe('a page-initiated navigation to another URL', () => {
+    it.each([
+      ['2.5 s', 7_500, 'https://a.test/saml'],
+      ['10 s', 0, 'https://b.test/idp'],
+    ])(
+      'waits for the URL %s after the previous navigation',
+      (_label, lastNavigationAtMs, url) => {
+        const history = { ...idle, lastNavigationAtMs };
+        const input = navigation({ url, isPageInitiated: true });
+        expect(classifyNavigation(input, history)).toEqual([
+          { kind: 'wait-for-url', url },
+        ]);
+      },
+    );
+
+    it('waits for the URL even after an old action', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 1_000,
+        lastActionAtMs: 2_000,
+      };
+      const input = navigation({ isPageInitiated: true });
+      expect(classifyNavigation(input, history)).toEqual([
+        { kind: 'wait-for-url', url: 'https://a.test/y' },
+      ]);
+    });
+  });
+
+  describe('a page-initiated reload or same-URL navigation', () => {
+    const reload = navigation({
+      navigationType: 'reload',
+      url: SAME_URL,
+      isPageInitiated: true,
+    });
+    const sameUrl = navigation({ url: SAME_URL, isPageInitiated: true });
+
+    it.each([
+      ['reload', reload],
+      ['same-URL navigation', sameUrl],
+    ])('drops a %s when no action came since the page loaded', (_l, input) => {
+      const history = { ...idle, lastNavigationAtMs: 8_800 };
+      expect(classifyNavigation(input, history)).toEqual([]);
+    });
+
+    it.each([
+      ['reload', reload],
+      ['same-URL navigation', sameUrl],
+    ])('waits for the URL of a %s after an action', (_l, input) => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 8_000,
+        lastActionAtMs: 8_500,
+      };
+      expect(classifyNavigation(input, history)).toEqual([
+        { kind: 'wait-for-url', url: SAME_URL },
+      ]);
+    });
+
+    it('treats an action before the page loaded as not acted since', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 9_000,
+        lastActionAtMs: 8_500,
+      };
+      expect(classifyNavigation(reload, history)).toEqual([]);
+    });
+  });
+
+  describe('the page-initiated flag on other navigation types', () => {
+    it.each(['push', 'replace', 'unknown'] as const)(
+      'changes nothing for a %s',
+      (navigationType) => {
+        const history = { ...idle, lastNavigationAtMs: 5_000 };
+        const input = navigation({ navigationType, url: SAME_URL });
+        const flagged = { ...input, isPageInitiated: true };
+        expect(classifyNavigation(flagged, history)).toEqual(
+          classifyNavigation(input, history),
+        );
+        expect(classifyNavigation(flagged, history)).not.toEqual([
+          { kind: 'wait-for-url', url: SAME_URL },
+        ]);
+      },
+    );
+
+    it.each(['back_forward', 'traverse'] as const)(
+      'keeps go-back for a flagged %s',
+      (navigationType) => {
+        const input = navigation({
+          navigationType,
+          entryIndex: 2,
+          isPageInitiated: true,
+        });
+        expect(classifyNavigation(input, idle)).toEqual([{ kind: 'go-back' }]);
+      },
+    );
+  });
+
+  describe('without the page-initiated flag', () => {
+    it('keeps a reload as reload', () => {
+      const input = navigation({ navigationType: 'reload', url: SAME_URL });
+      expect(classifyNavigation(input, idle)).toEqual([{ kind: 'reload' }]);
+    });
+
+    it('records a typed URL 5 s after the previous navigation as goto', () => {
+      const history = { ...idle, lastNavigationAtMs: 5_000 };
+      expect(classifyNavigation(navigation({}), history)).toEqual([
+        { kind: 'goto', url: 'https://a.test/y' },
+      ]);
+    });
+
+    it('waits for the URL when a click is followed by a navigation within 1000 ms', () => {
+      const history = { ...idle, lastActionAtMs: 9_500 };
+      expect(classifyNavigation(navigation({}), history)).toEqual([
+        { kind: 'wait-for-url', url: 'https://a.test/y' },
+      ]);
+    });
+  });
+
   describe('classifyPageOpenCause', () => {
     it('is an action when one happened under 1000 ms ago', () => {
       expect(classifyPageOpenCause(9_500, 10_000)).toBe('action');
