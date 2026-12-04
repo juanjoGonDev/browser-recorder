@@ -12,7 +12,38 @@ export interface FakeScrollContext {
   readonly newCDPSession: (target: unknown) => Promise<FakeScrollSession>;
 }
 
+export interface Probe {
+  readonly arm: (...args: never[]) => unknown;
+  readonly read: (...args: never[]) => unknown;
+  readonly args: readonly unknown[];
+}
+
+export interface Probed {
+  readonly type: string;
+  readonly worlds: readonly number[];
+  readonly states: readonly unknown[];
+}
+
 export interface Scrolling {
+  readonly withSession: <T>(
+    page: unknown,
+    chain: readonly unknown[],
+    run: (session: FakeScrollSession) => Promise<T>,
+  ) => Promise<T>;
+  readonly probeElement: (
+    session: FakeScrollSession,
+    chain: readonly unknown[],
+    probe: Probe,
+  ) => Promise<Probed>;
+  readonly worldsOf: (session: FakeScrollSession) => Promise<number[]>;
+  readonly callInWorld: (
+    ...call: [
+      session: FakeScrollSession,
+      world: number,
+      fn: (...args: never[]) => unknown,
+      args: readonly unknown[],
+    ]
+  ) => Promise<unknown>;
   readonly scrollTo: (
     page: unknown,
     chain: readonly unknown[],

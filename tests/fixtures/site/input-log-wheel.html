@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Input log wheel</title>
+    <style>
+      body {
+        margin: 0;
+        height: 4000px;
+      }
+      .box {
+        position: absolute;
+        left: 40px;
+        width: 300px;
+        height: 120px;
+        border: 1px solid #333;
+      }
+      .scrolls {
+        overflow: auto;
+      }
+      .content {
+        height: 1600px;
+      }
+      #list {
+        top: 60px;
+      }
+      #wheelless {
+        top: 220px;
+        overflow: hidden;
+      }
+      #covered {
+        top: 380px;
+      }
+      #cover {
+        position: absolute;
+        left: 40px;
+        top: 380px;
+        width: 302px;
+        height: 122px;
+        background: rgba(200, 200, 200, 0.5);
+      }
+      #host {
+        position: absolute;
+        left: 40px;
+        top: 540px;
+      }
+      #report {
+        position: fixed;
+        top: 0;
+        right: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="report" type="button">Report</button>
+    <div id="list" class="box scrolls"><div class="content">List</div></div>
+    <div id="wheelless" class="box"><div class="content">No wheel</div></div>
+    <div id="covered" class="box scrolls">
+      <div class="content">Covered</div>
+    </div>
+    <div id="cover"></div>
+    <div id="host"></div>
+    <script>
+      const root = document
+        .getElementById('host')
+        .attachShadow({ mode: 'open' });
+      root.innerHTML =
+        '<style>#shadow-list{width:300px;height:120px;overflow:auto;border:1px solid #333}#shadow-content{height:1600px}</style>' +
+        '<div id="shadow-list"><div id="shadow-content">Shadow</div></div>';
+      const shadowList = root.getElementById('shadow-list');
+
+      // Each event tells the fixture server what the page saw. The request is
+      // synchronous, like typing.html: the event ends only once the server has
+      // the report, so a replay that closes the browser right after its last
+      // step loses nothing, and reports arrive in order.
+      function report(kind, detail) {
+        const state = [kind, Math.round(performance.now()), detail].join('|');
+        const request = new XMLHttpRequest();
+        request.open(
+          'GET',
+          '/__report?state=' + encodeURIComponent(state),
+          false,
+        );
+        request.send();
+      }
+      document.addEventListener(
+        'wheel',
+        (event) => report('wheel', event.deltaX + ',' + event.deltaY),
+        { passive: true },
+      );
+      document.getElementById('report').addEventListener('click', () => {
+        const top = (id) => document.getElementById(id).scrollTop;
+        report(
+          'positions',
+          JSON.stringify({
+            window: [window.scrollX, window.scrollY],
+            list: top('list'),
+            wheelless: top('wheelless'),
+            covered: top('covered'),
+            shadow: shadowList.scrollTop,
+          }),
+        );
+      });
+    </script>
+  </body>
+</html>

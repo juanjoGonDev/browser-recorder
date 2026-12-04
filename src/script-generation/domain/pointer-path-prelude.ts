@@ -39,6 +39,20 @@ function pathSteps(distance) {
   return clamp(Math.round(distance / PATH_PX_PER_STEP), PATH_MIN_STEPS, PATH_MAX_STEPS);
 }
 
+function centreOf(box) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+// Whether a point is inside a box, at least margin away from its border.
+function isWithin(point, box, margin) {
+  return (
+    point.x >= box.x + margin &&
+    point.x <= box.x + box.width - margin &&
+    point.y >= box.y + margin &&
+    point.y <= box.y + box.height - margin
+  );
+}
+
 function clampToVisible(point, visible) {
   return {
     x: clamp(point.x, EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX),

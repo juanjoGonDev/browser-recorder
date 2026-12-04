@@ -61,12 +61,12 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 4: Runtime (commit: `feat: add input plans for pointer, typing and wheel`)
 
-- [ ] 4.1 `scroll-prelude.ts` + `wheel-probe-prelude.ts`: generic arm/read/release probe and session helper; `scrollTo` reuses them (existing tests stay green). RED: shadow-piercing clear point; none gives null.
-- [ ] 4.2 `pointer-prelude.ts` (fakes, injected `now`/`sleep`): per-page state, CDP metrics failure means no motion, moved box gives plain action, failed trial gives plain action, throwing move still acts; triangulate iframe main-frame coordinates, new page no state.
-- [ ] 4.3 `typing-prelude.ts`: click-in only when not focused, clear only when non-empty, first throw stops, `perform` falls back to `fill`; secret value absent from output. Update `script-prelude-fill.test.ts` (recorded mode now types).
-- [ ] 4.4 `wheel-prelude.ts`: no progress stops wheel, always ends with `scrollTo`, no point means `scrollTo` only.
-- [ ] 4.5 `input-prelude.ts` (`createInput`, `guard`, arming): arm once right before the first acting event, passive plans never arm; `failure` aborts lead and `perform` at once; drag releases button in `finally`; recorded lead ends `LEAD_END_MARGIN_MS` before offset, human runs lead in `perform`; below floors, instant action.
-- [ ] 4.6 `hover-prelude.ts`: optional position; `::warn` unchanged.
+- [x] 4.1 `scroll-prelude.ts` + `wheel-probe-prelude.ts`: generic arm/read/release probe and session helper; `scrollTo` reuses them (existing tests stay green). RED: shadow-piercing clear point; none gives null.
+- [x] 4.2 `pointer-prelude.ts` (fakes, injected `now`/`sleep`): per-page state, CDP metrics failure means no motion, moved box gives plain action, failed trial gives plain action, throwing move still acts; triangulate iframe main-frame coordinates, new page no state.
+- [x] 4.3 `typing-prelude.ts`: click-in only when not focused, clear only when non-empty, first throw stops, `perform` falls back to `fill`; secret value absent from output. Update `script-prelude-fill.test.ts` (recorded mode now types). (the `rt.fill` wiring, the removal of `fillField` and the `script-prelude-fill.test.ts` update moved to 5.2)
+- [x] 4.4 `wheel-prelude.ts`: no progress stops wheel, always ends with `scrollTo`, no point means `scrollTo` only.
+- [x] 4.5 `input-prelude.ts` (`createInput`, `guard`, arming): arm once right before the first acting event, passive plans never arm; `failure` aborts lead and `perform` at once; drag releases button in `finally`; recorded lead ends `LEAD_END_MARGIN_MS` before offset, human runs lead in `perform`; below floors, instant action.
+- [x] 4.6 `hover-prelude.ts`: optional position; `::warn` unchanged.
 
 ## Phase 5: Generation (commit: `feat: generate input plan lines and regenerate goldens`)
 

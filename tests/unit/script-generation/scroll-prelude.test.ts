@@ -66,4 +66,102 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
     );
     expect(detached).toStrictEqual([true]);
   });
+
+  describe('the generic probe', () => {
+    function probeRig() {
+      const log: string[] = [];
+      const session: FakeScrollSession = {
+        send: (method, params) => {
+          if (method === 'Page.getFrameTree') {
+            return Promise.resolve({
+              frameTree: {
+                frame: { id: 'main' },
+                childFrames: [{ frame: { id: 'child' } }],
+              },
+            });
+          }
+          if (method === 'Page.createIsolatedWorld') {
+            const id = params?.['frameId'] === 'main' ? 7 : 8;
+            return Promise.resolve({ executionContextId: id });
+          }
+          const name = /function (\w+)/u.exec(
+            String(params?.['functionDeclaration']),
+          )?.[1];
+          log.push(`${name ?? '?'}@${String(params?.['executionContextId'])}`);
+          return Promise.resolve({ result: { value: name } });
+        },
+        detach: () => {
+          log.push('detach');
+          return Promise.resolve();
+        },
+      };
+      const context = { newCDPSession: () => Promise.resolve(session) };
+      const scrolling = loadScrollPrelude().createScrolling(context, {
+        elementTimeoutMs: 100,
+      });
+      const target = {
+        dispatchEvent: (type: string) => {
+          log.push(`dispatch:${type.startsWith('br-') ? 'event' : type}`);
+          return Promise.resolve();
+        },
+      };
+      return { scrolling, session, log, target };
+    }
+
+    function armProbe(): void {}
+    function readProbe(): void {}
+    const probe = { arm: armProbe, read: readProbe, args: [1, 2] };
+
+    it('arms every world, dispatches at the last element, then reads every world', async () => {
+      const { scrolling, session, log, target } = probeRig();
+
+      const probed = await scrolling.probeElement(session, [target], probe);
+
+      expect(log).toStrictEqual([
+        'armProbe@7',
+        'armProbe@8',
+        'dispatch:event',
+        'readProbe@7',
+        'readProbe@8',
+      ]);
+      expect(probed.worlds).toStrictEqual([7, 8]);
+      expect(probed.states).toStrictEqual(['readProbe', 'readProbe']);
+      expect(probed.type).toMatch(/^br-probe-/u);
+    });
+
+    it('still reads every world and then rethrows when the dispatch fails', async () => {
+      const { scrolling, session, log } = probeRig();
+      const failing = {
+        dispatchEvent: () => Promise.reject(new Error('detached')),
+      };
+
+      await expect(
+        scrolling.probeElement(session, [failing], probe),
+      ).rejects.toThrow(/^detached$/u);
+
+      expect(log).toStrictEqual([
+        'armProbe@7',
+        'armProbe@8',
+        'readProbe@7',
+        'readProbe@8',
+      ]);
+    });
+
+    it('hands the session to the callback and detaches after a failure', async () => {
+      const { scrolling, log } = probeRig();
+      const page = { mainFrame: () => ({}) };
+
+      await expect(
+        scrolling.withSession(page, [], () =>
+          Promise.reject(new Error('boom')),
+        ),
+      ).rejects.toThrow(/^boom$/u);
+      const value = await scrolling.withSession(page, [], () =>
+        Promise.resolve('done'),
+      );
+
+      expect(value).toBe('done');
+      expect(log).toStrictEqual(['detach', 'detach']);
+    });
+  });
 });

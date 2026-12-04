@@ -18,6 +18,13 @@ function fitFactor(naturalMs, windowMs) {
   return Math.max(windowMs, 0) / naturalMs;
 }
 
+// A wait of a lead is bounded by its own cap and by what is left before the
+// deadline, and never below one millisecond (zero would mean no timeout).
+function boundedMs(capMs, deadline, now) {
+  if (deadline === null) return capMs;
+  return Math.max(1, Math.min(capMs, deadline - now()));
+}
+
 function clamp(value, low, high) {
   return Math.min(high, Math.max(low, value));
 }

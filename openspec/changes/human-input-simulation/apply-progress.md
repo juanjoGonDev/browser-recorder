@@ -39,6 +39,19 @@ Limits of the pins and one discovery:
 - Wheel ticks are one `WHEEL_NOTCH_PX` each with a remainder last, or `ceil(distance / WHEEL_MAX_TICKS)` when the scroll would exceed the cap. They are built from cumulative per-axis amounts so the sum is exact on both axes.
 - `tests/support/load-input-preludes.ts` (the loader deferred from task 1.2) is created here.
 
+## P4 notes and deviations
+
+- Runtime layering: `createInput` receives `pointing`, `typing` and `wheeling` as settings, so its unit tests exercise the orchestration (arming, modes, drag, streams) with fakes. `script-prelude.ts` composes the three real ones in task 5.2. Because of that, the wiring half of task 4.3 (replace `rt.fill`, remove `fillField`, `keyPause` and `KEY_DELAY_DIVISOR`, update `script-prelude-fill.test.ts`) moves to 5.2: until the generated code calls the new plans, the old fill path must keep working.
+- Arming of a fill: `typing.lead` arms after the approach and right before the click-in click (the trial and the moves do not act), or right before the first key when the field is already focused. A compressed or skipped typing arms in `perform`, before the closing fill. Click, dblclick, check and select arm in `perform` after the approach; drag arms before `mouse.down`; hover and scroll never arm.
+- Drag strictness (the design left it open): with a source position the strict calls are `source.hover({ position })`, `mouse.down`, the carry, `target.hover({ position })` and `mouse.up` in `finally`; both hovers keep Patchright's actionability checks, and a failing drop hover fails the step. Without a source position the original `dragTo` runs.
+- Wheel probe: clear points are computed with both axes enabled (the distance is only known after reading the target's position), so a point is clear when the nearest scroller on either axis is the target. The probe functions were tested in a real isolated world (`wheel-probe.test.ts`) instead of with fakes, using a new fixture `input-log-wheel.html` (planned for 6.1, created here). State field renamed `isFound` (lint rule for boolean names).
+- Wheel stall rule: `WHEEL_STALL_BURSTS = 2` bursts that move nothing stop the wheel (one burst may read before the first animation frame). The last tick is due at the deadline itself, so only a later time is late (found by the compression test).
+- Wheel plans choose the clear point with one draw of the `WHEEL` stream after the plan's draws; the path to it uses the `APPROACH` stream of the same plan ordinal.
+- `pointing` also exposes `measure` and `visibleOf`; `carry` re-measures the drop box and answers null when the point left it.
+- Compression keeps the pointer moves thinned, never longer than the window; every wait goes through `guard` and every lead step re-checks the deadline.
+- `centreOf`, `isWithin` and `visibleOf` were written together with their tests (trivial helpers); the tests still fail if the helpers are wrong.
+- Goldens regenerated again (scroll and hover preludes changed).
+
 ## TDD Cycle Evidence
 
 | Task | Test file | Layer | Safety Net | RED | GREEN | Triangulate | Refactor |
@@ -54,6 +67,12 @@ Limits of the pins and one discovery:
 | 3.2 | `tests/unit/script-generation/pointer-path-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 23/23 | 200 seeds per property; short/long, corner start, partly offscreen, offscreen null; fit: long/short/floor | Last-move rounding fixed, thin moves extracted |
 | 3.3 | `tests/unit/script-generation/typing-rhythm-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 14/14 | space vs punctuation vs letter over 300 seeds; bursts; skew; fixed draws on 4 value shapes; fit/floor/empty | Clean |
 | 3.4 | `tests/unit/script-generation/wheel-plan-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 21/21 | 10 distances x both signs, both axes, cap, zero, burst shape, fit/floor | Backtick in a comment broke the raw template; fixed |
+| 4.1 | `scroll-prelude.test.ts` (3 new), `wheel-probe.test.ts` (new, real Chromium) | Unit + Integration | 11/11 (scroll unit + runtime) | 3 failed: `probeElement` / `withSession` missing; probe module not found | 14/14 and 11/11 | two worlds, dispatch failure, detach on error; list, shadow root, wheel-less box, covered, other axis, candidate cap, page, covered page, position read/release | Generic `probeElement` shared by `scrollTo` |
+| 4.2 | `pointer-prelude.test.ts` | Unit (fakes, virtual time) | N/A (new) | Module not found | 22/22 | success, fit/short deadline, floor, metrics fail, no box, move throws, moved box, failed trial, vanished box, select without trial, state carry-over, shared page state, new page, failure rethrow, healthy swallow, carry, visibleOf | Clean |
+| 4.3 | `typing-prelude.test.ts` | Unit (fakes, virtual time) | N/A (new) | Module not found | 20/20 | focus skip, clear rules, first throw, click throw, empty value, deadline fit, compress, floor, late stop, finish fallbacks | Arm moved after the approach (test updated first) |
+| 4.4 | `wheel-prelude.test.ts` | Unit (fakes, virtual time) | N/A (new) | Module not found | 18/18 | element, page, no clear point, no glide, no box, at target, stall, probe error, lookup error, deadline, compression, settle bound, failure, finish | Deadline off-by-one fixed |
+| 4.5 | `input-prelude.test.ts` | Unit (fakes) | N/A (new) | Module not found | 27/27 | click/dblclick/check/hover/select/fill/scroll/drag, arming once and never when passive, human vs recorded, streams by ordinal, drag release in finally, dragTo fallback, failure | Loader lacked the typing rhythm (swallowed ReferenceError) |
+| 4.6 | `hover-prelude.test.ts` (2 new) | Unit | 7/7 | 1 failed: position not passed | 9/9 | with position, null, absent; warn unchanged at a position | Clean |
 
 ## P2 notes and deviation
 
@@ -64,4 +83,4 @@ Limits of the pins and one discovery:
 
 ## Status
 
-- P0, P1, P2, P3 done. Next: P4 (runtime preludes).
+- P0, P1, P2, P3, P4 done. Next: P5 (generation, wiring in script-prelude, goldens).

@@ -1,0 +1,121 @@
+// The part of the runtime that scrolls the way a hand on a mouse wheel does:
+// the pointer goes to a point where the wheel reaches the element, ticks follow
+// in bursts, and the scroll position is polled in the isolated world. Wheel
+// has no completion signal and not every box takes it, so the closing step is
+// always the exact isolated-world scrollTo. Wheel is best effort: any error
+// but the failure of the replay only means there is no wheel. Plain JavaScript
+// inside a string, like the rest of the prelude: no backticks and no
+// dollar-brace. Needs the input budget, wheel plan and wheel probe preludes.
+export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
+  const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
+  const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
+
+  async function waitUntil(due) {
+    const wait = due - now();
+    if (wait > 0) await guard(sleep(wait));
+  }
+
+  // Arms the wheel probe and reads where the wheel reaches the target: the
+  // page's own scroller when the chain is empty, otherwise the last element.
+  async function armTarget(session, chain) {
+    const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
+    if (chain.length === 0) {
+      const [world] = await scrolling.worldsOf(session);
+      const type = 'br-wheel-' + globalThis.crypto.randomUUID();
+      await call(session, world, armWheelProbe, [type, settings]);
+      return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
+    }
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings] });
+    const index = states.findIndex((state) => state.isFound);
+    return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
+  }
+
+  async function release(session, probe) {
+    for (const world of probe.worlds) await call(session, world, releaseWheelProbe, [probe.type]).catch(() => {});
+  }
+
+  const positionOf = (session, probe) => guard(call(session, probe.world, readWheelPosition, [probe.type]));
+
+  // The box the probe's fractions are measured against, in main-frame
+  // coordinates: the visible area for the page, the element's box otherwise.
+  async function areaOf(page, chain, deadline) {
+    if (chain.length > 0) return pointing.measure(chain[chain.length - 1], deadline);
+    const visible = await pointing.visibleOf(page);
+    return visible === null ? null : { x: 0, y: 0, width: visible.width, height: visible.height };
+  }
+
+  // Ticks are due at their planned time. After each burst the position is read:
+  // bursts that move nothing mean this box does not take the wheel.
+  async function sendTicks(page, session, probe, plan, deadline) {
+    let due = now();
+    let seen = await positionOf(session, probe);
+    let stalls = 0;
+    for (const tick of plan.ticks) {
+      due += tick.gapMs;
+      await waitUntil(due);
+      // The last tick is due at the deadline itself, so only later is late.
+      if (deadline !== null && now() > deadline) return;
+      await guard(page.mouse.wheel(tick.dx, tick.dy));
+      if (!tick.isBurstEnd) continue;
+      const next = await positionOf(session, probe);
+      stalls = isSame(next, seen) ? stalls + 1 : 0;
+      if (stalls >= WHEEL_STALL_BURSTS) return;
+      seen = next;
+    }
+  }
+
+  // A wheel scroll may still be animating when the last tick is sent.
+  async function settle(session, probe, deadline) {
+    const limit = now() + WHEEL_SETTLE_MAX_MS;
+    let seen = await positionOf(session, probe);
+    while (now() < limit && (deadline === null || now() < deadline)) {
+      await guard(sleep(WHEEL_POLL_MS));
+      const next = await positionOf(session, probe);
+      if (isSame(next, seen)) return;
+      seen = next;
+    }
+  }
+
+  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline }) {
+    const here = await positionOf(session, probe);
+    if (here === null) return;
+    const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
+    const area = plan === null ? null : await areaOf(page, chain, deadline);
+    if (area === null) return;
+    const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
+    const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
+    const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
+    const approachDeadline = deadline === null ? null : deadline - plan.totalMs;
+    const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    const fitted = landed === null ? null : fitWheel(plan, deadline === null ? null : deadline - now());
+    if (fitted === null) return;
+    if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+    await sendTicks(page, session, probe, fitted, deadline);
+    await settle(session, probe, deadline);
+  }
+
+  async function inSession(page, chain, session, options) {
+    const probe = await armTarget(session, chain);
+    if (probe === null || probe.state.fractions.length === 0) return;
+    try {
+      await wheelOn(page, chain, session, probe, options);
+    } finally {
+      await release(session, probe);
+    }
+  }
+
+  // The part of a scroll that runs ahead of the step's marker.
+  async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+    try {
+      await scrolling.withSession(page, chain, (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline }));
+    } catch (error) {
+      if (isFailed()) throw error;
+    }
+  }
+
+  // Whatever the wheel did, the element ends at exactly the recorded position.
+  const finish = (page, chain, position) => guard(scrolling.scrollTo(page, chain, position));
+
+  return { lead, finish };
+}
+`;

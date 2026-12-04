@@ -1,0 +1,392 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  loadTypingPrelude,
+  seededRandom,
+  virtualTime,
+} from '../../support/load-input-preludes.ts';
+import type {
+  Point,
+  TypingLocator,
+  TypingPlan,
+} from '../../support/load-input-preludes.ts';
+
+const { createTyping, planTyping } = loadTypingPrelude();
+
+const CLICK_POSITION: Point = { x: 12, y: 7 };
+const KEY_TIMEOUT_MS = 1000;
+const BOX_TIMEOUT_MS = 1000;
+const FAR_DEADLINE_MS = 60_000;
+
+interface Rig {
+  readonly typing: ReturnType<typeof createTyping>;
+  readonly log: string[];
+  readonly clock: ReturnType<typeof virtualTime>;
+  readonly pressTimes: number[];
+  readonly clicks: object[];
+  readonly holds: number[];
+  readonly leads: { deadline: number | null; canOvershoot: boolean }[];
+  field(options?: FieldOptions): TypingLocator & { text(): string };
+  lead(
+    locator: TypingLocator,
+    value: string,
+    options?: { deadline?: number | null; isFocused?: boolean },
+  ): Promise<TypingPlan>;
+}
+
+interface FieldOptions {
+  readonly text?: string;
+  readonly failsOnKey?: number;
+  readonly isUnreadable?: boolean;
+  readonly isMismatching?: boolean;
+  readonly shouldFailClick?: boolean;
+}
+
+function rig(position: Point | null = CLICK_POSITION): Rig {
+  const clock = virtualTime();
+  const log: string[] = [];
+  const pressTimes: number[] = [];
+  const clicks: object[] = [];
+  const holds: number[] = [];
+  const leads: { deadline: number | null; canOvershoot: boolean }[] = [];
+  const typing = createTyping({
+    pointing: {
+      lead: (_locator, options) => {
+        log.push('lead');
+        leads.push({
+          deadline: options.deadline,
+          canOvershoot: options.canOvershoot,
+        });
+        return Promise.resolve({ position });
+      },
+    },
+    sleep: clock.sleep,
+    now: clock.now,
+    guard: (promise) => promise,
+    isFailed: () => false,
+  });
+  return {
+    typing,
+    log,
+    clock,
+    pressTimes,
+    clicks,
+    holds,
+    leads,
+    field(options = {}) {
+      let text = options.text ?? '';
+      let typed = 0;
+      return {
+        text: () => text,
+        click: (clickOptions) => {
+          log.push(clickOptions['trial'] === true ? 'trial' : 'click');
+          clicks.push(clickOptions);
+          if (options.shouldFailClick === true)
+            return Promise.reject(new Error('covered'));
+          return Promise.resolve();
+        },
+        inputValue: () => {
+          log.push('read');
+          if (options.isUnreadable === true)
+            return Promise.reject(new Error('not an input'));
+          return Promise.resolve(text);
+        },
+        fill: (value) => {
+          log.push(`fill:${value.length === 0 ? 'empty' : 'value'}`);
+          text = value;
+          return Promise.resolve();
+        },
+        pressSequentially: (key, keyOptions) => {
+          typed += 1;
+          log.push('type');
+          pressTimes.push(clock.now());
+          holds.push(keyOptions.delay);
+          if (options.failsOnKey === typed)
+            return Promise.reject(new Error('key failed'));
+          if (options.isMismatching !== true) text += key;
+          return Promise.resolve();
+        },
+      };
+    },
+    async lead(locator, value, { deadline = null, isFocused = false } = {}) {
+      const rhythm = planTyping(value, seededRandom(3));
+      await typing.lead(locator, {
+        rhythm,
+        deadline,
+        isFocused,
+        random: seededRandom(4),
+        arm: () => log.push('arm'),
+      });
+      return rhythm;
+    },
+  };
+}
+
+const lastOf = (values: readonly number[]): number => values.at(-1) ?? -1;
+
+describe('src/script-generation/domain/typing-prelude.ts', () => {
+  describe('lead', () => {
+    it('approaches, arms right before the click, then types every key', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      await subject.lead(field, 'hola');
+
+      expect(subject.log).toStrictEqual([
+        'lead',
+        'arm',
+        'click',
+        'read',
+        ...Array.from({ length: 4 }, () => 'type'),
+      ]);
+      expect(field.text()).toBe('hola');
+      expect(subject.leads).toStrictEqual([
+        { deadline: null, canOvershoot: true },
+      ]);
+    });
+
+    it('holds each key for its planned hold and bounds each key call', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      const rhythm = await subject.lead(field, 'abc');
+
+      expect(subject.holds).toStrictEqual(rhythm.keys.map((key) => key.holdMs));
+      expect(subject.pressTimes).toHaveLength(3);
+      expect(subject.clock.now()).toBeGreaterThan(rhythm.keys[0]?.gapMs ?? 0);
+    });
+
+    it('does not click in when the field already has focus, but still arms before the first key', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      await subject.lead(field, 'ab', { isFocused: true });
+
+      expect(subject.log).toStrictEqual(['arm', 'read', 'type', 'type']);
+    });
+
+    it('clicks at the motion position, and plainly when the approach gave none', async () => {
+      const moved = rig();
+      await moved.lead(moved.field(), 'x');
+      expect(moved.clicks).toStrictEqual([
+        { position: CLICK_POSITION, timeout: BOX_TIMEOUT_MS },
+      ]);
+
+      const plain = rig(null);
+      const field = plain.field();
+      await plain.lead(field, 'x');
+      expect(plain.clicks).toStrictEqual([{ timeout: BOX_TIMEOUT_MS }]);
+      expect(field.text()).toBe('x');
+    });
+
+    it('clears a field that holds text first, and one whose value cannot be read', async () => {
+      const filled = rig();
+      const filledField = filled.field({ text: 'old' });
+      await filled.lead(filledField, 'ab');
+      expect(filled.log.slice(0, 5)).toStrictEqual([
+        'lead',
+        'arm',
+        'click',
+        'read',
+        'fill:empty',
+      ]);
+      expect(filledField.text()).toBe('ab');
+
+      const isUnreadable = rig();
+      const odd = isUnreadable.field({ isUnreadable: true });
+      await isUnreadable.lead(odd, 'ab');
+      expect(isUnreadable.log).toContain('fill:empty');
+    });
+
+    it('never clears an empty field', async () => {
+      const subject = rig();
+      await subject.lead(subject.field(), 'ab');
+      expect(subject.log).not.toContain('fill:empty');
+    });
+
+    it('stops at the first key that throws and swallows the error', async () => {
+      const subject = rig();
+      const field = subject.field({ failsOnKey: 3 });
+
+      await expect(subject.lead(field, 'abcdef')).resolves.toBeDefined();
+
+      expect(subject.log.filter((entry) => entry === 'type')).toHaveLength(3);
+      expect(field.text()).toBe('ab');
+    });
+
+    it('stops without typing when the click-in throws', async () => {
+      const subject = rig();
+      const field = subject.field({ shouldFailClick: true });
+
+      await subject.lead(field, 'abc');
+
+      expect(subject.log).not.toContain('type');
+    });
+
+    it('does nothing for an empty value', async () => {
+      const subject = rig();
+      await subject.lead(subject.field(), '');
+      expect(subject.log).toStrictEqual([]);
+    });
+  });
+
+  describe('the recorded window', () => {
+    it('ends the typing at the deadline when the natural rhythm fits, waiting for the start', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      const rhythm = await subject.lead(field, 'hola mundo', {
+        deadline: FAR_DEADLINE_MS,
+        isFocused: true,
+      });
+
+      const lastKeyAt = lastOf(subject.pressTimes);
+      const lastKey = rhythm.keys.at(-1);
+      expect(lastKeyAt + (lastKey?.holdMs ?? 0) + 8).toBeLessThanOrEqual(
+        FAR_DEADLINE_MS + 1,
+      );
+      expect(lastKeyAt).toBeGreaterThan(FAR_DEADLINE_MS - 400);
+      expect(subject.holds).toStrictEqual(rhythm.keys.map((key) => key.holdMs));
+    });
+
+    it('asks the click-in to end where the typing has to start', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      const rhythm = await subject.lead(field, 'hola', {
+        deadline: FAR_DEADLINE_MS,
+      });
+
+      expect(subject.leads[0]?.deadline).toBeCloseTo(
+        FAR_DEADLINE_MS - rhythm.totalMs,
+        6,
+      );
+    });
+
+    it('compresses the rhythm when the window is shorter than the natural one', async () => {
+      const subject = rig();
+      const field = subject.field();
+      const natural = planTyping('hola mundo', seededRandom(3));
+      const window = natural.totalMs * 0.6;
+
+      await subject.lead(field, 'hola mundo', {
+        deadline: window,
+        isFocused: true,
+      });
+
+      expect(field.text()).toBe('hola mundo');
+      expect(subject.clock.now()).toBeLessThanOrEqual(window);
+      expect(subject.holds[0]).toBeLessThan(natural.keys[0]?.holdMs ?? 0);
+    });
+
+    it('types nothing, clicks nothing and leaves the field to the fill when the window is below the floor', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      await subject.lead(field, 'hola mundo', { deadline: 20 });
+
+      expect(subject.log).toStrictEqual([]);
+      expect(field.text()).toBe('');
+    });
+
+    it('types nothing when the click-in leaves too little time for the rhythm', async () => {
+      const subject = rig();
+      const natural = planTyping('hola mundo', seededRandom(3));
+      const field = subject.field();
+      const floorWindow = natural.keys.length * 15;
+
+      await subject.lead(field, 'hola mundo', { deadline: floorWindow - 1 });
+
+      expect(subject.log).not.toContain('type');
+    });
+
+    it('stops typing at the deadline and leaves the rest to the fill when it runs late', async () => {
+      const subject = rig();
+      const natural = planTyping('abcdefghij', seededRandom(3));
+      const field = subject.field();
+      const slow = {
+        ...field,
+        pressSequentially: (
+          key: string,
+          options: { delay: number; timeout: number },
+        ) => {
+          subject.clock.sleep(400).catch(() => undefined);
+          return field.pressSequentially(key, options);
+        },
+      };
+
+      await subject.lead(slow, 'abcdefghij', {
+        deadline: natural.totalMs + 50,
+        isFocused: true,
+      });
+
+      expect(field.text().length).toBeLessThan(10);
+    });
+  });
+
+  describe('finish', () => {
+    it('does nothing more when the field holds the exact value', async () => {
+      const subject = rig();
+      const field = subject.field({ text: 'a"b' });
+
+      await subject.typing.finish(field, 'a"b');
+
+      expect(subject.log).toStrictEqual(['read']);
+    });
+
+    it('fills with the value when the typed text differs', async () => {
+      const subject = rig();
+      const field = subject.field({ text: 'a' });
+
+      await subject.typing.finish(field, 'ab€');
+
+      expect(subject.log).toStrictEqual(['read', 'fill:value']);
+      expect(field.text()).toBe('ab€');
+    });
+
+    it('fills when the value cannot be read, and keeps the strict error of a failing fill', async () => {
+      const subject = rig();
+      const odd = subject.field({ isUnreadable: true });
+      await subject.typing.finish(odd, 'x');
+      expect(odd.text()).toBe('x');
+
+      const broken = {
+        ...subject.field(),
+        fill: () => Promise.reject(new Error('Timeout 30000ms exceeded.')),
+      };
+      await expect(subject.typing.finish(broken, 'x')).rejects.toThrow(
+        'Timeout 30000ms exceeded.',
+      );
+    });
+
+    it('recovers a field that dropped keys during typing', async () => {
+      const subject = rig();
+      const field = subject.field({ isMismatching: true });
+
+      await subject.lead(field, 'abc');
+      await subject.typing.finish(field, 'abc');
+
+      expect(field.text()).toBe('abc');
+    });
+  });
+
+  it('passes the key timeout to every key call', async () => {
+    const subject = rig();
+    const seen: number[] = [];
+    const field = subject.field();
+    const spy = {
+      ...field,
+      pressSequentially: (
+        key: string,
+        options: { delay: number; timeout: number },
+      ) => {
+        seen.push(options.timeout);
+        return field.pressSequentially(key, options);
+      },
+    };
+
+    await subject.lead(spy, 'ab', { isFocused: true });
+
+    expect(seen).toStrictEqual([KEY_TIMEOUT_MS, KEY_TIMEOUT_MS]);
+  });
+});

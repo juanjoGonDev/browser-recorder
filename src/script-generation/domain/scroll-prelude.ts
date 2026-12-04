@@ -3,9 +3,9 @@
 // of backticks and `${`: it is a raw template.
 export const scrollPrelude = String.raw`const SCROLL_WORLD = '__browser_recorder_replay';
 
-// The three functions below run inside an isolated world through the
-// DevTools protocol, never in the page's own: they are serialized with
-// toString(), so they may not use this file's bindings.
+// The functions below run inside an isolated world through the DevTools
+// protocol, never in the page's own: they are serialized with toString(), so
+// they may not use this file's bindings.
 function scrollWindowInIsolatedWorld(left, top) {
   window.scrollTo({ left, top, behavior: 'instant' });
 }
@@ -109,10 +109,13 @@ function createScrolling(context, { elementTimeoutMs }) {
     return worlds;
   }
 
-  async function scrollElement(session, chain, [left, top]) {
-    const type = 'br-scroll-' + globalThis.crypto.randomUUID();
+  // Arms a probe in every world, has Patchright dispatch one composed event at
+  // the last element of the chain, then reads every world. The probe's own
+  // functions decide what the world does with the event and what it reports.
+  async function probeElement(session, chain, probe) {
+    const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
-    for (const world of worlds) await call(session, world, armScrollProbe, [type, left, top]);
+    for (const world of worlds) await call(session, world, probe.arm, [type, ...probe.args]);
     let dispatchError = null;
     try {
       await chain[chain.length - 1].dispatchEvent(
@@ -124,8 +127,17 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call(session, world, readScrollProbe, [type]));
+    for (const world of worlds) states.push(await call(session, world, probe.read, [type]));
     if (dispatchError) throw dispatchError;
+    return { type, worlds, states };
+  }
+
+  async function scrollElement(session, chain, [left, top]) {
+    const { states } = await probeElement(session, chain, {
+      arm: armScrollProbe,
+      read: readScrollProbe,
+      args: [left, top],
+    });
     const failed = states.find((state) => state.error !== '');
     if (failed) throw new Error(failed.error);
     if (!states.some((state) => state.scrolled)) {
@@ -133,18 +145,25 @@ function createScrolling(context, { elementTimeoutMs }) {
     }
   }
 
-  async function scrollInWorld(page, chain, position) {
+  // One DevTools session for the frames that host the chain, detached after.
+  async function withSession(page, chain, run) {
     const frames = await framesOf(page, chain);
     const { session } = await sessionFor(page, frames);
     try {
-      if (chain.length > 0) return await scrollElement(session, chain, position);
-      const [world] = await worldsOf(session);
-      await call(session, world, scrollWindowInIsolatedWorld, position);
+      return await run(session);
     } finally {
       await session.detach().catch(() => {});
     }
   }
 
-  return { scrollTo: scrollInWorld };
+  function scrollInWorld(page, chain, position) {
+    return withSession(page, chain, async (session) => {
+      if (chain.length > 0) return scrollElement(session, chain, position);
+      const [world] = await worldsOf(session);
+      await call(session, world, scrollWindowInIsolatedWorld, position);
+    });
+  }
+
+  return { scrollTo: scrollInWorld, withSession, probeElement, worldsOf, callInWorld: call };
 }
 `;

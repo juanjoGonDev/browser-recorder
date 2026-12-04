@@ -13,8 +13,15 @@ import type {
   Visible,
 } from '../../support/load-input-preludes.ts';
 
-const { planPath, fitPath, pathSteps, easeInOutCubic, constants } =
-  loadPointerPathPrelude();
+const {
+  planPath,
+  fitPath,
+  pathSteps,
+  easeInOutCubic,
+  centreOf,
+  isWithin,
+  constants,
+} = loadPointerPathPrelude();
 
 const VISIBLE: Visible = { width: 1280, height: 720 };
 const BOX: Box = { x: 900, y: 400, width: 120, height: 40 };
@@ -341,5 +348,25 @@ describe('src/script-generation/domain/pointer-path-prelude.ts', () => {
     expect(easeInOutCubic(0.5)).toBe(0.5);
     expect(easeInOutCubic(0.25)).toBeLessThan(0.25);
     expect(easeInOutCubic(0.75)).toBeGreaterThan(0.75);
+  });
+
+  it('finds the centre of a box', () => {
+    expect(centreOf({ x: 10, y: 20, width: 100, height: 40 })).toStrictEqual({
+      x: 60,
+      y: 40,
+    });
+    expect(centreOf({ x: -5, y: 0, width: 10, height: 2 })).toStrictEqual({
+      x: 0,
+      y: 1,
+    });
+  });
+
+  it('tells whether a point is inside a box by a margin', () => {
+    const box = { x: 100, y: 100, width: 50, height: 20 };
+    expect(isWithin({ x: 125, y: 110 }, box, 2)).toBe(true);
+    expect(isWithin({ x: 101, y: 110 }, box, 2)).toBe(false);
+    expect(isWithin({ x: 125, y: 119 }, box, 2)).toBe(false);
+    expect(isWithin({ x: 101, y: 110 }, box, 0)).toBe(true);
+    expect(isWithin({ x: 99, y: 110 }, box, 0)).toBe(false);
   });
 });
