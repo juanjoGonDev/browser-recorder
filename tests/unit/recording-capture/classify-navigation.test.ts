@@ -134,6 +134,25 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
     });
   });
 
+  describe('per-session path parameters in a waited URL', () => {
+    it('are dropped from a page-initiated hop so the replay can match another session', () => {
+      const input = navigation({
+        url: 'https://idp.test/sso/login;jsessionid=AB12',
+        isPageInitiated: true,
+      });
+      expect(classifyNavigation(input, idle)).toEqual([
+        { kind: 'wait-for-url', url: 'https://idp.test/sso/login' },
+      ]);
+    });
+
+    it('are kept in a goto, which opens the exact address the user typed', () => {
+      const input = navigation({ url: 'https://idp.test/a;jsessionid=AB12' });
+      expect(classifyNavigation(input, idle)).toEqual([
+        { kind: 'goto', url: 'https://idp.test/a;jsessionid=AB12' },
+      ]);
+    });
+  });
+
   describe('reload, back and forward', () => {
     it('records a reload even right after an action', () => {
       const history = { ...idle, lastActionAtMs: 9_900 };

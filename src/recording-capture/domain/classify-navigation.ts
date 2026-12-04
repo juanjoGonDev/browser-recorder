@@ -1,3 +1,5 @@
+import { stripPathParameters } from './strip-path-parameters.ts';
+
 export type NavigationType =
   | 'navigate'
   | 'reload'
@@ -125,11 +127,7 @@ function isPageInitiatedDocument(input: NavigationInput): boolean {
   return input.isPageInitiated && isDocument;
 }
 
-/**
- * The replay steps one main-frame navigation stands for. An empty list means
- * the navigation carries no information of its own and is dropped.
- */
-export function classifyNavigation(
+function classifySteps(
   input: NavigationInput,
   history: NavigationHistory,
 ): readonly NavigationStep[] {
@@ -140,4 +138,20 @@ export function classifyNavigation(
   if (isPageInitiatedDocument(input)) return pageInitiatedSteps(input, history);
   if (input.navigationType === 'reload') return [{ kind: 'reload' }];
   return documentSteps(input, history);
+}
+
+/**
+ * The replay steps one main-frame navigation stands for. An empty list means
+ * the navigation carries no information of its own and is dropped. A waited
+ * URL loses its per-session path parameters; a goto keeps the exact address.
+ */
+export function classifyNavigation(
+  input: NavigationInput,
+  history: NavigationHistory,
+): readonly NavigationStep[] {
+  return classifySteps(input, history).map((step) =>
+    step.kind === 'wait-for-url'
+      ? { kind: step.kind, url: stripPathParameters(step.url) }
+      : step,
+  );
 }
