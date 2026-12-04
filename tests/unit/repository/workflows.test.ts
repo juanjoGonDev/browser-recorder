@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MINIMUM_NODE } from '../../../src/environment-setup/domain/minimum-node-version.ts';
+import { assertSupportedNode } from '../../../src/environment-setup/domain/assert-supported-node.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
@@ -273,47 +273,55 @@ describe('ci.yml test job', () => {
 
 const NODE_VERSION_LINE = /^ +node-version: (\S+)$/gm;
 
+const NODE_MATRIX_LINE = /^ +node: \[([^\]]+)\]$/gm;
+
+/** Every Node version a job pins, in a `node-version:` line or a `node:` matrix. */
 function nodeVersionsOf(block: string): string[] {
-  return [...block.matchAll(NODE_VERSION_LINE)].map(
+  const lines = [...block.matchAll(NODE_VERSION_LINE)].map(
     ([, version = '']) => version,
   );
+  const matrix = [...block.matchAll(NODE_MATRIX_LINE)].flatMap(
+    ([, list = '']) => list.split(',').map((version) => version.trim()),
+  );
+  return [...lines, ...matrix];
 }
 
-/** A bare major means the latest release of that major, so it is enough when the major is. */
-function isAtLeastMinimum(version: string): boolean {
-  const given = version.split('.').map(Number);
-  const minimum = MINIMUM_NODE.split('.').map(Number);
-  if (given.length === 1) return (given[0] ?? 0) >= (minimum[0] ?? 0);
-  for (const [index, wanted] of minimum.entries()) {
-    const actual = given[index] ?? 0;
-    if (actual !== wanted) return actual > wanted;
+const LATEST_MINOR = '999.0';
+
+/** A bare major means the latest release of that major. */
+function isSupportedPin(version: string): boolean {
+  const full = /^\d+$/.test(version) ? `${version}.${LATEST_MINOR}` : version;
+  try {
+    assertSupportedNode(full);
+    return true;
+  } catch {
+    return false;
   }
-  return true;
 }
 
 describe('Node versions of the jobs that run package code', () => {
-  it('finds exactly one Node version in each job it checks', () => {
+  it('finds the Node versions each job pins', () => {
     const jobs = ciJobs();
-    for (const job of [jobs.quality, jobs.test, jobs.package]) {
-      expect(nodeVersionsOf(job)).toHaveLength(1);
-    }
+    expect(nodeVersionsOf(jobs.quality)).toHaveLength(1);
+    expect(nodeVersionsOf(jobs.test)).toHaveLength(1);
+    expect(nodeVersionsOf(jobs.package)).toEqual(['22.19.0', '24.5.0']);
   });
 
-  it.each(['22', '22.19.0', '22.20.1', '23', '24.1.0'])(
-    'accepts %s as not below the minimum',
+  it.each(['22', '22.19.0', '24.5.0', '25'])(
+    'accepts %s as a supported pin',
     (version) => {
-      expect(isAtLeastMinimum(version)).toBe(true);
+      expect(isSupportedPin(version)).toBe(true);
     },
   );
 
-  it.each(['20', '21', '22.18.9', '22.13.0', '22.14.0', '20.19.0'])(
-    'rejects %s as below the minimum',
+  it.each(['20', '22.18.9', '23', '23.11.1', '24.1.0', '24.4.9'])(
+    'rejects %s as an unsupported pin',
     (version) => {
-      expect(isAtLeastMinimum(version)).toBe(false);
+      expect(isSupportedPin(version)).toBe(false);
     },
   );
 
-  it('keeps every ci.yml job and the publish validation at or above the minimum', () => {
+  it('keeps every pinned version inside the supported Node range', () => {
     const jobs = ciJobs();
     const [validation = ''] = readWorkflow('publish-npm.workflow.yml').split(
       '  publish:',
@@ -324,19 +332,18 @@ describe('Node versions of the jobs that run package code', () => {
       jobs.package,
       validation,
     ].flatMap(nodeVersionsOf);
-    expect(versions).toHaveLength(4);
-    expect(versions.filter((version) => !isAtLeastMinimum(version))).toEqual(
-      [],
-    );
+    expect(versions).toHaveLength(5);
+    expect(versions.filter((version) => !isSupportedPin(version))).toEqual([]);
   });
 });
 
 describe('ci.yml package job', () => {
   const packageBlock = ciJobs().package;
 
-  it('runs on Linux at the minimum supported Node version', () => {
+  it('runs on Linux at the lowest supported 22.x and 24.x versions', () => {
     expect(packageBlock).toContain('runs-on: ubuntu-latest');
-    expect(packageBlock).toContain('node-version: 22.19.0');
+    expect(packageBlock).toContain('node: [22.19.0, 24.5.0]');
+    expect(packageBlock).toContain('node-version: ${{ matrix.node }}');
     expect(packageBlock).toContain(REPOSITORY_GUARD);
   });
 
