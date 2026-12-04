@@ -11,6 +11,8 @@ import type {
 import { initialState } from '../../../src/tui/domain/app-reducer.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { renderApp } from '../../../src/tui/render/render-app.ts';
+import { certificateAssignLines } from '../../../src/tui/render/screens/library-certificate-assign.ts';
+import { plainContext } from '../../support/render-context.ts';
 import {
   PENDING_IMPORT,
   certificateView,
@@ -88,7 +90,7 @@ describe('src/tui/render/screens/certificates-screen.ts at 80x24', () => {
   });
 });
 
-describe('src/tui/render/screens/certificate-import-form.ts at the minimum size', () => {
+describe('src/tui/render/screens/certificate-import-form.ts at 80x10', () => {
   const wrongPassword = 'The password does not open this certificate.';
 
   it('shows the error of the source step', () => {
@@ -139,5 +141,75 @@ describe('src/tui/render/screens/certificate-picker-lines.ts', () => {
     const text = frame(assigning, 80, 24);
     expect(text).toContain('expiring soon (5 days)');
     expect(text).toContain('2/2');
+  });
+});
+
+describe('src/tui/render/screens/certificate-picker-lines.ts at narrow widths', () => {
+  function choiceAt(width: number, index: number): string {
+    const mode: AssignCertificateMode = {
+      kind: 'assign-certificate',
+      slug: 'checkout',
+      hasAssignment: false,
+      focus: 'certificate',
+      notice: null,
+      certificates: [
+        certificateView('a', 'FNMT personal', {
+          status: 'expiring-soon',
+          daysLeft: 5,
+        }),
+        certificateView('b', 'Work card', {
+          status: 'expiring-soon',
+          daysLeft: 5,
+        }),
+      ],
+      certificateIndex: index,
+      origins: emptyField('https://a.test'),
+    };
+    return certificateAssignLines(mode, plainContext({ width }))[0] ?? '';
+  }
+
+  it.each([[36], [46], [56]])(
+    'keeps the start of an expiring label at width %i',
+    (width) => {
+      expect(choiceAt(width, 1)).toContain('FNMT p');
+    },
+  );
+
+  it('keeps the start of the second label too', () => {
+    expect(choiceAt(36, 2)).toContain('Work card');
+  });
+
+  it('still shows the whole status at 76 columns', () => {
+    const line = choiceAt(76, 1);
+    expect(line).toContain('FNMT personal');
+    expect(line).toContain('expiring soon (5 days)');
+    expect(line).toContain('2/3');
+  });
+});
+
+describe('src/tui/render/screens/library-rows.ts certificate marker', () => {
+  function withStatus(status: 'valid' | 'expired'): AppState {
+    const state = library();
+    if (state.screen.kind !== 'library') throw new Error('not the library');
+    const entry = validEntry('checkout', 'Checkout', {
+      certificate: {
+        id: 'c',
+        origins: ['https://a.test'],
+        label: 'FNMT personal',
+        status,
+        daysLeft: 300,
+      },
+    });
+    return { ...state, screen: { ...state.screen, entries: [entry] } };
+  }
+
+  it('shows the warning marker and the C header at 40 columns', () => {
+    const text = frame(withStatus('expired'), 40, 24);
+    expect(text).toMatch(/Checkout\s+! /u);
+    expect(text).toMatch(/ C /u);
+  });
+
+  it('shows the check marker for a valid certificate', () => {
+    expect(frame(withStatus('valid'), 40, 24)).toMatch(/Checkout\s+✓ /u);
   });
 });

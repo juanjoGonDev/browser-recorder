@@ -1,11 +1,18 @@
+import type { BrowserOptionView } from '../../domain/app-views.ts';
 import type {
   BrowserPicker,
   PickerField,
 } from '../../domain/browser-picker.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
+import { REQUIRED, type BodyBlock } from '../fit-body.ts';
 import type { RenderContext } from '../screen-view.ts';
+import {
+  NOTE_RANK,
+  PICKER_TITLE_WIDTH,
+  UNFOCUSED_RANK,
+} from './picker-layout.ts';
 
-const LABEL_WIDTH = 9;
+const LABEL_WIDTH = PICKER_TITLE_WIDTH;
 
 interface PickerRow {
   readonly title: string;
@@ -30,37 +37,69 @@ function position(index: number, count: number): string {
 /** The form fields that are not pickers, for a caller sharing the focus. */
 type OtherFocus = 'name' | 'url' | 'certificate' | 'origins';
 
-/** The browser and profile rows, then the note of the chosen profile. */
-export function renderPickers(
+function rowsOf(
   screen: BrowserPicker,
+  browsers: readonly BrowserOptionView[],
   focus: PickerField | OtherFocus,
-  context: RenderContext,
-): string[] {
-  const { style } = context;
-  const { browsers } = screen;
-  if (browsers === null) return [`  ${style.muted('Detecting browsers…')}`];
+): PickerRow[] {
   const browser = browsers[screen.browserIndex];
-  if (browser === undefined) {
-    return [`  ${style.warning('No browser detected')}`];
-  }
-  const profile = browser.profiles[screen.profileIndex];
-  const rows: PickerRow[] = [
+  const profile = browser?.profiles[screen.profileIndex];
+  return [
     {
       title: 'Browser',
-      value: sanitize(browser.label),
+      value: sanitize(browser?.label ?? ''),
       position: position(screen.browserIndex, browsers.length),
       isFocused: focus === 'browser',
     },
     {
       title: 'Profile',
       value: sanitize(profile?.label ?? ''),
-      position: position(screen.profileIndex, browser.profiles.length),
+      position: position(screen.profileIndex, browser?.profiles.length ?? 0),
       isFocused: focus === 'profile',
     },
   ];
-  const note = profile?.note ?? null;
+}
+
+function messageBlock(text: string): BodyBlock[] {
+  return [{ lines: [`  ${text}`], rank: UNFOCUSED_RANK }];
+}
+
+/** The browser and profile rows, then the note of the chosen profile. */
+export function pickerBlocks(
+  screen: BrowserPicker,
+  focus: PickerField | OtherFocus,
+  context: RenderContext,
+): BodyBlock[] {
+  const { style } = context;
+  const { browsers } = screen;
+  if (browsers === null)
+    return messageBlock(style.muted('Detecting browsers…'));
+  const browser = browsers[screen.browserIndex];
+  if (browser === undefined) {
+    return messageBlock(style.warning('No browser detected'));
+  }
+  const note = browser.profiles[screen.profileIndex]?.note ?? null;
   return [
-    ...rows.map((row) => pickerLine(row, context)),
-    ...(note === null ? [] : [`  ${style.warning(`! ${sanitize(note)}`)}`]),
+    ...rowsOf(screen, browsers, focus).map((row) => ({
+      lines: [pickerLine(row, context)],
+      rank: row.isFocused ? REQUIRED : UNFOCUSED_RANK,
+    })),
+    ...(note === null
+      ? []
+      : [
+          {
+            lines: [`  ${style.warning(`! ${sanitize(note)}`)}`],
+            rank: NOTE_RANK,
+          },
+        ]),
   ];
+}
+
+/** The same rows as plain lines, for a screen that never has to shrink them. */
+export function renderPickers(
+  screen: BrowserPicker,
+  focus: PickerField | OtherFocus,
+  context: RenderContext,
+): string[] {
+  return pickerBlocks(screen, focus, context).flatMap((block) => block.lines);
 }

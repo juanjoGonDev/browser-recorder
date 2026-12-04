@@ -3,6 +3,7 @@ import { BROWSER_REQUIRED_REASON } from '../../domain/browser-required.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import type { Style } from '../ansi.ts';
 import { renderField } from '../field-view.ts';
+import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { formatTiming } from '../format.ts';
 import { cellWidth, spread } from '../layout.ts';
 import { columnHeader, entryRow, planColumns } from './library-rows.ts';
@@ -12,18 +13,22 @@ import { listRowsOf } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import {
   CHANGE_BROWSER_HINTS,
-  changeBrowserLines,
+  changeBrowserBlocks,
   changeBrowserPrompt,
 } from './library-browser-change.ts';
 import {
   CERTIFICATE_ASSIGN_HINTS,
-  certificateAssignLines,
+  certificateAssignBlocks,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
 import { wrappedWarningLines } from '../warning-lines.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
 const RENAME_LABEL = 'Rename: ';
+const ROWS_RANK = 1;
+const HEADER_RANK = 3;
+const STATUS_RANK = 4;
+const NOTICE_RANK = 5;
 
 function positionText(screen: LibraryScreen, context: RenderContext): string {
   return context.style.muted(
@@ -55,15 +60,15 @@ function noticeLinesOf(
     : wrappedWarningLines(screen.certificateNotice, context);
 }
 
-function pickerLinesOf(
+function pickerBlocksOf(
   screen: LibraryScreen,
   context: RenderContext,
-): string[] {
+): BodyBlock[] {
   if (screen.mode.kind === 'change-browser') {
-    return changeBrowserLines(screen.mode, context);
+    return changeBrowserBlocks(screen.mode, context);
   }
   return screen.mode.kind === 'assign-certificate'
-    ? certificateAssignLines(screen.mode, context)
+    ? certificateAssignBlocks(screen.mode, context)
     : [];
 }
 
@@ -168,6 +173,28 @@ function hasCertificate(screen: LibraryScreen): boolean {
   );
 }
 
+function heightOf(blocks: readonly BodyBlock[]): number {
+  return blocks.reduce((total, block) => total + block.lines.length, 0);
+}
+
+function listRowsFor(
+  screen: LibraryScreen,
+  context: RenderContext,
+  blockHeight: number,
+): string[] {
+  const plan = planColumns(context.width, hasCertificate(screen));
+  const range = visibleRange(screen.cursor, {
+    count: screen.entries.length,
+    rows: Math.max(1, listRowsOf(context) - blockHeight),
+  });
+  return screen.entries.slice(range.start, range.end).map((entry, offset) =>
+    entryRow(entry, range.start + offset === screen.cursor.selected, {
+      context,
+      plan,
+    }),
+  );
+}
+
 export function renderLibraryScreen(
   screen: LibraryScreen,
   context: RenderContext,
@@ -178,32 +205,31 @@ export function renderLibraryScreen(
   }
   const plan = planColumns(context.width, hasCertificate(screen));
   const errorLines = longErrorOf(screen, context);
-  const block = [
-    ...errorLines,
-    ...noticeLinesOf(screen, context),
-    ...pickerLinesOf(screen, context),
+  const pickers = pickerBlocksOf(screen, context);
+  const noticeLines = noticeLinesOf(screen, context);
+  const blocks: BodyBlock[] = [
+    { lines: errorLines, rank: REQUIRED },
+    { lines: noticeLines, rank: NOTICE_RANK },
+    ...pickers,
   ];
   const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
-  const range = visibleRange(screen.cursor, {
-    count: screen.entries.length,
-    rows: Math.max(1, listRowsOf(context) - block.length),
-  });
-  const rows = screen.entries
-    .slice(range.start, range.end)
-    .map((entry, offset) =>
-      entryRow(entry, range.start + offset === screen.cursor.selected, {
-        context,
-        plan,
-      }),
-    );
   return {
     title: 'Library',
-    body: [
-      columnHeader(plan, context),
-      statusLine(screen, context, isErrorBelow),
-      ...block,
-      ...rows,
-    ],
+    body: fitBody(
+      [
+        { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
+        {
+          lines: [statusLine(screen, context, isErrorBelow)],
+          rank: STATUS_RANK,
+        },
+        ...blocks,
+        {
+          lines: listRowsFor(screen, context, heightOf(blocks)),
+          rank: ROWS_RANK,
+        },
+      ],
+      context.height,
+    ),
     hints,
   };
 }

@@ -10,6 +10,7 @@ import {
   hideIdentifier,
 } from '../certificate-status-label.ts';
 import { renderField } from '../field-view.ts';
+import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { indentedErrorLines } from './wrapped-error.ts';
@@ -57,17 +58,29 @@ function fieldLines(spec: FieldLine, context: RenderContext): string[] {
   return [`  ${title}`, `  ${bar} ${text}`];
 }
 
+const OPTIONAL_RANK = 1;
+const SPACE: BodyBlock = { lines: [''], rank: SPACER };
+
 /**
- * The two import forms stay within the 7 body rows of the smallest frame, so
- * the message line is never the one `box` drops.
+ * The error is wrapped to the width and every row it needs is reserved: the
+ * form drops its spacers, then its other fields, before it cuts the error.
  */
-function messageLines(
+function messageBlock(
   error: string | null,
   help: string,
   context: RenderContext,
-): string[] {
-  if (error === null) return [`  ${context.style.muted(help)}`];
-  return indentedErrorLines(error, 2, context);
+): BodyBlock {
+  if (error === null) {
+    return { lines: [`  ${context.style.muted(help)}`], rank: OPTIONAL_RANK };
+  }
+  return { lines: indentedErrorLines(error, 2, context), rank: REQUIRED };
+}
+
+function fieldBlock(spec: FieldLine, context: RenderContext): BodyBlock {
+  return {
+    lines: fieldLines(spec, context),
+    rank: spec.isFocused ? REQUIRED : OPTIONAL_RANK,
+  };
 }
 
 function sourceView(
@@ -77,31 +90,34 @@ function sourceView(
 ): ScreenView {
   return {
     title: 'Import certificate',
-    body: [
-      ...fieldLines(
-        {
-          title: 'Certificate file (.p12 or .pfx)',
-          field: mode.path,
-          isFocused: mode.focus === 'path',
-          isMasked: false,
-          placeholder: '/path/to/certificate.p12',
-        },
-        context,
-      ),
-      '',
-      ...fieldLines(
-        {
-          title: 'Password',
-          field: mode.password,
-          isFocused: mode.focus === 'password',
-          isMasked: true,
-          placeholder: '',
-        },
-        context,
-      ),
-      '',
-      ...messageLines(error, SOURCE_HELP, context),
-    ],
+    body: fitBody(
+      [
+        fieldBlock(
+          {
+            title: 'Certificate file (.p12 or .pfx)',
+            field: mode.path,
+            isFocused: mode.focus === 'path',
+            isMasked: false,
+            placeholder: '/path/to/certificate.p12',
+          },
+          context,
+        ),
+        SPACE,
+        fieldBlock(
+          {
+            title: 'Password',
+            field: mode.password,
+            isFocused: mode.focus === 'password',
+            isMasked: true,
+            placeholder: '',
+          },
+          context,
+        ),
+        SPACE,
+        messageBlock(error, SOURCE_HELP, context),
+      ],
+      context.height,
+    ),
     hints: SOURCE_HINTS,
   };
 }
@@ -121,25 +137,31 @@ function labelView(
 ): ScreenView {
   const { preview } = mode;
   const status = describeCertificateStatus(preview.status, preview.daysLeft);
+  const previews = [
+    previewLine('Certificate', hideIdentifier(preview.commonName), context),
+    previewLine('Expires', formatExpiry(preview.validTo), context),
+    previewLine('Status', status, context),
+  ];
   return {
     title: 'Import certificate',
-    body: [
-      previewLine('Certificate', hideIdentifier(preview.commonName), context),
-      previewLine('Expires', formatExpiry(preview.validTo), context),
-      previewLine('Status', status, context),
-      '',
-      ...fieldLines(
-        {
-          title: 'Label',
-          field: mode.label,
-          isFocused: true,
-          isMasked: false,
-          placeholder: '',
-        },
-        context,
-      ),
-      ...messageLines(error, LABEL_HELP, context),
-    ],
+    body: fitBody(
+      [
+        { lines: previews, rank: OPTIONAL_RANK },
+        SPACE,
+        fieldBlock(
+          {
+            title: 'Label',
+            field: mode.label,
+            isFocused: true,
+            isMasked: false,
+            placeholder: '',
+          },
+          context,
+        ),
+        messageBlock(error, LABEL_HELP, context),
+      ],
+      context.height,
+    ),
     hints: LABEL_HINTS,
   };
 }
