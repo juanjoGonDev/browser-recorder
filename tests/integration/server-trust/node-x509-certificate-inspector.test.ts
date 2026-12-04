@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { createNodeCertificateInspector } from '../../../src/server-trust/adapters/node-x509-certificate-inspector.ts';
+import { certificateFixture } from '../../support/mtls-server.ts';
+
+const inspector = createNodeCertificateInspector();
+
+function inspect(file: string) {
+  const inspected = inspector.inspect(certificateFixture(file));
+  if (inspected === null) throw new Error(`${file} did not parse`);
+  return inspected;
+}
+
+describe('src/server-trust/adapters/node-x509-certificate-inspector.ts', () => {
+  it('reads the CA flag: the intermediate is a CA and the leaf is not', () => {
+    expect(inspect('aia-intermediate.cer').facts.isCa).toBe(true);
+    expect(inspect('aia-leaf.cer').facts.isCa).toBe(false);
+    expect(inspect('aia-root.pem').facts.isCa).toBe(true);
+  });
+
+  it('reads the AIA extension of the leaf', () => {
+    expect(inspect('aia-leaf.cer').facts.infoAccess).toContain(
+      'http://127.0.0.1:29391/intermediate.cer',
+    );
+    expect(inspect('aia-intermediate.cer').facts.infoAccess).toBeUndefined();
+  });
+
+  it('reads the validity window and a PEM form of the certificate', () => {
+    const { facts } = inspect('aia-leaf.cer');
+    expect(facts.validTo.getFullYear()).toBe(2126);
+    expect(facts.validFrom.getTime()).toBeLessThan(Date.now());
+    expect(facts.pem).toMatch(/^-----BEGIN CERTIFICATE-----\n/u);
+    expect(facts.fingerprint256).toMatch(/^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$/u);
+  });
+
+  it('says the intermediate issued the leaf, and not the other way round', () => {
+    const leaf = inspect('aia-leaf.cer');
+    const intermediate = inspect('aia-intermediate.cer');
+    expect(intermediate.isIssuerOf(leaf)).toBe(true);
+    expect(leaf.isIssuerOf(intermediate)).toBe(false);
+  });
+
+  it('refuses the impostor: the same name with another key does not verify', () => {
+    const leaf = inspect('aia-leaf.cer');
+    const impostor = inspect('aia-impostor.cer');
+    expect(impostor.facts.isCa).toBe(true);
+    expect(impostor.isIssuerOf(leaf)).toBe(false);
+  });
+
+  it('says the root issued the intermediate', () => {
+    expect(
+      inspect('aia-root.pem').isIssuerOf(inspect('aia-intermediate.cer')),
+    ).toBe(true);
+  });
+
+  it('parses the same certificate from DER and from PEM', () => {
+    const fromDer = inspect('aia-intermediate.cer');
+    const fromPem = inspector.inspect(fromDer.facts.pem);
+    expect(fromPem?.facts.fingerprint256).toBe(fromDer.facts.fingerprint256);
+  });
+
+  it('gives null for garbage, an empty body and a PKCS#7 bundle', () => {
+    expect(inspector.inspect(new Uint8Array([1, 2, 3, 4]))).toBeNull();
+    expect(inspector.inspect(new Uint8Array())).toBeNull();
+    expect(
+      inspector.inspect('-----BEGIN PKCS7-----\nAAAA\n-----END PKCS7-----\n'),
+    ).toBeNull();
+    expect(inspector.inspect(certificateFixture('aia-server.p12'))).toBeNull();
+  });
+});
