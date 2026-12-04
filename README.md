@@ -82,6 +82,15 @@ open menus, and navigation (goto, redirects, reload, back, forward), including
 iframes and cross-origin iframes. Locators are chosen in this order: test id,
 role and name, label, placeholder, a stable id, exact text, a CSS path.
 
+Navigations are recorded by who started them. A navigation the page itself
+starts (a link, a form, a script, an automatic redirect) is a `wait-for-url`
+step however long after the previous step it happens. A page-initiated reload
+or navigation to the same URL is a `wait-for-url` step only when you acted since
+the page loaded, and is not recorded otherwise. A navigation the browser starts
+(typed URL, `goto`, reload from the browser) stays a `goto` or `reload` step.
+Consecutive `wait-for-url` steps on one page merge only within one origin, so
+every cross-origin hop of a login chain stays its own step.
+
 ### Keys
 
 | Where             | Keys                                                                                                                                               |
@@ -394,7 +403,9 @@ performed within 2 s (covered by a modal, missing, hidden) prints
 only, and the replay goes on; every other step stays strict. While recording, a
 page change caused by a click or key press in the 400 ms before is not blamed on
 the element under the pointer. A step that follows a click waiting for a
-page change waits for a NEW navigation, even to the same URL. All of it is
+page change waits for a NEW navigation, even to the same URL. Each recorded
+cross-origin hop must recur on replay, or its step fails after 30 s, naming the
+step. All of it is
 tracked from Node through Patchright events, never with code in the page. In the default recorded mode it sleeps until each
 step's recorded offset, so a slow step does not shift the ones after it; see
 Human timing for the other mode. Run one yourself with
