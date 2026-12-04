@@ -127,6 +127,40 @@ describe('the wheel probe functions in a real isolated world', () => {
     }
   });
 
+  it('reports how far the element scrolls on each axis', async () => {
+    const reach = await page
+      .locator('#list')
+      .evaluate((element) => [
+        element.scrollWidth - element.clientWidth,
+        element.scrollHeight - element.clientHeight,
+      ]);
+
+    const state = await probeElement('#list');
+
+    expect(state.max).toStrictEqual(reach);
+    expect(state.max?.[1]).toBeGreaterThan(0);
+  });
+
+  it('reports how far the page scrolls for a page probe', async () => {
+    await runIn(probe.armWheelProbe, TYPE, { ...VERTICAL, isPage: true });
+
+    const state = await runIn(probe.readWheelProbe, TYPE);
+
+    const reach = await page.evaluate(() => [
+      Math.max(
+        0,
+        document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+      Math.max(
+        0,
+        document.documentElement.scrollHeight -
+          document.documentElement.clientHeight,
+      ),
+    ]);
+    expect(state.max).toStrictEqual(reach);
+  });
+
   it('finds clear points inside an open shadow root', async () => {
     const state = await probeElement('#shadow-list');
 

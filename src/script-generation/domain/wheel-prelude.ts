@@ -109,10 +109,19 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     return seen;
   }
 
+  // The wheel aims at the goal within what the target can scroll: a tick past
+  // its end would chain into the scroller behind it. The exact scrollTo that
+  // closes the step clamps by itself and does the rest.
+  function reachableGoal(goal, max) {
+    if (!max) return goal;
+    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+  }
+
   async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
-    const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
+    const reach = reachableGoal(goal, probe.state.max);
+    const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     const area = plan === null ? null : await areaOf(page, chain, deadline);
     if (area === null) return;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];

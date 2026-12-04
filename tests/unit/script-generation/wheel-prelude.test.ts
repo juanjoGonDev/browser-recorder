@@ -171,6 +171,44 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(subject.glides).toStrictEqual([]);
     });
 
+    describe('a goal past what the element can scroll', () => {
+      const endPx = 500;
+
+      it('sends ticks that add up to the end of the element and no more', async () => {
+        const subject = rig({ maxScroll: endPx, maxReach: [0, endPx] });
+
+        await subject.lead(CHAIN, [0, endPx + 400]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dy))).toBe(endPx);
+        expect(subject.position).toStrictEqual([0, endPx]);
+      });
+
+      it('clamps a goal before the start to the start, on each axis', async () => {
+        const subject = rig({ start: [150, 200], maxReach: [300, endPx] });
+
+        await subject.lead(CHAIN, [-80, -90]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dy))).toBe(-200);
+        expect(sum(subject.wheels.map((wheel) => wheel.dx))).toBe(-150);
+      });
+
+      it('sends nothing when the element is already at its end', async () => {
+        const subject = rig({ start: [0, endPx], maxReach: [0, endPx] });
+
+        await subject.lead(CHAIN, [0, endPx + 400]);
+
+        expect(subject.wheels).toStrictEqual([]);
+      });
+
+      it('aims at the goal itself when the element does not say how far it goes', async () => {
+        const subject = rig();
+
+        await subject.lead(CHAIN, [0, endPx + 400]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dy))).toBe(endPx + 400);
+      });
+    });
+
     it('stops after a few bursts that make no progress, and does not chain on', async () => {
       const working = rig();
       await working.lead([], [0, 3000]);

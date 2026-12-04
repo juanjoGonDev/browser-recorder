@@ -1026,9 +1026,11 @@ function fitWheel(plan, windowMs) {
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
+// It also answers how far the target can scroll on each axis, so a wheel never
+// aims past it and chains into the scroller behind.
 function armWheelProbe(type, settings) {
   const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
-  const state = { isFound: false, fractions: [], error: '' };
+  const state = { isFound: false, fractions: [], error: '', max: null };
   const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
@@ -1096,6 +1098,7 @@ function armWheelProbe(type, settings) {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
+    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;
@@ -1440,10 +1443,19 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     return seen;
   }
 
+  // The wheel aims at the goal within what the target can scroll: a tick past
+  // its end would chain into the scroller behind it. The exact scrollTo that
+  // closes the step clamps by itself and does the rest.
+  function reachableGoal(goal, max) {
+    if (!max) return goal;
+    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+  }
+
   async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
-    const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
+    const reach = reachableGoal(goal, probe.state.max);
+    const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     const area = plan === null ? null : await areaOf(page, chain, deadline);
     if (area === null) return;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];

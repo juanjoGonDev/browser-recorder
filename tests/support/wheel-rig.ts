@@ -45,6 +45,8 @@ export interface RigOptions {
   readonly isElementGone?: boolean;
   /** The page removed it only after the exact scrollTo, so only the read-back misses it. */
   readonly isReadBackGone?: boolean;
+  /** What the probe reports as the farthest the element scrolls, per axis. */
+  readonly maxReach?: [number, number];
   /** The farthest the element can scroll on the vertical axis. */
   readonly maxScroll?: number;
   readonly readBackFailure?: Error;
@@ -158,6 +160,7 @@ export function rig(options: RigOptions = {}): WheelRig {
     isFound: true,
     fractions,
     error: '',
+    max: options.maxReach ?? null,
   });
   const applyScroll = (
     chain: readonly unknown[],

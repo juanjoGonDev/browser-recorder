@@ -9,9 +9,11 @@ export const wheelProbePrelude = String.raw`// Where a wheel would reach the ele
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
+// It also answers how far the target can scroll on each axis, so a wheel never
+// aims past it and chains into the scroller behind.
 function armWheelProbe(type, settings) {
   const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
-  const state = { isFound: false, fractions: [], error: '' };
+  const state = { isFound: false, fractions: [], error: '', max: null };
   const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
@@ -79,6 +81,7 @@ function armWheelProbe(type, settings) {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
+    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;

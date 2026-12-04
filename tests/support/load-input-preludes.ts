@@ -216,6 +216,8 @@ export interface WheelProbeState {
   readonly isFound: boolean;
   readonly fractions: readonly (readonly [number, number])[];
   readonly error: string;
+  /** How far the target scrolls on each axis; null when unknown. */
+  readonly max?: readonly [number, number] | null;
 }
 
 /** The isolated-world functions of the wheel probe, to run in a real page. */
