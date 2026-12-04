@@ -111,7 +111,6 @@ async function openContext(chromium, display, env = process.env) {
 
 const DEFAULT_DELAY = { minMs: 250, maxMs: 900 };
 const MAX_DELAY_MS = 60000;
-const KEY_DELAY_DIVISOR = 10;
 const SEED_PATTERN = /^\d{1,10}$/u;
 const RANGE_PATTERN = /^(\d{1,5})-(\d{1,5})$/u;
 const UINT32_RANGE = 4294967296;
@@ -176,13 +175,6 @@ function createTiming(env, sleep) {
       hasStarted = true;
       if (isDue) await sleep(draw(delay.minMs, delay.maxMs));
     },
-    // Transitional: the old fill still types with it until the typing runtime
-    // replaces it, and then this goes away together with fillField.
-    async keyPause() {
-      const minMs = Math.floor(delay.minMs / KEY_DELAY_DIVISOR);
-      const maxMs = Math.floor(delay.maxMs / KEY_DELAY_DIVISOR);
-      await sleep(draw(minMs, maxMs));
-    },
     // A human fill used to draw one pause per code point from this stream.
     // The draws are still taken, so the delays after a fill stay identical.
     advanceLegacyKeyDraws(count) {
@@ -194,20 +186,6 @@ function createTiming(env, sleep) {
       return mulberry32(planSeed);
     },
   };
-}
-
-// Recorded mode sets the value at once. Human mode types it key by key, one
-// code point at a time, and then makes sure the field holds the exact value:
-// masked, date and contenteditable fields may not take typed text as is.
-async function fillField(locator, value, timing) {
-  if (!timing.isHuman) return locator.fill(value);
-  await locator.fill('');
-  for (const key of Array.from(value)) {
-    await locator.pressSequentially(key);
-    await timing.keyPause();
-  }
-  const typed = await locator.inputValue().catch(() => null);
-  if (typed !== value) await locator.fill(value);
 }
 
 const SCROLL_WORLD = '__browser_recorder_replay';
@@ -553,6 +531,983 @@ function createHovering({ timeoutMs, print, describeStep }) {
       }
     },
   };
+}
+
+const LEAD_END_MARGIN_MS = 25;
+const MOVE_FLOOR_MS = 60;
+const STEP_FLOOR_MS = 8;
+const BOX_TIMEOUT_MS = 1000;
+const TRIAL_TIMEOUT_MS = 250;
+const PROBE_TIMEOUT_MS = 500;
+const CARRY_END_MARGIN_MS = 50;
+
+// How much of a natural duration fits a window: all of it when there is no
+// window or it is long enough, otherwise the share that does.
+function fitFactor(naturalMs, windowMs) {
+  if (windowMs === null || windowMs === undefined || naturalMs <= windowMs) return 1;
+  return Math.max(windowMs, 0) / naturalMs;
+}
+
+// A wait of a lead is bounded by its own cap and by what is left before the
+// deadline, and never below one millisecond (zero would mean no timeout).
+function boundedMs(capMs, deadline, now) {
+  if (deadline === null) return capMs;
+  return Math.max(1, Math.min(capMs, deadline - now()));
+}
+
+function clamp(value, low, high) {
+  return Math.min(high, Math.max(low, value));
+}
+
+function lerp(low, high, share) {
+  return low + (high - low) * share;
+}
+
+const PATH_PX_PER_STEP = 12;
+const PATH_MIN_STEPS = 8;
+const PATH_MAX_STEPS = 60;
+const MOVE_BASE_MS = 120;
+const MOVE_MS_PER_BIT = 90;
+const MOVE_MIN_MS = 150;
+const MOVE_MAX_MS = 900;
+const MOVE_JITTER = 0.15;
+const CONTROL_SPREAD_RATIO = 0.3;
+const CONTROL_SPREAD_MAX_PX = 200;
+const CONTROL_SPREAD_MIN_SHARE = 0.3;
+const FINAL_APPROACH_MAX_PX = 30;
+const BOX_EXIT_RATIO = 0.9;
+const OVERSHOOT_MIN_DISTANCE_PX = 300;
+const OVERSHOOT_CHANCE = 0.5;
+const OVERSHOOT_RATIO_MIN = 0.03;
+const OVERSHOOT_RATIO_MAX = 0.08;
+const OVERSHOOT_MIN_PX = 4;
+const CORRECTION_STEPS = 4;
+const INNER_MARGIN_RATIO = 0.2;
+const EDGE_GUARD_PX = 2;
+const ARC_SAMPLES = 64;
+const PATH_DRAWS = 10;
+const DRAG_SLOWDOWN = 1.3;
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function distanceBetween(from, to) {
+  return Math.hypot(to.x - from.x, to.y - from.y);
+}
+
+function pathSteps(distance) {
+  return clamp(Math.round(distance / PATH_PX_PER_STEP), PATH_MIN_STEPS, PATH_MAX_STEPS);
+}
+
+function centreOf(box) {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+// Whether a point is inside a box, at least margin away from its border.
+function isWithin(point, box, margin) {
+  return (
+    point.x >= box.x + margin &&
+    point.x <= box.x + box.width - margin &&
+    point.y >= box.y + margin &&
+    point.y <= box.y + box.height - margin
+  );
+}
+
+function clampToVisible(point, visible) {
+  return {
+    x: clamp(point.x, EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX),
+    y: clamp(point.y, EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX),
+  };
+}
+
+// The part of the box a pointer may end in: inset from its border and inside
+// the visible area. Null when none of the box is visible enough.
+function innerRegion(box, visible) {
+  const left = Math.max(box.x + box.width * INNER_MARGIN_RATIO, EDGE_GUARD_PX);
+  const right = Math.min(box.x + box.width * (1 - INNER_MARGIN_RATIO), visible.width - EDGE_GUARD_PX);
+  const top = Math.max(box.y + box.height * INNER_MARGIN_RATIO, EDGE_GUARD_PX);
+  const bottom = Math.min(box.y + box.height * (1 - INNER_MARGIN_RATIO), visible.height - EDGE_GUARD_PX);
+  if (left >= right || top >= bottom) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// Triangular: mostly near the middle, never on the border of the region.
+function innerPoint(region, first, second) {
+  return {
+    x: region.x + region.width * ((first + second) / 2),
+    y: region.y + region.height * ((second + first * 0.5) / 1.5),
+  };
+}
+
+// How far a ray from a point inside a box goes before it leaves the box.
+function rayExit(origin, direction, box) {
+  const reach = (from, step, low, size) => {
+    if (step > 0) return (low + size - from) / step;
+    if (step < 0) return (low - from) / step;
+    return Infinity;
+  };
+  return Math.min(
+    reach(origin.x, direction.x, box.x, box.width),
+    reach(origin.y, direction.y, box.y, box.height),
+  );
+}
+
+function unitFrom(from, to) {
+  const length = distanceBetween(from, to);
+  if (length === 0) return null;
+  return { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+}
+
+// The straight last stretch starts inside the box, so the slow tail of the
+// move and any overshoot stay over the target itself.
+function entryPoint(start, target, box) {
+  const direction = unitFrom(target, start);
+  if (direction === null) return target;
+  const reach = Math.min(
+    FINAL_APPROACH_MAX_PX,
+    distanceBetween(start, target),
+    rayExit(target, direction, box) * BOX_EXIT_RATIO,
+  );
+  return { x: target.x + direction.x * reach, y: target.y + direction.y * reach };
+}
+
+function controlPoint(from, to, along, spreadDraw) {
+  const length = distanceBetween(from, to);
+  const sideways = unitFrom(from, to) ?? { x: 0, y: 0 };
+  const sign = spreadDraw < 0.5 ? -1 : 1;
+  const share = lerp(CONTROL_SPREAD_MIN_SHARE, 1, Math.abs(2 * spreadDraw - 1));
+  const offset = sign * share * Math.min(CONTROL_SPREAD_RATIO * length, CONTROL_SPREAD_MAX_PX);
+  return {
+    x: lerp(from.x, to.x, along) - sideways.y * offset,
+    y: lerp(from.y, to.y, along) + sideways.x * offset,
+  };
+}
+
+function bezierAt(points, t) {
+  const [a, b, c, d] = points;
+  const mix = (axis) =>
+    Math.pow(1 - t, 3) * a[axis] +
+    3 * Math.pow(1 - t, 2) * t * b[axis] +
+    3 * (1 - t) * t * t * c[axis] +
+    t * t * t * d[axis];
+  return { x: mix('x'), y: mix('y') };
+}
+
+// The curve from the start to the entry, then the straight stretch to the end.
+function routeOf(start, entry, end, draws) {
+  const control1 = controlPoint(start, entry, lerp(0.2, 0.4, draws[2]), draws[3]);
+  const control2 = controlPoint(start, entry, lerp(0.6, 0.8, draws[4]), draws[5]);
+  const route = [];
+  for (let sample = 0; sample <= ARC_SAMPLES; sample += 1) {
+    route.push(bezierAt([start, control1, control2, entry], sample / ARC_SAMPLES));
+  }
+  route.push(end);
+  return route;
+}
+
+// Positions at arc length L * ease(i / count): slow at both ends.
+function sampleRoute(route, count) {
+  const lengths = [0];
+  for (let at = 1; at < route.length; at += 1) {
+    lengths.push(lengths[at - 1] + distanceBetween(route[at - 1], route[at]));
+  }
+  const total = lengths[lengths.length - 1];
+  const moves = [];
+  let segment = 1;
+  for (let index = 1; index <= count; index += 1) {
+    const arc = total * easeInOutCubic(index / count);
+    while (segment < route.length - 1 && lengths[segment] < arc) segment += 1;
+    const span = lengths[segment] - lengths[segment - 1];
+    const share = span === 0 ? 1 : (arc - lengths[segment - 1]) / span;
+    moves.push({
+      x: lerp(route[segment - 1].x, route[segment].x, share),
+      y: lerp(route[segment - 1].y, route[segment].y, share),
+    });
+  }
+  // Rounding must not leave the last move beside the end it aims at.
+  moves[moves.length - 1] = { ...route[route.length - 1] };
+  return moves;
+}
+
+// Long moves may run past the target and come back, but only as far as the
+// inner region allows: the turn happens over the target.
+function overshootEnd(start, target, region, draws, isAllowed) {
+  const direction = unitFrom(start, target);
+  const reach = distanceBetween(start, target);
+  const isChosen = isAllowed && reach >= OVERSHOOT_MIN_DISTANCE_PX && draws[6] < OVERSHOOT_CHANCE;
+  if (!isChosen || direction === null) return null;
+  const ratio = lerp(OVERSHOOT_RATIO_MIN, OVERSHOOT_RATIO_MAX, draws[6] / OVERSHOOT_CHANCE);
+  const length = Math.min(ratio * reach, rayExit(target, direction, region));
+  if (length < OVERSHOOT_MIN_PX) return null;
+  return { x: target.x + direction.x * length, y: target.y + direction.y * length };
+}
+
+function correctionMoves(from, to) {
+  const moves = [];
+  for (let step = 1; step <= CORRECTION_STEPS; step += 1) {
+    const share = step / CORRECTION_STEPS;
+    moves.push({ x: lerp(from.x, to.x, share), y: lerp(from.y, to.y, share) });
+  }
+  moves[moves.length - 1] = { ...to };
+  return moves;
+}
+
+// Fitts's law: a farther or smaller target takes longer, with a little jitter.
+function naturalDuration(distance, box, slowdown, jitterDraw) {
+  const width = Math.max(Math.min(box.width, box.height), 1);
+  const bits = Math.log2(1 + distance / width);
+  const base = clamp(MOVE_BASE_MS + MOVE_MS_PER_BIT * bits, MOVE_MIN_MS, MOVE_MAX_MS);
+  return base * (1 + MOVE_JITTER * (2 * jitterDraw - 1)) * slowdown;
+}
+
+// A fixed number of draws whatever the geometry, so one plan never shifts
+// the values of another. Null when the box has no visible inner point.
+function planPath({ start, box, visible, canOvershoot, slowdown }, random) {
+  const draws = Array.from({ length: PATH_DRAWS }, () => random());
+  const region = innerRegion(box, visible);
+  if (region === null) return null;
+  const origin = start ?? {
+    x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[8]),
+    y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[9]),
+  };
+  const target = innerPoint(region, draws[0], draws[1]);
+  const entry = entryPoint(origin, target, box);
+  const turn = overshootEnd(origin, target, region, draws, canOvershoot);
+  const reach = distanceBetween(origin, target);
+  const steps = reach === 0 ? 1 : pathSteps(reach);
+  const route = routeOf(origin, entry, turn ?? target, draws);
+  const approach = reach === 0 ? [target] : sampleRoute(route, steps);
+  const moves = (turn === null ? approach : [...approach, ...correctionMoves(turn, target)]).map(
+    (move) => clampToVisible(move, visible),
+  );
+  const durationMs = naturalDuration(reach, box, slowdown, draws[7]);
+  return { start: origin, target, entry, moves, durationMs, stepMs: durationMs / moves.length };
+}
+
+// Keeps every share-th move, always ending on the last one.
+function thinMoves(moves, count) {
+  if (moves.length <= count) return moves;
+  return Array.from({ length: count }, (_, index) => moves[Math.ceil(((index + 1) * moves.length) / count) - 1]);
+}
+
+// A window that is too short shrinks the move in proportion, with fewer
+// steps once a step would be shorter than the floor; one that cannot hold
+// even the shortest move gives nothing, and the action runs at once.
+function fitPath(plan, windowMs) {
+  const durationMs = plan.durationMs * fitFactor(plan.durationMs, windowMs);
+  if (durationMs < MOVE_FLOOR_MS) return null;
+  const moves = thinMoves(plan.moves, Math.floor(durationMs / STEP_FLOOR_MS));
+  return { ...plan, moves, durationMs, stepMs: durationMs / moves.length };
+}
+
+const KEY_MEDIAN_MS = 120;
+const KEY_SIGMA = 0.4;
+const KEY_MIN_MS = 40;
+const KEY_MAX_MS = 450;
+const KEY_HOLD_MIN_MS = 30;
+const KEY_HOLD_MAX_MS = 90;
+const BURST_KEYS_MIN = 3;
+const BURST_KEYS_MAX = 8;
+const BURST_SPEEDUP = 0.75;
+const BURST_BREAK_MIN_MS = 150;
+const BURST_BREAK_MAX_MS = 450;
+const SPACE_PAUSE_MIN_MS = 40;
+const SPACE_PAUSE_MAX_MS = 160;
+const PUNCTUATION_PAUSE_MIN_MS = 150;
+const PUNCTUATION_PAUSE_MAX_MS = 400;
+const FIRST_KEY_DELAY_MIN_MS = 100;
+const FIRST_KEY_DELAY_MAX_MS = 250;
+const KEY_FLOOR_MS = 15;
+const KEY_OVERHEAD_MS = 8;
+const KEY_TIMEOUT_MS = 1000;
+const KEY_DRAWS = 5;
+const PUNCTUATION_PATTERN = /^[.,;:!?]$/u;
+
+// Box-Muller: two uniform draws make one normal value.
+function gaussian(first, second) {
+  return Math.sqrt(-2 * Math.log(1 - first)) * Math.cos(2 * Math.PI * second);
+}
+
+function burstLength(draw) {
+  return BURST_KEYS_MIN + Math.floor(draw * (BURST_KEYS_MAX - BURST_KEYS_MIN + 1));
+}
+
+function pauseAfter(previous, draw) {
+  if (previous === ' ') return lerp(SPACE_PAUSE_MIN_MS, SPACE_PAUSE_MAX_MS, draw);
+  if (PUNCTUATION_PATTERN.test(previous)) return lerp(PUNCTUATION_PAUSE_MIN_MS, PUNCTUATION_PAUSE_MAX_MS, draw);
+  return 0;
+}
+
+// The wait before one key: a log-normal interval, faster inside a burst,
+// plus the break between bursts or the pause a space or punctuation earns.
+function gapBefore(draws, previous, burst) {
+  const interval = clamp(KEY_MEDIAN_MS * Math.exp(KEY_SIGMA * gaussian(draws[0], draws[1])), KEY_MIN_MS, KEY_MAX_MS);
+  const base = interval * BURST_SPEEDUP;
+  if (burst.left === 0) {
+    burst.left = burstLength(draws[3]);
+    return base + lerp(BURST_BREAK_MIN_MS, BURST_BREAK_MAX_MS, draws[4]);
+  }
+  return base + pauseAfter(previous, draws[4]);
+}
+
+// A fixed number of draws per key, so the plan of a value never shifts the
+// values of the plans after it. The first key waits for the click-in to settle.
+function planTyping(value, random) {
+  const firstDelay = lerp(FIRST_KEY_DELAY_MIN_MS, FIRST_KEY_DELAY_MAX_MS, random());
+  const burst = { left: 0 };
+  const keys = [];
+  let previous = '';
+  for (const key of Array.from(value)) {
+    const draws = Array.from({ length: KEY_DRAWS }, () => random());
+    const isFirst = keys.length === 0;
+    if (isFirst) burst.left = burstLength(draws[3]);
+    const gapMs = isFirst ? firstDelay : gapBefore(draws, previous, burst);
+    burst.left -= 1;
+    keys.push({ key, gapMs, holdMs: lerp(KEY_HOLD_MIN_MS, KEY_HOLD_MAX_MS, draws[2]) });
+    previous = key;
+  }
+  const totalMs = keys.reduce((sum, item) => sum + item.gapMs + item.holdMs + KEY_OVERHEAD_MS, 0);
+  return { keys, totalMs };
+}
+
+// A window that is too short slows nothing down: every gap and hold shrinks
+// in proportion. One that leaves a key less than the floor gives nothing, and
+// the field is filled at once instead.
+function fitTyping(plan, windowMs) {
+  if (plan.keys.length === 0) return plan;
+  const factor = fitFactor(plan.totalMs, windowMs);
+  if ((plan.totalMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
+  if (factor === 1) return plan;
+  const keys = plan.keys.map((item) => ({ key: item.key, gapMs: item.gapMs * factor, holdMs: item.holdMs * factor }));
+  return { keys, totalMs: plan.totalMs * factor };
+}
+
+const WHEEL_NOTCH_PX = 100;
+const WHEEL_BURST_TICKS_MIN = 2;
+const WHEEL_BURST_TICKS_MAX = 6;
+const WHEEL_TICK_FAST_MS = 16;
+const WHEEL_TICK_SLOW_MS = 60;
+const WHEEL_BURST_PAUSE_MIN_MS = 120;
+const WHEEL_BURST_PAUSE_MAX_MS = 350;
+const WHEEL_MAX_TICKS = 30;
+const WHEEL_POLL_MS = 30;
+const WHEEL_SETTLE_MAX_MS = 400;
+const WHEEL_POINT_CANDIDATES = 4;
+const WHEEL_TICK_FLOOR_MS = 8;
+const WHEEL_STALL_BURSTS = 2;
+const WHEEL_TICK_JITTER = 0.15;
+const WHEEL_TICK_DRAWS = 2;
+
+// The scroll each tick travels, as cumulative amounts so
+// that the pieces always add up to the exact distance on each axis.
+function wheelTicks(distance) {
+  const reach = Math.max(Math.abs(distance.dx), Math.abs(distance.dy));
+  const size = Math.max(WHEEL_NOTCH_PX, Math.ceil(reach / WHEEL_MAX_TICKS));
+  const count = Math.ceil(reach / size);
+  const upTo = (axis, index) => Math.round((axis * Math.min(index * size, reach)) / reach);
+  return Array.from({ length: count }, (_, index) => ({
+    dx: upTo(distance.dx, index + 1) - upTo(distance.dx, index),
+    dy: upTo(distance.dy, index + 1) - upTo(distance.dy, index),
+  }));
+}
+
+function burstTicks(draw) {
+  return WHEEL_BURST_TICKS_MIN + Math.floor(draw * (WHEEL_BURST_TICKS_MAX - WHEEL_BURST_TICKS_MIN + 1));
+}
+
+// Slow at the start and the end of a burst, fastest in the middle.
+function tickGap(position, length, jitterDraw) {
+  const eased = lerp(WHEEL_TICK_SLOW_MS, WHEEL_TICK_FAST_MS, Math.sin((Math.PI * position) / length));
+  return eased * (1 + WHEEL_TICK_JITTER * (2 * jitterDraw - 1));
+}
+
+// Null for a scroll of no distance. Every tick draws the same number of
+// values, so the plan of a scroll never shifts the plans after it.
+function planWheel(distance, random) {
+  if (distance.dx === 0 && distance.dy === 0) return null;
+  const ticks = [];
+  let burstLength = 0;
+  let inBurst = 0;
+  for (const delta of wheelTicks(distance)) {
+    const draws = Array.from({ length: WHEEL_TICK_DRAWS }, () => random());
+    const isNewBurst = inBurst === burstLength;
+    if (isNewBurst) {
+      burstLength = burstTicks(draws[0]);
+      inBurst = 0;
+    }
+    inBurst += 1;
+    const pause = lerp(WHEEL_BURST_PAUSE_MIN_MS, WHEEL_BURST_PAUSE_MAX_MS, draws[1]);
+    const gapMs = ticks.length === 0 ? 0 : isNewBurst ? pause : tickGap(inBurst - 1, burstLength, draws[1]);
+    ticks.push({ dx: delta.dx, dy: delta.dy, gapMs, isBurstEnd: inBurst === burstLength });
+  }
+  ticks[ticks.length - 1].isBurstEnd = true;
+  return { ticks, totalMs: ticks.reduce((sum, tick) => sum + tick.gapMs, 0) };
+}
+
+// A window that is too short shrinks every gap in proportion. One that leaves
+// a tick less than the floor gives nothing, and the scroll jumps at once.
+function fitWheel(plan, windowMs) {
+  const factor = fitFactor(plan.totalMs, windowMs);
+  if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
+  if (factor === 1) return plan;
+  const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
+  return { ticks, totalMs: plan.totalMs * factor };
+}
+
+// Where a wheel would reach the element: candidate points of its visible box
+// whose deepest hit element (open shadow roots pierced) has the element as
+// its nearest ancestor that scrolls on the requested axes. For the page, the
+// element is the page's own scroller. Answers fractions of the element's box,
+// so the caller can map them onto the box Patchright reports. The target and
+// the answer stay under a symbol of the window until the probe is released.
+function armWheelProbe(type, settings) {
+  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
+  const state = { isFound: false, fractions: [], error: '' };
+  const record = { state, handler: null, target: null };
+  const parentOf = (node) => {
+    const root = node.getRootNode();
+    return node.assignedSlot ?? node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+  };
+  const scrollsOn = (element) => {
+    const style = getComputedStyle(element);
+    const canScroll = (overflow, size, client) => /auto|scroll|overlay/u.test(overflow) && size > client;
+    const isY = settings.hasY && canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
+    const isX = settings.hasX && canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
+    return isY || isX;
+  };
+  const deepHit = (x, y) => {
+    let hit = document.elementFromPoint(x, y);
+    for (;;) {
+      const inner = hit?.shadowRoot?.elementFromPoint(x, y);
+      if (!inner || inner === hit) return hit;
+      hit = inner;
+    }
+  };
+  // A frame takes the wheel for itself, so it counts as the scroller.
+  const scrollerOf = (element) => {
+    for (let node = element; node; node = parentOf(node)) {
+      if (node === document.scrollingElement || node.tagName === 'IFRAME' || scrollsOn(node)) return node;
+    }
+    return null;
+  };
+  const boxOf = (target) =>
+    target === document.scrollingElement
+      ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+      : target.getBoundingClientRect();
+  const clearFractions = (target) => {
+    const box = boxOf(target);
+    const left = Math.max(box.left, 0);
+    const top = Math.max(box.top, 0);
+    const right = Math.min(box.left + box.width, window.innerWidth);
+    const bottom = Math.min(box.top + box.height, window.innerHeight);
+    if (right <= left || bottom <= top || box.width === 0 || box.height === 0) return [];
+    const clear = [];
+    for (const [shareX, shareY] of candidateFractions.slice(0, settings.candidates)) {
+      const x = left + shareX * (right - left);
+      const y = top + shareY * (bottom - top);
+      const hit = deepHit(x, y);
+      if (hit && scrollerOf(hit) === target) clear.push([(x - box.left) / box.width, (y - box.top) / box.height]);
+    }
+    return clear;
+  };
+  const accept = (target) => {
+    record.target = target;
+    state.isFound = true;
+    state.fractions = clearFractions(target);
+  };
+  window[Symbol.for(type)] = record;
+  if (settings.isPage) {
+    if (document.scrollingElement) accept(document.scrollingElement);
+    else state.error = 'The page has no scroller';
+    return;
+  }
+  record.handler = (event) => {
+    window.removeEventListener(type, record.handler, true);
+    const [target] = event.composedPath();
+    if (target instanceof Element) accept(target);
+    else state.error = 'The element to scroll is not reachable';
+  };
+  window.addEventListener(type, record.handler, true);
+}
+
+function readWheelProbe(type) {
+  const record = window[Symbol.for(type)];
+  if (!record) return { isFound: false, fractions: [], error: '' };
+  if (record.handler) window.removeEventListener(type, record.handler, true);
+  return record.state;
+}
+
+function readWheelPosition(type) {
+  const target = window[Symbol.for(type)]?.target;
+  if (!target) return null;
+  if (target === document.scrollingElement) return [window.scrollX, window.scrollY];
+  return [target.scrollLeft, target.scrollTop];
+}
+
+function releaseWheelProbe(type) {
+  const record = window[Symbol.for(type)];
+  if (record?.handler) window.removeEventListener(type, record.handler, true);
+  delete window[Symbol.for(type)];
+}
+
+function createPointing({ context, sleep, now, guard, isFailed }) {
+  const positions = new Map();
+
+  // A failure of the replay ends the lead at once; every other error is the
+  // motion's own and only means that there is no motion.
+  function rethrowFailure(error) {
+    if (isFailed()) throw error;
+  }
+
+  // The visible area in the page's own coordinates, with no Runtime or
+  // Console: the layout viewport is the same with a window or an emulation.
+  async function readVisible(page) {
+    let session = null;
+    try {
+      session = await guard(context.newCDPSession(page));
+      const { cssLayoutViewport } = await guard(session.send('Page.getLayoutMetrics'));
+      return { width: cssLayoutViewport.clientWidth, height: cssLayoutViewport.clientHeight };
+    } catch (error) {
+      rethrowFailure(error);
+      return null;
+    } finally {
+      await session?.detach().catch(() => {});
+    }
+  }
+
+  // The box in main-frame coordinates, also for a target inside an iframe.
+  async function measure(locator, deadline) {
+    try {
+      return await guard(locator.boundingBox({ timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) }));
+    } catch (error) {
+      rethrowFailure(error);
+      return null;
+    }
+  }
+
+  // One move per step, each on its own time slice, so a slow call does not
+  // stretch the whole path.
+  async function runMoves(page, plan) {
+    const startedAt = now();
+    for (let index = 0; index < plan.moves.length; index += 1) {
+      await guard(page.mouse.move(plan.moves[index].x, plan.moves[index].y));
+      const wait = startedAt + (index + 1) * plan.stepMs - now();
+      if (wait > 0) await guard(sleep(wait));
+    }
+  }
+
+  // Moves the page's pointer to an inner point of the box. Null when there is
+  // no motion: the area is unknown, nothing is visible, or no time is left.
+  async function glide(page, box, { random, deadline, canOvershoot, slowdown }) {
+    const visible = await readVisible(page);
+    if (visible === null) return null;
+    const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
+    const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
+    if (fitted === null) return null;
+    try {
+      await runMoves(page, fitted);
+    } catch (error) {
+      rethrowFailure(error);
+      positions.delete(page);
+      return null;
+    }
+    positions.set(page, fitted.target);
+    return fitted.target;
+  }
+
+  // The point is kept only while it is still inside the box, because a box
+  // that moved or is covered would turn it into a miss. A trial then proves
+  // the point can be acted on without acting.
+  async function settle(locator, target, { deadline, trial }) {
+    const page = locator.page();
+    const box = await measure(locator, deadline);
+    if (box === null) return { position: null };
+    if (!isWithin(target, box, EDGE_GUARD_PX)) {
+      positions.set(page, centreOf(box));
+      return { position: null };
+    }
+    const position = { x: target.x - box.x, y: target.y - box.y };
+    if (trial === null) return { position };
+    try {
+      await guard(trial({ position, timeout: boundedMs(TRIAL_TIMEOUT_MS, deadline, now) }));
+      return { position };
+    } catch (error) {
+      rethrowFailure(error);
+      positions.set(page, centreOf(box));
+      return { position: null };
+    }
+  }
+
+  // The approach before an action: the position to act at, or null when the
+  // action should run as it always did.
+  async function lead(locator, { random, deadline, canOvershoot, trial }) {
+    const box = await measure(locator, deadline);
+    if (box === null) return { position: null };
+    const target = await glide(locator.page(), box, { random, deadline, canOvershoot, slowdown: 1 });
+    if (target === null) {
+      positions.set(locator.page(), centreOf(box));
+      return { position: null };
+    }
+    return settle(locator, target, { deadline, trial });
+  }
+
+  // The carry of a drag: slower, never overshooting, to a point of the drop box.
+  async function carry(locator, { random, deadline }) {
+    const box = await measure(locator, deadline);
+    if (box === null) return null;
+    const target = await glide(locator.page(), box, { random, deadline, canOvershoot: false, slowdown: DRAG_SLOWDOWN });
+    if (target === null) return null;
+    return (await settle(locator, target, { deadline, trial: null })).position;
+  }
+
+  return { lead, carry, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
+}
+
+function createTyping({ pointing, sleep, now, guard, isFailed }) {
+  async function waitUntil(due) {
+    const wait = due - now();
+    if (wait > 0) await guard(sleep(wait));
+  }
+
+  // The click that gives the field focus, with the approach of any click. The
+  // plain call stands in when the approach has no time or no position. Only
+  // the click acts, so the navigation wait is armed right before it.
+  async function clickIn(locator, { random, approachDeadline, deadline, arm }) {
+    const trial = (options) => locator.click({ ...options, trial: true });
+    const { position } = await pointing.lead(locator, { random, deadline: approachDeadline, canOvershoot: true, trial });
+    const options = { timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) };
+    arm();
+    await guard(locator.click(position === null ? options : { ...options, position }));
+  }
+
+  // Typing into a field that holds something would append: clear it, but only
+  // then, because an empty field needs no extra input event.
+  async function clearField(locator, deadline) {
+    const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
+    const text = await guard(locator.inputValue({ timeout }).catch(() => null));
+    if (text !== '') await guard(locator.fill('', { timeout }));
+  }
+
+  // Each key is due at its planned time, so a slow call does not stretch the
+  // rhythm. Late past the deadline, the rest is left to the closing fill.
+  async function typeKeys(locator, plan, deadline) {
+    let due = now();
+    for (const item of plan.keys) {
+      due += item.gapMs;
+      await waitUntil(due);
+      if (deadline !== null && now() >= deadline) return;
+      const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
+      await guard(locator.pressSequentially(item.key, { delay: item.holdMs, timeout }));
+      due += item.holdMs + KEY_OVERHEAD_MS;
+    }
+  }
+
+  // The part of a fill that runs ahead of the step's marker. With a deadline
+  // the typing ends at it: the approach ends where the rhythm has to start,
+  // and the rhythm is compressed when even that does not leave enough time.
+  async function lead(locator, { rhythm, deadline, isFocused, random, arm }) {
+    if (rhythm.keys.length === 0) return;
+    try {
+      if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return;
+      if (isFocused) arm();
+      else await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
+      const remaining = deadline === null ? null : deadline - now();
+      const fitted = fitTyping(rhythm, remaining);
+      if (fitted === null) return;
+      if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+      await clearField(locator, deadline);
+      await typeKeys(locator, fitted, deadline);
+    } catch (error) {
+      if (isFailed()) throw error;
+    }
+  }
+
+  // The field ends with the exact value: masked, date and contenteditable
+  // fields may not take typed text as is. This is the only strict point, and
+  // its error is Patchright's own, which never carries the value.
+  async function finish(locator, value) {
+    const typed = await guard(locator.inputValue().catch(() => null));
+    if (typed !== value) await guard(locator.fill(value));
+  }
+
+  return { lead, finish };
+}
+
+function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
+  const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
+  const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
+
+  async function waitUntil(due) {
+    const wait = due - now();
+    if (wait > 0) await guard(sleep(wait));
+  }
+
+  // Arms the wheel probe and reads where the wheel reaches the target: the
+  // page's own scroller when the chain is empty, otherwise the last element.
+  async function armTarget(session, chain) {
+    const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
+    if (chain.length === 0) {
+      const [world] = await scrolling.worldsOf(session);
+      const type = 'br-wheel-' + globalThis.crypto.randomUUID();
+      await call(session, world, armWheelProbe, [type, settings]);
+      return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
+    }
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings] });
+    const index = states.findIndex((state) => state.isFound);
+    return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
+  }
+
+  async function release(session, probe) {
+    for (const world of probe.worlds) await call(session, world, releaseWheelProbe, [probe.type]).catch(() => {});
+  }
+
+  const positionOf = (session, probe) => guard(call(session, probe.world, readWheelPosition, [probe.type]));
+
+  // The box the probe's fractions are measured against, in main-frame
+  // coordinates: the visible area for the page, the element's box otherwise.
+  async function areaOf(page, chain, deadline) {
+    if (chain.length > 0) return pointing.measure(chain[chain.length - 1], deadline);
+    const visible = await pointing.visibleOf(page);
+    return visible === null ? null : { x: 0, y: 0, width: visible.width, height: visible.height };
+  }
+
+  // Ticks are due at their planned time. After each burst the position is read:
+  // bursts that move nothing mean this box does not take the wheel.
+  async function sendTicks(page, session, probe, plan, deadline) {
+    let due = now();
+    let seen = await positionOf(session, probe);
+    let stalls = 0;
+    for (const tick of plan.ticks) {
+      due += tick.gapMs;
+      await waitUntil(due);
+      // The last tick is due at the deadline itself, so only later is late.
+      if (deadline !== null && now() > deadline) return;
+      await guard(page.mouse.wheel(tick.dx, tick.dy));
+      if (!tick.isBurstEnd) continue;
+      const next = await positionOf(session, probe);
+      stalls = isSame(next, seen) ? stalls + 1 : 0;
+      if (stalls >= WHEEL_STALL_BURSTS) return;
+      seen = next;
+    }
+  }
+
+  // A wheel scroll may still be animating when the last tick is sent.
+  async function settle(session, probe, deadline) {
+    const limit = now() + WHEEL_SETTLE_MAX_MS;
+    let seen = await positionOf(session, probe);
+    while (now() < limit && (deadline === null || now() < deadline)) {
+      await guard(sleep(WHEEL_POLL_MS));
+      const next = await positionOf(session, probe);
+      if (isSame(next, seen)) return;
+      seen = next;
+    }
+  }
+
+  async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline }) {
+    const here = await positionOf(session, probe);
+    if (here === null) return;
+    const plan = planWheel({ dx: Math.round(goal[0] - here[0]), dy: Math.round(goal[1] - here[1]) }, random);
+    const area = plan === null ? null : await areaOf(page, chain, deadline);
+    if (area === null) return;
+    const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
+    const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
+    const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
+    const approachDeadline = deadline === null ? null : deadline - plan.totalMs;
+    const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    const fitted = landed === null ? null : fitWheel(plan, deadline === null ? null : deadline - now());
+    if (fitted === null) return;
+    if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
+    await sendTicks(page, session, probe, fitted, deadline);
+    await settle(session, probe, deadline);
+  }
+
+  async function inSession(page, chain, session, options) {
+    const probe = await armTarget(session, chain);
+    if (probe === null || probe.state.fractions.length === 0) return;
+    try {
+      await wheelOn(page, chain, session, probe, options);
+    } finally {
+      await release(session, probe);
+    }
+  }
+
+  // The part of a scroll that runs ahead of the step's marker.
+  async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+    try {
+      await scrolling.withSession(page, chain, (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline }));
+    } catch (error) {
+      if (isFailed()) throw error;
+    }
+  }
+
+  // Whatever the wheel did, the element ends at exactly the recorded position.
+  const finish = (page, chain, position) => guard(scrolling.scrollTo(page, chain, position));
+
+  return { lead, finish };
+}
+
+function createInput(settings) {
+  const { pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor } = settings;
+  const guard = failing.guard;
+  let nextOrdinal = 0;
+
+  // Plans are numbered in the order they are made, and every plan draws from
+  // streams of its own, so a plan that is skipped never shifts another.
+  function makePlan(steps) {
+    const ordinal = nextOrdinal;
+    nextOrdinal += 1;
+    const state = { shouldArm: false, isArmed: false, isLed: false };
+    const helpers = {
+      random: (purpose) => timing.inputRandom(ordinal, purpose),
+      armOnce() {
+        if (!state.shouldArm || state.isArmed) return;
+        state.isArmed = true;
+        settling.arm();
+      },
+    };
+    async function lead(deadline) {
+      if (state.isLed) return;
+      state.isLed = true;
+      try {
+        await steps.lead(helpers, deadline);
+      } catch (error) {
+        if (failing.isFailed()) throw error;
+      }
+    }
+    return {
+      setArming(shouldArm) {
+        state.shouldArm = shouldArm;
+      },
+      lead,
+      async perform() {
+        // Human pacing has no offsets to fit: the motion is part of the step.
+        if (timing.isHuman) await lead(null);
+        await steps.perform(helpers);
+      },
+    };
+  }
+
+  // A click, double click, check, hover or select: approach, then act at the
+  // position the approach proved, or as the action always did without one.
+  function pointerPlan(locator, { trial, act }) {
+    let position = null;
+    return makePlan({
+      async lead(helpers, deadline) {
+        if (!locator) return;
+        const random = helpers.random('APPROACH');
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial })).position;
+      },
+      async perform(helpers) {
+        helpers.armOnce();
+        await guard(act(position));
+      },
+    });
+  }
+
+  const atPosition = (position) => (position === null ? {} : { position });
+
+  // The button goes down on the source and comes up on the drop, whatever
+  // happens in between. Both ends keep the strict actionability of the hover.
+  async function carryDrag(helpers, source, target, { position, deadline }) {
+    const page = source.page();
+    await guard(source.hover({ position }));
+    helpers.armOnce();
+    await guard(page.mouse.down());
+    try {
+      const drop = await pointing.carry(target, { random: helpers.random('CARRY'), deadline });
+      await guard(drop === null ? target.hover() : target.hover({ position: drop }));
+    } finally {
+      await page.mouse.up().catch(() => {});
+    }
+  }
+
+  function drag(source, target, { nextOffsetMs = null } = {}) {
+    let position = null;
+    return makePlan({
+      async lead(helpers, deadline) {
+        const trial = (options) => source.hover({ ...options, trial: true });
+        const random = helpers.random('APPROACH');
+        position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial })).position;
+      },
+      async perform(helpers) {
+        if (position === null) {
+          helpers.armOnce();
+          await guard(source.dragTo(target));
+          return;
+        }
+        // The carry ends before the next step, which the offsets bound.
+        const isBounded = !timing.isHuman && nextOffsetMs !== null;
+        const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
+        await carryDrag(helpers, source, target, { position, deadline });
+      },
+    });
+  }
+
+  function fill(locator, value, { isFocused = false } = {}) {
+    return makePlan({
+      lead(helpers, deadline) {
+        const rhythm = planTyping(value, helpers.random('TYPING'));
+        return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
+      },
+      async perform(helpers) {
+        // A human fill used to draw one pause per code point from the stream of
+        // the inter-step delays, and still does, so those delays do not move.
+        if (timing.isHuman) timing.advanceLegacyKeyDraws(Array.from(value).length);
+        helpers.armOnce();
+        await typing.finish(locator, value);
+      },
+    });
+  }
+
+  function scroll(page, chain, position) {
+    return makePlan({
+      lead: (helpers, deadline) =>
+        wheeling.lead(page, chain, position, { random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+      async perform(helpers) {
+        helpers.armOnce();
+        await wheeling.finish(page, chain, position);
+      },
+    });
+  }
+
+  return {
+    click: (locator, options = {}) =>
+      pointerPlan(locator, {
+        trial: (trial) => locator.click({ ...options, ...trial, trial: true }),
+        act: (position) => locator.click({ ...options, ...atPosition(position) }),
+      }),
+    dblclick: (locator, options = {}) =>
+      pointerPlan(locator, {
+        trial: (trial) => locator.dblclick({ ...options, ...trial, trial: true }),
+        act: (position) => locator.dblclick({ ...options, ...atPosition(position) }),
+      }),
+    check: (locator, isChecked) =>
+      pointerPlan(locator, {
+        trial: (trial) => locator.setChecked(isChecked, { ...trial, trial: true }),
+        act: (position) => locator.setChecked(isChecked, atPosition(position)),
+      }),
+    hover: (locator) =>
+      pointerPlan(locator, {
+        trial: (trial) => locator.hover({ ...trial, trial: true }),
+        act: (position) => hovering.hover(locator, position),
+      }),
+    // A native popup cannot be driven: the approach only, no click and no trial.
+    select: (locator, values) => pointerPlan(locator, { trial: null, act: () => locator.selectOption(values) }),
+    fill,
+    scroll,
+    drag,
+  };
+}
+
+// The input runtime with its parts wired: the pointer, the typing and the wheel
+// share the replay's failure signal and clock.
+function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
+  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const pointing = createPointing({ context, ...parts });
+  const typing = createTyping({ pointing, ...parts });
+  const wheeling = createWheeling({ scrolling, pointing, ...parts });
+  return createInput({ pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor });
 }
 
 const WEB_PROTOCOLS = ['http:', 'https:'];
@@ -1072,6 +2027,16 @@ function createRuntime(context, options = {}) {
     print,
     describeStep: () => currentStep,
   });
+  const input = composeInput({
+    context,
+    scrolling,
+    timing,
+    hovering,
+    settling,
+    failing,
+    sleep,
+    deadlineFor: (offsetMs) => startedAt + offsetMs,
+  });
 
   async function pace(offsetMs, isFollowUp) {
     // Human pacing never reads the recorded offset.
@@ -1136,15 +2101,30 @@ function createRuntime(context, options = {}) {
       await failing.guard(detection.idle());
       return result;
     },
-    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
+    // An input step leads before its marker: in recorded mode the approach, the
+    // wheel or the typing runs inside the time the person had, and ends a
+    // little before the offset. Human mode leads inside the step instead.
+    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null } = {}) {
+      if (plan !== null) plan.setArming(!isFollowUp && !isPassive);
+      if (plan !== null && !timing.isHuman) {
+        await failing.guard(detection.idle());
+        await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
+      }
       await failing.guard(pace(offsetMs, isFollowUp));
       // No action runs on a page whose document is still being checked.
       await failing.guard(detection.idle());
-      // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp && !isPassive) settling.arm();
+      // A plan arms the wait for the navigation itself, right before its
+      // first acting event; a step without one arms it from here.
+      if (plan === null && !isFollowUp && !isPassive) settling.arm();
     },
-    hover: hovering.hover,
-    fill: (locator, value) => fillField(locator, value, timing),
+    click: input.click,
+    dblclick: input.dblclick,
+    check: input.check,
+    hover: input.hover,
+    select: input.select,
+    fill: input.fill,
+    scroll: input.scroll,
+    drag: input.drag,
     mark(index) {
       currentStep = index;
       print('::step ' + index + ' ' + elapsed());
@@ -1204,14 +2184,18 @@ try {
   rt.start();
   await rt.at(0); rt.mark(0);
   await page1.goto("https://example.com/?q=\"); process.exit(1); (\"");
-  await rt.at(100); rt.mark(1);
-  await rt.fill(page1.getByPlaceholder("\"); process.exit(1); (\"", { exact: true }), "\"); process.exit(1); (\"");
-  await rt.at(200); rt.mark(2);
-  await rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
-  await rt.at(300); rt.mark(3);
-  await page1.getByText("</script>", { exact: true }).selectOption(["\"); process.exit(1); (\"", "it's"]);
-  await rt.at(400, { isPassive: true }); rt.mark(4);
-  await rt.scrollTo(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);
+  const input1 = rt.fill(page1.getByPlaceholder("\"); process.exit(1); (\"", { exact: true }), "\"); process.exit(1); (\"");
+  await rt.at(100, { input: input1 }); rt.mark(1);
+  await input1.perform();
+  const input2 = rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
+  await rt.at(200, { input: input2 }); rt.mark(2);
+  await input2.perform();
+  const input3 = rt.select(page1.getByText("</script>", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
+  await rt.at(300, { input: input3 }); rt.mark(3);
+  await input3.perform();
+  const input4 = rt.scroll(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);
+  await rt.at(400, { isPassive: true, input: input4 }); rt.mark(4);
+  await input4.perform();
   await rt.settle();
   rt.done();
 } catch (error) { await rt.fail(error); } finally { await close(); }

@@ -17,8 +17,6 @@ const FIELD: Target = {
   description: 'Name field',
 };
 const SAVE_EXPR = 'page1.getByRole("button", { name: "Save", exact: true })';
-const FIELD_EXPR =
-  'page1.frameLocator("iframe#form").getByLabel("Name", { exact: true }).nth(1)';
 
 type Tail<T> = T extends RecordingEvent
   ? Omit<T, 'offsetMs' | 'pageId'>
@@ -55,7 +53,7 @@ describe('src/script-generation/domain/render-step.ts', () => {
     [
       'plain click',
       at({ kind: 'click', target: SAVE, button: 'left', modifiers: [] }),
-      [`await ${SAVE_EXPR}.click();`],
+      ['await input7.perform();'],
     ],
     [
       'right click with modifiers',
@@ -65,54 +63,48 @@ describe('src/script-generation/domain/render-step.ts', () => {
         button: 'right',
         modifiers: ['Shift', 'Alt'],
       }),
-      [
-        `await ${SAVE_EXPR}.click({ button: "right", modifiers: ["Shift", "Alt"] });`,
-      ],
+      ['await input7.perform();'],
     ],
     [
       'middle click',
       at({ kind: 'click', target: SAVE, button: 'middle', modifiers: [] }),
-      [`await ${SAVE_EXPR}.click({ button: "middle" });`],
+      ['await input7.perform();'],
     ],
     [
       'dblclick',
       at({ kind: 'dblclick', target: SAVE, modifiers: [] }),
-      [`await ${SAVE_EXPR}.dblclick();`],
+      ['await input7.perform();'],
     ],
     [
       'dblclick with modifier',
       at({ kind: 'dblclick', target: SAVE, modifiers: ['Control'] }),
-      [`await ${SAVE_EXPR}.dblclick({ modifiers: ["Control"] });`],
+      ['await input7.perform();'],
     ],
-    [
-      'hover',
-      at({ kind: 'hover', target: SAVE }),
-      [`await rt.hover(${SAVE_EXPR});`],
-    ],
+    ['hover', at({ kind: 'hover', target: SAVE }), ['await input7.perform();']],
     [
       'hover inside a frame on another page',
       at({ kind: 'hover', target: FIELD }, 'page2'),
-      [`await rt.hover(${FIELD_EXPR.replace('page1', 'page2')});`],
+      ['await input7.perform();'],
     ],
     [
       'check',
       at({ kind: 'check', target: SAVE, checked: true }),
-      [`await ${SAVE_EXPR}.setChecked(true);`],
+      ['await input7.perform();'],
     ],
     [
       'uncheck',
       at({ kind: 'check', target: SAVE, checked: false }),
-      [`await ${SAVE_EXPR}.setChecked(false);`],
+      ['await input7.perform();'],
     ],
     [
       'fill',
       at({ kind: 'fill', target: FIELD, value: 'Ana', isSensitive: false }),
-      [`await rt.fill(${FIELD_EXPR}, "Ana");`],
+      ['await input7.perform();'],
     ],
     [
       'select-option',
       at({ kind: 'select-option', target: FIELD, values: ['a', 'b'] }),
-      [`await ${FIELD_EXPR}.selectOption(["a", "b"]);`],
+      ['await input7.perform();'],
     ],
     [
       'press on a target',
@@ -127,12 +119,12 @@ describe('src/script-generation/domain/render-step.ts', () => {
     [
       'page scroll',
       at({ kind: 'scroll', target: null, x: 0, y: 640 }),
-      ['await rt.scrollTo(page1, [], [0, 640]);'],
+      ['await input7.perform();'],
     ],
     [
       'element scroll',
       at({ kind: 'scroll', target: SAVE, x: 5, y: 10 }),
-      [`await rt.scrollTo(page1, [${SAVE_EXPR}], [5, 10]);`],
+      ['await input7.perform();'],
     ],
     [
       'element scroll inside nested iframes lists every frame element first',
@@ -147,14 +139,12 @@ describe('src/script-generation/domain/render-step.ts', () => {
         x: 0,
         y: 250,
       }),
-      [
-        'await rt.scrollTo(page1, [page1.locator("iframe#outer"), page1.frameLocator("iframe#outer").locator("iframe[name=\\"inner\\"]"), page1.frameLocator("iframe#outer").frameLocator("iframe[name=\\"inner\\"]").locator("#panel")], [0, 250]);',
-      ],
+      ['await input7.perform();'],
     ],
     [
       'drag-and-drop',
       at({ kind: 'drag-and-drop', source: SAVE, target: FIELD }),
-      [`await ${SAVE_EXPR}.dragTo(${FIELD_EXPR});`],
+      ['await input7.perform();'],
     ],
     [
       'set-input-files waits for the chooser the page already answers',
@@ -216,18 +206,6 @@ describe('src/script-generation/domain/render-step.ts', () => {
     expect(() => renderStep(unknown as unknown as RecordingEvent, 4)).toThrow(
       'Unsupported event type "teleport" at index 4',
     );
-  });
-
-  it('keeps a hostile value as data', () => {
-    const event = at({
-      kind: 'fill',
-      target: SAVE,
-      value: '"); process.exit(1); ("',
-      isSensitive: false,
-    });
-    expect(renderStep(event, 0)).toStrictEqual([
-      `await rt.fill(${SAVE_EXPR}, "\\"); process.exit(1); (\\"");`,
-    ]);
   });
 
   it('refuses a page id that is not a page variable', () => {

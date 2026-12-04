@@ -165,7 +165,8 @@ describe('record, generate and replay on a managed profile', () => {
 
     expect(final.errorMessage).toBeNull();
     expect(final.status).toBe('succeeded');
-    expect(fixtures.reports()).toEqual(['Ada Lovelace||']);
+    // The replay types the name key by key: the last report holds all of it.
+    expect(fixtures.reports().at(-1)).toBe('Ada Lovelace||');
     const script = readFileSync(path.join(directory, 'script.mjs'), 'utf8');
     expect(script).toContain("from 'patchright'");
     expect(script).not.toContain("'playwright'");

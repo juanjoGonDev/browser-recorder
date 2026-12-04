@@ -7,6 +7,7 @@ import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
+import { inputName, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import { isFollowUp, isPassive } from './step-kinds.ts';
@@ -69,11 +70,18 @@ function renderHeader(recording: Recording): string[] {
   ];
 }
 
-function renderWait(event: RecordingEvent): string {
-  const at = `rt.at(${jsNumber(event.offsetMs)}`;
-  if (isFollowUp(event)) return `${at}, { isFollowUp: true })`;
-  if (isPassive(event)) return `${at}, { isPassive: true })`;
-  return `${at})`;
+function renderWait(
+  event: RecordingEvent,
+  plan: readonly string[],
+  index: number,
+): string {
+  const options = [
+    ...(isFollowUp(event) ? ['isFollowUp: true'] : []),
+    ...(isPassive(event) ? ['isPassive: true'] : []),
+    ...(plan.length > 0 ? [`input: ${inputName(index)}`] : []),
+  ];
+  const argument = options.length === 0 ? '' : `, { ${options.join(', ')} }`;
+  return `rt.at(${jsNumber(event.offsetMs)}${argument})`;
 }
 
 function renderStepBlock(
@@ -81,13 +89,15 @@ function renderStepBlock(
   index: number,
   events: readonly RecordingEvent[],
 ): string[] {
+  const plan = renderInputPlan(event, index, events);
   const statements = renderStep(event, index);
   const hooks =
     event.kind === 'page-opened' && event.pageId !== FIRST_PAGE
       ? renderPageHooks(event.pageId, events)
       : [];
   return [
-    `await ${renderWait(event)}; rt.mark(${jsNumber(index)});`,
+    ...plan,
+    `await ${renderWait(event, plan, index)}; rt.mark(${jsNumber(index)});`,
     ...statements,
     ...hooks,
   ];

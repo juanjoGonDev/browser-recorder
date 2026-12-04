@@ -70,9 +70,9 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 5: Generation (commit: `feat: generate input plan lines and regenerate goldens`)
 
-- [ ] 5.1 `render-input.ts` + test, `render-step.ts`, `generate-script.ts`: `const inputN = rt.<kind>(...)`, `rt.at(offset, { [isPassive,] input })`, `rt.mark(N)`, `await inputN.perform()`; byte-identical across environments.
-- [ ] 5.2 `script-prelude.ts` wires `createInput` and the `at` option within 300 lines.
-- [ ] 5.3 Regenerate `tests/unit/script-generation/goldens/*`; update `generate-script.test.ts` regexes and `generate-script-certificate.test.ts`.
+- [x] 5.1 `render-input.ts` + test, `render-step.ts`, `generate-script.ts`: `const inputN = rt.<kind>(...)`, `rt.at(offset, { [isPassive,] input })`, `rt.mark(N)`, `await inputN.perform()`; byte-identical across environments.
+- [x] 5.2 `script-prelude.ts` wires `createInput` and the `at` option within 300 lines.
+- [x] 5.3 Regenerate `tests/unit/script-generation/goldens/*`; update `generate-script.test.ts` regexes and `generate-script-certificate.test.ts`.
 
 ## Phase 6: Integration and e2e (commit: `test: cover human input against logging fixtures`)
 

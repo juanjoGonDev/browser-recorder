@@ -8,7 +8,6 @@ export interface Timing {
   readonly beforeStep: (options: {
     readonly isFollowUp: boolean;
   }) => Promise<void>;
-  readonly keyPause: () => Promise<void>;
   /** Consumes the main stream the way one typed key used to. */
   readonly advanceLegacyKeyDraws: (count: number) => void;
   readonly inputRandom: (ordinal: number, purpose: string) => () => number;

@@ -544,8 +544,9 @@ describe('script prelude CDP surface', () => {
       rt.start();
       await rt.at(0, { isPassive: true }); rt.mark(0);
       await rt.scrollTo(page, [], [0, 300]);
-      await rt.at(0, { isPassive: true }); rt.mark(1);
-      await rt.hover({ hover: async () => console.log('hovered') });
+      const hover = rt.hover({ hover: async () => console.log('hovered') });
+      await rt.at(0, { isPassive: true, input: hover }); rt.mark(1);
+      await hover.perform();
       console.log(calls.join(','));
       rt.done();`);
     expect(lines(result.stdout)).toContain('hovered');

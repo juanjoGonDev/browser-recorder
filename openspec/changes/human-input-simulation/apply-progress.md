@@ -73,6 +73,9 @@ Limits of the pins and one discovery:
 | 4.4 | `wheel-prelude.test.ts` | Unit (fakes, virtual time) | N/A (new) | Module not found | 18/18 | element, page, no clear point, no glide, no box, at target, stall, probe error, lookup error, deadline, compression, settle bound, failure, finish | Deadline off-by-one fixed |
 | 4.5 | `input-prelude.test.ts` | Unit (fakes) | N/A (new) | Module not found | 27/27 | click/dblclick/check/hover/select/fill/scroll/drag, arming once and never when passive, human vs recorded, streams by ordinal, drag release in finally, dragTo fallback, failure | Loader lacked the typing rhythm (swallowed ReferenceError) |
 | 4.6 | `hover-prelude.test.ts` (2 new) | Unit | 7/7 | 1 failed: position not passed | 9/9 | with position, null, absent; warn unchanged at a position | Clean |
+| 5.1 | `render-input.test.ts` (new), `render-step.test.ts`, `generate-script.test.ts` | Unit | 101/101 | Module not found; old regexes failed on `input:` | 113/113 | every kind, button and modifiers, focus carry over, multi-focus recording, hostile value escaped, passive and follow-up options, drag next offset | Click, scroll and option helpers moved out of `render-step.ts` |
+| 5.2 | `script-prelude-fill.test.ts`, `script-prelude.test.ts`, `settle-prelude.test.ts` (2 new) | Unit | 551/551 (script-generation) | 7 fill tests, 2 arming tests and the hover test failed against the old `rt` | 551/551 | recorded with and without time, human quotes/newline/euro, astral key, reconcile on dropped key and unreadable value, secret absent, acting plan arms at perform, passive plan never arms | `composeInput` added so `script-prelude.ts` stays under 300 lines; `fillField`, `keyPause`, `KEY_DELAY_DIVISOR` removed |
+| 5.3 | `generate-script.test.ts` goldens | Unit | 3250/3250 unit | 5 golden byte tests failed | regenerated, 3250/3250 | five recordings | N/A |
 
 ## P2 notes and deviation
 
@@ -83,4 +86,10 @@ Limits of the pins and one discovery:
 
 ## Status
 
-- P0, P1, P2, P3, P4 done. Next: P5 (generation, wiring in script-prelude, goldens).
+- P0, P1, P2, P3, P4, P5 done. Next: P6 (integration and e2e).
+
+## P5 notes
+
+- `rt` now exposes `click`, `dblclick`, `check`, `hover`, `select`, `fill`, `scroll` and `drag` as plan factories; `at(offset, { isFollowUp, isPassive, input })` sets the plan's arming, runs the lead before the marker in recorded mode (ending `LEAD_END_MARGIN_MS` before the offset) and leaves arming to the plan. A step without a plan still arms from `at`.
+- Existing e2e tests changed because replay now types key by key: the round trip compares the states with the whole name in, and the managed-profile legacy test checks the last report. The user-side `pressSequentially` change planned for 6.5 is still to do.
+- Prelude tests that called `rt.fill` or `rt.hover` directly now use plans.

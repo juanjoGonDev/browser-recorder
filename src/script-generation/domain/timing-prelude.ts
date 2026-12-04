@@ -3,7 +3,6 @@
 // no dollar-brace. It reads the timing environment and never the clock.
 export const timingPrelude = String.raw`const DEFAULT_DELAY = { minMs: 250, maxMs: 900 };
 const MAX_DELAY_MS = 60000;
-const KEY_DELAY_DIVISOR = 10;
 const SEED_PATTERN = /^\d{1,10}$/u;
 const RANGE_PATTERN = /^(\d{1,5})-(\d{1,5})$/u;
 const UINT32_RANGE = 4294967296;
@@ -68,13 +67,6 @@ function createTiming(env, sleep) {
       hasStarted = true;
       if (isDue) await sleep(draw(delay.minMs, delay.maxMs));
     },
-    // Transitional: the old fill still types with it until the typing runtime
-    // replaces it, and then this goes away together with fillField.
-    async keyPause() {
-      const minMs = Math.floor(delay.minMs / KEY_DELAY_DIVISOR);
-      const maxMs = Math.floor(delay.maxMs / KEY_DELAY_DIVISOR);
-      await sleep(draw(minMs, maxMs));
-    },
     // A human fill used to draw one pause per code point from this stream.
     // The draws are still taken, so the delays after a fill stay identical.
     advanceLegacyKeyDraws(count) {
@@ -86,19 +78,5 @@ function createTiming(env, sleep) {
       return mulberry32(planSeed);
     },
   };
-}
-
-// Recorded mode sets the value at once. Human mode types it key by key, one
-// code point at a time, and then makes sure the field holds the exact value:
-// masked, date and contenteditable fields may not take typed text as is.
-async function fillField(locator, value, timing) {
-  if (!timing.isHuman) return locator.fill(value);
-  await locator.fill('');
-  for (const key of Array.from(value)) {
-    await locator.pressSequentially(key);
-    await timing.keyPause();
-  }
-  const typed = await locator.inputValue().catch(() => null);
-  if (typed !== value) await locator.fill(value);
 }
 `;

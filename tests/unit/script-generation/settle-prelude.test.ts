@@ -161,6 +161,33 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
     expect(text.split('\n')[1]).toContain('Timed out');
   });
 
+  it('arms an input step only when its action runs, after the approach', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      const click = rt.click({ click: async () => {} });
+      await rt.at(0, { input: click });
+      page.navigate('${SITE}');
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));
+      await click.perform();
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text.split('\n')[0]).toBe('resolved');
+    expect(text.split('\n')[1]).toContain('Timed out');
+  });
+
+  it('never arms a passive input step', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      const hover = rt.hover({ hover: async () => {} });
+      await rt.at(0, { isPassive: true, input: hover });
+      await hover.perform();
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toBe('resolved');
+  });
+
   it('ignores navigations of child frames', async () => {
     const text = await outcome(`
       const page = fakePage('${SITE}');

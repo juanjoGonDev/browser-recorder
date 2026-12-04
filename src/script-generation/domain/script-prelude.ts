@@ -5,13 +5,22 @@ import { blockPrelude } from './block-prelude.ts';
 import { evidencePrelude } from './evidence-prelude.ts';
 import { failurePrelude } from './failure-prelude.ts';
 import { hoverPrelude } from './hover-prelude.ts';
+import { inputBudgetPrelude } from './input-budget-prelude.ts';
+import { inputPrelude } from './input-prelude.ts';
 import { launchPrelude } from './launch-prelude.ts';
+import { pointerPathPrelude } from './pointer-path-prelude.ts';
+import { pointerPrelude } from './pointer-prelude.ts';
 import { requestPrelude } from './request-prelude.ts';
 import { scrollPrelude } from './scroll-prelude.ts';
 import { settlePrelude } from './settle-prelude.ts';
 import { tabsPrelude } from './tabs-prelude.ts';
 import { timingPrelude } from './timing-prelude.ts';
+import { typingPrelude } from './typing-prelude.ts';
+import { typingRhythmPrelude } from './typing-rhythm-prelude.ts';
 import { urlPrelude } from './url-prelude.ts';
+import { wheelPlanPrelude } from './wheel-plan-prelude.ts';
+import { wheelPrelude } from './wheel-prelude.ts';
+import { wheelProbePrelude } from './wheel-probe-prelude.ts';
 
 const imports = String.raw`import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -89,6 +98,16 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     print,
     describeStep: () => currentStep,
   });
+  const input = composeInput({
+    context,
+    scrolling,
+    timing,
+    hovering,
+    settling,
+    failing,
+    sleep,
+    deadlineFor: (offsetMs) => startedAt + offsetMs,
+  });
 
   async function pace(offsetMs, isFollowUp) {
     // Human pacing never reads the recorded offset.
@@ -153,15 +172,30 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
       await failing.guard(detection.idle());
       return result;
     },
-    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
+    // An input step leads before its marker: in recorded mode the approach, the
+    // wheel or the typing runs inside the time the person had, and ends a
+    // little before the offset. Human mode leads inside the step instead.
+    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null } = {}) {
+      if (plan !== null) plan.setArming(!isFollowUp && !isPassive);
+      if (plan !== null && !timing.isHuman) {
+        await failing.guard(detection.idle());
+        await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
+      }
       await failing.guard(pace(offsetMs, isFollowUp));
       // No action runs on a page whose document is still being checked.
       await failing.guard(detection.idle());
-      // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp && !isPassive) settling.arm();
+      // A plan arms the wait for the navigation itself, right before its
+      // first acting event; a step without one arms it from here.
+      if (plan === null && !isFollowUp && !isPassive) settling.arm();
     },
-    hover: hovering.hover,
-    fill: (locator, value) => fillField(locator, value, timing),
+    click: input.click,
+    dblclick: input.dblclick,
+    check: input.check,
+    hover: input.hover,
+    select: input.select,
+    fill: input.fill,
+    scroll: input.scroll,
+    drag: input.drag,
     mark(index) {
       currentStep = index;
       print('::step ' + index + ' ' + elapsed());
@@ -219,6 +253,15 @@ ${timingPrelude}
 ${scrollPrelude}
 ${settlePrelude}
 ${hoverPrelude}
+${inputBudgetPrelude}
+${pointerPathPrelude}
+${typingRhythmPrelude}
+${wheelPlanPrelude}
+${wheelProbePrelude}
+${pointerPrelude}
+${typingPrelude}
+${wheelPrelude}
+${inputPrelude}
 ${urlPrelude}
 ${tabsPrelude}
 ${failurePrelude}
