@@ -1,6 +1,7 @@
-import { MINIMUM_NODE, MINIMUM_NODE_24 } from './minimum-node-version.ts';
+import { MINIMUM_NODE_22, MINIMUM_NODE_24 } from './minimum-node-version.ts';
 
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)/;
+const SUPPORTED_RANGE = `^${MINIMUM_NODE_22} || >=${MINIMUM_NODE_24}`;
 const NODE_22 = 22;
 const NODE_24 = 24;
 
@@ -24,18 +25,18 @@ function isAtLeast(parts: readonly number[], minimum: string): boolean {
  */
 function isSupported(parts: readonly number[]): boolean {
   const [major = 0] = parts;
-  if (major === NODE_22) return isAtLeast(parts, MINIMUM_NODE);
+  if (major === NODE_22) return isAtLeast(parts, MINIMUM_NODE_22);
   if (major === NODE_24) return isAtLeast(parts, MINIMUM_NODE_24);
   return major > NODE_24;
 }
 
-/** Throws a message naming both supported floors when Node is unsupported. */
+/** Throws a message stating the supported range and both floors when Node is unsupported. */
 export function assertSupportedNode(version: string): void {
   const parts = parse(version);
   if (parts === null || !isSupported(parts)) {
     throw new Error(
-      `browser-recorder needs Node.js ${MINIMUM_NODE} or newer; found ${version.replace(/^v/, '')}. ` +
-        `Supported: ${MINIMUM_NODE} or newer on 22.x, ${MINIMUM_NODE_24} or newer on 24.x and later ` +
+      `browser-recorder needs Node.js ${SUPPORTED_RANGE}; found ${version.replace(/^v/, '')}. ` +
+        `Supported: ${MINIMUM_NODE_22} or newer on 22.x, ${MINIMUM_NODE_24} or newer on 24.x and later ` +
         '(23.x and 24.0 to 24.4 lack the CA list API).',
     );
   }

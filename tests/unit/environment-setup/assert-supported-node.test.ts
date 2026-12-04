@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import { assertSupportedNode } from '../../../src/environment-setup/domain/assert-supported-node.ts';
-import { MINIMUM_NODE } from '../../../src/environment-setup/domain/minimum-node-version.ts';
+import { MINIMUM_NODE_22 } from '../../../src/environment-setup/domain/minimum-node-version.ts';
 
 describe('assertSupportedNode', () => {
   it('rejects Node 20 and states the minimum version', () => {
     expect(() => {
       assertSupportedNode('v20.11.1');
-    }).toThrow(/22\.19/);
-    expect(MINIMUM_NODE).toBe('22.19.0');
+    }).toThrow(/needs Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 20\.11\.1/u);
+    expect(MINIMUM_NODE_22).toBe('22.19.0');
   });
 
   it('names both floors when it refuses a version', () => {
     expect(() => {
       assertSupportedNode('23.11.1');
-    }).toThrow(/22\.19\.0.*24\.5\.0/u);
+    }).toThrow(/22\.19\.0 or newer on 22\.x.*24\.5\.0 or newer on 24\.x/u);
   });
 
   it.each([
