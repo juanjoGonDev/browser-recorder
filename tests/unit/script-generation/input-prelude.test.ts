@@ -19,6 +19,7 @@ interface RigOptions {
   readonly dropPosition?: Point | null;
   readonly failsOn?: string;
   readonly shouldApproachThrow?: boolean;
+  readonly isApproachHanging?: boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
   readonly isFailed?: () => boolean;
 }
@@ -73,6 +74,9 @@ function rig(options: RigOptions = {}) {
       },
     ) => {
       log.push('approach');
+      if (options.isApproachHanging === true) {
+        return new Promise<never>(() => undefined);
+      }
       if (options.shouldApproachThrow === true) {
         return Promise.reject(new Error('approach failed'));
       }
@@ -538,6 +542,20 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
         name: 'button.click',
         args: [{}],
       });
+    });
+
+    it('ends a lead at once when the replay fails while a part of it is stuck', async () => {
+      const failure = new Error('blocked');
+      const signal = Promise.reject(failure);
+      signal.catch(() => undefined);
+      const subject = rig({
+        isApproachHanging: true,
+        isFailed: () => true,
+        guard: (promise) => Promise.race([promise, signal]),
+      });
+      const plan = subject.input.click(subject.locator('button'));
+
+      await expect(plan.lead(100)).rejects.toBe(failure);
     });
 
     it('rethrows an error of the approach once the replay has failed', async () => {

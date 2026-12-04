@@ -24,6 +24,7 @@ const FRACTIONS: WheelProbeState['fractions'] = [
 const CHAIN = [{ name: 'list' }];
 const GOAL: [number, number] = [0, 900];
 const FAR_DEADLINE_MS = 60_000;
+const PROBE_TIMEOUT_MS = 500;
 
 interface RigOptions {
   readonly fractions?: WheelProbeState['fractions'];
@@ -33,6 +34,7 @@ interface RigOptions {
   readonly hasBox?: boolean;
   readonly start?: [number, number];
   readonly throwsAt?: string;
+  readonly isLookupHanging?: boolean;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -46,6 +48,7 @@ function rig(options: RigOptions = {}) {
     chain: readonly unknown[];
     position: readonly [number, number];
   }[] = [];
+  const lookups: { call: string; ms: number }[] = [];
   const position: [number, number] = options.start ?? [0, 0];
   const page: WheelPage = {
     mouse: {
@@ -69,7 +72,11 @@ function rig(options: RigOptions = {}) {
   });
   const settings: WheelSettings = {
     scrolling: {
-      withSession: async (_page, _chain, run) => {
+      withSession: async (...call) => {
+        const [, , run, lookupMs] = call;
+        lookups.push({ call: 'withSession', ms: lookupMs?.() ?? Number.NaN });
+        if (options.isLookupHanging === true)
+          return new Promise<never>(() => undefined);
         try {
           return await run({ id: 'session' });
         } finally {
@@ -78,6 +85,10 @@ function rig(options: RigOptions = {}) {
       },
       probeElement: (_session, _chain, probe) => {
         log.push('probeElement');
+        lookups.push({
+          call: 'probeElement',
+          ms: probe.lookupMs?.() ?? Number.NaN,
+        });
         throwIf('probeElement');
         expect(probe.args).toHaveLength(1);
         return Promise.resolve({
@@ -130,6 +141,7 @@ function rig(options: RigOptions = {}) {
     wheels,
     glides,
     finishes,
+    lookups,
     position,
     clock,
     lead: (
@@ -335,6 +347,68 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       const bound = constants.WHEEL_SETTLE_MAX_MS + constants.WHEEL_POLL_MS * 2;
       const afterTicks = lastSleepAt - (subject.wheels.at(-1)?.at ?? 0);
       expect(afterTicks).toBeLessThanOrEqual(bound);
+    });
+  });
+
+  describe('the lookups of the lead', () => {
+    it('bounds each lookup by the probe cap and by what is left before the deadline', async () => {
+      const roomy = rig();
+      await roomy.lead(CHAIN, GOAL, FAR_DEADLINE_MS);
+      expect(roomy.lookups).toStrictEqual([
+        { call: 'withSession', ms: PROBE_TIMEOUT_MS },
+        { call: 'probeElement', ms: PROBE_TIMEOUT_MS },
+      ]);
+
+      const tight = rig();
+      const leftMs = PROBE_TIMEOUT_MS / 2;
+      await tight.lead(CHAIN, GOAL, leftMs);
+      expect(tight.lookups).toStrictEqual([
+        { call: 'withSession', ms: leftMs },
+        { call: 'probeElement', ms: leftMs },
+      ]);
+    });
+
+    it('bounds the lookups by the probe cap when no deadline limits them', async () => {
+      const subject = rig();
+
+      await subject.lead();
+
+      expect(subject.lookups.map((lookup) => lookup.ms)).toStrictEqual([
+        PROBE_TIMEOUT_MS,
+        PROBE_TIMEOUT_MS,
+      ]);
+    });
+
+    it('looks up nothing when the window is below the floor of any motion', async () => {
+      const subject = rig();
+
+      await subject.lead(CHAIN, GOAL, constants.MOVE_FLOOR_MS - 1);
+
+      expect(subject.lookups).toStrictEqual([]);
+      expect(subject.wheels).toStrictEqual([]);
+    });
+
+    it('looks up when the window is just at the floor', async () => {
+      const subject = rig();
+
+      await subject.lead(CHAIN, GOAL, constants.MOVE_FLOOR_MS);
+
+      expect(subject.lookups.length).toBeGreaterThan(0);
+    });
+
+    it('ends the lead at once when the replay fails while a lookup is pending', async () => {
+      const failure = new Error('blocked');
+      const signal = Promise.reject(failure);
+      signal.catch(() => undefined);
+      const subject = rig({
+        isLookupHanging: true,
+        isFailed: () => true,
+        guard: (promise) => Promise.race([promise, signal]),
+      });
+
+      await expect(subject.lead(CHAIN, GOAL, FAR_DEADLINE_MS)).rejects.toBe(
+        failure,
+      );
     });
   });
 

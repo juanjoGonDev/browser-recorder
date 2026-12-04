@@ -41,11 +41,16 @@ function readScrollProbe(type) {
 // Scrolls through a DevTools session of its own, one isolated world per frame,
 // so the page's main world never runs replay code.
 function createScrolling(context, { elementTimeoutMs }) {
+  // How long one element lookup may wait. A lead passes a shorter, shrinking
+  // bound so that it never waits past its deadline; the step itself keeps the
+  // runtime's own timeout.
+  const strictLookupMs = () => elementTimeoutMs;
+
   // The frames that host each element of the chain, the page's main frame first.
-  async function framesOf(page, chain) {
+  async function framesOf(page, chain, lookupMs) {
     const frames = [page.mainFrame()];
     for (const locator of chain.slice(0, -1)) {
-      const handle = await locator.elementHandle({ timeout: elementTimeoutMs });
+      const handle = await locator.elementHandle({ timeout: lookupMs() });
       try {
         const frame = await handle.contentFrame();
         if (!frame) throw new Error('The element that should hold a frame is not an iframe');
@@ -121,7 +126,7 @@ function createScrolling(context, { elementTimeoutMs }) {
       await chain[chain.length - 1].dispatchEvent(
         type,
         { bubbles: true, composed: true },
-        { timeout: elementTimeoutMs },
+        { timeout: (probe.lookupMs ?? strictLookupMs)() },
       );
     } catch (error) {
       dispatchError = error;
@@ -146,8 +151,8 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   // One DevTools session for the frames that host the chain, detached after.
-  async function withSession(page, chain, run) {
-    const frames = await framesOf(page, chain);
+  async function withSession(page, chain, run, lookupMs = strictLookupMs) {
+    const frames = await framesOf(page, chain, lookupMs);
     const { session } = await sessionFor(page, frames);
     try {
       return await run(session);

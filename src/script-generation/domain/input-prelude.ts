@@ -30,7 +30,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
       if (state.isLed) return;
       state.isLed = true;
       try {
-        await steps.lead(helpers, deadline);
+        await guard(steps.lead(helpers, deadline));
       } catch (error) {
         if (failing.isFailed()) throw error;
       }

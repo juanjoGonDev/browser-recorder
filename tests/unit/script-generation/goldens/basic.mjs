@@ -228,11 +228,16 @@ function readScrollProbe(type) {
 // Scrolls through a DevTools session of its own, one isolated world per frame,
 // so the page's main world never runs replay code.
 function createScrolling(context, { elementTimeoutMs }) {
+  // How long one element lookup may wait. A lead passes a shorter, shrinking
+  // bound so that it never waits past its deadline; the step itself keeps the
+  // runtime's own timeout.
+  const strictLookupMs = () => elementTimeoutMs;
+
   // The frames that host each element of the chain, the page's main frame first.
-  async function framesOf(page, chain) {
+  async function framesOf(page, chain, lookupMs) {
     const frames = [page.mainFrame()];
     for (const locator of chain.slice(0, -1)) {
-      const handle = await locator.elementHandle({ timeout: elementTimeoutMs });
+      const handle = await locator.elementHandle({ timeout: lookupMs() });
       try {
         const frame = await handle.contentFrame();
         if (!frame) throw new Error('The element that should hold a frame is not an iframe');
@@ -308,7 +313,7 @@ function createScrolling(context, { elementTimeoutMs }) {
       await chain[chain.length - 1].dispatchEvent(
         type,
         { bubbles: true, composed: true },
-        { timeout: elementTimeoutMs },
+        { timeout: (probe.lookupMs ?? strictLookupMs)() },
       );
     } catch (error) {
       dispatchError = error;
@@ -333,8 +338,8 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   // One DevTools session for the frames that host the chain, detached after.
-  async function withSession(page, chain, run) {
-    const frames = await framesOf(page, chain);
+  async function withSession(page, chain, run, lookupMs = strictLookupMs) {
+    const frames = await framesOf(page, chain, lookupMs);
     const { session } = await sessionFor(page, frames);
     try {
       return await run(session);
@@ -1245,7 +1250,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
 
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.
-  async function armTarget(session, chain) {
+  async function armTarget(session, chain, lookupMs) {
     const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
@@ -1253,7 +1258,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       await call(session, world, armWheelProbe, [type, settings]);
       return { type, worlds: [world], world, state: await call(session, world, readWheelProbe, [type]) };
     }
-    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings] });
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
     return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
   }
@@ -1323,7 +1328,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   async function inSession(page, chain, session, options) {
-    const probe = await armTarget(session, chain);
+    const probe = await armTarget(session, chain, options.lookupMs);
     if (probe === null || probe.state.fractions.length === 0) return;
     try {
       await wheelOn(page, chain, session, probe, options);
@@ -1332,10 +1337,16 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     }
   }
 
-  // The part of a scroll that runs ahead of the step's marker.
+  // The part of a scroll that runs ahead of the step's marker. Every lookup of
+  // the element is bounded by what is left before the deadline and raced against
+  // the failure signal, so an element that is not there yet delays nothing; with
+  // no room for a wheel at all, the plain scrollTo of the step is all there is.
   async function lead(page, chain, goal, { random, approachRandom, deadline }) {
+    if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) return;
+    const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
+    const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs });
     try {
-      await scrolling.withSession(page, chain, (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline }));
+      await guard(scrolling.withSession(page, chain, run, lookupMs));
     } catch (error) {
       if (isFailed()) throw error;
     }
@@ -1370,7 +1381,7 @@ function createInput(settings) {
       if (state.isLed) return;
       state.isLed = true;
       try {
-        await steps.lead(helpers, deadline);
+        await guard(steps.lead(helpers, deadline));
       } catch (error) {
         if (failing.isFailed()) throw error;
       }

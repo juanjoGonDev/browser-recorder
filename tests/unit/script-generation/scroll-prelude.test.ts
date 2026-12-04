@@ -147,6 +147,62 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
       ]);
     });
 
+    describe('the timeout of each lookup', () => {
+      const elementTimeoutMs = 100;
+      const leadLookupMs = 7;
+      const lookupMs = (): number => leadLookupMs;
+
+      function timedTarget(seen: number[]) {
+        return {
+          dispatchEvent: (
+            _type: string,
+            _init: object,
+            options: { timeout: number },
+          ) => {
+            seen.push(options.timeout);
+            return Promise.resolve();
+          },
+          elementHandle: (options: { timeout: number }) => {
+            seen.push(options.timeout);
+            return Promise.resolve({
+              contentFrame: () => Promise.resolve({}),
+              dispose: () => Promise.resolve(),
+            });
+          },
+        };
+      }
+
+      it('waits for the dispatch as long as the runtime allows unless a lead bounds it', async () => {
+        const { scrolling, session } = probeRig();
+        const seen: number[] = [];
+
+        await scrolling.probeElement(session, [timedTarget(seen)], probe);
+        await scrolling.probeElement(session, [timedTarget(seen)], {
+          ...probe,
+          lookupMs,
+        });
+
+        expect(seen).toStrictEqual([elementTimeoutMs, leadLookupMs]);
+      });
+
+      it('bounds the lookup of every frame host and the session the same way', async () => {
+        const { scrolling } = probeRig();
+        const page = { mainFrame: () => ({}) };
+        const seen: number[] = [];
+        const chain = [timedTarget(seen), timedTarget(seen)];
+
+        await scrolling.withSession(page, chain, () => Promise.resolve());
+        await scrolling.withSession(
+          page,
+          chain,
+          () => Promise.resolve(),
+          lookupMs,
+        );
+
+        expect(seen).toStrictEqual([elementTimeoutMs, leadLookupMs]);
+      });
+    });
+
     it('hands the session to the callback and detaches after a failure', async () => {
       const { scrolling, log } = probeRig();
       const page = { mainFrame: () => ({}) };
