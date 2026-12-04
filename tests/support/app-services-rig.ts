@@ -22,6 +22,10 @@ import {
 import { okInspection } from './certificate-vault-builders.ts';
 import { createVaultRig, type VaultRig } from './certificate-vault-rig.ts';
 import { createFakeClock } from './fake-clock.ts';
+import {
+  createFakeServerTrust,
+  type FakeServerTrust,
+} from './fake-server-trust.ts';
 import { MemoryRecordingRepository } from './memory-recording-repository.ts';
 
 export const START_MS = 5000;
@@ -37,6 +41,8 @@ export interface Overrides {
   /** The process environment the DEBUG guard reads. */
   readonly environment?: Readonly<Record<string, string | undefined>>;
   readonly loadFailure?: VaultFailureDetail | null;
+  /** Replaces the fake server trust, to choose what chain completion returns. */
+  readonly serverTrust?: FakeServerTrust;
 }
 
 export type CertificateKind = 'valid' | 'expired' | 'soon';
@@ -54,6 +60,8 @@ export interface AppServicesRig {
   readonly clock: ReturnType<typeof createFakeClock>;
   readonly profiles: ReturnType<typeof createFakeProfiles>;
   readonly vaultRig: VaultRig;
+  /** The fake that records chain completion and CA list calls. */
+  readonly serverTrust: FakeServerTrust;
   /** Imports a fixture certificate and returns its id. */
   readonly importCertificate: (kind: CertificateKind) => Promise<string>;
 }
@@ -61,9 +69,13 @@ export interface AppServicesRig {
 /** The certificate deps over a memory vault: never the real keystore. */
 export function certificateDeps(
   vaultRig: VaultRig,
-  overrides: Pick<Overrides, 'environment' | 'loadFailure'> = {},
-): Pick<AppServicesDeps, 'certificates' | 'relaunchNotice'> {
+  overrides: Pick<
+    Overrides,
+    'environment' | 'loadFailure' | 'serverTrust'
+  > = {},
+): Pick<AppServicesDeps, 'certificates' | 'relaunchNotice' | 'serverTrust'> {
   return {
+    serverTrust: overrides.serverTrust ?? createFakeServerTrust(),
     certificates: {
       vault: vaultRig.build(),
       loadCheck: { check: () => overrides.loadFailure ?? null },
@@ -105,6 +117,7 @@ export function setup(overrides: Overrides = {}): AppServicesRig {
       }),
     },
   });
+  const serverTrust = overrides.serverTrust ?? createFakeServerTrust();
   const services = createAppServices({
     planner: createLaunchPlanner({ catalog, profiles, platform: 'linux' }),
     browserViews: createBrowserViews({
@@ -129,7 +142,7 @@ export function setup(overrides: Overrides = {}): AppServicesRig {
       cwd: PACKAGE_ROOT,
       scriptPathOf: (slug) => repository.scriptPath(slug),
     },
-    ...certificateDeps(vaultRig, overrides),
+    ...certificateDeps(vaultRig, { ...overrides, serverTrust }),
   });
   const importCertificate = async (kind: CertificateKind) => {
     const pending = await vaultRig.vault.prepareImport({
@@ -147,6 +160,7 @@ export function setup(overrides: Overrides = {}): AppServicesRig {
     clock,
     profiles,
     vaultRig,
+    serverTrust,
     importCertificate,
   };
 }

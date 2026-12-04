@@ -28,6 +28,7 @@ import {
 import type { RelaunchNotice } from './relaunch-tui.ts';
 import { launchReplay, type ReplayDeps } from './launch-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
+import type { ServerTrust } from './server-trust-wiring.ts';
 
 export interface AppServicesDeps {
   readonly library: LibraryService;
@@ -48,6 +49,8 @@ export interface AppServicesDeps {
   readonly certificates: CertificateWiring;
   /** Explains a legacy-provider failure after a failed relaunch. */
   readonly relaunchNotice: RelaunchNotice;
+  /** Completes server chains for certificate launches only. */
+  readonly serverTrust: ServerTrust;
 }
 
 /** `AppServices` plus what the entry point needs when the process is cut short. */
@@ -184,6 +187,7 @@ class Composition {
           vault: certificates.vault,
           platform: certificates.platform,
           vaultFolder: certificates.vaultFolder,
+          completeChains: this.deps.serverTrust.complete,
         }),
       },
       slug,

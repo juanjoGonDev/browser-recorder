@@ -22,6 +22,7 @@ import {
 } from '../../support/cli-fakes.ts';
 import { okInspection } from '../../support/certificate-vault-builders.ts';
 import { createVaultRig } from '../../support/certificate-vault-rig.ts';
+import { createFakeServerTrust } from '../../support/fake-server-trust.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
 import {
   MemoryProfileFileSystem,
@@ -99,6 +100,7 @@ async function setup(options: SetupOptions) {
       vault: rig.build(),
       platform,
       vaultFolder: VAULT_FOLDER,
+      completeChains: createFakeServerTrust().complete,
     }),
     now: () => 1000,
   });

@@ -10,6 +10,7 @@ import {
   createClientCertificateSource,
   isCertificateUseError,
 } from '../../../src/composition/client-certificate-launch.ts';
+import { createFakeServerTrust } from '../../support/fake-server-trust.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
 
 const PASSPHRASE = 'hunter2-secret';
@@ -46,8 +47,10 @@ function setup(
   options: {
     summary?: Partial<CertificateSummary>;
     failure?: VaultFailureDetail;
+    trust?: ReturnType<typeof createFakeServerTrust>;
   } = {},
 ) {
+  const trust = options.trust ?? createFakeServerTrust();
   const unlockForUse = vi.fn((): Promise<UnlockedCertificate> =>
     options.failure === undefined
       ? Promise.resolve({
@@ -61,8 +64,9 @@ function setup(
     vault: { unlockForUse },
     platform: 'darwin',
     vaultFolder: VAULT_FOLDER,
+    completeChains: trust.complete,
   });
-  return { source, unlockForUse };
+  return { source, unlockForUse, trust };
 }
 
 async function failureOf(promise: Promise<unknown>): Promise<Error> {
@@ -156,7 +160,62 @@ describe('src/composition/client-certificate-launch.ts', () => {
       vault: { unlockForUse },
       platform: 'linux',
       vaultFolder: VAULT_FOLDER,
+      completeChains: createFakeServerTrust().complete,
     });
     await expect(source.handoffFor(ASSIGNED)).rejects.toBe(boom);
+  });
+
+  describe('server chain completion', () => {
+    it('completes the chains of the assigned origins once, after the unlock', async () => {
+      const trust = createFakeServerTrust({ result: ['PEM-A', 'PEM-B'] });
+      const { source } = setup({ trust });
+      const result = await source.handoffFor(ASSIGNED);
+      expect(trust.completeCalls).toEqual([
+        ['https://a.example', 'https://b.example'],
+      ]);
+      expect(result?.handoff.extraCaCertificates).toEqual(['PEM-A', 'PEM-B']);
+    });
+
+    it('hands over an empty list when nothing was completed', async () => {
+      const trust = createFakeServerTrust({ result: [] });
+      const { source } = setup({ trust });
+      const result = await source.handoffFor(ASSIGNED);
+      expect(trust.completeCalls).toHaveLength(1);
+      expect(result?.handoff.extraCaCertificates).toEqual([]);
+    });
+
+    it('never completes for an unassigned recording', async () => {
+      const trust = createFakeServerTrust({ result: ['PEM-A'] });
+      const { source } = setup({ trust });
+      await source.handoffFor(recordingOf([]));
+      expect(trust.completeCalls).toEqual([]);
+    });
+
+    it('never completes for an expired certificate or a vault failure', async () => {
+      const expired = createFakeServerTrust({ result: ['PEM-A'] });
+      await failureOf(
+        setup({
+          trust: expired,
+          summary: { status: 'expired', daysLeft: -1 },
+        }).source.handoffFor(ASSIGNED),
+      );
+      const locked = createFakeServerTrust({ result: ['PEM-A'] });
+      await failureOf(
+        setup({
+          trust: locked,
+          failure: { kind: 'vault-unreadable' },
+        }).source.handoffFor(ASSIGNED),
+      );
+      expect(expired.completeCalls).toEqual([]);
+      expect(locked.completeCalls).toEqual([]);
+    });
+
+    it('launches with an empty list when the completion rejects', async () => {
+      const trust = createFakeServerTrust({ shouldReject: true });
+      const { source } = setup({ trust });
+      const result = await source.handoffFor(ASSIGNED);
+      expect(trust.completeCalls).toHaveLength(1);
+      expect(result?.handoff.extraCaCertificates).toEqual([]);
+    });
   });
 });

@@ -3,6 +3,7 @@ import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
 import { BUNDLED_CHOICE } from '../../support/browser-fixtures.ts';
 import { clickPayload, domSignal } from '../../support/session-signals.ts';
+import { createFakeServerTrust } from '../../support/fake-server-trust.ts';
 import {
   CERTIFICATE_PASSWORD,
   setup,
@@ -201,6 +202,59 @@ describe('src/composition/create-app-services.ts library and replay with a certi
     expect(request).not.toContain(CERTIFICATE_PASSWORD);
     expect(request).not.toContain('pfx-valid');
     expect(child.stdin.join('')).toContain(CERTIFICATE_PASSWORD);
+  });
+
+  describe('server chain completion', () => {
+    async function assignedWith(result: readonly string[]) {
+      const serverTrust = createFakeServerTrust({ result });
+      const rig = await recordWith({ isHeadless: true, serverTrust });
+      const live = await rig.services.recording.start({
+        name: 'Demo',
+        startUrl: START_URL,
+        browser: BUNDLED_CHOICE,
+      });
+      await live.stop();
+      serverTrust.completeCalls.length = 0;
+      return { ...rig, serverTrust };
+    }
+
+    it('completes the assigned origins and hands the PEMs over stdin', async () => {
+      const rig = await assignedWith(['PEM-ONE', 'PEM-TWO']);
+      await rig.services.library.assignCertificate('demo', {
+        id: rig.id,
+        origins: ['https://a.test', 'https://b.test'],
+      });
+      await rig.services.replay.start('demo', RECORDED_TIMING);
+      expect(rig.serverTrust.completeCalls).toEqual([
+        ['https://a.test', 'https://b.test'],
+      ]);
+      const line = JSON.parse(rig.spawner.children[0].stdin[0] ?? '{}') as {
+        certificate: { extraCaCertificates: string[] };
+      };
+      expect(line.certificate.extraCaCertificates).toEqual([
+        'PEM-ONE',
+        'PEM-TWO',
+      ]);
+    });
+
+    it('spawns with the same argv and env whatever the completion found', async () => {
+      const spawnOf = async (result: readonly string[]) => {
+        const rig = await assignedWith(result);
+        await rig.services.library.assignCertificate('demo', {
+          id: rig.id,
+          origins: ['https://a.test'],
+        });
+        await rig.services.replay.start('demo', RECORDED_TIMING);
+        return rig.spawner.children[0].request;
+      };
+      expect(await spawnOf(['PEM-ONE'])).toEqual(await spawnOf([]));
+    });
+
+    it('never completes for a recording without a certificate', async () => {
+      const rig = await assignedWith(['PEM-ONE']);
+      await rig.services.replay.start('demo', RECORDED_TIMING);
+      expect(rig.serverTrust.completeCalls).toEqual([]);
+    });
   });
 
   it('refuses a replay whose certificate expired, before anything spawns', async () => {

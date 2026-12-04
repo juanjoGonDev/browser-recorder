@@ -14,11 +14,14 @@ import {
   expiringSoonMessage,
   type MessageContext,
 } from './certificate-messages.ts';
+import { completeQuietly, type ServerTrust } from './server-trust-wiring.ts';
 
 export interface ClientCertificateLaunchDeps {
   readonly vault: Pick<CertificateVault, 'unlockForUse'>;
   readonly platform: string;
   readonly vaultFolder: string;
+  /** Finds the intermediates the assigned servers omit; see `ServerTrust`. */
+  readonly completeChains: ServerTrust['complete'];
 }
 
 /** A typed use failure whose message is already secret-free and one line. */
@@ -88,13 +91,17 @@ async function prepare(
     );
   }
   const isExpiringSoon = summary.status === 'expiring-soon';
+  const extraCaCertificates = await completeQuietly(
+    deps.completeChains,
+    assignment.origins,
+  );
   return {
     handoff: {
       label,
       pfxBase64,
       passphrase,
       origins: assignment.origins,
-      extraCaCertificates: [],
+      extraCaCertificates,
     },
     warnings: isExpiringSoon
       ? [expiringSoonMessage(label, summary.daysLeft)]

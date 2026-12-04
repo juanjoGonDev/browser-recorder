@@ -27,6 +27,7 @@ import {
   type CertificateWiring,
 } from './certificate-vault-wiring.ts';
 import { createClientCertificateSource } from './client-certificate-launch.ts';
+import { createServerTrust, type ServerTrust } from './server-trust-wiring.ts';
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
 import { createReplayCommandServices } from './create-replay-command-services.ts';
@@ -53,6 +54,8 @@ export interface ProductionOptions {
   readonly spawner?: ProcessSpawner;
   /** Set by the TUI after a failed legacy-provider relaunch. */
   readonly relaunchNotice?: RelaunchNotice;
+  /** Replaces chain completion, so tests control what the network would add. */
+  readonly serverTrust?: ServerTrust;
 }
 
 /** The app's paths, found from one of its own modules and the installed deps. */
@@ -170,6 +173,7 @@ export function createProductionDeps(
     replay: createReplayDeps(options, repository),
     certificates: createProductionCertificates(options),
     relaunchNotice: options.relaunchNotice ?? createRelaunchNotice(),
+    serverTrust: options.serverTrust ?? createServerTrust(),
   };
 }
 
@@ -194,6 +198,7 @@ export function createProductionReplayCommandServices(
       vault: deps.certificates.vault,
       platform: deps.certificates.platform,
       vaultFolder: deps.certificates.vaultFolder,
+      completeChains: deps.serverTrust.complete,
     }),
     now: () => deps.clock.now(),
   });

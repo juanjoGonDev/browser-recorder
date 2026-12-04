@@ -145,6 +145,7 @@ describe('mutual-TLS replay with a vault certificate (headless, memory key store
         vault: deps.certificates.vault,
         platform: deps.certificates.platform,
         vaultFolder: deps.certificates.vaultFolder,
+        completeChains: deps.serverTrust.complete,
       }),
       now: () => deps.clock.now(),
     });
