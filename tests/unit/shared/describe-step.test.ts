@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeStep } from '../../../src/cli/domain/describe-step.ts';
+import { describeStep } from '../../../src/shared/domain/describe-step.ts';
 import type { Target } from '../../../src/shared/domain/locator.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 
@@ -13,7 +13,7 @@ const SAVE: Target = {
 const EMAIL: Target = { ...SAVE, description: 'Email' };
 const BASE = { offsetMs: 0, pageId: 'page1' } as const;
 
-describe('src/cli/domain/describe-step.ts', () => {
+describe('src/shared/domain/describe-step.ts', () => {
   it.each([
     [
       { ...BASE, kind: 'click', target: SAVE, button: 'left', modifiers: [] },
@@ -156,5 +156,31 @@ describe('src/cli/domain/describe-step.ts', () => {
     expect(
       describeStep({ ...BASE, kind: 'goto', url: 'not a url?x=1' }),
     ).toStrictEqual({ kind: 'goto', target: 'not a url' });
+  });
+
+  it('omits a single typed character but keeps the key name and the field', () => {
+    const inField = describeStep({
+      ...BASE,
+      kind: 'press',
+      target: EMAIL,
+      key: 'p',
+    });
+    const alone = describeStep({
+      ...BASE,
+      kind: 'press',
+      target: null,
+      key: '7',
+    });
+    expect(inField).toStrictEqual({ kind: 'press', target: 'Email' });
+    expect(alone).toStrictEqual({ kind: 'press', target: '' });
+  });
+
+  it('keeps a named key such as Enter or ArrowDown', () => {
+    expect(
+      describeStep({ ...BASE, kind: 'press', target: EMAIL, key: 'Enter' }),
+    ).toStrictEqual({ kind: 'press', target: 'Enter in Email' });
+    expect(
+      describeStep({ ...BASE, kind: 'press', target: null, key: 'ArrowDown' }),
+    ).toStrictEqual({ kind: 'press', target: 'ArrowDown' });
   });
 });

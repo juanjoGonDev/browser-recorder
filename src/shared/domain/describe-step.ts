@@ -1,9 +1,6 @@
-import type { Target } from '../../shared/domain/locator.ts';
-import type {
-  RecordingEvent,
-  RecordingEventKind,
-} from '../../shared/domain/recording-event.ts';
-import { sanitize } from '../../shared/domain/terminal-text.ts';
+import type { Target } from './locator.ts';
+import type { RecordingEvent, RecordingEventKind } from './recording-event.ts';
+import { sanitize } from './terminal-text.ts';
 
 export interface StepDescription {
   readonly kind: string;
@@ -40,6 +37,17 @@ function filesText(count: number): string {
   return `${String(count)} ${count === 1 ? 'file' : 'files'}`;
 }
 
+/** One character may be part of a typed secret: only named keys are shown. */
+function isTypedCharacter(key: string): boolean {
+  return Array.from(key).length === 1;
+}
+
+function describePress(event: Of<'press'>): string {
+  const field = event.target === null ? '' : targetText(event.target);
+  if (isTypedCharacter(event.key)) return field;
+  return field === '' ? event.key : `${event.key} in ${field}`;
+}
+
 /**
  * What a step acts on, never what it types: fill, select and dialog values
  * can be secrets and the terminal may be a CI log.
@@ -57,10 +65,7 @@ const describers: Describers = {
   check: (event) => targetText(event.target),
   fill: (event) => targetText(event.target),
   'select-option': (event) => targetText(event.target),
-  press: (event) =>
-    event.target === null
-      ? event.key
-      : `${event.key} in ${targetText(event.target)}`,
+  press: describePress,
   scroll: (event) => `x ${String(event.x)}, y ${String(event.y)}`,
   'drag-and-drop': (event) =>
     `${targetText(event.source)} → ${targetText(event.target)}`,

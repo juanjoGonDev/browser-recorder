@@ -33,10 +33,10 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 1: Foundation (commit: `refactor: share describe-step and url reduction, split script prelude`)
 
-- [ ] 1.1 Re-read `src/script-generation/domain/script-prelude.ts` line count after the earlier changes; record the real budget and adjust 1.4 if it differs from 299.
-- [ ] 1.2 Move `src/cli/domain/describe-step.ts` to `src/shared/domain/`; fix imports; move its test to `tests/unit/shared/describe-step.test.ts`. RED: single-char `press` renders kind and target without the char; triangulate `Enter` keeps its name.
-- [ ] 1.3 `src/shared/domain/reduce-url.ts` + `tests/support/url-reduction-cases.ts` (shared case table). RED: query, fragment, credentials stripped; triangulate `about:` kept, `data:`/`blob:` to protocol only.
-- [ ] 1.4 Move scroll runtime to `scroll-prelude.ts` (`createScrolling`); goldens unchanged. RED: existing prelude tests still pass via loaded prelude; triangulate scroll-then-hover.
+- [x] 1.1 Re-read `src/script-generation/domain/script-prelude.ts` line count after the earlier changes; record the real budget and adjust 1.4 if it differs from 299.
+- [x] 1.2 Move `src/cli/domain/describe-step.ts` to `src/shared/domain/`; fix imports; move its test to `tests/unit/shared/describe-step.test.ts`. RED: single-char `press` renders kind and target without the char; triangulate `Enter` keeps its name.
+- [x] 1.3 `src/shared/domain/reduce-url.ts` + `tests/support/url-reduction-cases.ts` (shared case table). RED: query, fragment, credentials stripped; triangulate `about:` kept, `data:`/`blob:` to protocol only.
+- [x] 1.4 Move scroll runtime to `scroll-prelude.ts` (`createScrolling`); goldens unchanged. RED: existing prelude tests still pass via loaded prelude; triangulate scroll-then-hover.
 
 ## Phase 2: Child detection (commit: `feat: detect site blocks and capture evidence in generated scripts`)
 

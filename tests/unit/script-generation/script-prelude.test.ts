@@ -527,4 +527,31 @@ describe('script prelude CDP surface', () => {
     expect(scriptPrelude).toContain('Runtime.callFunctionOn');
     expect(scriptPrelude).not.toMatch(forbidden);
   });
+
+  it('scrolls through the scroll runtime and then hovers', async () => {
+    const result = await run(`
+      const calls = [];
+      context.newCDPSession = async () => ({
+        send: async (method) => {
+          calls.push(method);
+          if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+          if (method === 'Page.createIsolatedWorld') return { executionContextId: 3 };
+          return { result: { value: null } };
+        },
+        detach: async () => {},
+      });
+      const page = { mainFrame: () => ({}) };
+      rt.start();
+      await rt.at(0, { isPassive: true }); rt.mark(0);
+      await rt.scrollTo(page, [], [0, 300]);
+      await rt.at(0, { isPassive: true }); rt.mark(1);
+      await rt.hover({ hover: async () => console.log('hovered') });
+      console.log(calls.join(','));
+      rt.done();`);
+    expect(lines(result.stdout)).toContain('hovered');
+    expect(lines(result.stdout)).toContain(
+      'Page.getFrameTree,Page.createIsolatedWorld,Runtime.callFunctionOn',
+    );
+    expect(result.exitCode).toBe(0);
+  });
 });

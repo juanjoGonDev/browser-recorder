@@ -1,7 +1,9 @@
 // The page functions the runtime scrolls with. They run inside an isolated
 // world through the DevTools protocol, never in the page's own. Keep this free
 // of backticks and `${`: it is a raw template.
-export const scrollPrelude = String.raw`// The three functions below run inside an isolated world through the
+export const scrollPrelude = String.raw`const SCROLL_WORLD = '__browser_recorder_replay';
+
+// The three functions below run inside an isolated world through the
 // DevTools protocol, never in the page's own: they are serialized with
 // toString(), so they may not use this file's bindings.
 function scrollWindowInIsolatedWorld(left, top) {
@@ -34,5 +36,115 @@ function readScrollProbe(type) {
   window.removeEventListener(type, probe.handler, true);
   delete window[Symbol.for(type)];
   return probe.state;
+}
+
+// Scrolls through a DevTools session of its own, one isolated world per frame,
+// so the page's main world never runs replay code.
+function createScrolling(context, { elementTimeoutMs }) {
+  // The frames that host each element of the chain, the page's main frame first.
+  async function framesOf(page, chain) {
+    const frames = [page.mainFrame()];
+    for (const locator of chain.slice(0, -1)) {
+      const handle = await locator.elementHandle({ timeout: elementTimeoutMs });
+      try {
+        const frame = await handle.contentFrame();
+        if (!frame) throw new Error('The element that should hold a frame is not an iframe');
+        frames.push(frame);
+      } finally {
+        await handle.dispose();
+      }
+    }
+    return frames;
+  }
+
+  // The deepest frame with a DevTools session of its own: the page's, unless a
+  // cross-origin frame lives in another process and the target is inside it.
+  async function sessionFor(page, frames) {
+    for (let depth = frames.length - 1; depth > 0; depth -= 1) {
+      try {
+        return { session: await context.newCDPSession(frames[depth]) };
+      } catch {
+        // Same process as its parent: the parent's session reaches it.
+      }
+    }
+    return { session: await context.newCDPSession(page) };
+  }
+
+  function failureOf({ exceptionDetails }) {
+    if (!exceptionDetails) return null;
+    const description = exceptionDetails.exception?.description ?? exceptionDetails.text;
+    return new Error(description.split('\n')[0].replace(/^Error: /, ''));
+  }
+
+  async function call(session, executionContextId, fn, args) {
+    const result = await session.send('Runtime.callFunctionOn', {
+      executionContextId,
+      functionDeclaration: fn.toString(),
+      arguments: args.map((value) => ({ value })),
+      returnByValue: true,
+    });
+    const failure = failureOf(result);
+    if (failure) throw failure;
+    return result.result.value;
+  }
+
+  // An isolated world in every frame this session reaches; a frame of another
+  // process is not reachable from it and is skipped.
+  async function worldsOf(session) {
+    const { frameTree } = await session.send('Page.getFrameTree');
+    const worlds = [];
+    const visit = async (node) => {
+      try {
+        const { executionContextId } = await session.send('Page.createIsolatedWorld', {
+          frameId: node.frame.id,
+          worldName: SCROLL_WORLD,
+        });
+        worlds.push(executionContextId);
+      } catch {
+        // Not a frame of this session.
+      }
+      for (const child of node.childFrames ?? []) await visit(child);
+    };
+    await visit(frameTree);
+    return worlds;
+  }
+
+  async function scrollElement(session, chain, [left, top]) {
+    const type = 'br-scroll-' + globalThis.crypto.randomUUID();
+    const worlds = await worldsOf(session);
+    for (const world of worlds) await call(session, world, armScrollProbe, [type, left, top]);
+    let dispatchError = null;
+    try {
+      await chain[chain.length - 1].dispatchEvent(
+        type,
+        { bubbles: true, composed: true },
+        { timeout: elementTimeoutMs },
+      );
+    } catch (error) {
+      dispatchError = error;
+    }
+    const states = [];
+    for (const world of worlds) states.push(await call(session, world, readScrollProbe, [type]));
+    if (dispatchError) throw dispatchError;
+    const failed = states.find((state) => state.error !== '');
+    if (failed) throw new Error(failed.error);
+    if (!states.some((state) => state.scrolled)) {
+      throw new Error('The element to scroll is no longer in the page');
+    }
+  }
+
+  async function scrollInWorld(page, chain, position) {
+    const frames = await framesOf(page, chain);
+    const { session } = await sessionFor(page, frames);
+    try {
+      if (chain.length > 0) return await scrollElement(session, chain, position);
+      const [world] = await worldsOf(session);
+      await call(session, world, scrollWindowInIsolatedWorld, position);
+    } finally {
+      await session.detach().catch(() => {});
+    }
+  }
+
+  return { scrollTo: scrollInWorld };
 }
 `;

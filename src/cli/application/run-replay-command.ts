@@ -1,4 +1,4 @@
-import { describeStep } from '../domain/describe-step.ts';
+import { describeStep } from '../../shared/domain/describe-step.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {
