@@ -114,7 +114,7 @@ Just before acting, the script MUST re-measure the target's box. It MUST pass th
 
 ### Requirement: Wheel scroll
 
-A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal, so the script MUST poll the scroll position in the existing isolated world, bounded in time. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo`, so the element ends at exactly the recorded position. No code MUST run in the page's main world.
+A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal and returns before the browser applies a tick, so the script MUST poll the scroll position in the existing isolated world, bounded in time, and in a recorded window MUST end the ticks early enough for the last one to land before the deadline; when the wheel does not fit with that margin it MUST be skipped. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo` and, after a wheel, MUST read the position back and apply it again when a late tick moved it, so the element ends at exactly the recorded position. No code MUST run in the page's main world.
 
 #### Scenario: Wheel reaches the position
 - GIVEN a scrollable list and a recorded scroll to y=900
@@ -130,6 +130,11 @@ A recorded scroll step MUST move the pointer over a point where the wheel reache
 - GIVEN an inner scroller one burst from its end inside a scrollable page
 - WHEN the step runs
 - THEN the outer page's scroll position is unchanged
+
+#### Scenario: Late tick
+- GIVEN a wheel tick that the browser applies after its call returned, near the end of a recorded window
+- WHEN the step runs
+- THEN the element still ends at exactly the recorded position
 
 #### Scenario: Bounded wait
 - GIVEN a wheel that never changes the position
@@ -195,7 +200,7 @@ In `recorded` mode, the script MUST NOT delay any step past its recorded offset 
 - THEN every step starts within ±100 ms of its offset
 
 #### Scenario: Late target
-- GIVEN a scroll, click or fill whose target appears long after the step's offset
+- GIVEN a scroll, click or fill (with a click-in, or into a field already focused whose clear has to read it) whose target appears long after the step's offset
 - WHEN replayed in recorded mode
 - THEN the lead gives up at its deadline, the marker is printed within ±100 ms of the offset and the strict action waits for the target after the marker
 

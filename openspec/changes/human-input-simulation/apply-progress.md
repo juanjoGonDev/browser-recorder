@@ -145,3 +145,43 @@ Verdict of the first verify was FAIL (1 CRITICAL, 7 WARNING, 6 SUGGESTION). Comm
 | 8.5, 8.6 | `human-input-pointer.test.ts`, `human-input-strictness.test.ts`, `pointer-path-prelude.test.ts` | Integration + Unit | n/a | straight-path, linear-sampling and S3c mutants fail | all green | 5 seeds, two secret paths | Clean |
 
 Test summary: about 60 tests added across 11 files; layers Unit and Integration; no approval tests.
+
+## Phase 9: re-verify remediation
+
+Verdict of the re-verify at 1a6c47a was FAIL (2 CRITICAL, 3 WARNING, 3 SUGGESTION). Commits: `fix:` wheel ordering (C2), `fix:` focused-fill clear (C3), `test:` W8 and W9, `docs:` this phase.
+
+### Findings and fixes
+
+- **C2 (real ordering bug of this change).** `mouse.wheel` returns before Chromium applies the tick. In recorded mode the ticks ended at the deadline and `settle` stopped polling there, so `finish` could apply the exact `scrollTo` 1 to 27 ms after the last call and a pending tick landed on top of it (11 of 97 traced runs ended one tick off; 0 of 121 before this change). RED (`wheel-prelude.test.ts`, virtual clock, a fake wheel whose delta lands 20 to 90 ms after its call): the element ended at 1000 or 1100 instead of 900. Fix in `wheel-prelude.ts`:
+  1. `WHEEL_SETTLE_RESERVE_MS` (90): the ticks end that long before the lead's deadline, and the approach ends before the ticks.
+  2. `sendTicks` answers the position the ticks sent lead to; `settle` polls until the element is there (or, when unknown because the box takes no wheel or the position is unreadable, until it stops changing), bounded by `WHEEL_SETTLE_MAX_MS` and by the deadline with room for two reads when a tick ran late.
+  3. `finish` applies `scrollTo`; after a scroll that sent ticks it waits `WHEEL_READBACK_MS` (40), reads the position back through the new `positionOf` in `scroll-prelude.ts` (isolated world only: a position probe through the existing dispatch technique, `readWindowPosition` for the page) and applies `scrollTo` once more when it differs.
+  4. Below `MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS` the wheel is skipped and the plain `scrollTo` runs.
+  Design decision 11 and open question 2 were wrong ("the exact finish does not depend on the settle poll") and are corrected.
+- **C3.** `clearField` computed one `boundedMs(...)` and used it for both `inputValue` and `fill('')`, so a missing field spent the window twice (marker +537 to +543 ms in 4 of 4 runs). RED: `typing-prelude.test.ts` (a field whose calls wait for their timeout) and `human-input-lead-bounds.test.ts` with a focused fill (+543 ms). Fix: the bound is computed right before each call. Mutant C1m (unbounded clear) now fails three tests. The "skip `fill('')` when `inputValue` failed" option was not taken because an unreadable field (contenteditable) must still be cleared.
+- **W8.** The late-target integration tests also check the action after the marker: list at 400, click counted, value typed; a focused fill was added.
+- **W9.** The compression check compares against a human-mode run with the same seed, which sends every planned move, instead of a second timed run. 3 of 3 runs under 12 busy loops passed.
+- **S7.** Design decision 18 now gives the marker rule as the reason.
+- **S8.** `withSession({ page, chain, lookupMs }, run)` has two parameters.
+- **S9 (the flake).** The Phase 8 notes named "restores the exact position of elements in open and nested shadow roots", but #deep in that recording cannot get a wheel tick (113 traced runs, none). The test that failed 1 in 12 was its sibling `generated-script.test.ts` > "scrolling > inside shadow trees > runs nothing in the main world: no page API call, no new global or property". It was C2, and it is fixed by the cause (the test is unchanged).
+
+### Honest note on the RED for C2
+
+The ordering could not be made to fail deterministically in a real browser: a recorded multi-step scroll of an inner list with a slow wheel listener (`human-input-wheel-typing.test.ts`, "ends exactly on every goal of recorded scrolls…") passed at 1a6c47a in 3 of 3 runs, so it is a guard and not a RED. The deterministic RED is the virtual-clock unit test above. The browser-level evidence is the re-verify's probes (a lone wheel then `scrollTo` within 5 ms ended one tick off in 6 of 10 trials) and a 40-run loop of the sibling shadow-tree recording after the fix (40 of 40 exact).
+
+### TDD Cycle Evidence (Phase 9)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 9.1 | `wheel-prelude.test.ts`, `scroll-prelude.test.ts`, `wheel-prelude-failure.test.ts` | Unit | 47/47 | 11 failed (`[0, 1000]` and `[0, 1100]` against `[0, 900]`) | 47/47 then +3 `positionOf` tests | lags 20, 40, 70, 90 ms; dropped tick; human mode; read-back at 110 ms; no read-back without a tick; one read-back per scroll; bounded wait | `withSession` options object |
+| 9.2 | `typing-prelude.test.ts`, `human-input-lead-bounds.test.ts` | Unit + Integration | 20/20, 7/7 | +2 s of waits (2000 against 1638), marker +543 ms | 22/22, 8/8 | missing field, per-call bound; C1m mutant fails 3 tests | none |
+| 9.3 | `human-input-lead-bounds.test.ts` | Integration | 8/8 | n/a (strengthened assertions) | 8/8 | four plans | none |
+| 9.4 | `human-input-pointer.test.ts` | Integration | 12/12 | failed under load before (37 against 36, 50 against 47) | 12/12 idle, 3/3 under 12 busy loops | n/a | none |
+
+### Gate results
+
+- `pnpm quality` run 1: exit 0 (354 files passed, 2 skipped; 4035 tests passed, 7 skipped).
+- `pnpm test:coverage`: exit 0, 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
+- `pnpm build`: exit 0.
+- `pnpm quality` run 2: exit 0 (4035 passed, 7 skipped). Run 3: exit 0 (4035 passed, 7 skipped). Neither run showed the shadow-tree failure or the pointer compression failure.
+- A 40-run loop of the shadow-tree recording (#deep alone at 200 ms) on the final tree: 40 of 40 exact (the re-verify measured 7 of 20 ticking runs off by one tick before the fix).

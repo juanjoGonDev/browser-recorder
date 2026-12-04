@@ -101,3 +101,13 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 8.8 W7. The JavaScript inside the preludes stays outside the lint gate: recorded as an accepted follow-up in apply-progress. The new functions (`runMoves`, wheel `lead`, `lookupMs`) are under 15 lines each.
 - [x] 8.9 S1 to S6: S2 to S4 and S6 applied, S5 applied, S1 skipped with a reason (apply-progress).
 - [x] 8.10 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+
+## Phase 9: re-verify remediation (commits: `fix:`, `fix:`, `test:`, `docs:`)
+
+- [x] 9.1 C2. RED `wheel-prelude.test.ts`: a fake wheel whose tick lands after its call returned (lag 20 to 90 ms) left the element one tick past the goal after `lead` and `finish` (`[0, 1000]` against `[0, 900]`). GREEN in `wheel-prelude.ts`: the ticks end `WHEEL_SETTLE_RESERVE_MS` before the deadline; `settle` waits until the element reaches the position the ticks sent lead to (or stops changing when unknown), bounded by the deadline plus two reads; below `MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS` the wheel is skipped; after a scroll that sent ticks `finish` waits `WHEEL_READBACK_MS`, reads the position back through the new isolated-world `positionOf` of `scroll-prelude.ts` and applies `scrollTo` again when it differs. Isolated-world helpers only.
+- [x] 9.2 C3. RED `typing-prelude.test.ts` (virtual clock, a field that is not there) and `human-input-lead-bounds.test.ts` (a focused fill printed `::step` +543 ms late): GREEN: `clearField` computes the bound right before each call. Mutant C1m now dies in three tests.
+- [x] 9.3 W8. The late-target tests also assert the action after the marker (list at 400, click registered, value typed), with a focused fill added.
+- [x] 9.4 W9. The pointer compression check compares against the move count of a human-mode run with the same seed (every planned move is sent) instead of a second timed run.
+- [x] 9.5 S7 to S9. Design decision 18 gives the marker rule as its reason; `withSession` takes `{ page, chain, lookupMs }` and the callback (two parameters); the flake and the right test name are recorded in apply-progress.
+- [x] 9.6 Docs. Design decisions 11, 17, 19, open question 2 and the wheel constants; specs "Wheel scroll" (late tick scenario), "Recorded-mode budget" (late target scenario) and the script-generation scroll mapping; goldens regenerated.
+- [x] 9.7 Gate: `pnpm quality` (three runs), `pnpm test:coverage`, `pnpm build`.
