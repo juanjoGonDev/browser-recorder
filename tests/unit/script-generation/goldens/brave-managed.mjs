@@ -1311,8 +1311,9 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   }
 
   // The field ends with the exact value: masked, date and contenteditable
-  // fields may not take typed text as is. This is the only strict point, and
-  // its error is Patchright's own, which never carries the value.
+  // fields may not take typed text as is. This is the only strict point. Its
+  // error is Patchright's own, and its call log quotes the value: the failure
+  // prelude prints the first line of the message only.
   async function finish(locator, value) {
     const typed = await guard(locator.inputValue().catch(() => null));
     if (typed !== value) await guard(locator.fill(value));
@@ -1802,6 +1803,9 @@ function blockMarkerOf(error, step, ms) {
   };
 }
 
+// Only the first line of a message leaves the script: the rest of a Patchright
+// error is a call log that quotes the page's markup and the values it was
+// given, a typed password included.
 // One failure per run: the first wins, reports at once (block before error),
 // wakes every guarded wait, then captures evidence and closes the browser.
 function createFailure(settings) {
@@ -1814,7 +1818,7 @@ function createFailure(settings) {
     const marker = blockMarkerOf(error, step, elapsed());
     if (marker) print('::block ' + JSON.stringify(marker));
     const message = error instanceof Error ? error.message : String(error);
-    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message));
+    print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message.split('\n')[0]));
     markFailed();
     signal.reject(error);
     cancelTimers?.();

@@ -31,6 +31,33 @@ describe('human input keeps the strict actions it always had', () => {
   const logPage = (body: string): string =>
     `await page.goto(${JSON.stringify(rig.server.urlFor('input-log.html'))});\n${body}`;
 
+  it.each([
+    ['human', humanEnv('7')],
+    ['recorded', { BROWSER_RECORDER_TIMING: 'recorded' }],
+  ])(
+    'prints no typed value when a strict fill fails on a disabled field (%s mode)',
+    async (_mode, env) => {
+      // Patchright's error for a fill that times out lists the call, value
+      // included, in its call log.
+      const { output, lines } = await rig.run(
+        logPage(`
+          page.setDefaultTimeout(${String(DEFAULT_TIMEOUT_MS)});
+          await page.locator('#secret').evaluate((field) => { field.disabled = true; });
+          try {
+            await step(rt.fill(page.locator('#secret'), ${JSON.stringify(SECRET)}));
+          } catch (error) {
+            await rt.fail(error);
+          }`),
+        env,
+      );
+
+      expect(lines.find((line) => line.startsWith('::error '))).toMatch(
+        /Timeout \d+ms exceeded/u,
+      );
+      expect(output).not.toContain(SECRET);
+    },
+  );
+
   it('fails a click on a covered target with the strict timeout, however well it approached', async () => {
     const { lines } = await rig.run(
       wheelPage(

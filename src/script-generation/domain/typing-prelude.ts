@@ -70,8 +70,9 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
   }
 
   // The field ends with the exact value: masked, date and contenteditable
-  // fields may not take typed text as is. This is the only strict point, and
-  // its error is Patchright's own, which never carries the value.
+  // fields may not take typed text as is. This is the only strict point. Its
+  // error is Patchright's own, and its call log quotes the value: the failure
+  // prelude prints the first line of the message only.
   async function finish(locator, value) {
     const typed = await guard(locator.inputValue().catch(() => null));
     if (typed !== value) await guard(locator.fill(value));
