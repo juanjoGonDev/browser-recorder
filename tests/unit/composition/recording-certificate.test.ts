@@ -14,6 +14,10 @@ import type {
 import type { RecordingSink } from '../../../src/recording-capture/application/ports/recording-sink.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+import {
+  createFakeServerTrust,
+  type FakeServerTrust,
+} from '../../support/fake-server-trust.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
 
 const PASSPHRASE = 'hunter2-known-passphrase';
@@ -53,6 +57,7 @@ function rigOf(
     readonly env?: Readonly<Record<string, string | undefined>>;
     readonly loadFailure?: VaultFailureDetail | null;
     readonly hasSpawnFailed?: boolean;
+    readonly serverTrust?: FakeServerTrust;
   } = {},
 ): Rig {
   const unlockForUse = vi.fn(outcome);
@@ -64,6 +69,7 @@ function rigOf(
       vault: { unlockForUse },
       tlsCheck: { check },
       env: options.env ?? {},
+      completeChains: (options.serverTrust ?? createFakeServerTrust()).complete,
       messageContext: { platform: 'linux', vaultFolder: '/data/certificates' },
       relaunchNotice: {
         rememberSpawnFailure: () => undefined,
@@ -103,6 +109,52 @@ describe('src/composition/recording-certificate.ts', () => {
         warning: null,
       });
       expect(rig.check).toHaveBeenCalledWith(PFX_BASE64, PASSPHRASE);
+    });
+
+    describe('server chain completion', () => {
+      it('completes the chosen origins and carries the PEMs in the hand-off', async () => {
+        const serverTrust = createFakeServerTrust({ result: ['PEM-ONE'] });
+        const rig = rigOf(() => Promise.resolve(unlocked('valid')), {
+          serverTrust,
+        });
+        const result = await prepareRecordingCertificate(rig.deps, CHOICE);
+        expect(serverTrust.completeCalls).toEqual([['https://a.test']]);
+        expect(result).toMatchObject({
+          isReady: true,
+          handoff: { extraCaCertificates: ['PEM-ONE'] },
+        });
+      });
+
+      it('carries an empty list when the completion rejects', async () => {
+        const serverTrust = createFakeServerTrust({ shouldReject: true });
+        const rig = rigOf(() => Promise.resolve(unlocked('valid')), {
+          serverTrust,
+        });
+        const result = await prepareRecordingCertificate(rig.deps, CHOICE);
+        expect(serverTrust.completeCalls).toHaveLength(1);
+        expect(result).toMatchObject({
+          isReady: true,
+          handoff: { extraCaCertificates: [] },
+        });
+      });
+
+      it.each([
+        ['DEBUG logging', { env: { DEBUG: 'pw:channel' } }, 'valid'],
+        ['an expired certificate', {}, 'expired'],
+        [
+          'a certificate that cannot load',
+          { loadFailure: { kind: 'legacy-provider-unavailable' } as const },
+          'valid',
+        ],
+      ] as const)('never completes for %s', async (_name, options, status) => {
+        const serverTrust = createFakeServerTrust({ result: ['PEM-ONE'] });
+        const rig = rigOf(() => Promise.resolve(unlocked(status)), {
+          ...options,
+          serverTrust,
+        });
+        await prepareRecordingCertificate(rig.deps, CHOICE);
+        expect(serverTrust.completeCalls).toEqual([]);
+      });
     });
 
     it('starts with a warning when the certificate expires soon', async () => {

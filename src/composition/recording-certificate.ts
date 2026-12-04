@@ -22,6 +22,7 @@ import {
   type MessageContext,
 } from './certificate-messages.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
+import { completeQuietly, type ServerTrust } from './server-trust-wiring.ts';
 
 export interface RecordingCertificateDeps {
   readonly vault: Pick<CertificateVault, 'unlockForUse'>;
@@ -30,6 +31,8 @@ export interface RecordingCertificateDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly messageContext: Pick<MessageContext, 'platform' | 'vaultFolder'>;
   readonly relaunchNotice: RelaunchNotice;
+  /** Finds the intermediates the chosen servers omit; see `ServerTrust`. */
+  readonly completeChains: ServerTrust['complete'];
 }
 
 export type PreparedRecordingCertificate =
@@ -103,6 +106,10 @@ export async function prepareRecordingCertificate(
   }
   const loadFailure = deps.tlsCheck.check(pfxBase64, passphrase);
   if (loadFailure !== null) return refuse(deps, loadFailure, context);
+  const extraCaCertificates = await completeQuietly(
+    deps.completeChains,
+    choice.origins,
+  );
   return {
     isReady: true,
     handoff: {
@@ -110,7 +117,7 @@ export async function prepareRecordingCertificate(
       pfxBase64,
       passphrase,
       origins: choice.origins,
-      extraCaCertificates: [],
+      extraCaCertificates,
     },
     warning:
       summary.status === 'expiring-soon'

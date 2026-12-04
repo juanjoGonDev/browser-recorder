@@ -24,6 +24,7 @@ import {
   type SavedCertificateRequests,
 } from './saved-certificate-requests.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
+import type { ServerTrust } from './server-trust-wiring.ts';
 
 export interface RecordingLaunchDeps {
   readonly library: LibraryService;
@@ -35,6 +36,7 @@ export interface RecordingLaunchDeps {
   readonly planner: LaunchPlanner;
   readonly certificates: CertificateWiring;
   readonly relaunchNotice: RelaunchNotice;
+  readonly serverTrust: ServerTrust;
 }
 
 export interface RecordingLaunchRequest {
@@ -67,6 +69,38 @@ function describe(error: unknown): string {
 /** Releasing is cleanup: it must never turn a good run into a failure. */
 function releaseQuietly(plan: LaunchPlan): Promise<void> {
   return plan.release().catch(() => undefined);
+}
+
+/**
+ * A certificate recording runs on `default + system + completed chains`, set
+ * just before the browser starts; anything else leaves Node's list alone.
+ * The returned restore runs at most once, whichever way the run ends.
+ */
+function trustForLaunch(
+  deps: RecordingLaunchDeps,
+  certificate: CertificateChoice,
+): () => void {
+  const { prepared } = certificate;
+  if (prepared === null) return () => undefined;
+  const restore = deps.serverTrust.trust(prepared.handoff.extraCaCertificates);
+  let isRestored = false;
+  return () => {
+    if (isRestored) return;
+    isRestored = true;
+    try {
+      restore();
+    } catch {
+      // Cleanup never turns a good run into a failure.
+    }
+  };
+}
+
+/** Puts back the CA list, then gives the profile copy back. */
+function releaser(plan: LaunchPlan, restore: () => void): () => Promise<void> {
+  return () => {
+    restore();
+    return releaseQuietly(plan);
+  };
 }
 
 function sessionRequest(
@@ -102,6 +136,7 @@ async function prepareCertificate(
         vaultFolder: certificates.vaultFolder,
       },
       relaunchNotice: deps.relaunchNotice,
+      completeChains: deps.serverTrust.complete,
     },
     choice,
   );
@@ -120,6 +155,8 @@ interface Start {
   readonly draft: Recording;
   readonly plan: LaunchPlan;
   readonly certificate: CertificateChoice;
+  /** Restores the CA list and releases the plan; safe to call again. */
+  readonly release: () => Promise<void>;
   /** Remembers what the library stored, for the notice after the save. */
   readonly saved: SavedCertificateRequests;
 }
@@ -140,10 +177,10 @@ function launch(start: Start): Promise<LiveRecording> {
 }
 
 function present(start: Start, live: LiveRecording): LiveRecordingView {
-  const { deps, draft, plan, certificate, saved } = start;
+  const { deps, draft, plan, certificate, saved, release } = start;
   const caution = certificate.prepared?.warning ?? null;
   live.subscribe((update) => {
-    if (update.isClosed) void releaseQuietly(plan);
+    if (update.isClosed) void release();
   });
   return toLiveRecordingView(
     live,
@@ -152,7 +189,7 @@ function present(start: Start, live: LiveRecording): LiveRecordingView {
         try {
           await live.stop();
         } finally {
-          await releaseQuietly(plan);
+          await release();
         }
       },
       discard: async () => {
@@ -160,7 +197,7 @@ function present(start: Start, live: LiveRecording): LiveRecordingView {
           await live.discard();
           await deps.library.remove(draft.slug);
         } finally {
-          await releaseQuietly(plan);
+          await release();
         }
       },
       savedCertificateRequests: () => saved.current(),
@@ -183,15 +220,19 @@ export async function launchRecording(
   );
   const draft = await deps.library.createDraft(request.name, request.startUrl);
   let plan: LaunchPlan | null = null;
+  let restore = (): void => undefined;
   try {
     plan = await deps.planner.forRecording(request.browser);
+    restore = trustForLaunch(deps, certificate);
     const saved = trackSavedCertificateRequests({
       save: (recording) => deps.library.save(recording),
     });
-    const start = { deps, draft, plan, certificate, saved };
+    const release = releaser(plan, restore);
+    const start = { deps, draft, plan, certificate, saved, release };
     const live = await launch(start);
     return { live, view: present(start, live) };
   } catch (error) {
+    restore();
     if (plan !== null) await releaseQuietly(plan);
     await deps.library.remove(draft.slug).catch(() => undefined);
     throw new Error(explainLaunchFailure(deps.platform, describe(error)));
