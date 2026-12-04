@@ -38,6 +38,7 @@ Reorder at the single source of display order. `createBrowserCatalog().list()` r
 | `tui-controller.ts` `otherBrowsers` | No (filters bundled) | None |
 | Main menu "Browsers:" line | Yes | Bundled first (intended); render tests use literal labels, snapshots have none |
 | `BrowserId` union type | No | Unchanged |
+| `tests/integration/composition/production-services.test.ts` | Yes (first catalogue entry) | Expects bundled first over the real adapters; updated by the apply deviation |
 
 ## File Changes
 
@@ -51,6 +52,7 @@ Reorder at the single source of display order. `createBrowserCatalog().list()` r
 | `tests/unit/composition/browser-views.test.ts` | Modify | Realign L112-125 and L164-173 to `[BUNDLED_INSTALLED, ...]`; stays green (views keep order) |
 | `tests/unit/repository/browser-docs.test.ts` | Modify | README assertion (RED) |
 | `tests/unit/tui/browser-options.test.ts` | Modify | Add the failed-install scenario with a bundled-first list |
+| `tests/integration/composition/production-services.test.ts` | Modify | Expect the bundled-first catalogue over the real adapters (apply deviation) |
 | `tests/support/real-browser.ts` | Modify | `catalogOf` lists `[BUNDLED, browser]` and its comment says bundled first, like the real catalogue |
 
 Unchanged by decision: `reduce-form.ts`, `browser-picker.ts`, `browser-options.ts`, `reduce-browser-change.ts`, `tests/support/tui-fixtures.ts`.

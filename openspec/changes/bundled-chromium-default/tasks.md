@@ -60,3 +60,15 @@ Satisfies: browser-selection "Always-available bundled option"; tui "Create flow
   deps:check, test), then `pnpm test:coverage`, then `pnpm build`. Do not weaken
   `.dependency-cruiser.json`; never bypass hooks. If the gate forces a fix, fold it into the
   commit it belongs to when unpushed, otherwise add a small fix commit. Expected: no extra commit.
+
+## Phase 3: verify remediation
+
+- [x] R1 (W1) RED by mutation, then GREEN: add `tests/unit/tui/bundled-default-order.test.ts` with the
+  production order (bundled first) for the create form default, an installed browser staying
+  selectable, change-browser with a gone browser, and the failed-install first installed browser.
+  Add `PRODUCTION_BROWSER_VIEWS` to `tests/support/tui-fixtures.ts`. Verified by mutation (prefer first
+  installed over bundled): 3 new tests fail, then revert.
+- [x] R2 (S1, S2) Add `production-services.test.ts` to the design consumer audit and file changes; retitle
+  the `browser-views.test.ts` test to what it asserts.
+- [x] R3 (W2) Add a Safety Net note to the apply-progress TDD evidence table.
+- [x] R4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build` exit 0.

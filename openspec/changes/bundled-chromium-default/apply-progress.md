@@ -18,6 +18,24 @@ Mode: Strict TDD. All 10 tasks complete (1.1, 2.1 to 2.9, 3.1; no extra fix comm
 | 2.9 | all | n/a | commit below | n/a | n/a |
 | 3.1 | gate | n/a | `pnpm quality` exit 0 (310 files passed, 3474 tests), `pnpm test:coverage` exit 0, `pnpm build` exit 0 | n/a | n/a |
 
+Safety Net note: the table has no Safety Net column because the baseline was the green full suite
+before each task (3474 tests at the start of Commit 2). Files modified without a RED of their own had
+that baseline and stayed green: `browser-views.test.ts`, `browser-options.test.ts`,
+`browser-docs.test.ts`, `browser-choice.test.ts`, `production-services.test.ts`,
+`tests/support/real-browser.ts`.
+
+## Phase 3: verify remediation
+
+| Task | Test file | RED | GREEN | Triangulation | REFACTOR |
+|---|---|---|---|---|---|
+| R1 | bundled-default-order.test.ts | RED by mutation: TUI prefers the first installed browser in `browsersLoaded` and `preselectPicker`; 3 of 4 new tests failed, the failed-install test correctly passes | 4 green on real code after reverting | create form, installed selectable, change-browser with a gone browser, failed install | `PRODUCTION_BROWSER_VIEWS` fixture added |
+| R2 | browser-views.test.ts | n/a (title only) | green | n/a | n/a |
+| R3 | n/a (docs) | n/a | n/a | n/a | n/a |
+
+Decision: `BROWSER_VIEWS` keeps its Brave-first order. Swapping it failed 26 position-based tests in 9
+files that only need a generic two-browser list. The production order lives in the new
+`PRODUCTION_BROWSER_VIEWS` fixture and its own test file, and the generic fixture is documented as such.
+
 ## Work Unit Evidence
 
 | Evidence | Value |
