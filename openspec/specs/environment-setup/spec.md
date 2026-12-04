@@ -53,8 +53,8 @@ On Linux, when the browser fails to launch for missing libraries, the system MUS
 - THEN the guidance includes both exact pinned npm exec commands and nothing is executed
 ### Requirement: Cross-OS portability
 
-Executable resolution and spawns MUST work on macOS, Windows and Linux, using Node >= 22.19.0 and failing clearly otherwise. The minimum MUST be the same in `MINIMUM_NODE`, `engines.node` (`>=22.19.0`) and the user-facing documentation (README, CONTRIBUTING and the bug report template), because `tls.setDefaultCACertificates` and `tls.getCACertificates` require it.
-(Previously: Node >= 22.13.)
+Executable resolution and spawns MUST work on macOS, Windows and Linux, using Node `^22.19.0 || >=24.5.0` and failing clearly otherwise. The supported range MUST be the same in the version check, `engines.node` and the user-facing documentation (README, CONTRIBUTING and the bug report template), because `tls.setDefaultCACertificates` and `tls.getCACertificates` exist only from 22.19.0 and from 24.5.0; 23.x and 24.0 to 24.4 lack them and MUST be refused.
+(Previously: Node >= 22.19.0, which admitted 23.x and 24.0 to 24.4.)
 
 #### Scenario: Old Node
 - GIVEN Node 20
@@ -71,10 +71,25 @@ Executable resolution and spawns MUST work on macOS, Windows and Linux, using No
 - WHEN the app starts
 - THEN the version check passes
 
-#### Scenario: Minimum agrees everywhere
-- GIVEN `MINIMUM_NODE`, `engines.node`, README, CONTRIBUTING and the bug template
+#### Scenario: Node 23 refused
+- GIVEN Node 23.11.1
+- WHEN the app starts
+- THEN it exits with a message naming both floors, `22.19.0` and `24.5.0`
+
+#### Scenario: Node 24.4 refused
+- GIVEN Node 24.4.1
+- WHEN the app starts
+- THEN it exits with a message naming both floors
+
+#### Scenario: Node 24.5 accepted
+- GIVEN Node 24.5.0
+- WHEN the app starts
+- THEN the version check passes
+
+#### Scenario: Range agrees everywhere
+- GIVEN the version check, `engines.node`, README, CONTRIBUTING and the bug template
 - WHEN each is read
-- THEN all state the same 22.19 minimum: `22.19.0` in code and configuration, `22.19` or `22.19.0` in prose
+- THEN all state the same range: `^22.19.0 || >=24.5.0` in configuration, and 22.19 or 24.5 in prose
 
 #### Scenario: Windows spawn
 - GIVEN the platform is win32

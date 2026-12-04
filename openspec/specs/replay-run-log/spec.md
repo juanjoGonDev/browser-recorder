@@ -123,6 +123,21 @@ Cancelling a replay MUST NOT resolve before its `run.json` is written.
 - WHEN only `cancel()` is awaited
 - THEN `run.json` exists with outcome `cancelled`
 
+### Requirement: Run log redaction
+
+A step target built from a URL (`goto`, `wait-for-url`, `page-opened`) MUST be reduced like every other URL in `run.json`: web URLs keep origin and path only, and every other scheme (`data:`, `file:`, `blob:`) keeps its scheme only, because its remainder can be an inline payload or a local path.
+(Previously: step targets kept the full text of non-web URLs.)
+
+#### Scenario: Data URL step target
+- GIVEN a `goto` step to `data:text/html,<p>secret</p>`
+- WHEN `run.json` is written
+- THEN the step target is `data:`
+
+#### Scenario: File URL step target
+- GIVEN a `goto` step to `file:///Users/me/x.pdf`
+- WHEN `run.json` is written
+- THEN the step target is `file:`
+
 ### Requirement: Evidence on failure
 
 When the outcome is `failed` (including a block), the script MUST write, for every page open at that moment, a screenshot and the page HTML in the run folder itself, named `page-<tab>.png` and `page-<tab>.html` per page (at most 8 pages). A `succeeded` run MUST NOT write any evidence, and a `cancelled` run MUST NOT add evidence. Evidence capture MUST be best effort per page (a closed or hung page is skipped), MUST be bounded in time so the failure is still reported promptly, and MUST NOT replace or hide the original error. Capture MUST run no code in the page's main world, MUST NOT enable `Runtime` or `Console`, and MUST NOT add a dependency. Evidence is plaintext local data: it MUST NOT be printed, logged or read by the tool, and only the folder path MAY be shown.

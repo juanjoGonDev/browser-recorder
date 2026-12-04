@@ -47,7 +47,7 @@ The system MUST record reload, go-back and go-forward as distinct events and MUS
 
 - Page-initiated: the page requested the navigation in the same tab immediately before it started (link, form submission, script assignment, script reload, redirect chain started by the page). A requested navigation for a new tab, a new window or a download does not count, and a request the page cancelled MUST NOT carry over to a later navigation the user starts.
   - To a different URL: the system MUST record a `wait-for-url` event, however long after the previous navigation or action it commits.
-  - A reload or navigation to the same URL: the system MUST record a `wait-for-url` event for that same URL when the user performed an action since that page's previous navigation, and MUST record no step otherwise.
+  - A reload or navigation to the same URL: the system MUST record a `wait-for-url` event for that same URL when the user performed an action on that same page since its previous navigation, and MUST record no step otherwise. An action in another tab MUST NOT count, and the action window that attributes a navigation or a new tab to a recent action stays session-wide.
 - Not page-initiated (browser-started: typed URL, `goto`, reload from the browser): reload-type navigations MUST be recorded as `reload`; other navigations follow the time-window rule below.
 - No page signal (cause not captured, for example a top-frame navigation started inside an out-of-process iframe): the time-window rule below applies unchanged.
 
@@ -87,6 +87,16 @@ Same-document navigations (history push or replace, fragment change) remain clas
 - GIVEN the user clicked a button on `https://a.test/` after that page's navigation
 - WHEN the page calls `location.reload()` as a result
 - THEN a click event then a `wait-for-url` event for `https://a.test/` are stored and no `reload` is emitted
+
+#### Scenario: Self-reload after an action in another tab
+- GIVEN page1 loaded at 0 s, page2 was opened and the user clicked in page2 at 59.7 s
+- WHEN page1 reloads itself at 60 s
+- THEN no step is stored for page1's reload
+
+#### Scenario: Self-reload after an action on the same page
+- GIVEN the user clicked on page1 after its previous navigation
+- WHEN page1 reloads itself
+- THEN a `wait-for-url` event for page1's URL is stored
 
 #### Scenario: Typed URL
 - GIVEN the page is at `https://a.test/`
