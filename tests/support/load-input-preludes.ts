@@ -346,6 +346,10 @@ export interface TypingLocator {
     key: string,
     options: { readonly delay: number; readonly timeout: number },
   ) => Promise<void>;
+  readonly press: (
+    chord: string,
+    options: { readonly delay: number; readonly timeout: number },
+  ) => Promise<void>;
 }
 
 export interface TypingSettings {

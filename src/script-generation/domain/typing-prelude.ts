@@ -35,6 +35,14 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
     await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
+  // A line break is Shift+Enter, which breaks the line in a textarea and in a
+  // contenteditable and sends nothing in a chat box that sends on Enter; typing
+  // the character itself would press a plain Enter.
+  function pressKey(locator, item, timeout) {
+    if (item.key === LINE_BREAK_KEY) return locator.press(LINE_BREAK_CHORD, { delay: item.holdMs, timeout });
+    return locator.pressSequentially(item.key, { delay: item.holdMs, timeout });
+  }
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, the rest is left to the closing fill.
   async function typeKeys(locator, plan, deadline) {
@@ -44,7 +52,7 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
       await waitUntil(due);
       if (deadline !== null && now() >= deadline) return;
       const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-      await guard(locator.pressSequentially(item.key, { delay: item.holdMs, timeout }));
+      await guard(pressKey(locator, item, timeout));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
   }

@@ -40,6 +40,7 @@ function typingWith(
     inputValue: hanging.readCall ?? (() => Promise.resolve('')),
     fill: () => Promise.resolve(),
     pressSequentially: hanging.keyCall ?? (() => Promise.resolve()),
+    press: hanging.keyCall ?? (() => Promise.resolve()),
   };
   const run = typing.lead(field, {
     rhythm: planTyping('abc', seededRandom(3)),

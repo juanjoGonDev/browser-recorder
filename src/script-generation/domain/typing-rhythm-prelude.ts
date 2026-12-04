@@ -25,6 +25,9 @@ const KEY_OVERHEAD_MS = 8;
 const KEY_TIMEOUT_MS = 1000;
 const KEY_DRAWS = 5;
 const PUNCTUATION_PATTERN = /^[.,;:!?]$/u;
+const LINE_BREAK_KEY = '\n';
+const LINE_BREAK_CHORD = 'Shift+Enter';
+const LINE_BREAK_PATTERN = /\r\n?/gu;
 
 // Box-Muller: two uniform draws make one normal value.
 function gaussian(first, second) {
@@ -53,6 +56,8 @@ function gapBefore(draws, previous, burst) {
   return base + pauseAfter(previous, draws[4]);
 }
 
+// A line break is one key whatever it was recorded as: a field normalizes
+// CRLF and CR to LF, so the person pressed the key once.
 // A fixed number of draws per key, so the plan of a value never shifts the
 // values of the plans after it. The first key waits for the click-in to settle.
 function planTyping(value, random) {
@@ -60,7 +65,7 @@ function planTyping(value, random) {
   const burst = { left: 0 };
   const keys = [];
   let previous = '';
-  for (const key of Array.from(value)) {
+  for (const key of Array.from(value.replace(LINE_BREAK_PATTERN, '\n'))) {
     const draws = Array.from({ length: KEY_DRAWS }, () => random());
     const isFirst = keys.length === 0;
     if (isFirst) burst.left = burstLength(draws[3]);

@@ -143,6 +143,33 @@ describe('human wheel and typing input against logging pages', () => {
     expect(lines).toContain('exact true');
   });
 
+  describe.each([
+    ['human', humanEnv('7')],
+    ['recorded', { BROWSER_RECORDER_TIMING: 'recorded' }],
+  ])('a line break in a value, in %s mode', (_mode, env) => {
+    // A person breaks a line in a multi-line field with Shift+Enter; a plain
+    // Enter would send the form of a chat box.
+    it.each([
+      ['a\nb', 1],
+      ['a\r\nb', 1],
+      ['a\n\nb', 2],
+    ])('breaks the line of %j with Shift+Enter only', async (value, breaks) => {
+      const { events, lines } = await rig.run(
+        logPage(`
+          await step(rt.fill(page.locator('#notes'), ${JSON.stringify(value)}), 5000);
+          console.log('exact ' + (await page.locator('#notes').inputValue() === ${JSON.stringify(value.replace(/\r\n/gu, '\n'))}));`),
+        env,
+      );
+
+      expect(
+        events
+          .filter((event) => event.kind === 'enter')
+          .map((event) => event.detail),
+      ).toStrictEqual(Array.from({ length: breaks }, () => 'shift'));
+      expect(lines).toContain('exact true');
+    });
+  });
+
   it('skips the click into a field that a click just focused', async () => {
     const { events } = await rig.run(
       logPage(`

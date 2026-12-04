@@ -111,6 +111,13 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
           text = value;
           return Promise.resolve();
         },
+        press: (chord, keyOptions) => {
+          log.push(`press:${chord}`);
+          pressTimes.push(clock.now());
+          holds.push(keyOptions.delay);
+          if (options.isMismatching !== true) text += '\n';
+          return Promise.resolve();
+        },
         pressSequentially: (key, keyOptions) => {
           typed += 1;
           log.push('type');
@@ -158,6 +165,32 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.leads).toStrictEqual([
         { deadline: null, canOvershoot: true },
       ]);
+    });
+
+    it('breaks a line with Shift+Enter and never types the line feed itself', async () => {
+      const subject = rig();
+      const field = subject.field();
+
+      await subject.lead(field, 'a\nb');
+
+      expect(subject.log.filter((entry) => entry !== 'lead')).toStrictEqual([
+        'arm',
+        'click',
+        'read',
+        'type',
+        'press:Shift+Enter',
+        'type',
+      ]);
+      expect(field.text()).toBe('a\nb');
+    });
+
+    it('plans a CRLF and a lone CR as one line break', () => {
+      const keysOf = (value: string): string[] =>
+        planTyping(value, seededRandom(3)).keys.map((item) => item.key);
+
+      expect(keysOf('a\r\nb')).toStrictEqual(['a', '\n', 'b']);
+      expect(keysOf('a\rb')).toStrictEqual(['a', '\n', 'b']);
+      expect(keysOf('a\n\nb')).toStrictEqual(['a', '\n', '\n', 'b']);
     });
 
     it('holds each key for its planned hold and bounds each key call', async () => {
