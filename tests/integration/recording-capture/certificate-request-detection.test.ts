@@ -20,6 +20,18 @@ type Requested = Extract<SessionSignal, { kind: 'certificate-requested' }>;
 
 const SETTLE_TIMEOUT_MS = 8000;
 const POLL_INTERVAL_MS = 25;
+/** Attempts before a socket error in place of the client-auth error is a failure. */
+const MAX_ATTEMPTS = 3;
+const CLIENT_AUTH_ERRORS = [
+  'net::ERR_BAD_SSL_CLIENT_AUTH_CERT',
+  'net::ERR_SSL_CLIENT_AUTH_CERT_NEEDED',
+];
+
+/** A logged failure (`url errorText`) of the origin that is not a client-auth error. */
+function isOtherFailureOf(origin: string, failure: string): boolean {
+  if (!failure.startsWith(origin)) return false;
+  return !CLIENT_AUTH_ERRORS.some((error) => failure.endsWith(error));
+}
 /** How long a failure may take to surface before nothing is assumed. */
 const QUIET_PERIOD_MS = 500;
 /** Chromium blocks port 9 (`net::ERR_UNSAFE_PORT`): a failure that is not a certificate request. */
@@ -56,6 +68,13 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts client ce
   async function record(startUrl: string) {
     const browser = await launchPersistent({ shouldIgnoreHttpsErrors: true });
     browsers.push(browser);
+    // Before the session navigates, so a failed start page is in the message.
+    const failures: string[] = [];
+    browser.context.on('requestfailed', (request) => {
+      failures.push(
+        `${request.url()} ${request.failure()?.errorText ?? 'no error text'}`,
+      );
+    });
     const session = await startPatchrightSession({
       context: browser.context,
       clock: createFakeClock(1000),
@@ -70,46 +89,71 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts client ce
         (signal): signal is Requested =>
           signal.kind === 'certificate-requested',
       );
-    const failures: string[] = [];
-    browser.context.on('requestfailed', (request) => {
-      failures.push(
-        `${request.url()} ${request.failure()?.errorText ?? 'no error text'}`,
-      );
-    });
     return { browser, signals, requested, failures };
   }
 
-  async function waitForOrigin(
-    recorded: Pick<
-      Awaited<ReturnType<typeof record>>,
-      'requested' | 'failures'
-    >,
-    origin: string,
-  ): Promise<void> {
-    await vi.waitFor(
+  type Recorded = Pick<
+    Awaited<ReturnType<typeof record>>,
+    'requested' | 'failures'
+  >;
+
+  /** Resolves once the origin was reported, or failed with another error. */
+  function settle(recorded: Recorded, origin: string): Promise<boolean> {
+    return vi.waitFor(
       () => {
-        if (!recorded.requested().some((signal) => signal.origin === origin)) {
-          throw new Error(
-            `waiting for ${origin}; failed requests: [${recorded.failures.join(', ')}]; ` +
-              `server TLS errors: [${mtls.tlsClientErrors.join(', ')}]`,
-          );
-        }
+        if (recorded.requested().some((signal) => signal.origin === origin))
+          return true;
+        const isOtherFailure = recorded.failures.some((failure) =>
+          isOtherFailureOf(origin, failure),
+        );
+        if (isOtherFailure) return false;
+        throw new Error(
+          `waiting for ${origin}; failed requests: [${recorded.failures.join(', ')}]; ` +
+            `server TLS errors: [${mtls.tlsClientErrors.join(', ')}]`,
+        );
       },
       { timeout: SETTLE_TIMEOUT_MS, interval: POLL_INTERVAL_MS },
     );
   }
 
+  /**
+   * Under load Chromium sometimes ends the client-certificate handshake with a
+   * socket error (seen: `net::ERR_SOCKET_NOT_CONNECTED`) instead of the
+   * client-auth error, and that is not a certificate request by design. Such an
+   * attempt is triggered again. A broken detector reports on no attempt, so
+   * this cannot hide a regression.
+   */
+  async function waitForOrigin(
+    recorded: Recorded,
+    origin: string,
+    retrigger: () => Promise<unknown>,
+  ): Promise<void> {
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+      if (await settle(recorded, origin)) return;
+      recorded.failures.splice(0);
+      await retrigger().catch(() => undefined);
+    }
+    throw new Error(
+      `${origin} failed ${String(MAX_ATTEMPTS)} times without a client-auth error`,
+    );
+  }
+
   it('reports the origin of a start page that requires a certificate', async () => {
-    const recorded = await record(`${mtls.origin}/`);
-    const { requested } = recorded;
-    await waitForOrigin(recorded, mtls.origin);
+    const startUrl = `${mtls.origin}/`;
+    const recorded = await record(startUrl);
+    const { browser, requested } = recorded;
+    await waitForOrigin(recorded, mtls.origin, () =>
+      firstPage(browser).goto(startUrl),
+    );
     expect(requested().map((signal) => signal.origin)).toContain(mtls.origin);
   });
 
   it('reports a subresource of a page that needs no certificate', async () => {
     const recorded = await record(`${plain.origin}/with-script`);
-    const { requested } = recorded;
-    await waitForOrigin(recorded, mtls.origin);
+    const { browser, requested } = recorded;
+    await waitForOrigin(recorded, mtls.origin, () =>
+      firstPage(browser).reload(),
+    );
     expect(new Set(requested().map((signal) => signal.origin))).toEqual(
       new Set([mtls.origin]),
     );
@@ -118,8 +162,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts client ce
   it('reports a popup that requires a certificate', async () => {
     const recorded = await record(`${plain.origin}/with-popup`);
     const { browser, requested } = recorded;
-    await firstPage(browser).locator('#open').click();
-    await waitForOrigin(recorded, mtls.origin);
+    const openPopup = () => firstPage(browser).locator('#open').click();
+    await openPopup();
+    await waitForOrigin(recorded, mtls.origin, openPopup);
     expect(requested().map((signal) => signal.origin)).toContain(mtls.origin);
   });
 
