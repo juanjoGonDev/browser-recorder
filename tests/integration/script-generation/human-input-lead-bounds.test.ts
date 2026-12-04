@@ -23,6 +23,9 @@ const PLANS = {
   scroll: `rt.scroll(page, [page.locator('#late-list')], [0, 400])`,
   click: `rt.click(page.locator('#late-button'))`,
   fill: `rt.fill(page.locator('#late-field'), 'late value')`,
+  // A field a click or Tab just focused: the lead clears it instead of
+  // clicking into it, and the field is not there yet.
+  focusedFill: `rt.fill(page.locator('#late-field'), 'late value', { isFocused: true })`,
 } as const;
 
 type PlanName = keyof typeof PLANS;

@@ -25,10 +25,14 @@ export const typingPrelude = String.raw`function createTyping({ pointing, sleep,
 
   // Typing into a field that holds something would append: clear it, but only
   // then, because an empty field needs no extra input event.
+  // Each call is bounded by what is left of the window when it starts: a field
+  // that is not there makes the read wait for all of it, and the fill that
+  // follows then has no time to spend.
   async function clearField(locator, deadline) {
-    const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-    const text = await guard(locator.inputValue({ timeout }).catch(() => null));
-    if (text !== '') await guard(locator.fill('', { timeout }));
+    const readTimeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
+    const text = await guard(locator.inputValue({ timeout: readTimeout }).catch(() => null));
+    if (text === '') return;
+    await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
   // Each key is due at its planned time, so a slow call does not stretch the

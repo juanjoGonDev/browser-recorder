@@ -25,6 +25,7 @@ interface Rig {
   readonly pressTimes: number[];
   readonly clicks: object[];
   readonly holds: number[];
+  readonly timeouts: { call: string; ms: number; at: number }[];
   readonly leads: { deadline: number | null; canOvershoot: boolean }[];
   field(options?: FieldOptions): TypingLocator & { text(): string };
   lead(
@@ -40,6 +41,7 @@ interface FieldOptions {
   readonly isUnreadable?: boolean;
   readonly isMismatching?: boolean;
   readonly shouldFailClick?: boolean;
+  readonly isMissing?: boolean;
 }
 
 function rig(position: Point | null = CLICK_POSITION): Rig {
@@ -48,6 +50,7 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
   const pressTimes: number[] = [];
   const clicks: object[] = [];
   const holds: number[] = [];
+  const timeouts: { call: string; ms: number; at: number }[] = [];
   const leads: { deadline: number | null; canOvershoot: boolean }[] = [];
   const typing = createTyping({
     pointing: {
@@ -65,6 +68,15 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
     guard: (promise) => promise,
     isFailed: () => false,
   });
+  // A field that is not in the page: a call waits for its whole timeout.
+  const gone = (
+    call: string,
+    callOptions: { readonly timeout: number } | undefined,
+  ): Promise<never> => {
+    const ms = callOptions?.timeout ?? Number.NaN;
+    timeouts.push({ call, ms, at: clock.now() });
+    return clock.sleep(ms).then(() => Promise.reject(new Error('not found')));
+  };
   return {
     typing,
     log,
@@ -72,6 +84,7 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
     pressTimes,
     clicks,
     holds,
+    timeouts,
     leads,
     field(options = {}) {
       let text = options.text ?? '';
@@ -85,14 +98,16 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
             return Promise.reject(new Error('covered'));
           return Promise.resolve();
         },
-        inputValue: () => {
+        inputValue: (readOptions) => {
           log.push('read');
+          if (options.isMissing === true) return gone('read', readOptions);
           if (options.isUnreadable === true)
             return Promise.reject(new Error('not an input'));
           return Promise.resolve(text);
         },
-        fill: (value) => {
+        fill: (value, fillOptions) => {
           log.push(`fill:${value.length === 0 ? 'empty' : 'value'}`);
+          if (options.isMissing === true) return gone('fill', fillOptions);
           text = value;
           return Promise.resolve();
         },
@@ -298,6 +313,36 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       await subject.lead(field, 'hola mundo', { deadline: floorWindow - 1 });
 
       expect(subject.log).not.toContain('type');
+    });
+
+    it('spends one bound on the whole clear of a field that is not there, not one per call', async () => {
+      const subject = rig();
+      const natural = planTyping('hola mundo', seededRandom(3));
+      const field = subject.field({ isMissing: true });
+      const deadline = natural.totalMs * 0.8;
+
+      await subject.lead(field, 'hola mundo', { deadline, isFocused: true });
+
+      expect(subject.log).toContain('read');
+      expect(subject.clock.now()).toBeLessThanOrEqual(deadline + 1);
+      expect(subject.log).not.toContain('type');
+    });
+
+    it('asks each call of the clear for what is left of the window at that moment', async () => {
+      const subject = rig();
+      const field = subject.field({ isMissing: true });
+      const deadline = 400;
+
+      await subject.lead(field, 'ab', { deadline, isFocused: true });
+
+      expect(subject.timeouts.map((call) => call.call)).toStrictEqual([
+        'read',
+        'fill',
+      ]);
+      for (const call of subject.timeouts) {
+        expect(call.ms).toBeGreaterThanOrEqual(1);
+        expect(call.at + call.ms).toBeLessThanOrEqual(deadline + 1);
+      }
     });
 
     it('stops typing at the deadline and leaves the rest to the fill when it runs late', async () => {
