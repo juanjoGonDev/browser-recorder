@@ -55,6 +55,14 @@ export interface Scrolling {
     chain: readonly unknown[],
     position: readonly [number, number],
   ) => Promise<void>;
+  readonly scrollWithin: (
+    ...call: [
+      page: unknown,
+      chain: readonly unknown[],
+      position: readonly [number, number],
+      lookupMs: () => number,
+    ]
+  ) => Promise<void>;
   readonly positionOf: (
     page: unknown,
     chain: readonly unknown[],

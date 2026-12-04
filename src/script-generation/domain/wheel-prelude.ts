@@ -10,6 +10,8 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
   // Set by every tick sent, read and cleared by the finish that follows.
   let hasTicked = false;
+  // Where the settle saw the element last; read and cleared by the same finish.
+  let settledAt = null;
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
@@ -84,17 +86,19 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
 
   // mouse.wheel returns before Chromium applies the scroll, so the last tick may
   // still be on its way. Waits until the element is where the ticks sent take
-  // it; without that point, until the position stops changing.
+  // it; without that point, until the position stops changing. Answers where
+  // the element was last seen.
   async function settle(session, probe, { deadline, expected }) {
     const limit = settleLimit(deadline);
     let seen = await positionOf(session, probe);
     while (expected === null || !isSame(seen, expected)) {
-      if (now() >= limit) return;
+      if (now() >= limit) return seen;
       await guard(sleep(WHEEL_POLL_MS));
       const next = await positionOf(session, probe);
-      if (expected === null && isSame(next, seen)) return;
+      if (expected === null && isSame(next, seen)) return next;
       seen = next;
     }
+    return seen;
   }
 
   async function wheelOn(page, chain, session, probe, { goal, random, approachRandom, deadline }) {
@@ -115,7 +119,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - fitted.totalMs);
     const expected = await sendTicks(page, session, probe, fitted, ticksEnd);
-    await settle(session, probe, { deadline, expected });
+    settledAt = await settle(session, probe, { deadline, expected });
   }
 
   async function inSession(page, chain, session, options) {
@@ -134,6 +138,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
   async function lead(page, chain, goal, { random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
+    settledAt = null;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
     const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs });
     try {
@@ -154,14 +159,34 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     });
   }
 
+  // The exact scrollTo. When the settle saw the wheel bring the element to the
+  // position, it is redundant, and an element the page removed in response to
+  // the scroll counts as done: answers false then. An element that was not
+  // there yet keeps the strict failure of the plain scrollTo.
+  async function applyExact(page, chain, position, wasReached) {
+    if (!wasReached) {
+      await guard(scrolling.scrollTo(page, chain, position));
+      return true;
+    }
+    try {
+      await guard(scrolling.scrollWithin(page, chain, position, readBackLookupMs));
+      return true;
+    } catch (error) {
+      if (isFailed()) throw error;
+      return false;
+    }
+  }
+
   // Whatever the wheel did, the element ends at exactly the recorded position:
   // the exact scrollTo, and after a wheel a read-back, since a tick that landed
   // after the scrollTo moves the element on again; one more scrollTo undoes it.
   async function finish(page, chain, position) {
     const didTick = hasTicked;
+    const wasReached = isSame(settledAt, position);
     hasTicked = false;
-    await guard(scrolling.scrollTo(page, chain, position));
-    if (!didTick) return;
+    settledAt = null;
+    const isThere = await applyExact(page, chain, position, wasReached);
+    if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
     const landed = await readBack(page, chain);
     if (landed !== null && !isSame(landed, position)) await guard(scrolling.scrollTo(page, chain, position));

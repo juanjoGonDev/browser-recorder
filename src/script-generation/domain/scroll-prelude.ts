@@ -201,6 +201,7 @@ function createScrolling(context, { elementTimeoutMs }) {
 
   return {
     scrollTo: (page, chain, position) => scrollInWorld(page, chain, position, strictLookupMs),
+    scrollWithin: scrollInWorld,
     positionOf: positionInWorld,
     withSession,
     probeElement,

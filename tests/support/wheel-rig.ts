@@ -39,8 +39,12 @@ export interface RigOptions {
   readonly start?: [number, number];
   readonly throwsAt?: string;
   readonly isLookupHanging?: boolean;
+  /** The page removed the element once it was scrolled to its position. */
+  readonly isElementGone?: boolean;
   /** The page removed it only after the exact scrollTo, so only the read-back misses it. */
   readonly isReadBackGone?: boolean;
+  /** The farthest the element can scroll on the vertical axis. */
+  readonly maxScroll?: number;
   readonly readBackFailure?: Error;
   readonly wheelCostMs?: number;
   readonly landingLagMs?: number;
@@ -88,7 +92,7 @@ export function rig(options: RigOptions = {}): WheelRig {
   const pending: { dx: number; dy: number; at: number }[] = [];
   const apply = (dx: number, dy: number): void => {
     position[0] += dx;
-    position[1] += dy;
+    position[1] = Math.min(position[1] + dy, options.maxScroll ?? Infinity);
   };
   const land = (isEverything = false): void => {
     for (const tick of pending.splice(0)) {
@@ -174,12 +178,21 @@ export function rig(options: RigOptions = {}): WheelRig {
       },
       scrollTo: (_page, chain, target) => {
         log.push('scrollTo');
+        if (options.isElementGone === true) return Promise.reject(GONE);
         return applyScroll(chain, target);
+      },
+      scrollWithin: async (...call) => {
+        const [, chain, target, lookupMs] = call;
+        log.push('scrollWithin');
+        lookups.push({ call: 'scrollWithin', ms: lookupMs() });
+        if (options.isElementGone !== true) return applyScroll(chain, target);
+        await clock.sleep(lookupMs());
+        throw GONE;
       },
       positionOf: async (_page, _chain, lookupMs?: () => number) => {
         const waitMs = lookupMs?.() ?? STRICT_LOOKUP_MS;
         lookups.push({ call: 'positionOf', ms: waitMs });
-        if (options.isReadBackGone === true) {
+        if (options.isElementGone === true || options.isReadBackGone === true) {
           await clock.sleep(waitMs);
           throw GONE;
         }

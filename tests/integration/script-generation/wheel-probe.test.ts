@@ -240,6 +240,58 @@ describe('the wheel probe functions in a real isolated world', () => {
       expect(after).toBeNull();
     });
 
+    describe('for an element the page removes in response to the scroll', () => {
+      // The page's own listener is registered first, as it would be on a real
+      // page, and removes the list as soon as it scrolled.
+      async function removeOnScroll(): Promise<void> {
+        await page.locator('#list').evaluate((element) => {
+          element.addEventListener('scroll', () => {
+            element.remove();
+          });
+        });
+      }
+
+      async function scrollListTo(top: number): Promise<void> {
+        await page.locator('#list').evaluate((element, offset) => {
+          element.scrollTop = offset;
+        }, top);
+        await page.waitForFunction(
+          () => document.querySelector('#list') === null,
+        );
+      }
+
+      it('answers where it was last seen, since a detached element reads zero', async () => {
+        await removeOnScroll();
+        await probeElement('#list');
+
+        await scrollListTo(LIST_OFFSET);
+        const position = await runIn(probe.readWheelPosition, TYPE);
+
+        expect(position).toStrictEqual([0, LIST_OFFSET]);
+      });
+
+      it('answers the last of several positions', async () => {
+        await removeOnScroll();
+        await probeElement('#list');
+        await scrollListTo(LIST_OFFSET + LIST_OFFSET);
+
+        const position = await runIn(probe.readWheelPosition, TYPE);
+
+        expect(position).toStrictEqual([0, LIST_OFFSET + LIST_OFFSET]);
+      });
+
+      it('answers nothing for an element that went away without any scroll', async () => {
+        await probeElement('#list');
+        await page.locator('#list').evaluate((element) => {
+          element.remove();
+        });
+
+        const position = await runIn(probe.readWheelPosition, TYPE);
+
+        expect(position).toBeNull();
+      });
+    });
+
     it('reads the page position for a page probe', async () => {
       await runIn(probe.armWheelProbe, TYPE, { ...VERTICAL, isPage: true });
       await page.evaluate(() => {

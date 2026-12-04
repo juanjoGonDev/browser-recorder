@@ -327,6 +327,19 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         expect(seen).toStrictEqual([elementTimeoutMs]);
       });
 
+      it('lets a finish bound the lookup of its scrollTo', async () => {
+        const { scrolling, page, seen } = scrollRig();
+
+        await scrolling.scrollWithin(
+          page,
+          [timedTarget(seen)],
+          [0, 5],
+          lookupMs,
+        );
+
+        expect(seen).toStrictEqual([leadLookupMs]);
+      });
+
       it('bounds the lookup of the read-back by what the caller says', async () => {
         const { scrolling, page, seen } = scrollRig();
 

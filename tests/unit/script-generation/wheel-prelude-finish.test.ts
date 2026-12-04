@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WheelRig } from '../../support/wheel-rig.ts';
-import { CHAIN, GOAL, constants, rig } from '../../support/wheel-rig.ts';
+import { CHAIN, GOAL, GONE, constants, rig } from '../../support/wheel-rig.ts';
 
 const DEADLINE_MS = 5000;
 // The read-back may wait this long for an element that went away: the pause
@@ -9,7 +8,7 @@ const DEADLINE_MS = 5000;
 const GONE_BUDGET_MS =
   constants.WHEEL_READBACK_MS + constants.WHEEL_READBACK_LOOKUP_MS + 10;
 
-async function measuredFinish(subject: WheelRig): Promise<number> {
+async function measuredFinish(subject: ReturnType<typeof rig>) {
   const before = subject.clock.now();
   await subject.wheeling.finish(subject.page, CHAIN, GOAL);
   return subject.clock.now() - before;
@@ -63,6 +62,68 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
       await subject.wheeling.finish(subject.page, CHAIN, GOAL);
 
       expect(subject.finishes).toHaveLength(1);
+    });
+  });
+
+  describe('an element that went away once the wheel brought it to its position', () => {
+    it('counts the step as done and does not wait for the strict timeout', async () => {
+      const subject = rig({ isElementGone: true });
+      await subject.lead();
+
+      const tookMs = await measuredFinish(subject);
+
+      expect(tookMs).toBeLessThanOrEqual(GONE_BUDGET_MS);
+      expect(subject.log).not.toContain('scrollTo');
+    });
+
+    it('does not read the position back of an element that is gone', async () => {
+      const subject = rig({ isElementGone: true });
+      await subject.lead();
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.lookups.map((lookup) => lookup.call)).not.toContain(
+        'positionOf',
+      );
+    });
+
+    it('still rethrows the failure of the replay', async () => {
+      const subject = rig({ isElementGone: true, isFailed: () => true });
+      await subject.lead();
+
+      await expect(
+        subject.wheeling.finish(subject.page, CHAIN, GOAL),
+      ).rejects.toBe(GONE);
+    });
+  });
+
+  describe('an element that is gone before the wheel brought it to its position', () => {
+    it('keeps the strict failure of the plain scrollTo', async () => {
+      const subject = rig({ isElementGone: true, isScrolling: false });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await expect(
+        subject.wheeling.finish(subject.page, CHAIN, GOAL),
+      ).rejects.toBe(GONE);
+      expect(subject.log).toContain('scrollTo');
+    });
+
+    it('keeps it when the wheel stopped short of the position', async () => {
+      const subject = rig({ isElementGone: true, maxScroll: 500 });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await expect(
+        subject.wheeling.finish(subject.page, CHAIN, GOAL),
+      ).rejects.toBe(GONE);
+    });
+
+    it('keeps it after a scroll that sent no tick', async () => {
+      const subject = rig({ isElementGone: true, fractions: [] });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await expect(
+        subject.wheeling.finish(subject.page, CHAIN, GOAL),
+      ).rejects.toBe(GONE);
     });
   });
 });

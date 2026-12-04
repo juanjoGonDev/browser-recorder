@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { InputRig } from '../../support/input-scenario.ts';
-import { startInputRig } from '../../support/input-scenario.ts';
+import { humanEnv, startInputRig } from '../../support/input-scenario.ts';
 
 // A page that swaps its content when a list reaches a position removes the
 // list the replay is scrolling. The step after the scroll must still run on its
@@ -76,6 +76,41 @@ describe('human input scrolls against a list that the page removes', () => {
 
       expect(markerOf(lines, 0)).toBeLessThanOrEqual(
         SCROLL_OFFSET_MS + MARKER_TOLERANCE_MS,
+      );
+    });
+  });
+
+  describe('removed once the wheel brought it to the position', () => {
+    it('counts the step as done in human mode and goes on', async () => {
+      const { lines } = await rig.run(
+        scenario(vanishing(false)),
+        humanEnv('7'),
+      );
+
+      expect(lines.find((line) => line.startsWith('failed: '))).toBeUndefined();
+      expect(clicksOf(lines)).toBe('1');
+    });
+
+    it('counts it as done when a recorded wheel reaches the position', async () => {
+      const { lines } = await rig.run(scenario(vanishing(false)), RECORDED);
+
+      expect(lines.find((line) => line.startsWith('failed: '))).toBeUndefined();
+      expect(markerOf(lines, 1)).toBeLessThanOrEqual(
+        NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
+      );
+    });
+  });
+
+  describe('removed before the wheel reached the position', () => {
+    const early = `await page.locator('#list').evaluate((list) => {
+      list.addEventListener('scroll', () => list.remove());
+    });`;
+
+    it('keeps the strict failure of the plain scrollTo', async () => {
+      const { lines } = await rig.run(scenario(early), humanEnv('7'));
+
+      expect(lines.find((line) => line.startsWith('failed: '))).toMatch(
+        /Timeout 2000ms exceeded/u,
       );
     });
   });

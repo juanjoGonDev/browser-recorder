@@ -73,6 +73,7 @@ function wheelingWith(hanging: Hanging) {
         return Promise.resolve(null);
       },
       scrollTo: () => Promise.resolve(),
+      scrollWithin: () => Promise.resolve(),
       positionOf: () => Promise.resolve<[number, number]>([0, 0]),
     },
     pointing: {
