@@ -43,7 +43,7 @@ describe('README.md browser and profile selection', () => {
     );
     expect(flat).not.toMatch(/first detected browser with a managed profile/);
     expect(flat).toMatch(
-      /first option, the bundled Chromium, when that browser/,
+      /first option: the bundled Chromium, or the first installed browser when the bundled install failed/,
     );
   });
 
