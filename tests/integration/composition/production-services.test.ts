@@ -45,6 +45,7 @@ describe('src/composition/create-production-services.ts', () => {
         appDataRoot: path.join(scratch, 'app-data'),
       },
       isHeadless: true,
+      keyStore: createMemoryKeyStore(),
     });
     await expect(services.library.list()).resolves.toEqual([]);
     const options = await services.browsers.list();
@@ -67,6 +68,7 @@ describe('src/composition/create-production-services.ts', () => {
         appDataRoot: path.join(scratch, 'cli-app-data'),
       },
       isHeadless: true,
+      keyStore: createMemoryKeyStore(),
     });
     await expect(services.listRecordings()).resolves.toStrictEqual([
       { slug: 'demo', name: null },
@@ -86,6 +88,7 @@ describe('src/composition/create-production-services.ts', () => {
         appDataRoot: path.join(scratch, 'run-log-app-data'),
       },
       isHeadless: true,
+      keyStore: createMemoryKeyStore(),
     });
     const folder = await deps.replay.runLog?.reserveRun('demo');
     expect(

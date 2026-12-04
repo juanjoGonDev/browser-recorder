@@ -1,3 +1,4 @@
+import { createMemoryKeyStore } from '../support/memory-certificate-vault.ts';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,7 @@ describe('record, generate and replay on a managed profile', () => {
           appDataRoot: appData,
         },
         isHeadless: true,
+        keyStore: createMemoryKeyStore(),
       }),
     );
   });

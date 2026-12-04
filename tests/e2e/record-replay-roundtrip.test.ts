@@ -1,3 +1,4 @@
+import { createMemoryKeyStore } from '../support/memory-certificate-vault.ts';
 import type { BrowserContext, Page } from 'patchright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RECORDED_TIMING } from '../../src/shared/domain/replay-timing.ts';
@@ -80,6 +81,7 @@ describe('record, generate and replay round trip', () => {
         },
         isHeadless: true,
         launcher,
+        keyStore: createMemoryKeyStore(),
       }),
     );
   });
