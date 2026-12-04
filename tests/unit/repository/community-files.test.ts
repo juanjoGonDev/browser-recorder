@@ -160,10 +160,28 @@ describe('contributor docs', () => {
   });
 });
 
+describe('legacy provider documentation', () => {
+  it.each([
+    ['README.md', 'OpenSSL older than 3'],
+    ['SECURITY.md', 'OpenSSL older than 3'],
+  ])('%s says the flag is skipped on %s', (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it('SECURITY.md lists the older OpenSSL among the skipped restarts', () => {
+    const row =
+      read('SECURITY.md')
+        .split('\n')
+        .find((line) => line.startsWith('| Debug logs print')) ?? '';
+    expect(row).toContain('OpenSSL older than 3');
+    expect(row).toContain('never passed');
+  });
+});
+
 describe('minimum Node version', () => {
   it.each([
-    ['README.md', 'Node.js 22.19 or newer'],
-    ['CONTRIBUTING.md', 'Node.js 22.19 or newer'],
+    ['README.md', 'Node.js `^22.19.0 || >=24.5.0`'],
+    ['CONTRIBUTING.md', 'Node.js `^22.19.0 || >=24.5.0`'],
     ['.github/ISSUE_TEMPLATE/bug_report.yml', 'placeholder: v22.19.0'],
   ])('%s states the minimum', (file, sentence) => {
     const text = read(file);
