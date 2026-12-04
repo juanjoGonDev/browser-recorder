@@ -252,6 +252,7 @@ describe('src/composition/launch-replay.ts with a client certificate', () => {
     pfxBase64: 'UEZY',
     passphrase: 'hunter2-secret',
     origins: ['https://a.example'],
+    extraCaCertificates: [],
   };
   const assigned = recordingOf(RECORDING.events, {
     slug: 'demo',

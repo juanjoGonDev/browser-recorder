@@ -89,7 +89,13 @@ async function prepare(
   }
   const isExpiringSoon = summary.status === 'expiring-soon';
   return {
-    handoff: { label, pfxBase64, passphrase, origins: assignment.origins },
+    handoff: {
+      label,
+      pfxBase64,
+      passphrase,
+      origins: assignment.origins,
+      extraCaCertificates: [],
+    },
     warnings: isExpiringSoon
       ? [expiringSoonMessage(label, summary.daysLeft)]
       : [],

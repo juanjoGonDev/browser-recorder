@@ -10,4 +10,6 @@ export interface ClientCertificateHandoff {
   readonly pfxBase64: string;
   readonly passphrase: string;
   readonly origins: readonly string[];
+  /** PEM intermediates that complete the servers' chains; public data, may be empty. */
+  readonly extraCaCertificates: readonly string[];
 }

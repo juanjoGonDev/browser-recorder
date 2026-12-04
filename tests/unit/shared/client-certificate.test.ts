@@ -9,12 +9,13 @@ describe('src/shared/domain/client-certificate.ts', () => {
     expect(OPENSSL_LEGACY_PROVIDER_FLAG).toBe('--openssl-legacy-provider');
   });
 
-  it('describes the hand-off as label, pfx, passphrase and origins', () => {
+  it('describes the hand-off as label, pfx, passphrase, origins and extra CA certificates', () => {
     const handoff: ClientCertificateHandoff = {
       label: 'FNMT',
       pfxBase64: 'AAAA',
       passphrase: 'secret',
       origins: ['https://a.test'],
+      extraCaCertificates: [],
     };
 
     expect(Object.keys(handoff)).toEqual([
@@ -22,6 +23,7 @@ describe('src/shared/domain/client-certificate.ts', () => {
       'pfxBase64',
       'passphrase',
       'origins',
+      'extraCaCertificates',
     ]);
   });
 });

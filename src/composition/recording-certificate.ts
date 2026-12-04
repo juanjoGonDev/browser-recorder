@@ -110,6 +110,7 @@ export async function prepareRecordingCertificate(
       pfxBase64,
       passphrase,
       origins: choice.origins,
+      extraCaCertificates: [],
     },
     warning:
       summary.status === 'expiring-soon'

@@ -98,6 +98,7 @@ describe('src/composition/recording-certificate.ts', () => {
           pfxBase64: PFX_BASE64,
           passphrase: PASSPHRASE,
           origins: ['https://a.test'],
+          extraCaCertificates: [],
         },
         warning: null,
       });

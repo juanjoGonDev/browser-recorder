@@ -178,6 +178,7 @@ describe('src/recording-capture/adapters/patchright-browser-launcher.ts', () => 
           pfxBase64: 'cGZ4',
           passphrase: 'hunter2',
           origins: ['https://a.test', 'https://b.test'],
+          extraCaCertificates: [],
         },
       });
       expect(sent?.options['clientCertificates']).toEqual([

@@ -16,6 +16,7 @@ export function serializeHandoffLine(
       pfx: certificate.pfxBase64,
       passphrase: certificate.passphrase,
       origins: certificate.origins,
+      extraCaCertificates: certificate.extraCaCertificates,
     },
   })}\n`;
 }

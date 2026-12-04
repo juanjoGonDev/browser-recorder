@@ -43,6 +43,7 @@ describe('src/composition/create-app-services.ts recording with a certificate', 
       pfxBase64: 'pfx-valid',
       passphrase: CERTIFICATE_PASSWORD,
       origins: ['https://extra.test'],
+      extraCaCertificates: [],
     });
     clock.advance(500);
     launcher.sessions[0]?.emit(domSignal(clock.now(), clickPayload()));

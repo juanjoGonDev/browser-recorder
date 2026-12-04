@@ -9,10 +9,22 @@ describe('src/replay/domain/certificate-handoff.ts', () => {
       pfxBase64: 'QUJD',
       passphrase: 'p',
       origins: ['https://a.test'],
+      extraCaCertificates: ['PEM-A', 'PEM-B'],
     });
     expect(line).toBe(
-      '{"version":1,"certificate":{"label":"FNMT","pfx":"QUJD","passphrase":"p","origins":["https://a.test"]}}\n',
+      '{"version":1,"certificate":{"label":"FNMT","pfx":"QUJD","passphrase":"p","origins":["https://a.test"],"extraCaCertificates":["PEM-A","PEM-B"]}}\n',
     );
+  });
+
+  it('serializes an empty extra CA list as an empty array', () => {
+    const line = serializeHandoffLine({
+      label: 'FNMT',
+      pfxBase64: 'QUJD',
+      passphrase: 'p',
+      origins: ['https://a.test'],
+      extraCaCertificates: [],
+    });
+    expect(line).toContain('"extraCaCertificates":[]');
   });
 
   it('keeps a newline inside a value from splitting the line', () => {
@@ -21,6 +33,7 @@ describe('src/replay/domain/certificate-handoff.ts', () => {
       pfxBase64: 'QUJD',
       passphrase: 'line1\nline2\r\n',
       origins: ['https://a.test', 'https://b.test'],
+      extraCaCertificates: ['-----BEGIN CERTIFICATE-----\nAAAA\n'],
     });
     expect(line.indexOf('\n')).toBe(line.length - 1);
     const parsed = JSON.parse(line) as {

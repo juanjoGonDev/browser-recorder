@@ -148,6 +148,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         pfxBase64: 'UEZY',
         passphrase: 'pw',
         origins: ['https://a.test'],
+        extraCaCertificates: [],
       };
       const harness = await begin('https://a.test/', undefined, handoff);
       expect(harness.launches[0]?.clientCertificate).toBe(handoff);
@@ -472,6 +473,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         pfxBase64: 'UEZY',
         passphrase: 'pw',
         origins: ['https://a.test', 'https://b.test'],
+        extraCaCertificates: [],
       };
       const harness = await begin('https://a.test/', undefined, handoff);
       harness.browser.emit(requested('https://a.test'));

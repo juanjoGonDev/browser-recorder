@@ -16,6 +16,7 @@ const CERTIFICATE: ClientCertificateHandoff = {
   pfxBase64: PFX,
   passphrase: SECRET,
   origins: ['https://a.test'],
+  extraCaCertificates: [],
 };
 
 interface Setup {

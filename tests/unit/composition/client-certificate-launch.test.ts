@@ -92,6 +92,7 @@ describe('src/composition/client-certificate-launch.ts', () => {
         pfxBase64: PFX,
         passphrase: PASSPHRASE,
         origins: ['https://a.example', 'https://b.example'],
+        extraCaCertificates: [],
       },
       warnings: [],
     });
