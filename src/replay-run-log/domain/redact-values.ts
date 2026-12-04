@@ -70,3 +70,21 @@ export function redactValues(text: string, values: readonly string[]): string {
     text,
   );
 }
+
+const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
+
+/**
+ * Same blanking, whatever the case. A URL parser lowercases the scheme and the
+ * host, so a typed `HTTPS` or `Site.Test` reaches the log in lowercase.
+ */
+export function redactValuesIgnoringCase(
+  text: string,
+  values: readonly string[],
+): string {
+  const secrets = values
+    .filter((value) => value.length >= MIN_REDACTED_LENGTH)
+    .sort((first, second) => second.length - first.length)
+    .map((value) => value.replaceAll(REGEX_SPECIALS, String.raw`\$&`));
+  if (secrets.length === 0) return text;
+  return text.replace(new RegExp(secrets.join('|'), 'giu'), REDACTED);
+}

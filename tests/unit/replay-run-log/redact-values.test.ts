@@ -4,6 +4,7 @@ import type { RecordingEvent } from '../../../src/shared/domain/recording-event.
 import {
   collectTypedValues,
   redactValues,
+  redactValuesIgnoringCase,
 } from '../../../src/replay-run-log/domain/redact-values.ts';
 
 const TARGET = {
@@ -106,5 +107,15 @@ describe('src/replay-run-log/domain/redact-values.ts', () => {
       'two',
       'one%20a',
     ]);
+  });
+
+  it('blanks a value whatever its case and treats its text literally', () => {
+    expect(
+      redactValuesIgnoringCase('go HTTPS://Site.Test/a and a.b*c', [
+        'https://site.test',
+        'a.b*c',
+      ]),
+    ).toBe('go [redacted]/a and [redacted]');
+    expect(redactValuesIgnoringCase('axbxc', ['a.b*c'])).toBe('axbxc');
   });
 });
