@@ -134,6 +134,54 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
     });
   });
 
+  describe('page-initiated navigation', () => {
+    const pageInitiated = { isPageInitiated: true };
+
+    it('waits for the URL of a navigation the page started 3 s after the last one', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/login'),
+        navigationSignal(5000, 'https://a.test/saml', pageInitiated),
+      ]);
+      expect(timeline.events).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/login' },
+        { kind: 'wait-for-url', url: 'https://a.test/saml' },
+      ]);
+    });
+
+    it('records a goto for the same signal when the page did not start it', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/login'),
+        navigationSignal(5000, 'https://a.test/saml'),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'goto']);
+    });
+
+    it('judges a reload against a same-URL push dropped after the action', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/a'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(5000, 'https://a.test/a', { navigationType: 'push' }),
+        navigationSignal(6000, 'https://a.test/a', {
+          navigationType: 'reload',
+          ...pageInitiated,
+        }),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'click']);
+    });
+
+    it('waits for the URL of a reload the click caused', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/a'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(6000, 'https://a.test/a', {
+          navigationType: 'reload',
+          ...pageInitiated,
+        }),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'click', 'wait-for-url']);
+    });
+  });
+
   describe('pages', () => {
     it('records a tab opened by an action with its opener', () => {
       const timeline = run([
