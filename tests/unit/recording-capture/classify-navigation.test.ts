@@ -23,6 +23,7 @@ function navigation(overrides: Partial<NavigationInput>): NavigationInput {
     url: 'https://a.test/y',
     entryIndex: 4,
     nowMs: 10_000,
+    isPageInitiated: false,
     ...overrides,
   };
 }

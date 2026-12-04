@@ -60,6 +60,7 @@ export function navigationSignal(
     readonly navigationType?: NavigationType;
     readonly entryIndex?: number | null;
     readonly pageId?: PageId;
+    readonly isPageInitiated?: boolean;
   } = {},
 ): PageSignal {
   return {
@@ -69,6 +70,7 @@ export function navigationSignal(
     url,
     navigationType: options.navigationType ?? 'navigate',
     entryIndex: options.entryIndex ?? null,
+    isPageInitiated: options.isPageInitiated ?? false,
   };
 }
 

@@ -134,6 +134,7 @@ function navigationSteps(
       url: signal.url,
       entryIndex: signal.entryIndex,
       nowMs: signal.receivedAt,
+      isPageInitiated: signal.isPageInitiated,
     },
     {
       lastActionAtMs: timeline.lastActionAtMs,

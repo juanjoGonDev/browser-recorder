@@ -13,6 +13,8 @@ export interface NavigationInput {
   /** Position in the history entries list, `null` when unknown. */
   readonly entryIndex: number | null;
   readonly nowMs: number;
+  /** The page asked for this navigation itself: link, form, script, self-reload. */
+  readonly isPageInitiated: boolean;
 }
 
 /** What the session already knows about the page before this navigation. */

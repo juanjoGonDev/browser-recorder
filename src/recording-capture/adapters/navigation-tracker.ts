@@ -8,6 +8,8 @@ export interface NavigationReport {
   readonly entryIndex: number | null;
   /** Stamped when the browser reported the commit. */
   readonly receivedAt: number;
+  /** The page asked for this navigation itself: link, form, script, self-reload. */
+  readonly isPageInitiated: boolean;
 }
 
 const CDP_TYPES: Readonly<Record<string, NavigationType>> = {
@@ -81,6 +83,33 @@ async function entryIndexOf(
   return null;
 }
 
+type Reporter = (url: string, navigationType: NavigationType) => void;
+
+/**
+ * Reads the history index of each committed navigation, one read at a time: a
+ * retried read must not let a later navigation be reported before the one
+ * that committed first.
+ */
+function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
+  const sleep = deps.sleep ?? realSleep;
+  let previous: Promise<void> = Promise.resolve();
+  return (url, navigationType) => {
+    if (NOT_REPORTED.test(url)) return;
+    const receivedAt = deps.now();
+    const reported = previous.then(async () => {
+      const entryIndex = await entryIndexOf(cdp, sleep);
+      deps.onNavigation({
+        url,
+        navigationType,
+        entryIndex,
+        receivedAt,
+        isPageInitiated: false,
+      });
+    });
+    previous = reported.catch(() => undefined);
+  };
+}
+
 /**
  * Classifies main frame navigations from Node, over CDP only: the type comes
  * from `Page.frameStartedNavigating` (reload, history traversal, ordinary
@@ -96,19 +125,7 @@ export async function trackNavigation(
   const mainFrameId = frameTree.frame.id;
   let announced: string | undefined;
 
-  const sleep = deps.sleep ?? realSleep;
-  // One history read at a time: a retried read must not let a later
-  // navigation be reported before the one that committed first.
-  let previous: Promise<void> = Promise.resolve();
-  const report = (url: string, navigationType: NavigationType): void => {
-    if (NOT_REPORTED.test(url)) return;
-    const receivedAt = deps.now();
-    const reported = previous.then(async () => {
-      const entryIndex = await entryIndexOf(cdp, sleep);
-      deps.onNavigation({ url, navigationType, entryIndex, receivedAt });
-    });
-    previous = reported.catch(() => undefined);
-  };
+  const report = createHistoryReporter(cdp, deps);
   const takeAnnounced = (): string | undefined => {
     const type = announced;
     announced = undefined;
