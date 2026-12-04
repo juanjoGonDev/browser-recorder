@@ -7,6 +7,7 @@ import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
+import { assertPageVariable } from './render-target.ts';
 import { inputName, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
@@ -70,6 +71,18 @@ function renderHeader(recording: Recording): string[] {
   ];
 }
 
+/**
+ * An acting step arms the navigation log of the page it acts on, and only that
+ * one. A page that is opened by the step has no variable yet, and a follow-up
+ * or a passive step arms nothing.
+ */
+function armsItsPage(event: RecordingEvent): boolean {
+  if (isFollowUp(event) || isPassive(event) || event.kind === 'page-opened')
+    return false;
+  assertPageVariable(event.pageId);
+  return true;
+}
+
 function renderWait(
   event: RecordingEvent,
   plan: readonly string[],
@@ -79,6 +92,7 @@ function renderWait(
     ...(isFollowUp(event) ? ['isFollowUp: true'] : []),
     ...(isPassive(event) ? ['isPassive: true'] : []),
     ...(plan.length > 0 ? [`input: ${inputName(index)}`] : []),
+    ...(armsItsPage(event) ? [`page: ${event.pageId}`] : []),
   ];
   const argument = options.length === 0 ? '' : `, { ${options.join(', ')} }`;
   return `rt.at(${jsNumber(event.offsetMs)}${argument})`;

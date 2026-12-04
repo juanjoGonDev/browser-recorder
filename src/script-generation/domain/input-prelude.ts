@@ -17,13 +17,13 @@ export const inputPrelude = String.raw`function createInput(settings) {
   function makePlan(steps) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
-    const state = { shouldArm: false, isArmed: false, isLed: false };
+    const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
     const helpers = {
       random: (purpose) => timing.inputRandom(ordinal, purpose),
       armOnce() {
         if (!state.shouldArm || state.isArmed) return;
         state.isArmed = true;
-        settling.arm();
+        settling.arm(state.page);
       },
     };
     async function lead(deadline) {
@@ -36,8 +36,9 @@ export const inputPrelude = String.raw`function createInput(settings) {
       }
     }
     return {
-      setArming(shouldArm) {
+      setArming(shouldArm, page = null) {
         state.shouldArm = shouldArm;
+        state.page = page;
       },
       lead,
       async perform() {

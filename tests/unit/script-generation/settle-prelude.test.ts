@@ -188,6 +188,55 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
     expect(text).toBe('resolved');
   });
 
+  describe('arming per page', () => {
+    // page1 redirects itself, and an action in page2 replays after it.
+    it('lets an action on another page leave a hop that page started on its own visible', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: second });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('still hides a hop that happened before an action on that same page', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: first });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
+
+    it('arms only the page of an input step, when its action runs', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        const click = rt.click({ click: async () => {} });
+        await rt.at(0, { page: second, input: click });
+        first.navigate('https://site.test/next');
+        await click.perform();
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('arms every page for an action that names none', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        first.navigate('https://site.test/next');
+        await rt.at(0);
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
+  });
+
   it('ignores navigations of child frames', async () => {
     const text = await outcome(`
       const page = fakePage('${SITE}');

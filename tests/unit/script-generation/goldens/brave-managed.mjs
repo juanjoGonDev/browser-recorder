@@ -423,20 +423,24 @@ function originAndPath(url) {
   }
 }
 
-// A log of main-frame navigations. An action arms it; a follow-up then waits
-// for the first navigation newer than that, so one that happened before the
-// action never counts, even to the same URL the page already shows.
+// A log of main-frame navigations. An action arms the log of its own page; a
+// follow-up then waits for the first navigation of that page newer than that,
+// so one that happened before the action never counts, even to the same URL
+// the page already shows. An action in another tab does not hide what a page
+// did on its own. An action that names no page arms every page.
 function createNavigationTracker({ timeoutMs, describeStep, guard }) {
   const log = [];
   const consumed = new Set();
   const listeners = new Set();
-  let armedSeq = 0;
+  let armedAllSeq = 0;
+  const armedSeqs = new Map();
+  const armedSeqOf = (page) => Math.max(armedAllSeq, armedSeqs.get(page) ?? 0);
 
   const findMatch = (page, expected) =>
     log.find(
       (entry) =>
         entry.page === page &&
-        entry.seq > armedSeq &&
+        entry.seq > armedSeqOf(page) &&
         !consumed.has(entry.seq) &&
         originAndPath(entry.url) === expected,
     );
@@ -462,8 +466,9 @@ function createNavigationTracker({ timeoutMs, describeStep, guard }) {
         for (const check of [...listeners]) check.run();
       });
     },
-    arm() {
-      armedSeq = log.length;
+    arm(page) {
+      if (page) armedSeqs.set(page, log.length);
+      else armedAllSeq = log.length;
     },
     async waitFor(page, expected) {
       const check = {};
@@ -1581,13 +1586,13 @@ function createInput(settings) {
   function makePlan(steps) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
-    const state = { shouldArm: false, isArmed: false, isLed: false };
+    const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
     const helpers = {
       random: (purpose) => timing.inputRandom(ordinal, purpose),
       armOnce() {
         if (!state.shouldArm || state.isArmed) return;
         state.isArmed = true;
-        settling.arm();
+        settling.arm(state.page);
       },
     };
     async function lead(deadline) {
@@ -1600,8 +1605,9 @@ function createInput(settings) {
       }
     }
     return {
-      setArming(shouldArm) {
+      setArming(shouldArm, page = null) {
         state.shouldArm = shouldArm;
+        state.page = page;
       },
       lead,
       async perform() {
@@ -2331,8 +2337,8 @@ function createRuntime(context, options = {}) {
     // An input step leads before its marker: in recorded mode the approach, the
     // wheel or the typing runs inside the time the person had, and ends a
     // little before the offset. Human mode leads inside the step instead.
-    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null } = {}) {
-      if (plan !== null) plan.setArming(!isFollowUp && !isPassive);
+    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null, page = null } = {}) {
+      if (plan !== null) plan.setArming(!isFollowUp && !isPassive, page);
       if (plan !== null && !timing.isHuman) {
         await failing.guard(detection.idle());
         await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
@@ -2342,7 +2348,7 @@ function createRuntime(context, options = {}) {
       await failing.guard(detection.idle());
       // A plan arms the wait for the navigation itself, right before its
       // first acting event; a step without one arms it from here.
-      if (plan === null && !isFollowUp && !isPassive) settling.arm();
+      if (plan === null && !isFollowUp && !isPassive) settling.arm(page);
     },
     click: input.click,
     dblclick: input.dblclick,
@@ -2410,40 +2416,40 @@ try {
   const page1 = context.pages()[0] ?? (await context.newPage());
   rt.start();
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
-  await rt.at(0); rt.mark(1);
+  await rt.at(0, { page: page1 }); rt.mark(1);
   await page1.goto("https://example.com/");
   const input2 = rt.hover(page1.locator("nav > .menu").nth(2));
   await rt.at(400, { isPassive: true, input: input2 }); rt.mark(2);
   await input2.perform();
   const input3 = rt.click(page1.getByRole("button", { name: "Save", exact: true }));
-  await rt.at(900, { input: input3 }); rt.mark(3);
+  await rt.at(900, { input: input3, page: page1 }); rt.mark(3);
   await input3.perform();
   await rt.at(1500, { isFollowUp: true }); rt.mark(4);
   await rt.waitForNavigation(page1, "https://example.com/saved");
   const input5 = rt.fill(page1.getByLabel("Email", { exact: true }), "ana@example.com");
-  await rt.at(2100, { input: input5 }); rt.mark(5);
+  await rt.at(2100, { input: input5, page: page1 }); rt.mark(5);
   await input5.perform();
-  await rt.at(2600); rt.mark(6);
+  await rt.at(2600, { page: page1 }); rt.mark(6);
   await page1.getByLabel("Email", { exact: true }).press("Control+A");
-  await rt.at(2900); rt.mark(7);
+  await rt.at(2900, { page: page1 }); rt.mark(7);
   await page1.keyboard.press("Escape");
   const input8 = rt.check(page1.getByLabel("Accept", { exact: true }), true);
-  await rt.at(3200, { input: input8 }); rt.mark(8);
+  await rt.at(3200, { input: input8, page: page1 }); rt.mark(8);
   await input8.perform();
   const input9 = rt.select(page1.locator("select#size"), ["m", "l"]);
-  await rt.at(3500, { input: input9 }); rt.mark(9);
+  await rt.at(3500, { input: input9, page: page1 }); rt.mark(9);
   await input9.perform();
   const input10 = rt.scroll(page1, [], [0, 640]);
   await rt.at(4000, { isPassive: true, input: input10 }); rt.mark(10);
   await input10.perform();
   const input11 = rt.dblclick(page1.getByRole("button", { name: "Save", exact: true }), { modifiers: ["Shift"] });
-  await rt.at(4400, { input: input11 }); rt.mark(11);
+  await rt.at(4400, { input: input11, page: page1 }); rt.mark(11);
   await input11.perform();
-  await rt.at(5000); rt.mark(12);
+  await rt.at(5000, { page: page1 }); rt.mark(12);
   await page1.reload();
-  await rt.at(5600); rt.mark(13);
+  await rt.at(5600, { page: page1 }); rt.mark(13);
   await page1.goBack();
-  await rt.at(6100); rt.mark(14);
+  await rt.at(6100, { page: page1 }); rt.mark(14);
   await page1.goForward();
   await rt.settle();
   rt.done();
