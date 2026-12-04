@@ -46,7 +46,14 @@ export function navigationTypeOf(
   return announced ?? within ?? 'unknown';
 }
 
+interface Requested {
+  readonly frameId: string;
+  readonly url: string;
+  readonly disposition: string;
+}
 interface Started {
+  readonly frameId: string;
+  readonly url: string;
   readonly navigationType?: string;
 }
 interface Navigated {
@@ -83,7 +90,41 @@ async function entryIndexOf(
   return null;
 }
 
-type Reporter = (url: string, navigationType: NavigationType) => void;
+interface Announcement {
+  readonly cdpType: string | undefined;
+  readonly isPageInitiated: boolean;
+}
+
+type Reporter = (
+  url: string,
+  navigationType: NavigationType,
+  isPageInitiated: boolean,
+) => void;
+
+/** Only a request that stays in the requesting tab can be the next start. */
+const CURRENT_TAB = 'currentTab';
+
+/**
+ * Pairs the URL the page asked to navigate to with the next main frame start.
+ * Every start clears the request, so one that was cancelled, or that belongs
+ * to another URL, never labels a navigation the user starts later.
+ */
+function createPairing(mainFrameId: string) {
+  let requestedUrl: string | undefined;
+  return {
+    request(event: Requested): void {
+      const isCurrentTabRequest =
+        event.frameId === mainFrameId && event.disposition === CURRENT_TAB;
+      if (isCurrentTabRequest) requestedUrl = event.url;
+    },
+    isPaired(event: Started): boolean {
+      if (event.frameId !== mainFrameId) return false;
+      const isPaired = requestedUrl === event.url;
+      requestedUrl = undefined;
+      return isPaired;
+    },
+  };
+}
 
 /**
  * Reads the history index of each committed navigation, one read at a time: a
@@ -93,7 +134,7 @@ type Reporter = (url: string, navigationType: NavigationType) => void;
 function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
   const sleep = deps.sleep ?? realSleep;
   let previous: Promise<void> = Promise.resolve();
-  return (url, navigationType) => {
+  return (url, navigationType, isPageInitiated) => {
     if (NOT_REPORTED.test(url)) return;
     const receivedAt = deps.now();
     const reported = previous.then(async () => {
@@ -103,7 +144,7 @@ function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
         navigationType,
         entryIndex,
         receivedAt,
-        isPageInitiated: false,
+        isPageInitiated,
       });
     });
     previous = reported.catch(() => undefined);
@@ -123,27 +164,34 @@ export async function trackNavigation(
   await cdp.send('Page.enable');
   const { frameTree } = await cdp.send('Page.getFrameTree');
   const mainFrameId = frameTree.frame.id;
-  let announced: string | undefined;
+  let announced: Announcement | undefined;
 
   const report = createHistoryReporter(cdp, deps);
-  const takeAnnounced = (): string | undefined => {
-    const type = announced;
+  const pairing = createPairing(mainFrameId);
+  const reportAnnounced = (url: string, withinType?: string): void => {
+    const taken = announced;
     announced = undefined;
-    return type;
+    report(
+      url,
+      navigationTypeOf(taken?.cdpType, withinType),
+      taken?.isPageInitiated ?? false,
+    );
   };
 
-  cdp.on(
-    'Page.frameStartedNavigating',
-    (event: Started & { frameId: string }) => {
-      if (event.frameId === mainFrameId) announced = event.navigationType;
-    },
-  );
+  cdp.on('Page.frameRequestedNavigation', (event: Requested) => {
+    pairing.request(event);
+  });
+  cdp.on('Page.frameStartedNavigating', (event: Started) => {
+    const isPageInitiated = pairing.isPaired(event);
+    if (event.frameId === mainFrameId) {
+      announced = { cdpType: event.navigationType, isPageInitiated };
+    }
+  });
   cdp.on('Page.frameNavigated', (event: Navigated) => {
-    if (event.frame.parentId !== undefined) return;
-    report(event.frame.url, navigationTypeOf(takeAnnounced()));
+    if (event.frame.parentId === undefined) reportAnnounced(event.frame.url);
   });
   cdp.on('Page.navigatedWithinDocument', (event: WithinDocument) => {
     if (event.frameId !== mainFrameId) return;
-    report(event.url, navigationTypeOf(takeAnnounced(), event.navigationType));
+    reportAnnounced(event.url, event.navigationType);
   });
 }

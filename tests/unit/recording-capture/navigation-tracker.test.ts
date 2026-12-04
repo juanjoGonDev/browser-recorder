@@ -22,6 +22,53 @@ function commit(cdp: FakeCdp, url: string): void {
   cdp.emit('Page.frameNavigated', { frame: { id: 'main', url } });
 }
 
+interface Rig {
+  readonly cdp: FakeCdp;
+  readonly reports: NavigationReport[];
+}
+
+async function rigUp(): Promise<Rig> {
+  const cdp = new FakeCdp();
+  return { cdp, reports: await track(cdp) };
+}
+
+function request(
+  cdp: FakeCdp,
+  url: string,
+  options: { disposition?: string; frameId?: string } = {},
+): void {
+  cdp.emit('Page.frameRequestedNavigation', {
+    frameId: options.frameId ?? 'main',
+    reason: 'formSubmissionPost',
+    url,
+    disposition: options.disposition ?? 'currentTab',
+  });
+}
+
+function start(cdp: FakeCdp, url: string, frameId = 'main'): void {
+  cdp.emit('Page.frameStartedNavigating', {
+    frameId,
+    url,
+    loaderId: 'loader',
+    navigationType: 'differentDocument',
+  });
+}
+
+/** One started navigation that commits, and the flag the tracker reported. */
+async function flagAfter(
+  rig: Rig,
+  started: string,
+  committed?: string,
+): Promise<boolean | undefined> {
+  const before = rig.reports.length;
+  start(rig.cdp, started);
+  commit(rig.cdp, committed ?? started);
+  await vi.waitFor(() => {
+    expect(rig.reports).toHaveLength(before + 1);
+  });
+  return rig.reports.at(-1)?.isPageInitiated;
+}
+
 /** Answers each history read with the next outcome, the last one forever. */
 function answerHistory(cdp: FakeCdp, outcomes: readonly (number | Error)[]) {
   let call = 0;
@@ -34,6 +81,93 @@ function answerHistory(cdp: FakeCdp, outcomes: readonly (number | Error)[]) {
 }
 
 describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
+  describe('page-initiated pairing', () => {
+    it.each(['http://site.test/saml', 'http://other.test/idp'])(
+      'flags a start that follows a current-tab request for %s',
+      async (url) => {
+        const rig = await rigUp();
+        const { cdp } = rig;
+
+        request(cdp, url);
+
+        expect(await flagAfter(rig, url)).toBe(true);
+      },
+    );
+
+    it('keeps the flag when a redirect commits another URL than the requested one', async () => {
+      const rig = await rigUp();
+      const { cdp } = rig;
+
+      request(cdp, 'http://site.test/start');
+
+      const isFlagged = await flagAfter(
+        rig,
+        'http://site.test/start',
+        'http://site.test/landed',
+      );
+      expect(isFlagged).toBe(true);
+      expect(rig.reports[0]?.url).toBe('http://site.test/landed');
+    });
+
+    it('does not flag a start nobody requested', async () => {
+      const rig = await rigUp();
+
+      expect(await flagAfter(rig, 'http://site.test/typed')).toBe(false);
+    });
+
+    it.each(['newTab', 'newWindow', 'download'])(
+      'ignores a %s request',
+      async (disposition) => {
+        const rig = await rigUp();
+        const { cdp } = rig;
+
+        request(cdp, 'http://site.test/popup', { disposition });
+
+        expect(await flagAfter(rig, 'http://site.test/popup')).toBe(false);
+      },
+    );
+
+    it('ignores requests and starts of a child frame', async () => {
+      const rig = await rigUp();
+      const { cdp } = rig;
+
+      request(cdp, 'http://site.test/inner', { frameId: 'child' });
+      expect(await flagAfter(rig, 'http://site.test/inner')).toBe(false);
+
+      request(cdp, 'http://site.test/outer');
+      start(cdp, 'http://site.test/outer', 'child');
+      expect(await flagAfter(rig, 'http://site.test/outer')).toBe(true);
+    });
+
+    it('does not pair a request with a start for another URL, and clears it', async () => {
+      const rig = await rigUp();
+      const { cdp } = rig;
+
+      request(cdp, 'http://site.test/requested');
+      expect(await flagAfter(rig, 'http://site.test/other')).toBe(false);
+      expect(await flagAfter(rig, 'http://site.test/requested')).toBe(false);
+    });
+
+    it('does not carry a cancelled request over to a later start for its URL', async () => {
+      const rig = await rigUp();
+      const { cdp } = rig;
+
+      request(cdp, 'http://site.test/cancelled');
+      expect(await flagAfter(rig, 'http://site.test/typed')).toBe(false);
+      expect(await flagAfter(rig, 'http://site.test/cancelled')).toBe(false);
+    });
+
+    it('pairs one request with exactly one start', async () => {
+      const rig = await rigUp();
+      const { cdp } = rig;
+
+      request(cdp, 'http://site.test/once');
+
+      expect(await flagAfter(rig, 'http://site.test/once')).toBe(true);
+      expect(await flagAfter(rig, 'http://site.test/once')).toBe(false);
+    });
+  });
+
   describe('history index', () => {
     it('reads the index again when the committed page is not active yet', async () => {
       const cdp = new FakeCdp();
