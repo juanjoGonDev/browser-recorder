@@ -57,9 +57,9 @@ function readScrollProbe(type) {
 // Scrolls through a DevTools session of its own, one isolated world per frame,
 // so the page's main world never runs replay code.
 function createScrolling(context, { elementTimeoutMs }) {
-  // How long one element lookup may wait. A lead passes a shorter, shrinking
-  // bound so that it never waits past its deadline; the step itself keeps the
-  // runtime's own timeout.
+  // How long the step's own scrollTo waits for its element. Every other lookup
+  // names its bound, so none of them can fall back to this one by accident: a
+  // lead passes a shrinking bound, a read-back a short one.
   const strictLookupMs = () => elementTimeoutMs;
 
   // The frames that host each element of the chain, the page's main frame first.
@@ -142,7 +142,7 @@ function createScrolling(context, { elementTimeoutMs }) {
       await chain[chain.length - 1].dispatchEvent(
         type,
         { bubbles: true, composed: true },
-        { timeout: (probe.lookupMs ?? strictLookupMs)() },
+        { timeout: probe.lookupMs() },
       );
     } catch (error) {
       dispatchError = error;
@@ -153,11 +153,12 @@ function createScrolling(context, { elementTimeoutMs }) {
     return { type, worlds, states };
   }
 
-  async function scrollElement(session, chain, [left, top]) {
+  async function scrollElement(session, chain, [left, top], lookupMs) {
     const { states } = await probeElement(session, chain, {
       arm: armScrollProbe,
       read: readScrollProbe,
       args: [left, top],
+      lookupMs,
     });
     const failed = states.find((state) => state.error !== '');
     if (failed) throw new Error(failed.error);
@@ -167,9 +168,8 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   // One DevTools session for the frames that host the chain, detached after.
-  // The lookups for those frames wait as long as the target says, by default
-  // as long as the runtime's own timeout.
-  async function withSession({ page, chain, lookupMs = strictLookupMs }, run) {
+  // The lookups for those frames wait as long as the caller says.
+  async function withSession({ page, chain, lookupMs }, run) {
     const frames = await framesOf(page, chain, lookupMs);
     const { session } = await sessionFor(page, frames);
     try {
@@ -179,26 +179,33 @@ function createScrolling(context, { elementTimeoutMs }) {
     }
   }
 
-  function scrollInWorld(page, chain, position) {
-    return withSession({ page, chain }, async (session) => {
-      if (chain.length > 0) return scrollElement(session, chain, position);
+  function scrollInWorld(page, chain, position, lookupMs) {
+    return withSession({ page, chain, lookupMs }, async (session) => {
+      if (chain.length > 0) return scrollElement(session, chain, position, lookupMs);
       const [world] = await worldsOf(session);
       await call(session, world, scrollWindowInIsolatedWorld, position);
     });
   }
 
   // Where the element is now, or null when it cannot be told.
-  function positionInWorld(page, chain) {
-    return withSession({ page, chain }, async (session) => {
+  function positionInWorld(page, chain, lookupMs) {
+    return withSession({ page, chain, lookupMs }, async (session) => {
       if (chain.length === 0) {
         const [world] = await worldsOf(session);
         return call(session, world, readWindowPosition, []);
       }
-      const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [] });
+      const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [], lookupMs });
       return states.find((state) => state.position)?.position ?? null;
     });
   }
 
-  return { scrollTo: scrollInWorld, positionOf: positionInWorld, withSession, probeElement, worldsOf, callInWorld: call };
+  return {
+    scrollTo: (page, chain, position) => scrollInWorld(page, chain, position, strictLookupMs),
+    positionOf: positionInWorld,
+    withSession,
+    probeElement,
+    worldsOf,
+    callInWorld: call,
+  };
 }
 `;

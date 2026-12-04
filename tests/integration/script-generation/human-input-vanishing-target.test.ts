@@ -1,0 +1,82 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import type { InputRig } from '../../support/input-scenario.ts';
+import { startInputRig } from '../../support/input-scenario.ts';
+
+// A page that swaps its content when a list reaches a position removes the
+// list the replay is scrolling. The step after the scroll must still run on its
+// offset (the element timeout of the rig is 2 s, far above the tolerance).
+const GOAL_PX = 517;
+const SCROLL_OFFSET_MS = 1500;
+const NEXT_OFFSET_MS = 2500;
+const MARKER_TOLERANCE_MS = 100;
+const RECORDED = { BROWSER_RECORDER_TIMING: 'recorded' };
+
+// The page removes the list as soon as it reaches the goal. With `isWheelHeld`
+// it also refuses the last wheel tick, so only the exact scrollTo reaches it.
+function vanishing(isWheelHeld: boolean): string {
+  return `await page.locator('#list').evaluate((list, [goal, isHeld]) => {
+    if (isHeld) {
+      list.addEventListener('wheel', (event) => {
+        if (list.scrollTop + event.deltaY >= goal) event.preventDefault();
+      }, { passive: false });
+    }
+    list.addEventListener('scroll', () => {
+      if (list.scrollTop === goal) list.remove();
+    });
+  }, [${String(GOAL_PX)}, ${String(isWheelHeld)}]);
+  await page.locator('#report').evaluate((button) => {
+    button.addEventListener('click', () => {
+      button.dataset.clicks = String(Number(button.dataset.clicks ?? '0') + 1);
+    });
+  });`;
+}
+
+const clicksOf = (lines: readonly string[]): string | undefined =>
+  lines.find((line) => line.startsWith('clicks '))?.split(' ')[1];
+
+function markerOf(lines: readonly string[], index: number): number {
+  const line = lines.find((entry) =>
+    entry.startsWith(`::step ${String(index)} `),
+  );
+  return Number(line?.split(' ')[2] ?? Number.NaN);
+}
+
+describe('human input scrolls against a list that the page removes', () => {
+  let rig: InputRig;
+
+  beforeAll(async () => {
+    rig = await startInputRig();
+  });
+  afterAll(async () => {
+    await rig.close();
+  });
+
+  const scenario = (setup: string): string => `
+    await page.goto(${JSON.stringify(rig.server.urlFor('input-log-wheel.html'))});
+    ${setup}
+    await step(rt.scroll(page, [page.locator('#list')], [0, ${String(GOAL_PX)}]), ${String(SCROLL_OFFSET_MS)});
+    await step(rt.click(page.locator('#report')), ${String(NEXT_OFFSET_MS)});
+    console.log('clicks ' + await page.locator('#report').getAttribute('data-clicks'));
+    rt.done();`;
+
+  describe('removed after the exact scrollTo (the read-back finds nothing)', () => {
+    it('keeps the next step on its offset in recorded mode', async () => {
+      const { lines } = await rig.run(scenario(vanishing(true)), RECORDED);
+
+      expect(markerOf(lines, 1)).toBeGreaterThanOrEqual(NEXT_OFFSET_MS);
+      expect(markerOf(lines, 1)).toBeLessThanOrEqual(
+        NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
+      );
+      expect(clicksOf(lines)).toBe('1');
+    });
+
+    it('also keeps the first step on its offset', async () => {
+      const { lines } = await rig.run(scenario(vanishing(true)), RECORDED);
+
+      expect(markerOf(lines, 0)).toBeLessThanOrEqual(
+        SCROLL_OFFSET_MS + MARKER_TOLERANCE_MS,
+      );
+    });
+  });
+});

@@ -116,7 +116,7 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
     it('reads the window in the main isolated world when the chain is empty, and detaches', async () => {
       const { scrolling, called, detached } = positionRig(() => [0, 217]);
 
-      const position = await scrolling.positionOf(page, []);
+      const position = await scrolling.positionOf(page, [], () => 7);
 
       expect(position).toStrictEqual([0, 217]);
       expect(called).toStrictEqual([{ name: 'readWindowPosition', world: 7 }]);
@@ -131,7 +131,7 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
             : null,
       );
 
-      const position = await scrolling.positionOf(page, [element]);
+      const position = await scrolling.positionOf(page, [element], () => 7);
 
       expect(position).toStrictEqual([3, 217]);
       expect(called.map((call) => call.name)).toStrictEqual([
@@ -149,7 +149,9 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         error: '',
       }));
 
-      await expect(scrolling.positionOf(page, [element])).resolves.toBeNull();
+      await expect(
+        scrolling.positionOf(page, [element], () => 7),
+      ).resolves.toBeNull();
     });
   });
 
@@ -196,7 +198,12 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
 
     function armProbe(): void {}
     function readProbe(): void {}
-    const probe = { arm: armProbe, read: readProbe, args: [1, 2] };
+    const probe = {
+      arm: armProbe,
+      read: readProbe,
+      args: [1, 2],
+      lookupMs: () => 7,
+    };
 
     it('arms every world, dispatches at the last element, then reads every world', async () => {
       const { scrolling, session, log, target } = probeRig();
@@ -258,17 +265,45 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         };
       }
 
-      it('waits for the dispatch as long as the runtime allows unless a lead bounds it', async () => {
+      function scrollRig() {
+        const session: FakeScrollSession = {
+          send: (method) => {
+            if (method === 'Page.getFrameTree') {
+              return Promise.resolve({ frameTree: { frame: { id: 'main' } } });
+            }
+            if (method === 'Page.createIsolatedWorld') {
+              return Promise.resolve({ executionContextId: 7 });
+            }
+            const value = { scrolled: true, position: [0, 5], error: '' };
+            return Promise.resolve({ result: { value } });
+          },
+          detach: () => Promise.resolve(),
+        };
+        const context = { newCDPSession: () => Promise.resolve(session) };
+        const scrolling = loadScrollPrelude().createScrolling(context, {
+          elementTimeoutMs,
+        });
+        return {
+          scrolling,
+          page: { mainFrame: () => ({}) },
+          seen: [] as number[],
+        };
+      }
+
+      it('waits for the dispatch as long as the caller says, never longer', async () => {
         const { scrolling, session } = probeRig();
         const seen: number[] = [];
 
-        await scrolling.probeElement(session, [timedTarget(seen)], probe);
         await scrolling.probeElement(session, [timedTarget(seen)], {
           ...probe,
           lookupMs,
         });
+        await scrolling.probeElement(session, [timedTarget(seen)], {
+          ...probe,
+          lookupMs: () => leadLookupMs + 1,
+        });
 
-        expect(seen).toStrictEqual([elementTimeoutMs, leadLookupMs]);
+        expect(seen).toStrictEqual([leadLookupMs, leadLookupMs + 1]);
       });
 
       it('bounds the lookup of every frame host and the session the same way', async () => {
@@ -277,26 +312,42 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         const seen: number[] = [];
         const chain = [timedTarget(seen), timedTarget(seen)];
 
-        await scrolling.withSession({ page, chain }, () => Promise.resolve());
         await scrolling.withSession({ page, chain, lookupMs }, () =>
           Promise.resolve(),
         );
 
-        expect(seen).toStrictEqual([elementTimeoutMs, leadLookupMs]);
+        expect(seen).toStrictEqual([leadLookupMs]);
+      });
+
+      it('keeps the strict timeout for the plain scrollTo of a step', async () => {
+        const { scrolling, page, seen } = scrollRig();
+
+        await scrolling.scrollTo(page, [timedTarget(seen)], [0, 5]);
+
+        expect(seen).toStrictEqual([elementTimeoutMs]);
+      });
+
+      it('bounds the lookup of the read-back by what the caller says', async () => {
+        const { scrolling, page, seen } = scrollRig();
+
+        await scrolling.positionOf(page, [timedTarget(seen)], lookupMs);
+        await scrolling.positionOf(page, [timedTarget(seen)], () => 9);
+
+        expect(seen).toStrictEqual([leadLookupMs, 9]);
       });
     });
-
     it('hands the session to the callback and detaches after a failure', async () => {
       const { scrolling, log } = probeRig();
       const page = { mainFrame: () => ({}) };
 
       await expect(
-        scrolling.withSession({ page, chain: [] }, () =>
+        scrolling.withSession({ page, chain: [], lookupMs: () => 7 }, () =>
           Promise.reject(new Error('boom')),
         ),
       ).rejects.toThrow(/^boom$/u);
-      const value = await scrolling.withSession({ page, chain: [] }, () =>
-        Promise.resolve('done'),
+      const value = await scrolling.withSession(
+        { page, chain: [], lookupMs: () => 7 },
+        () => Promise.resolve('done'),
       );
 
       expect(value).toBe('done');

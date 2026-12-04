@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+
+import type { WheelRig } from '../../support/wheel-rig.ts';
+import { CHAIN, GOAL, constants, rig } from '../../support/wheel-rig.ts';
+
+const DEADLINE_MS = 5000;
+// The read-back may wait this long for an element that went away: the pause
+// before it, plus its own lookup, plus a little slack for the scrollTo.
+const GONE_BUDGET_MS =
+  constants.WHEEL_READBACK_MS + constants.WHEEL_READBACK_LOOKUP_MS + 10;
+
+async function measuredFinish(subject: WheelRig): Promise<number> {
+  const before = subject.clock.now();
+  await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+  return subject.clock.now() - before;
+}
+
+describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
+  describe('the read-back after a wheel', () => {
+    it('looks the element up with a short bound of its own', async () => {
+      const subject = rig();
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      const readBacks = subject.lookups.filter(
+        (lookup) => lookup.call === 'positionOf',
+      );
+      expect(readBacks).toStrictEqual([
+        { call: 'positionOf', ms: constants.WHEEL_READBACK_LOOKUP_MS },
+      ]);
+    });
+
+    it('ends within its bound when the page removed the element after the scrollTo', async () => {
+      const subject = rig({ isReadBackGone: true });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      const tookMs = await measuredFinish(subject);
+
+      expect(tookMs).toBeLessThanOrEqual(GONE_BUDGET_MS);
+      expect(subject.log.filter((entry) => entry === 'scrollTo')).toHaveLength(
+        1,
+      );
+    });
+
+    it('rethrows the failure of the replay instead of swallowing it', async () => {
+      const failure = new Error('blocked');
+      const subject = rig({
+        readBackFailure: failure,
+        isFailed: () => true,
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await expect(
+        subject.wheeling.finish(subject.page, CHAIN, GOAL),
+      ).rejects.toBe(failure);
+    });
+
+    it('answers nothing to correct when the read-back fails for any other reason', async () => {
+      const subject = rig({ readBackFailure: new Error('detached') });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.finishes).toHaveLength(1);
+    });
+  });
+});

@@ -1,0 +1,239 @@
+import { expect } from 'vitest';
+
+import {
+  loadWheelPrelude,
+  seededRandom,
+  virtualTime,
+} from './load-input-preludes.ts';
+import type {
+  Box,
+  Point,
+  WheelPage,
+  WheelProbeState,
+  Wheeling,
+  WheelSettings,
+} from './load-input-preludes.ts';
+
+export const { createWheeling, constants } = loadWheelPrelude();
+
+export const VISIBLE = { width: 1280, height: 720 };
+export const LIST_BOX: Box = { x: 100, y: 200, width: 300, height: 120 };
+export const FRACTIONS: WheelProbeState['fractions'] = [
+  [0.5, 0.5],
+  [0.25, 0.25],
+];
+export const CHAIN = [{ name: 'list' }];
+export const GOAL: [number, number] = [0, 900];
+export const FAR_DEADLINE_MS = 60_000;
+// What a lookup that names no bound waits: the element timeout of a script.
+const STRICT_LOOKUP_MS = 10_000;
+export const GONE = new Error('The element to scroll is no longer in the page');
+export const PROBE_TIMEOUT_MS = 500;
+
+export interface RigOptions {
+  readonly fractions?: WheelProbeState['fractions'];
+  readonly isScrolling?: boolean;
+  readonly isAlwaysMoving?: boolean;
+  readonly canGlide?: boolean;
+  readonly hasBox?: boolean;
+  readonly start?: [number, number];
+  readonly throwsAt?: string;
+  readonly isLookupHanging?: boolean;
+  /** The page removed it only after the exact scrollTo, so only the read-back misses it. */
+  readonly isReadBackGone?: boolean;
+  readonly readBackFailure?: Error;
+  readonly wheelCostMs?: number;
+  readonly landingLagMs?: number;
+  readonly isFailed?: () => boolean;
+  readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
+}
+
+export interface WheelRig {
+  readonly wheeling: Wheeling;
+  readonly page: WheelPage;
+  readonly log: string[];
+  readonly wheels: { dx: number; dy: number; at: number }[];
+  readonly glides: { box: Box; deadline: number | null }[];
+  readonly finishes: {
+    chain: readonly unknown[];
+    position: readonly [number, number];
+  }[];
+  readonly lookups: { call: string; ms: number }[];
+  readonly reads: number[];
+  readonly position: [number, number];
+  /** Where the element ends once every tick has landed, however late. */
+  readonly settled: () => [number, number];
+  readonly clock: ReturnType<typeof virtualTime>;
+  readonly lead: (
+    chain?: readonly unknown[],
+    goal?: readonly [number, number],
+    deadline?: number | null,
+  ) => Promise<void>;
+}
+
+export function rig(options: RigOptions = {}): WheelRig {
+  const clock = virtualTime();
+  const log: string[] = [];
+  const wheels: { dx: number; dy: number; at: number }[] = [];
+  const glides: { box: Box; deadline: number | null }[] = [];
+  const finishes: {
+    chain: readonly unknown[];
+    position: readonly [number, number];
+  }[] = [];
+  const lookups: { call: string; ms: number }[] = [];
+  const reads: number[] = [];
+  const position: [number, number] = options.start ?? [0, 0];
+  // Chromium applies a wheel tick after the call returned: a tick with a lag is
+  // pending until the clock passes its landing time.
+  const pending: { dx: number; dy: number; at: number }[] = [];
+  const apply = (dx: number, dy: number): void => {
+    position[0] += dx;
+    position[1] += dy;
+  };
+  const land = (isEverything = false): void => {
+    for (const tick of pending.splice(0)) {
+      if (isEverything || tick.at <= clock.now()) apply(tick.dx, tick.dy);
+      else pending.push(tick);
+    }
+  };
+  const page: WheelPage = {
+    mouse: {
+      wheel: (dx, dy) => {
+        wheels.push({ dx, dy, at: clock.now() });
+        if (options.wheelCostMs !== undefined) {
+          clock.sleep(options.wheelCostMs).catch(() => undefined);
+        }
+        if (options.isScrolling === false) return Promise.resolve();
+        if (options.landingLagMs === undefined) apply(dx, dy);
+        else pending.push({ dx, dy, at: clock.now() + options.landingLagMs });
+        return Promise.resolve();
+      },
+    },
+  };
+  const throwIf = (name: string): void => {
+    if (options.throwsAt === name) throw new Error(`${name} failed`);
+  };
+  const state = (fractions: WheelProbeState['fractions']): WheelProbeState => ({
+    isFound: true,
+    fractions,
+    error: '',
+  });
+  const applyScroll = (
+    chain: readonly unknown[],
+    target: readonly [number, number],
+  ): Promise<void> => {
+    land();
+    finishes.push({ chain, position: target });
+    position[0] = target[0];
+    position[1] = target[1];
+    return Promise.resolve();
+  };
+  const settings: WheelSettings = {
+    scrolling: {
+      withSession: async (...call) => {
+        const [{ lookupMs }, run] = call;
+        lookups.push({ call: 'withSession', ms: lookupMs() });
+        if (options.isLookupHanging === true)
+          return new Promise<never>(() => undefined);
+        try {
+          return await run({ id: 'session' });
+        } finally {
+          log.push('detach');
+        }
+      },
+      probeElement: (_session, _chain, probe) => {
+        log.push('probeElement');
+        lookups.push({
+          call: 'probeElement',
+          ms: probe.lookupMs(),
+        });
+        throwIf('probeElement');
+        expect(probe.args).toHaveLength(1);
+        return Promise.resolve({
+          type: 'probe-type',
+          worlds: [7, 8],
+          states: [
+            { isFound: false, fractions: [], error: '' },
+            state(options.fractions ?? FRACTIONS),
+          ],
+        });
+      },
+      worldsOf: () => Promise.resolve([7]),
+      callInWorld: (_session, world, fn) => {
+        log.push(`${fn.name}@${String(world)}`);
+        throwIf(fn.name);
+        if (fn.name === 'readWheelProbe') {
+          return Promise.resolve(state(options.fractions ?? FRACTIONS));
+        }
+        if (fn.name === 'readWheelPosition') {
+          land();
+          if (options.isAlwaysMoving === true) position[1] += 1;
+          return Promise.resolve([...position]);
+        }
+        return Promise.resolve(null);
+      },
+      scrollTo: (_page, chain, target) => {
+        log.push('scrollTo');
+        return applyScroll(chain, target);
+      },
+      positionOf: async (_page, _chain, lookupMs?: () => number) => {
+        const waitMs = lookupMs?.() ?? STRICT_LOOKUP_MS;
+        lookups.push({ call: 'positionOf', ms: waitMs });
+        if (options.isReadBackGone === true) {
+          await clock.sleep(waitMs);
+          throw GONE;
+        }
+        if (options.readBackFailure !== undefined)
+          throw options.readBackFailure;
+        land();
+        reads.push(clock.now());
+        return [...position] as [number, number];
+      },
+    },
+    pointing: {
+      measure: () =>
+        Promise.resolve(options.hasBox === false ? null : LIST_BOX),
+      visibleOf: () => Promise.resolve(VISIBLE),
+      glide: (_page, box, glideOptions) => {
+        glides.push({ box, deadline: glideOptions.deadline });
+        if (options.canGlide === false) return Promise.resolve(null);
+        return Promise.resolve<Point>({ x: box.x + 1, y: box.y + 1 });
+      },
+    },
+    sleep: clock.sleep,
+    now: clock.now,
+    guard: options.guard ?? ((promise) => promise),
+    isFailed: options.isFailed ?? (() => false),
+  };
+  const wheeling = createWheeling(settings);
+  return {
+    wheeling,
+    page,
+    log,
+    wheels,
+    glides,
+    finishes,
+    lookups,
+    reads,
+    position,
+    // Where the element ends once every tick has landed, however late.
+    settled: (): [number, number] => {
+      land(true);
+      return [...position];
+    },
+    clock,
+    lead: (
+      chain: readonly unknown[] = CHAIN,
+      goal: readonly [number, number] = GOAL,
+      deadline: number | null = null,
+    ) =>
+      wheeling.lead(page, chain, goal, {
+        random: seededRandom(3),
+        approachRandom: seededRandom(4),
+        deadline,
+      }),
+  };
+}
+
+export const sum = (values: readonly number[]): number =>
+  values.reduce((total, value) => total + value, 0);

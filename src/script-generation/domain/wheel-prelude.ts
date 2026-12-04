@@ -10,6 +10,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
   // Set by every tick sent, read and cleared by the finish that follows.
   let hasTicked = false;
+  const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
   async function waitUntil(due) {
@@ -142,10 +143,12 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     }
   }
 
-  // Where the element is, read back; an element that went away leaves nothing
-  // to correct, and only the failure of the replay is an error.
+  // Where the element is, read back with a short lookup: the exact scrollTo
+  // found it a moment ago, so a lookup that waits means the page removed it,
+  // and that leaves nothing to correct. Only the failure of the replay is an
+  // error.
   function readBack(page, chain) {
-    return guard(scrolling.positionOf(page, chain)).catch((error) => {
+    return guard(scrolling.positionOf(page, chain, readBackLookupMs)).catch((error) => {
       if (isFailed()) throw error;
       return null;
     });

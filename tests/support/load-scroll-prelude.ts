@@ -16,7 +16,7 @@ export interface Probe {
   readonly arm: (...args: never[]) => unknown;
   readonly read: (...args: never[]) => unknown;
   readonly args: readonly unknown[];
-  readonly lookupMs?: () => number;
+  readonly lookupMs: () => number;
 }
 
 export interface Probed {
@@ -31,7 +31,7 @@ export interface Scrolling {
       target: {
         readonly page: unknown;
         readonly chain: readonly unknown[];
-        readonly lookupMs?: () => number;
+        readonly lookupMs: () => number;
       },
       run: (session: FakeScrollSession) => Promise<T>,
     ]
@@ -58,6 +58,7 @@ export interface Scrolling {
   readonly positionOf: (
     page: unknown,
     chain: readonly unknown[],
+    lookupMs: () => number,
   ) => Promise<readonly [number, number] | null>;
 }
 
