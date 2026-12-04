@@ -67,6 +67,7 @@ function handoffLine(file: string, passphrase: string): string {
       pfx: pfxOf(file),
       passphrase,
       origins: ORIGINS,
+      extraCaCertificates: [],
     },
   })}\n`;
 }
