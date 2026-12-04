@@ -58,11 +58,11 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 4: Run log feature (commit: `feat: add replay-run-log feature`)
 
-- [ ] 4.1 `domain/run-folder-name.ts`: UTC name, `-2`..`-9`, retention keeps newest 10. RED: 11 become 10; unknown entries untouched.
-- [ ] 4.2 `domain/redact-values.ts`: fill/prompt values of 4+ chars become `[redacted]`; triangulate 3-char value kept.
-- [ ] 4.3 `domain/{run-log,build-run-log}.ts`: v1 schema, step statuses, outcome, press-char omission through `describeStep`.
-- [ ] 4.4 `application/ports/run-log-store.ts`, `run-log-service.ts` (`reserveRun`, `recordRun`). RED: write failure becomes a warning; prune after write.
-- [ ] 4.5 `adapters/node-run-log-store.ts` + integration test: non-recursive mkdir, collision, atomic write, vanished recording not recreated.
+- [x] 4.1 `domain/run-folder-name.ts`: UTC name, `-2`..`-9`, retention keeps newest 10. RED: 11 become 10; unknown entries untouched.
+- [x] 4.2 `domain/redact-values.ts`: fill/prompt values of 4+ chars become `[redacted]`; triangulate 3-char value kept.
+- [x] 4.3 `domain/{run-log,build-run-log}.ts`: v1 schema, step statuses, outcome, press-char omission through `describeStep`.
+- [x] 4.4 `application/ports/run-log-store.ts`, `run-log-service.ts` (`reserveRun`, `recordRun`). RED: write failure becomes a warning; prune after write.
+- [x] 4.5 `adapters/node-run-log-store.ts` + integration test: non-recursive mkdir, collision, atomic write, vanished recording not recreated.
 
 ## Phase 5: Wiring and UI (commit: `feat: wire run log into replay, CLI and TUI`)
 

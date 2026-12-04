@@ -4,7 +4,7 @@ Mode: Strict TDD. Store: hybrid (openspec files plus Engram `sdd/replay-run-log/
 
 ## Status
 
-See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3.
+See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3, phase 4.
 
 ## Notes and reconciliations
 
@@ -31,6 +31,15 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 - Decoder charsets (design wins): vendor `[A-Za-z0-9 ]{1,32}`, support ID `[0-9A-Za-z.-]{1,64}`, failure text `[A-Za-z0-9_:. -]{1,64}`, method `[A-Z]{1,16}`, resource type `[a-z]{1,20}`.
 - Existing exact-environment assertions (replay-runner, launch-replay, create-app-services) now include `BROWSER_RECORDER_RUN_DIR: ''`, the "always set" contract.
 
+### Phase 4 (run-log feature)
+- The feature never imports another one: `RunLogInput` is plain data and composition maps a replay's progress onto it (phase 5). `recordRun` takes `FinishedRun` (the input without `startedAt` and `durationMs`); the service adds both from the folder's reservation instant and its clock.
+- `reserveRun` returns `null` instead of throwing (no runs directory, no free name, any fs error): a replay never depends on its log.
+- `selectRunsToRemove(names, justWritten)` keeps the just-written run and the newest nine others, so the run stays even if the clock went backwards.
+- Steps: one entry per recorded step, unstarted ones `not-run` (design interface); this refines the spec's "one entry per started step" (reconciled in 6.3).
+- Free text (error first line, warnings, stderr tail, recording name, step targets) goes through `cleanLogText`: URLs reduced, typed fill/select/prompt values of 4+ characters blanked, control characters replaced.
+- `collectTypedValues` also covers select-option values (the spec's privacy scenario names one).
+- `RunLogStore.removeFolder` refuses names that are not run folders; every method rejects a slug or name that is not one path segment.
+
 ## TDD Cycle Evidence
 
 | Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
@@ -51,6 +60,11 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | 3.1 | `tests/unit/replay/run-markers.test.ts`, `parse-progress-line.test.ts` | Unit | 34/34 | module missing | 37 pass | 4 marker kinds, 17 invalid payloads | clean |
 | 3.2 | `tests/unit/replay/run-observations.test.ts`, `replay-progress.test.ts` | Unit | 34/34 | module missing, 3 failed | 118 pass | cap exact and cap+1, per-list caps, first-wins | clean |
 | 3.3 | `tests/unit/replay/replay-runner.test.ts` | Unit | 33/33 | 7 failed | 121 pass, composition tests updated | empty, set, shell value ignored, launch env cannot override | clean |
+| 4.1 | `tests/unit/replay-run-log/run-folder-name.test.ts` | Unit | N/A (new) | module missing | 10 pass | 11 become 10, 14 become 10, foreign entries, just-written kept when oldest, suffix sort | clean |
+| 4.2 | `tests/unit/replay-run-log/redact-values.test.ts` | Unit | N/A (new) | module missing; empty fill collected `''` | 6 pass | 3 vs 4 chars, longest first, no match, empty fill/dismissed prompt | `filter` empties |
+| 4.3 | `tests/unit/replay-run-log/build-run-log.test.ts` | Unit | N/A (new) | module missing | 7 pass | passed/failed/cancelled statuses, press `p` vs `Enter`, secrets and URL tokens, caps, crash without message | `cleanLogText` extracted |
+| 4.4 | `tests/unit/replay-run-log/run-log-service.test.ts`, `tests/support/memory-run-log-store.ts` | Unit | N/A (new) | module missing | 11 pass | suffix, all taken, runs dir fails, folder fails, write fails (code/no code), prune order/foreign/other recording, prune failures | class split for the 40-line limit |
+| 4.5 | `tests/integration/replay-run-log/node-run-log-store.test.ts` | Integration (temp dir) | N/A (new) | module missing | 8 pass | collision, atomic rewrite, vanished recording, missing recording, foreign entries, bad segments | clean |
 
 ## Work Unit Evidence
 
@@ -59,3 +73,4 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | P1 | `pnpm vitest run tests/unit/shared tests/unit/script-generation tests/integration/script-generation` green | `scroll-runtime.test.ts` headless Patchright | revert the phase 1 commit |
 | P2 | same command, 407 passed | headless Patchright vs loopback `block-site`: F5 200, 403, 429, POST, wait-for-url, popup, no env var | revert the phase 2 commit |
 | P3 | `pnpm vitest run tests/unit/replay` 121 passed | N/A: pure parsing and folding | revert the phase 3 commit |
+| P4 | `pnpm vitest run tests/unit/replay-run-log tests/integration/replay-run-log` 42 passed | temp-dir store with the library's real `atomicWriteFile` | revert the phase 4 commit |

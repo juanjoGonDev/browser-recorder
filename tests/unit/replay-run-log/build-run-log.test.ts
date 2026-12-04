@@ -1,0 +1,269 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildRunLog } from '../../../src/replay-run-log/domain/build-run-log.ts';
+import type { RunLogInput } from '../../../src/replay-run-log/domain/run-log.ts';
+import type { Target } from '../../../src/shared/domain/locator.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+
+const SAVE: Target = {
+  locator: { kind: 'role', role: 'button', name: 'Save' },
+  nth: null,
+  framePath: [],
+  description: 'Save button',
+};
+const PASSWORD: Target = { ...SAVE, description: 'Password' };
+const BASE = { pageId: 'page1' } as const;
+const SECRET = 's3cret-Value';
+
+const EVENTS: RecordingEvent[] = [
+  {
+    ...BASE,
+    offsetMs: 0,
+    kind: 'goto',
+    url: 'https://shop.test/login?token=abc#frag',
+  },
+  {
+    ...BASE,
+    offsetMs: 400,
+    kind: 'fill',
+    target: PASSWORD,
+    value: SECRET,
+    isSensitive: true,
+  },
+  {
+    ...BASE,
+    offsetMs: 800,
+    kind: 'click',
+    target: SAVE,
+    button: 'left',
+    modifiers: [],
+  },
+  { ...BASE, offsetMs: 1200, kind: 'press', target: PASSWORD, key: 'p' },
+];
+
+function input(overrides: Partial<RunLogInput> = {}): RunLogInput {
+  return {
+    recording: {
+      slug: 'demo',
+      name: 'Demo',
+      browser: {
+        browserId: 'bundled',
+        profileMode: 'ephemeral',
+        sourceProfile: null,
+      },
+      events: EVENTS,
+    },
+    timing: 'recorded',
+    startedAt: new Date('2026-03-05T14:07:09.123Z'),
+    durationMs: 1500,
+    outcome: 'succeeded',
+    exitCode: 0,
+    errorMessage: null,
+    errorStepIndex: null,
+    steps: EVENTS.map((_, index) => ({
+      index,
+      status: 'done',
+      elapsedMs: index * 410,
+      driftMs: index * 10,
+    })),
+    block: null,
+    navigations: { entries: [], droppedCount: 0 },
+    requests: { entries: [], droppedCount: 0 },
+    evidence: [],
+    warnings: [],
+    stderrTail: [],
+    ...overrides,
+  };
+}
+
+describe('src/replay-run-log/domain/build-run-log.ts', () => {
+  it('describes a passing run: version, recording, browser, timing and steps', () => {
+    const log = buildRunLog(input());
+    expect(log).toMatchObject({
+      version: 1,
+      recording: { slug: 'demo', name: 'Demo' },
+      browser: { id: 'bundled', profileMode: 'ephemeral' },
+      timing: 'recorded',
+      startedAt: '2026-03-05T14:07:09.123Z',
+      durationMs: 1500,
+      outcome: 'succeeded',
+      exitCode: 0,
+      error: null,
+      block: null,
+    });
+    expect(log.steps).toHaveLength(4);
+    expect(log.steps[0]).toStrictEqual({
+      index: 0,
+      kind: 'goto',
+      target: 'https://shop.test/login',
+      status: 'passed',
+      startedAtMs: 0,
+      driftMs: 0,
+    });
+    expect(log.steps[2]).toMatchObject({
+      kind: 'click',
+      target: 'Save button',
+      startedAtMs: 820,
+      driftMs: 20,
+    });
+  });
+
+  it('marks the running step failed, earlier ones passed and later ones not run', () => {
+    const log = buildRunLog(
+      input({
+        outcome: 'failed',
+        exitCode: 1,
+        errorMessage: 'locator.click: not found\nCall log:\n  - waiting',
+        errorStepIndex: 2,
+        steps: [
+          { index: 0, status: 'done', elapsedMs: 1, driftMs: 1 },
+          { index: 1, status: 'done', elapsedMs: 400, driftMs: 0 },
+          { index: 2, status: 'running', elapsedMs: 800, driftMs: 0 },
+          { index: 3, status: 'pending', elapsedMs: null, driftMs: null },
+        ],
+      }),
+    );
+    expect(log.steps.map((step) => step.status)).toStrictEqual([
+      'passed',
+      'passed',
+      'failed',
+      'not-run',
+    ]);
+    expect(log.error).toStrictEqual({
+      step: 2,
+      message: 'locator.click: not found',
+    });
+    expect(log.steps[3]).toMatchObject({ startedAtMs: null, driftMs: null });
+  });
+
+  it('marks the running step interrupted when the run was cancelled', () => {
+    const log = buildRunLog(
+      input({
+        outcome: 'cancelled',
+        exitCode: null,
+        steps: [
+          { index: 0, status: 'running', elapsedMs: 1, driftMs: 1 },
+          { index: 1, status: 'pending', elapsedMs: null, driftMs: null },
+        ],
+      }),
+    );
+    expect(log.steps.map((step) => step.status)).toStrictEqual([
+      'interrupted',
+      'not-run',
+    ]);
+    expect(log.error).toBeNull();
+  });
+
+  it('names a single-character key press without the character and keeps Enter', () => {
+    const enter: RecordingEvent = {
+      ...BASE,
+      offsetMs: 1300,
+      kind: 'press',
+      target: PASSWORD,
+      key: 'Enter',
+    };
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [...EVENTS, enter] },
+        steps: [
+          ...input().steps,
+          { index: 4, status: 'done', elapsedMs: 1300, driftMs: 0 },
+        ],
+      }),
+    );
+    expect(log.steps[3]).toMatchObject({ kind: 'press', target: 'Password' });
+    expect(log.steps[4]).toMatchObject({
+      kind: 'press',
+      target: 'Enter in Password',
+    });
+  });
+
+  it('keeps no typed value, query token or password in any text', () => {
+    const log = buildRunLog(
+      input({
+        outcome: 'failed',
+        exitCode: 1,
+        errorMessage: `page.goto: net::ERR_FAILED at https://u:pw@shop.test/cart?token=abc#frag while typing ${SECRET}`,
+        errorStepIndex: 1,
+        warnings: [
+          `Skipped the hover: ${SECRET}`,
+          'see http://shop.test/a?k=v',
+        ],
+        stderrTail: [`error ${SECRET}`, 'x\u001b[31m'],
+      }),
+    );
+    const json = JSON.stringify(log);
+    expect(json).not.toContain(SECRET);
+    expect(json).not.toMatch(/token=abc|frag|u:pw|k=v/u);
+    expect(log.error?.message).toBe(
+      'page.goto: net::ERR_FAILED at https://shop.test/cart while typing [redacted]',
+    );
+    expect(log.warnings).toStrictEqual([
+      'Skipped the hover: [redacted]',
+      'see http://shop.test/a',
+    ]);
+    expect(log.stderrTail[1]).toBe('x·[31m');
+  });
+
+  it('copies the block, navigations, requests and evidence with their dropped counts', () => {
+    const block = {
+      step: 0,
+      tab: 1,
+      reason: 'signature',
+      status: 200,
+      vendor: 'F5',
+      supportId: '123',
+      url: 'https://shop.test/login',
+    } as const;
+    const navigation = {
+      step: 0,
+      tab: 1,
+      status: 200,
+      method: 'GET',
+      url: 'https://shop.test/',
+      atMs: 5,
+    };
+    const request = {
+      step: 0,
+      tab: 1,
+      status: 404,
+      failure: null,
+      resourceType: 'script',
+      method: 'GET',
+      url: 'https://shop.test/a.js',
+      atMs: 6,
+    };
+    const evidence = {
+      tab: 1,
+      screenshot: 'page-1.png',
+      html: 'page-1.html',
+      isHtmlTruncated: false,
+    };
+    const log = buildRunLog(
+      input({
+        block,
+        navigations: { entries: [navigation], droppedCount: 3 },
+        requests: { entries: [request], droppedCount: 7 },
+        evidence: [evidence],
+      }),
+    );
+    expect(log.block).toStrictEqual(block);
+    expect(log.navigations).toStrictEqual({
+      entries: [navigation],
+      droppedCount: 3,
+    });
+    expect(log.requests).toStrictEqual({ entries: [request], droppedCount: 7 });
+    expect(log.evidence).toStrictEqual([evidence]);
+  });
+
+  it('reports a crash without a message with a plain sentence', () => {
+    const log = buildRunLog(
+      input({ outcome: 'failed', exitCode: null, errorMessage: null }),
+    );
+    expect(log.error).toStrictEqual({
+      step: null,
+      message: 'The replay failed.',
+    });
+    expect(log.exitCode).toBeNull();
+  });
+});
