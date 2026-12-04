@@ -30,8 +30,8 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
   const redirectTo = (location: string) => (response: http.ServerResponse) => {
     response.writeHead(302, { location }).end();
   };
-  const handlers: Readonly<
-    Partial<Record<string, (response: http.ServerResponse) => void>>
+  const handlerTable: Readonly<
+    Record<string, (response: http.ServerResponse) => void>
   > = {
     '/der': (response) => {
       response.setHeader('set-cookie', 'session=1');
@@ -72,6 +72,8 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
       });
     },
   };
+  // A Map, so a request path can only select one of these handlers.
+  const handlers = new Map(Object.entries(handlerTable));
 
   function route(request: http.IncomingMessage, response: http.ServerResponse) {
     const path = request.url ?? '/';
@@ -85,7 +87,7 @@ describe('src/server-trust/adapters/node-http-issuer-fetcher.ts', () => {
       return;
     }
     // '/hang' and anything else never answers.
-    handlers[path]?.(response);
+    handlers.get(path)?.(response);
   }
 
   beforeAll(async () => {

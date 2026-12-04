@@ -53,7 +53,11 @@ function run(body: string, stdin?: string, shouldCloseStdin = true) {
 
 const READ = 'const certificates = await readClientCertificates();';
 
-/** The prelude over a `tls` object that wraps the real module with overrides. */
+/**
+ * The prelude over a `tls` object that wraps the real module with overrides.
+ * The intermediate reaches the child as `process.env.SYSTEM_PEM`, as data,
+ * never spliced into the code.
+ */
 function runWithTls(overrides: string, body: string, stdin: string) {
   return runNodeModule(
     `import realTls from 'node:tls';
@@ -61,7 +65,7 @@ const tls = { ...realTls, ${overrides} };
 ${certificatePrelude}
 ${body}
 `,
-    { stdin, shouldCloseStdin: true },
+    { stdin, shouldCloseStdin: true, env: { SYSTEM_PEM: INTERMEDIATE_PEM } },
   );
 }
 
@@ -140,7 +144,7 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
 
   it('keeps the system roots in the default list even without extras', async () => {
     const result = await runWithTls(
-      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind)`,
+      `getCACertificates: (kind) => kind === 'system' ? [process.env.SYSTEM_PEM] : realTls.getCACertificates(kind)`,
       `${READ}
       ${PRINT_DEFAULT_FINGERPRINTS}`,
       handoff(),
@@ -183,10 +187,10 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
 
   it('passes a certificate that is also in the system store once', async () => {
     const result = await runWithTls(
-      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind),
+      `getCACertificates: (kind) => kind === 'system' ? [process.env.SYSTEM_PEM] : realTls.getCACertificates(kind),
       setDefaultCACertificates: (list) => { globalThis.passed = list; }`,
       `${READ}
-      console.log(globalThis.passed.filter((pem) => pem === ${JSON.stringify(INTERMEDIATE_PEM)}).length);`,
+      console.log(globalThis.passed.filter((pem) => pem === process.env.SYSTEM_PEM).length);`,
       handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
     );
     expect(result.stdout.trim()).toBe('1');
@@ -194,10 +198,10 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
 
   it('calls setDefaultCACertificates once, with the default and system certificates for an empty list', async () => {
     const result = await runWithTls(
-      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind),
+      `getCACertificates: (kind) => kind === 'system' ? [process.env.SYSTEM_PEM] : realTls.getCACertificates(kind),
       setDefaultCACertificates: (list) => { (globalThis.calls ??= []).push(list); }`,
       `${READ}
-      console.log(JSON.stringify([globalThis.calls.length, globalThis.calls[0].includes(${JSON.stringify(INTERMEDIATE_PEM)}), globalThis.calls[0].length]));`,
+      console.log(JSON.stringify([globalThis.calls.length, globalThis.calls[0].includes(process.env.SYSTEM_PEM), globalThis.calls[0].length]));`,
       handoff({ extraCaCertificates: [] }),
     );
     const [calls, hasSystem, size] = JSON.parse(result.stdout.trim()) as [
