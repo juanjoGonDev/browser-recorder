@@ -15,13 +15,35 @@ function typedBy(event: RecordingEvent): readonly string[] {
   return [];
 }
 
+/** Total: a lone surrogate has no percent form, so it has no variant. */
+function encodeComponent(line: string): string {
+  try {
+    return encodeURIComponent(line);
+  } catch {
+    return '';
+  }
+}
+
+/** The way a browser writes the text into a URL path: a space is `%20`, `+` and `@` stay. */
+function encodePath(line: string): string {
+  const url = new URL('http://host/');
+  url.pathname = line;
+  return url.pathname.slice(1);
+}
+
 /**
  * Free text is matched one line at a time, so each line of a multi-line value
  * is a secret of its own, and a URL may carry the percent-encoded form.
  */
 function variantsOf(value: string): readonly string[] {
   const lines = value.split(LINE_BREAK);
-  return [...new Set([value, ...lines, ...lines.map(encodeURIComponent)])];
+  const encoded = lines.flatMap((line) => [
+    encodeComponent(line),
+    encodePath(line),
+  ]);
+  return [...new Set([value, ...lines, ...encoded])].filter(
+    (variant) => variant !== '',
+  );
 }
 
 /** The values a recording types: what must never appear in a log. */

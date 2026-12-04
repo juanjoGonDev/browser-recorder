@@ -303,6 +303,43 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
     expect(log.block?.url).toBe('https://shop.test/search/[redacted]');
   });
 
+  it('keeps the origin and path of a URL whose host label equals a typed value', () => {
+    const word: RecordingEvent = {
+      ...BASE,
+      offsetMs: 1300,
+      kind: 'fill',
+      target: PASSWORD,
+      value: 'mail',
+      isSensitive: false,
+    };
+    const entry = {
+      step: 0,
+      tab: 1,
+      status: 404,
+      failure: null,
+      resourceType: 'xhr',
+      method: 'GET',
+      url: 'https://mail.example.test/inbox',
+      atMs: 2,
+    };
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [...EVENTS, word] },
+        navigations: {
+          entries: [{ ...entry, url: entry.url }],
+          droppedCount: 0,
+        },
+        requests: { entries: [entry], droppedCount: 0 },
+      }),
+    );
+    expect(log.navigations.entries[0]?.url).toBe(
+      'https://[redacted].example.test/inbox',
+    );
+    expect(log.requests.entries[0]?.url).toBe(
+      'https://[redacted].example.test/inbox',
+    );
+  });
+
   it('copies the block, navigations, requests and evidence with their dropped counts', () => {
     const block = {
       step: 0,

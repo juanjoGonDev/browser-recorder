@@ -1,9 +1,9 @@
 # Tasks
 
-- [ ] 1. C2-1: reduce URLs in free text before blanking typed values (RED: typed `https://site.test`, typed `https`, pass-1 cases).
-- [ ] 2. C2-2: `recordRun` builds its log inside the `try`, encodes lone surrogates safely, warns instead of swallowing, always prunes.
-- [ ] 3. C2-4: blank the browser path encoding of typed values (`C++ tutorial`, `john doe@x.com`).
-- [ ] 4. C2-5: a typed value equal to a host label keeps the URL (`https://[redacted].example.test/inbox`).
+- [x] 1. C2-1: reduce URLs in free text before blanking typed values (RED: typed `https://site.test`, typed `https`, pass-1 cases).
+- [x] 2. C2-2: `recordRun` builds its log inside the `try`, encodes lone surrogates safely, warns instead of swallowing, always prunes.
+- [x] 3. C2-4: blank the browser path encoding of typed values (`C++ tutorial`, `john doe@x.com`).
+- [x] 4. C2-5: a typed value equal to a host label keeps the URL (`https://[redacted].example.test/inbox`).
 - [ ] 5. C2-7: drop `DEBUG` and `DEBUG_FILE` from the restart env case-insensitively.
 - [ ] 6. C2-6: one pure helper gates `--openssl-legacy-provider` on OpenSSL 3 for the inspector and certificate replays.
 - [ ] 7. C2-3: SIGTERM, outside SIGINT and a TUI crash cancel the live replay and wait for its log within the save deadline.

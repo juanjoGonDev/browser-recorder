@@ -78,19 +78,28 @@ class DefaultRunLogService implements RunLogService {
   }
 
   async recordRun(folder: RunFolder, run: FinishedRun): Promise<RecordedRun> {
-    const log = buildRunLog({
-      ...run,
-      startedAt: folder.startedAt,
-      durationMs: this.now().getTime() - folder.startedAt.getTime(),
-    });
+    const warning = await this.write(folder, run);
+    // Pruning also runs after a failure: evidence must never pile up unbounded.
+    await this.prune(folder);
+    return { warning };
+  }
+
+  private async write(
+    folder: RunFolder,
+    run: FinishedRun,
+  ): Promise<string | null> {
     try {
+      const log = buildRunLog({
+        ...run,
+        startedAt: folder.startedAt,
+        durationMs: this.now().getTime() - folder.startedAt.getTime(),
+      });
       const json = `${JSON.stringify(log, null, 2)}\n`;
       await this.store.writeRunJson(folder.slug, folder.name, json);
+      return null;
     } catch (error) {
-      return { warning: `${SAVE_FAILED}${failureWord(error)}.` };
+      return `${SAVE_FAILED}${failureWord(error)}.`;
     }
-    await this.prune(folder);
-    return { warning: null };
   }
 
   private async claim(slug: string, startedAt: Date): Promise<string | null> {

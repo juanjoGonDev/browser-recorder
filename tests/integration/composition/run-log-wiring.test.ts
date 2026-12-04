@@ -292,6 +292,28 @@ describe('src/composition/run-log-wiring.ts through launchReplay', () => {
     expect(existsSync(path.join(root, 'demo'))).toBe(false);
   });
 
+  it('adds the save warning when the run log service itself rejects', async () => {
+    const { deps, spawner } = setup();
+    const failing = {
+      reserveRun: deps.replay.runLog?.reserveRun.bind(deps.replay.runLog),
+      discardRun: () => Promise.resolve(),
+      recordRun: () => Promise.reject(new Error('boom')),
+    };
+    const launched = await launchReplay(
+      {
+        ...deps,
+        replay: { ...deps.replay, runLog: failing as never },
+      },
+      'demo',
+      OPTIONS,
+    );
+    spawner.children[0].exit(0);
+    const progress = await launched.live.finished;
+    expect(progress.warnings).toStrictEqual([
+      'The run log could not be saved.',
+    ]);
+  });
+
   it('launches without a folder when the recording folder is gone and says so', async () => {
     const { deps, spawner } = setup();
     rmSync(path.join(root, 'demo'), { recursive: true });

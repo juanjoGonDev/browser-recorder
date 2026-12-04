@@ -16,6 +16,7 @@ export interface RunLogContext {
   readonly timing: ReplayTiming;
 }
 
+const SAVE_FAILED_WARNING = 'The run log could not be saved.';
 const NOT_LOGGED_WARNING =
   'This run will not be logged: its folder could not be created.';
 
@@ -76,7 +77,11 @@ async function writeLog(
     if (warning === null) return progress;
     return { ...progress, warnings: [...progress.warnings, warning] };
   } catch {
-    return progress;
+    // The service never throws; a rejection still must not go unnoticed.
+    return {
+      ...progress,
+      warnings: [...progress.warnings, SAVE_FAILED_WARNING],
+    };
   }
 }
 
