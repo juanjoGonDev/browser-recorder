@@ -208,7 +208,7 @@ The main menu MUST offer a "Certificates" entry, placed between "Library" and "Q
 
 ### Requirement: Import certificate flow
 
-Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected.
+Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected. Errors raised by a cancelled step MUST NOT outlive it, and the error line MUST stay visible at the minimum supported terminal size.
 
 #### Scenario: Masked password
 - GIVEN the password field is focused and `hunter2` is typed
@@ -274,6 +274,18 @@ Import MUST be two steps (the TUI modes are `import-source` and `import-label`).
 - GIVEN step 2 is open
 - WHEN Esc is pressed
 - THEN the list is shown, nothing was stored and the inspection result is discarded
+
+#### Scenario: Esc clears the error
+
+- GIVEN a failed import step or a refused certificate picker save
+- WHEN the user presses Esc
+- THEN the screen MUST show no error
+
+#### Scenario: Error visible on a short terminal
+
+- GIVEN the import form at the minimum supported size with an error
+- WHEN the frame renders
+- THEN the error text MUST be present in the frame
 
 ### Requirement: Rename and delete certificate UX
 
@@ -585,3 +597,33 @@ When a replay is blocked, the TUI MUST show a visible message naming the step, t
 - GIVEN a block at `https://a.test/p?token=abc` after a secret fill
 - WHEN the frame renders
 - THEN the frame contains neither `token=abc` nor the fill value
+
+### Requirement: Certificate picker
+
+Focus MUST skip the origins field while "No certificate" is chosen, in the
+library picker as in the new recording form. A late certificate load MUST keep
+the user's choice. A long label MUST be truncated before the status and the
+position are.
+
+#### Scenario: Tab with no certificate
+
+- GIVEN the library picker on "No certificate"
+- WHEN the user presses Tab
+- THEN focus MUST stay on the certificate field
+
+#### Scenario: Late load keeps the choice
+
+- GIVEN the user chose a certificate in the new recording form
+- WHEN a second certificate list arrives
+- THEN the chosen certificate MUST remain chosen
+
+### Requirement: Narrow layouts
+
+Library rows MUST keep recording names readable between 40 and 56 columns, and
+the Certificates list MUST keep the ` (2)` suffix of duplicate labels at 80x24.
+
+#### Scenario: Narrow library
+
+- GIVEN a recording with a certificate at 50 columns
+- WHEN the library renders
+- THEN the recording name MUST be readable
