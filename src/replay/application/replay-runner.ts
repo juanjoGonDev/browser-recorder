@@ -35,6 +35,8 @@ export interface StartReplayDeps {
   readonly cancelGraceMs: number;
   /** The parent's environment; only the test seed is read from it. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** Node options for a certificate replay; the legacy provider flag when absent. */
+  readonly legacyProviderArgs?: readonly string[];
 }
 
 export interface StartReplayRequest {
@@ -81,10 +83,13 @@ function spawnEnvironment(
 }
 
 /** The flag is needed only for an assigned recording; others spawn as before. */
-function spawnArguments(request: StartReplayRequest): string[] {
-  return request.certificate === undefined
-    ? [request.scriptPath]
-    : [OPENSSL_LEGACY_PROVIDER_FLAG, request.scriptPath];
+function spawnArguments(
+  deps: StartReplayDeps,
+  request: StartReplayRequest,
+): string[] {
+  if (request.certificate === undefined) return [request.scriptPath];
+  const nodeArgs = deps.legacyProviderArgs ?? [OPENSSL_LEGACY_PROVIDER_FLAG];
+  return [...nodeArgs, request.scriptPath];
 }
 
 function failedBeforeStart(
@@ -123,7 +128,7 @@ export function startReplay(
   try {
     child = deps.spawner.spawn({
       command: deps.nodePath,
-      args: spawnArguments(request),
+      args: spawnArguments(deps, request),
       cwd: request.cwd,
       env: spawnEnvironment(deps, request),
     });

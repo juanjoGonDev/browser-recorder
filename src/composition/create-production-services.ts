@@ -32,6 +32,7 @@ import {
 } from './certificate-vault-wiring.ts';
 import { createClientCertificateSource } from './client-certificate-launch.ts';
 import { createServerTrust, type ServerTrust } from './server-trust-wiring.ts';
+import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts';
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
 import { createReplayCommandServices } from './create-replay-command-services.ts';
@@ -140,6 +141,7 @@ function createReplayDeps(
     cwd: paths.packageRoot,
     scriptPathOf: (slug) => repository.scriptPath(slug),
     parentEnv: process.env,
+    legacyProviderArgs: legacyProviderArgs(process.versions.openssl),
     runLog: createRunLogService({
       store: createNodeRunLogStore({
         runsPathOf: (slug) => repository.runsPath(slug),

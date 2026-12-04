@@ -1,6 +1,7 @@
 import { constants } from 'node:os';
 
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../shared/domain/client-certificate.ts';
+import { hasOpenSslProviders } from '../shared/domain/openssl-legacy-provider.ts';
 
 /** Set in the child so a relaunched process never relaunches again. */
 export const LEGACY_PROVIDER_GUARD = 'BROWSER_RECORDER_LEGACY_PROVIDER';
@@ -10,6 +11,11 @@ const EXIT_FAILURE = 1;
 const SIGNAL_EXIT_BASE = 128;
 /** Debug logging prints launch options, so the child never inherits it. */
 const DROPPED_ENV_KEYS: ReadonlySet<string> = new Set(['DEBUG', 'DEBUG_FILE']);
+
+/** Windows names are case-insensitive, so `debug` must go as well. */
+function isDroppedKey(name: string): boolean {
+  return DROPPED_ENV_KEYS.has(name.toUpperCase());
+}
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -36,14 +42,6 @@ function hasFlagInNodeOptions(nodeOptions: string | undefined): boolean {
     .includes(OPENSSL_LEGACY_PROVIDER_FLAG);
 }
 
-const FIRST_OPENSSL_WITH_PROVIDERS = 3;
-
-/** Node registers the flag only on OpenSSL 3; older builds exit with "bad option". */
-function hasOpenSslProviders(openssl: string | undefined): boolean {
-  const major = Number.parseInt(openssl ?? '', 10);
-  return major >= FIRST_OPENSSL_WITH_PROVIDERS;
-}
-
 /** False when the flag is already active, unsupported, or we are the child. */
 export function shouldRelaunchForLegacyProvider(
   context: RelaunchContext,
@@ -57,7 +55,7 @@ export function shouldRelaunchForLegacyProvider(
 function childEnv(env: Env): Readonly<Record<string, string>> {
   const kept = Object.entries(env).filter(
     (entry): entry is [string, string] =>
-      entry[1] !== undefined && !DROPPED_ENV_KEYS.has(entry[0]),
+      entry[1] !== undefined && !isDroppedKey(entry[0]),
   );
   return { ...Object.fromEntries(kept), [LEGACY_PROVIDER_GUARD]: GUARD_ON };
 }

@@ -20,6 +20,7 @@ import {
 } from '../certificate-vault/application/certificate-vault.ts';
 import type { MasterKeyStore } from '../certificate-vault/application/ports/master-key-store.ts';
 import type { TlsLoadCheck } from '../certificate-vault/application/ports/tls-load-check.ts';
+import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -56,6 +57,10 @@ export interface CertificateWiringOptions {
   readonly environment: Environment;
   /** Replaces the OS keystore, so tests never touch the real one. */
   readonly keyStore?: MasterKeyStore;
+  /** Replaces the command runner, so tests spawn nothing. */
+  readonly runner?: CommandRunner;
+  /** `process.versions.openssl`: decides whether the inspector gets the flag. */
+  readonly openssl?: string;
 }
 
 /** What the services need to use the vault; built once and shared. */
@@ -74,7 +79,7 @@ export function createCertificateWiring(
 ): CertificateWiring {
   const { platform, environment } = options;
   const vaultFolder = path.join(options.appDataRoot, VAULT_FOLDER_NAME);
-  const runner = createCommandRunner();
+  const runner = options.runner ?? createCommandRunner();
   const keys =
     options.keyStore ??
     createKeyStoreFor({ platform, runner, environment, vaultFolder });
@@ -86,6 +91,7 @@ export function createCertificateWiring(
       runner,
       execPath: process.execPath,
       environment,
+      nodeArgs: legacyProviderArgs(options.openssl ?? process.versions.openssl),
     }),
     reader: createNodeCertificateFileReader(),
     now: () => new Date(),
