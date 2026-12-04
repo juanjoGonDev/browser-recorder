@@ -208,7 +208,7 @@ The main menu MUST offer a "Certificates" entry, placed between "Library" and "Q
 
 ### Requirement: Import certificate flow
 
-Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected. Errors raised by a cancelled step MUST NOT outlive it, and the error line MUST stay visible at the minimum supported terminal size.
+Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected. Errors raised by a cancelled step MUST NOT outlive it, and the error line, with its recovery instruction, MUST stay fully visible at the minimum supported terminal size (40x10), wrapped over as many rows as it needs; blank spacer lines are dropped before an error line is.
 
 #### Scenario: Masked password
 - GIVEN the password field is focused and `hunter2` is typed
@@ -286,6 +286,12 @@ Import MUST be two steps (the TUI modes are `import-source` and `import-label`).
 - GIVEN the import form at the minimum supported size with an error
 - WHEN the frame renders
 - THEN the error text MUST be present in the frame
+
+#### Scenario: Wrapped error visible at 40x10
+
+- GIVEN the import form at 40x10 with an error that wraps to several lines
+- WHEN the frame renders
+- THEN every line of the error MUST be present in the frame
 
 ### Requirement: Rename and delete certificate UX
 
@@ -610,10 +616,7 @@ When a replay is blocked, the TUI MUST show a visible message naming the step, t
 
 ### Requirement: Certificate picker
 
-Focus MUST skip the origins field while "No certificate" is chosen, in the
-library picker as in the new recording form. A late certificate load MUST keep
-the user's choice. A long label MUST be truncated before the status and the
-position are.
+Focus MUST skip the origins field while "No certificate" is chosen, in the library picker as in the new recording form. A late certificate load MUST keep the user's choice. At the minimum supported size the new recording form and the library picker MUST show both the focused field and the error. A long label MUST be truncated before the status and the position are, but MUST keep a minimum readable width: the status is shortened before the label disappears.
 
 #### Scenario: Tab with no certificate
 
@@ -626,6 +629,24 @@ position are.
 - GIVEN the user chose a certificate in the new recording form
 - WHEN a second certificate list arrives
 - THEN the chosen certificate MUST remain chosen
+
+#### Scenario: Expiring certificate at 50 columns
+
+- GIVEN a certificate that expires soon is chosen at 50 columns
+- WHEN the picker renders
+- THEN the start of its label MUST be present
+
+#### Scenario: New recording error at the minimum size
+
+- GIVEN the new recording form at 40x10 with a certificate chosen and an error
+- WHEN the frame renders
+- THEN the focused field and the whole error MUST be present
+
+#### Scenario: Longest certificate error at the minimum size
+
+- GIVEN the new recording form at 40x10 with a certificate chosen and the DEBUG refusal, the longest error the recording start can show with a focused text field
+- WHEN the frame renders
+- THEN the focused field and every word of the refusal, including `Unset DEBUG and start browser-recorder again.`, MUST be present
 
 ### Requirement: Narrow layouts
 
