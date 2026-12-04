@@ -52,9 +52,9 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 3: Parent protocol (commit: `feat: parse run markers into replay progress`)
 
-- [ ] 3.1 `replay/domain/run-markers.ts`; edit `parse-progress-line.ts`. RED: valid markers decode; invalid JSON, URL over 2048, bad evidence name become `log`.
-- [ ] 3.2 `run-observations.ts`; edit `replay-progress.ts`. RED: first-wins `block` and `errorMessage`; caps 200 navigations, 100 requests, dropped counts; triangulate at cap plus one.
-- [ ] 3.3 `replay-runner.ts`: `runDirectory` becomes `BROWSER_RECORDER_RUN_DIR` after `launchEnv`, empty when absent. RED: always set, shell value never inherited.
+- [x] 3.1 `replay/domain/run-markers.ts`; edit `parse-progress-line.ts`. RED: valid markers decode; invalid JSON, URL over 2048, bad evidence name become `log`.
+- [x] 3.2 `run-observations.ts`; edit `replay-progress.ts`. RED: first-wins `block` and `errorMessage`; caps 200 navigations, 100 requests, dropped counts; triangulate at cap plus one.
+- [x] 3.3 `replay-runner.ts`: `runDirectory` becomes `BROWSER_RECORDER_RUN_DIR` after `launchEnv`, empty when absent. RED: always set, shell value never inherited.
 
 ## Phase 4: Run log feature (commit: `feat: add replay-run-log feature`)
 

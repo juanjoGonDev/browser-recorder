@@ -85,6 +85,7 @@ describe('src/composition/launch-replay.ts', () => {
           '/fixture/app-data/profiles/brave/managed',
         BROWSER_RECORDER_BROWSER_ARGS: '[]',
         BROWSER_RECORDER_REAL_KEYCHAIN: '',
+        BROWSER_RECORDER_RUN_DIR: '',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
       },

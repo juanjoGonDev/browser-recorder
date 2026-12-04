@@ -47,16 +47,20 @@ export interface StartReplayRequest {
   readonly stepOffsetsMs: readonly number[];
   /** Decrypted certificate of an assigned recording; written to stdin only. */
   readonly certificate?: ClientCertificateHandoff;
+  /** The folder this run owns for its evidence; absent when it has none. */
+  readonly runDirectory?: string;
 }
 
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
+const RUN_DIR_ENV = 'BROWSER_RECORDER_RUN_DIR';
 const ABORT_LINE = 'abort\n';
 // Debug logging of the engine would print the certificate and its password.
 const DEBUG_OFF_ENV = { DEBUG: '', DEBUG_FILE: '' };
 
 /**
- * Timing and the headless flag come last so the launch environment cannot
- * undo them.
+ * The run folder, timing and the headless flag come after the launch
+ * environment so it cannot undo them. The folder variable is always set, empty
+ * without a folder, so a value in the user's shell never reaches the script.
  */
 function spawnEnvironment(
   deps: StartReplayDeps,
@@ -64,6 +68,7 @@ function spawnEnvironment(
 ): Record<string, string> {
   return {
     ...request.launchEnv,
+    [RUN_DIR_ENV]: request.runDirectory ?? '',
     ...timingEnvironment(
       request.timing ?? RECORDED_TIMING,
       deps.parentEnv ?? {},

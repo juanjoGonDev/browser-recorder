@@ -13,6 +13,7 @@ const GRACE_MS = 3000;
 const RECORDED_ENV = {
   BROWSER_RECORDER_TIMING: 'recorded',
   BROWSER_RECORDER_HUMAN_DELAY: '',
+  BROWSER_RECORDER_RUN_DIR: '',
 };
 
 interface FakeProcess extends SpawnedProcess {
@@ -232,6 +233,7 @@ describe('startReplay', () => {
     );
 
     expect(requests[0]?.env).toEqual({
+      BROWSER_RECORDER_RUN_DIR: '',
       BROWSER_RECORDER_TIMING: 'human',
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
     });
@@ -412,5 +414,55 @@ describe('startReplay', () => {
     await run.cancel();
 
     expect(child.stdinWrites).toEqual([]);
+  });
+
+  describe('run directory', () => {
+    function spawnEnv(
+      overrides: Partial<Parameters<typeof startReplay>[1]>,
+      parentEnv: Record<string, string> = {},
+    ): SpawnRequest['env'] | undefined {
+      const requests: SpawnRequest[] = [];
+      const spawner: ProcessSpawner = {
+        spawn: (request) => {
+          requests.push(request);
+          return fakeProcess();
+        },
+      };
+      startReplay(
+        { spawner, nodePath: 'node', cancelGraceMs: GRACE_MS, parentEnv },
+        {
+          scriptPath: 's',
+          cwd: 'c',
+          isHeadless: false,
+          launchEnv: {},
+          stepOffsetsMs: [],
+          ...overrides,
+        },
+      );
+      return requests[0]?.env;
+    }
+
+    it('hands the run folder to the script', () => {
+      const env = spawnEnv({ runDirectory: '/repo/recordings/a/runs/2026' });
+      expect(env?.['BROWSER_RECORDER_RUN_DIR']).toBe(
+        '/repo/recordings/a/runs/2026',
+      );
+    });
+
+    it('sets the variable empty when there is no folder', () => {
+      const env = spawnEnv({});
+      expect(env).toHaveProperty('BROWSER_RECORDER_RUN_DIR', '');
+    });
+
+    it('never takes the value from the shell or from the launch environment', () => {
+      const shell = { BROWSER_RECORDER_RUN_DIR: '/from/the/shell' };
+      expect(spawnEnv({}, shell)?.['BROWSER_RECORDER_RUN_DIR']).toBe('');
+      const launchEnv = { BROWSER_RECORDER_RUN_DIR: '/from/the/browser' };
+      expect(
+        spawnEnv({ launchEnv, runDirectory: '/real' }, shell)?.[
+          'BROWSER_RECORDER_RUN_DIR'
+        ],
+      ).toBe('/real');
+    });
   });
 });

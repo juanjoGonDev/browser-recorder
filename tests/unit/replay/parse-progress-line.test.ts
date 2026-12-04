@@ -93,3 +93,46 @@ describe('parseProgressLine', () => {
     });
   });
 });
+
+describe('parseProgressLine run markers', () => {
+  it('parses a navigation marker into a navigation message', () => {
+    expect(
+      parseProgressLine(
+        '::nav {"step":1,"tab":1,"status":200,"method":"GET","url":"https://h.test/a?x=1","ms":5}',
+      ),
+    ).toEqual({
+      kind: 'navigation',
+      step: 1,
+      tab: 1,
+      status: 200,
+      method: 'GET',
+      url: 'https://h.test/a',
+      atMs: 5,
+    });
+  });
+
+  it('parses block and evidence markers', () => {
+    expect(
+      parseProgressLine(
+        '::block {"step":1,"tab":1,"reason":"status","status":403,"vendor":null,"supportId":null,"url":"https://h.test/","ms":5}',
+      ),
+    ).toMatchObject({ kind: 'block', status: 403 });
+    expect(
+      parseProgressLine(
+        '::evidence {"tab":1,"screenshot":"page-1.png","html":null,"isHtmlTruncated":false}',
+      ),
+    ).toMatchObject({ kind: 'evidence', screenshot: 'page-1.png' });
+  });
+
+  it('turns an invalid marker payload into a log line', () => {
+    expect(parseProgressLine('::nav {not json')).toEqual({
+      kind: 'log',
+      text: '::nav {not json',
+    });
+    expect(
+      parseProgressLine(
+        '::evidence {"tab":1,"screenshot":"../x.png","html":null,"isHtmlTruncated":false}',
+      ).kind,
+    ).toBe('log');
+  });
+});
