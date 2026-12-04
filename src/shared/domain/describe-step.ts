@@ -1,5 +1,6 @@
 import type { Target } from './locator.ts';
 import type { RecordingEvent, RecordingEventKind } from './recording-event.ts';
+import { reduceUrl } from './reduce-url.ts';
 import { sanitize } from './terminal-text.ts';
 
 export interface StepDescription {
@@ -15,18 +16,14 @@ type Describers = {
 
 const FIRST_PAGE = 'page1';
 
-/** Query, fragment and credentials often carry tokens: only where it points. */
+/**
+ * Where a URL points and nothing it carries: origin and path for web URLs, the
+ * scheme alone for data, file and blob. Text that is not a URL keeps what
+ * precedes its query so a stray address stays readable.
+ */
 function placeOf(url: string): string {
-  try {
-    const parsed = new URL(url);
-    parsed.username = '';
-    parsed.password = '';
-    parsed.search = '';
-    parsed.hash = '';
-    return parsed.toString();
-  } catch {
-    return url.split(/[?#]/u)[0] ?? '';
-  }
+  if (!URL.canParse(url)) return url.split(/[?#]/u)[0] ?? '';
+  return reduceUrl(url);
 }
 
 function targetText(target: Target): string {
