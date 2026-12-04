@@ -88,7 +88,17 @@ lands first: it keeps that change's `recording-launch.ts` shape (`Start`,
 | `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `AGENTS.md` | Modify | Node version (README, CONTRIBUTING); rewrite "Which authorities are trusted" (OS store plus AIA while a certificate is used) and README's `NODE_EXTRA_CA_CERTS` sentence under the assigned-script note (needed only for an authority in neither list); a threat row for AIA fetches; `server-trust` in the feature list |
 | `tests/fixtures/certificates/{aia-root.pem,aia-intermediate.cer,aia-impostor.cer,aia-leaf.cer,aia-server.p12}`, `README.md`; `.gitattributes` | Create/Modify | The AIA set and its regeneration commands (36500 days, leaf SAN `localhost` and `127.0.0.1`, leaf-only `aia-server.p12`); `*.cer binary` |
 | `tests/support/{aia-server,fake-server-trust}.ts`; `tests/support/app-services-rig.ts`, existing `createClientCertificateSource` and `prepareRecordingCertificate` call sites in tests; every test that builds a `ClientCertificateHandoff` literal | Create/Modify | The AIA HTTP server (`AIA_PORT=29391`); a fake that records calls; the new deps; `extraCaCertificates: []` |
+| `tests/support/{tls-endpoint,fake-certificates}.ts`; `tests/unit/repository/certificate-fixtures.test.ts`; `tests/integration/composition/production-replay-server-trust.test.ts`; `tests/unit/composition/recording-launch-server-trust.test.ts` | Create | Added during apply: a port-0 TLS server for the probe tests, name-based fake certificates for the walk, the fixtures check, and the composition tests that exercise the CLI path and the recording order without the network |
 | `tests/unit/environment-setup/assert-supported-node.test.ts`, `tests/unit/repository/{community-files,workflows}.test.ts`, `tests/unit/composition/{run-tui-app,dispatch-entry,run-cli-app}.test.ts` | Modify | Pins move to 22.19.0 (22.18.x is refused); `workflows` also asserts the publish `validate` job at 22.19.0 and keeps the `publish` job at 22.14.0; the composition tests pass `22.13.0` as a supported version today and must use 22.19.0 |
+
+## Reconciliation notes (from apply)
+
+- `createServerTrust(adapters?)` takes optional adapter overrides, and `completeQuietly(complete, origins)` is exported from `server-trust-wiring.ts`; both `prepare` and `prepareRecordingCertificate` use it so a throwing or rejecting `completeChains` is the same silent `[]`.
+- `ProductionOptions.serverTrust` replaces the whole `ServerTrust` for tests (like `launcher`, `keyStore` and `spawner`). Decision 15 still holds: there is no `trustStore` seam.
+- `trustExtraCertificates` and the recording path apply `default + system + extra` even when `extra` is empty, as the spec requires (the system roots must count); the tasks text that said "empty extra makes no call" was wrong.
+- The TLS 1.2 probe reads the chain synchronously in the `error` listener. On Node 22.23.1 the handle is still readable one tick later, so no test can tell a deferred read from a synchronous one; the synchronous read stays as the documented contract.
+- Patchright answers a failed server chain check with a 503 page, so a replay still ends as succeeded. The e2e therefore observes the client certificate reaching the server (`accepted`), not the replay status.
+- `ChainCompletionDeps.store` is `Pick<TrustStore, 'defaults' | 'system'>`; `ServerTrustAdapters.store` is the full `TrustStore` because the recording path also replaces the list.
 
 ## Interfaces / Contracts
 

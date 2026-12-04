@@ -61,4 +61,4 @@ For a recording with a certificate assignment, the replay MUST run the server tr
 #### Scenario: Missing intermediate fixed end to end
 - GIVEN a TLS server that requires a client certificate, omits its intermediate and serves it through AIA on a local port, and a recording assigned to it
 - WHEN replayed headless
-- THEN the replay succeeds without a TLS verification error
+- THEN the server accepts the client certificate, because the chain check passed; with the completion stubbed to nothing the server accepts no certificate (Patchright answers a failed chain check with a 503 page, so the replay itself still ends as succeeded)
