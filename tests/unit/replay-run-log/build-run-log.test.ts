@@ -205,6 +205,104 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
     expect(log.stderrTail[1]).toBe('x·[31m');
   });
 
+  it('blanks every line of a multi-line typed value in a single-line text', () => {
+    const textarea: RecordingEvent = {
+      ...BASE,
+      offsetMs: 1300,
+      kind: 'fill',
+      target: PASSWORD,
+      value: 'first-secret\r\nsecond-secret\nok',
+      isSensitive: false,
+    };
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [...EVENTS, textarea] },
+        stderrTail: ['x first-secret', 'second-secret y', 'say ok'],
+      }),
+    );
+    expect(log.stderrTail).toStrictEqual([
+      'x [redacted]',
+      '[redacted] y',
+      'say ok',
+    ]);
+  });
+
+  it('blanks a typed value that contains a scheme separator before URLs are reduced', () => {
+    const typed: RecordingEvent = {
+      ...BASE,
+      offsetMs: 1300,
+      kind: 'fill',
+      target: PASSWORD,
+      value: 'MyPass://word',
+      isSensitive: true,
+    };
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [...EVENTS, typed] },
+        outcome: 'failed',
+        errorMessage: 'fill failed for MyPass://word',
+        errorStepIndex: 1,
+      }),
+    );
+    expect(log.error?.message).toBe('fill failed for [redacted]');
+    expect(JSON.stringify(log).toLowerCase()).not.toContain('mypass');
+  });
+
+  it('blanks a typed value echoed in navigation, request and block URLs', () => {
+    const url = `https://shop.test/search/${SECRET}?q=1`;
+    const encoded = `https://shop.test/q/${encodeURIComponent('s3cret Value')}`;
+    const spaced: RecordingEvent = {
+      ...BASE,
+      offsetMs: 1300,
+      kind: 'fill',
+      target: PASSWORD,
+      value: 's3cret Value',
+      isSensitive: true,
+    };
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [...EVENTS, spaced] },
+        navigations: {
+          entries: [
+            { step: 0, tab: 1, status: 200, method: 'GET', url, atMs: 1 },
+          ],
+          droppedCount: 0,
+        },
+        requests: {
+          entries: [
+            {
+              step: 0,
+              tab: 1,
+              status: 404,
+              failure: null,
+              resourceType: 'xhr',
+              method: 'GET',
+              url: encoded,
+              atMs: 2,
+            },
+          ],
+          droppedCount: 0,
+        },
+        block: {
+          step: 0,
+          tab: 1,
+          reason: 'status',
+          status: 403,
+          vendor: null,
+          supportId: null,
+          url,
+        },
+      }),
+    );
+    const json = JSON.stringify(log);
+    expect(json).not.toContain(SECRET);
+    expect(json).not.toContain('s3cret%20Value');
+    expect(log.navigations.entries[0]?.url).toBe(
+      'https://shop.test/search/[redacted]',
+    );
+    expect(log.block?.url).toBe('https://shop.test/search/[redacted]');
+  });
+
   it('copies the block, navigations, requests and evidence with their dropped counts', () => {
     const block = {
       step: 0,

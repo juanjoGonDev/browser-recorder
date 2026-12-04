@@ -21,5 +21,8 @@ export function cleanLogText(
   text: string,
   typedValues: readonly string[],
 ): string {
-  return sanitize(redactValues(reduceUrlsIn(text), typedValues));
+  // Blank first: a typed value holding `://` would be mangled by the reduction.
+  // Blank again after it, because reduction can expose a value in a path.
+  const blanked = redactValues(text, typedValues);
+  return sanitize(redactValues(reduceUrlsIn(blanked), typedValues));
 }

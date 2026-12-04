@@ -3,6 +3,8 @@ import { cleanLogText } from './clean-log-text.ts';
 import { collectTypedValues } from './redact-values.ts';
 import {
   RUN_LOG_VERSION,
+  type CappedEntries,
+  type RunBlock,
   type RunLogInput,
   type RunLogV1,
   type RunOutcome,
@@ -63,6 +65,25 @@ function buildError(
   return { step: input.errorStepIndex, message };
 }
 
+type Clean = (text: string) => string;
+
+function cleanBlock(block: RunBlock | null, clean: Clean): RunBlock | null {
+  return block === null ? null : { ...block, url: clean(block.url) };
+}
+
+function cleanUrls<T extends { readonly url: string }>(
+  capped: CappedEntries<T>,
+  clean: Clean,
+): CappedEntries<T> {
+  return {
+    ...capped,
+    entries: capped.entries.map((entry) => ({
+      ...entry,
+      url: clean(entry.url),
+    })),
+  };
+}
+
 /** The run log of one finished replay. Pure: no clock and no IO. */
 export function buildRunLog(input: RunLogInput): RunLogV1 {
   const typedValues = collectTypedValues(input.recording.events);
@@ -83,11 +104,11 @@ export function buildRunLog(input: RunLogInput): RunLogV1 {
     outcome: input.outcome,
     exitCode: input.exitCode,
     error: buildError(input, typedValues),
-    block: input.block,
+    block: cleanBlock(input.block, clean),
     steps: buildSteps(input, typedValues),
     warnings: input.warnings.map(clean),
-    navigations: input.navigations,
-    requests: input.requests,
+    navigations: cleanUrls(input.navigations, clean),
+    requests: cleanUrls(input.requests, clean),
     evidence: input.evidence,
     stderrTail: input.stderrTail.map(clean),
   };

@@ -89,4 +89,22 @@ describe('src/replay-run-log/domain/redact-values.ts', () => {
     ];
     expect(collectTypedValues(events)).toStrictEqual([]);
   });
+
+  it('also collects each line and the percent-encoded form of a typed value', () => {
+    const events: RecordingEvent[] = [
+      {
+        ...BASE,
+        kind: 'fill',
+        target: TARGET,
+        value: 'one a\r\ntwo',
+        isSensitive: false,
+      },
+    ];
+    expect(collectTypedValues(events)).toStrictEqual([
+      'one a\r\ntwo',
+      'one a',
+      'two',
+      'one%20a',
+    ]);
+  });
 });

@@ -72,7 +72,8 @@ vault](#client-certificates-and-the-vault), below.
   anything visible on the page, such as account data or values the page echoed
   back. `run.json` never records what a step types (a step shows what it acts
   on), and it reduces each address to origin and path. Free text in it, such as
-  an error message, has every typed value of 4 or more characters blanked, but
+  an error message, has every typed value of 4 or more characters blanked (each line of a
+  multi-line value on its own, also inside an address), but
   a shorter typed value (a PIN, say) is not: blanking values that short would
   also erase ordinary words and digits from the message, so such a value may
   appear if the engine or the script quotes it. The evidence files are not

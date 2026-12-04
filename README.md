@@ -462,7 +462,8 @@ the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
 requests that failed or answered with status 400 or more (at most 100).
 Addresses are reduced to origin and path: no query, no fragment, no credentials.
 A step records what it acts on, never what it types. In free text such as an
-error message, typed values of 4 or more characters are blanked; shorter ones
+error message, typed values of 4 or more characters are blanked, each line of a multi-line
+value on its own and also inside an address; shorter ones
 are not, because blanking them would also erase ordinary words and digits, so a
 short value (a PIN, say) may appear if an error message quotes it.
 
