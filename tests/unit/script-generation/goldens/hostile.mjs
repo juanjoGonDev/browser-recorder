@@ -618,6 +618,19 @@ function lerp(low, high, share) {
   return low + (high - low) * share;
 }
 
+// Waits until the clock reaches a time; a time that has passed waits for
+// nothing. The sleep is guarded, so a failure of the replay ends it.
+async function waitUntilTime(due, { sleep, now, guard }) {
+  const wait = due - now();
+  if (wait > 0) await guard(sleep(wait));
+}
+
+// A failure of the replay ends the work at once; every other error is the
+// work's own and the caller decides what it means.
+function rethrowIfFailed(error, isFailed) {
+  if (isFailed()) throw error;
+}
+
 const PATH_PX_PER_STEP = 12;
 const PATH_MIN_STEPS = 8;
 const PATH_MAX_STEPS = 60;
@@ -1159,9 +1172,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
 
   // A failure of the replay ends the lead at once; every other error is the
   // motion's own and only means that there is no motion.
-  function rethrowFailure(error) {
-    if (isFailed()) throw error;
-  }
+  const rethrowFailure = (error) => rethrowIfFailed(error, isFailed);
 
   // The visible area in the page's own coordinates, with no Runtime or
   // Console: the layout viewport is the same with a window or an emulation.
@@ -1299,10 +1310,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
 }
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
@@ -1392,10 +1400,7 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.
@@ -1656,7 +1661,6 @@ function createInput(settings) {
     let position = null;
     return makePlan({
       async lead(helpers, deadline) {
-        if (!locator) return;
         const random = helpers.random('APPROACH');
         position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
       },

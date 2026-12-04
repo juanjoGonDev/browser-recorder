@@ -7,10 +7,7 @@
 // prelude: no backticks and no dollar-brace. Needs the input budget and
 // typing rhythm preludes.
 export const typingPrelude = String.raw`function createTyping({ pointing, sleep, now, guard, isFailed }) {
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only

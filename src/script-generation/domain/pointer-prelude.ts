@@ -10,9 +10,7 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
 
   // A failure of the replay ends the lead at once; every other error is the
   // motion's own and only means that there is no motion.
-  function rethrowFailure(error) {
-    if (isFailed()) throw error;
-  }
+  const rethrowFailure = (error) => rethrowIfFailed(error, isFailed);
 
   // The visible area in the page's own coordinates, with no Runtime or
   // Console: the layout viewport is the same with a window or an emulation.

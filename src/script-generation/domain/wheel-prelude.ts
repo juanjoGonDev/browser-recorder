@@ -16,10 +16,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
-  async function waitUntil(due) {
-    const wait = due - now();
-    if (wait > 0) await guard(sleep(wait));
-  }
+  const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.

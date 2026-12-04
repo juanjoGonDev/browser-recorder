@@ -55,7 +55,6 @@ export const inputPrelude = String.raw`function createInput(settings) {
     let position = null;
     return makePlan({
       async lead(helpers, deadline) {
-        if (!locator) return;
         const random = helpers.random('APPROACH');
         position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
       },

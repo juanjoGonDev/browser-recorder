@@ -32,4 +32,17 @@ function clamp(value, low, high) {
 function lerp(low, high, share) {
   return low + (high - low) * share;
 }
+
+// Waits until the clock reaches a time; a time that has passed waits for
+// nothing. The sleep is guarded, so a failure of the replay ends it.
+async function waitUntilTime(due, { sleep, now, guard }) {
+  const wait = due - now();
+  if (wait > 0) await guard(sleep(wait));
+}
+
+// A failure of the replay ends the work at once; every other error is the
+// work's own and the caller decides what it means.
+function rethrowIfFailed(error, isFailed) {
+  if (isFailed()) throw error;
+}
 `;
