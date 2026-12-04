@@ -3,6 +3,7 @@ import { ensureBrowser } from '../environment-setup/application/ensure-browser.t
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../recording-capture/application/ports/monotonic-clock.ts';
 import type { LiveRecording } from '../recording-capture/application/recording-session.ts';
+import type { LiveReplay } from '../replay/application/replay-runner.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import { validateName } from '../script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../script-library/domain/validate-start-url.ts';
@@ -55,7 +56,7 @@ export interface AppServicesDeps {
 
 /** `AppServices` plus what the entry point needs when the process is cut short. */
 export interface ComposedServices extends AppServices {
-  /** Saves and closes the live recording, if any; never rejects. */
+  /** Saves the live recording and cancels the live replay; never rejects. */
   persistActiveRecording(): Promise<void>;
 }
 
@@ -90,6 +91,7 @@ class Composition {
   private readonly deps: AppServicesDeps;
   private readonly certificateServices: CertificateServices;
   private active: LiveRecording | null = null;
+  private activeReplay: LiveReplay | null = null;
 
   constructor(deps: AppServicesDeps) {
     this.deps = deps;
@@ -193,13 +195,26 @@ class Composition {
       slug,
       { timing, isHeadless },
     );
+    this.trackReplay(live);
     return toLiveReplayView(live, warnings, runDirectory);
   }
 
+  private trackReplay(live: LiveReplay): void {
+    this.activeReplay = live;
+    void live.finished.then(() => {
+      if (this.activeReplay === live) this.activeReplay = null;
+    });
+  }
+
+  /** Saves the recording and cancels the replay: each writes its own record. */
   private async persistActiveRecording(): Promise<void> {
-    const live = this.active;
+    const recording = this.active;
+    const replay = this.activeReplay;
     this.active = null;
-    if (live === null) return;
-    await live.stop().catch(() => undefined);
+    this.activeReplay = null;
+    await Promise.all([
+      recording?.stop().catch(() => undefined),
+      replay?.cancel().catch(() => undefined),
+    ]);
   }
 }

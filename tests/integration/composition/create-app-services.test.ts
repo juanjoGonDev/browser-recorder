@@ -701,6 +701,33 @@ describe('src/composition/create-app-services.ts', () => {
       });
     });
 
+    it('cancels the live replay when the process is cut short', async () => {
+      const { services, spawner } = await recorded();
+      const live = await services.replay.start('replayed', RECORDED_TIMING);
+      const persisted = services.persistActiveRecording();
+      expect(spawner.children[0]?.stdin).toEqual(['abort\n']);
+      spawner.children[0]?.exit(130);
+      await persisted;
+      await expect(live.finished).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+    });
+
+    it('leaves a replay that already ended alone when the process is cut short', async () => {
+      const { services, spawner } = await recorded();
+      const live = await services.replay.start('replayed', RECORDED_TIMING);
+      spawner.children[0]?.exit(0);
+      await live.finished;
+      await services.persistActiveRecording();
+      expect(spawner.children[0]?.stdin).toEqual([]);
+    });
+
+    it('spawns nothing when the process is cut short with no replay', async () => {
+      const { services, spawner } = setup();
+      await services.persistActiveRecording();
+      expect(spawner.children).toHaveLength(0);
+    });
+
     it('sets the four browser variables for the stored browser', async () => {
       const rig = setup({
         installed: [BRAVE_INSTALLED, BUNDLED_INSTALLED],
