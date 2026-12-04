@@ -54,6 +54,8 @@ function listen(
 const PAGE = '<!doctype html><title>mtls</title><p>hello</p>';
 
 export interface MtlsServerOptions {
+  /** The server's own certificate bundle; defaults to `server.p12` (leaf and CA). */
+  readonly server?: { readonly file: string; readonly passphrase: string };
   /**
    * Highest TLS version the server negotiates. TLS 1.3 reports a missing client
    * certificate after the client finished its handshake, so a request already in
@@ -70,8 +72,8 @@ export function startMtlsServer(
   const accepted: string[] = [];
   const server = https.createServer(
     {
-      pfx: certificateFixture('server.p12'),
-      passphrase: 'test-server',
+      pfx: certificateFixture(options.server?.file ?? 'server.p12'),
+      passphrase: options.server?.passphrase ?? 'test-server',
       ca: certificateFixture('ca.pem'),
       requestCert: true,
       rejectUnauthorized: true,
