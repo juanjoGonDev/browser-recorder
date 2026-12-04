@@ -16,7 +16,8 @@ const LATE_ELEMENTS = `
   <div id="late-list" style="position:absolute;left:900px;top:100px;width:300px;height:120px;overflow:auto">
     <div style="height:1600px">List</div>
   </div>
-  <button id="late-button" style="position:absolute;left:900px;top:300px">Late</button>
+  <button id="late-button" style="position:absolute;left:900px;top:300px"
+    onclick="this.dataset.clicks = String(Number(this.dataset.clicks ?? '0') + 1)">Late</button>
   <input id="late-field" style="position:absolute;left:900px;top:400px" />`;
 
 const PLANS = {
@@ -26,6 +27,27 @@ const PLANS = {
   // A field a click or Tab just focused: the lead clears it instead of
   // clicking into it, and the field is not there yet.
   focusedFill: `rt.fill(page.locator('#late-field'), 'late value', { isFocused: true })`,
+} as const;
+
+// What the action after the marker leaves behind once the element is there:
+// the marker on its offset is only half of the step.
+const OUTCOMES = {
+  scroll: {
+    read: `page.locator('#late-list').evaluate((element) => String(element.scrollTop))`,
+    expected: '400',
+  },
+  click: {
+    read: `page.locator('#late-button').evaluate((element) => element.dataset.clicks ?? '0')`,
+    expected: '1',
+  },
+  fill: {
+    read: `page.locator('#late-field').inputValue()`,
+    expected: 'late value',
+  },
+  focusedFill: {
+    read: `page.locator('#late-field').inputValue()`,
+    expected: 'late value',
+  },
 } as const;
 
 type PlanName = keyof typeof PLANS;
@@ -46,7 +68,7 @@ describe('human input leads against targets that appear late', () => {
     await rig.close();
   });
 
-  function scenario(plan: PlanName, extra = ''): string {
+  function scenario(plan: PlanName, extra = '', afterStep = ''): string {
     const base = JSON.stringify(rig.server.urlFor('input-log.html'));
     const html = JSON.stringify(LATE_ELEMENTS);
     return `await page.goto(${base});
@@ -54,16 +76,20 @@ describe('human input leads against targets that appear late', () => {
         setTimeout(() => document.body.insertAdjacentHTML('beforeend', markup), delay);
       }, [${html}, ${String(ATTACH_DELAY_MS)}]);
       ${extra}
-      await step(${PLANS[plan]}, ${String(STEP_OFFSET_MS)});`;
+      await step(${PLANS[plan]}, ${String(STEP_OFFSET_MS)});${afterStep}`;
   }
 
   describe.each(PLAN_NAMES)('a late %s target', (plan) => {
-    it('keeps the step marker on its offset', async () => {
-      const { lines } = await rig.run(scenario(plan), RECORDED);
+    it('keeps the step marker on its offset, and the action after it still happens', async () => {
+      const outcome = `
+        console.log('outcome ' + await ${OUTCOMES[plan].read});`;
+
+      const { lines } = await rig.run(scenario(plan, '', outcome), RECORDED);
 
       const lateBy = markerOf(lines) - STEP_OFFSET_MS;
       expect(lateBy).toBeGreaterThanOrEqual(0);
       expect(lateBy).toBeLessThanOrEqual(MARKER_TOLERANCE_MS);
+      expect(lines).toContain(`outcome ${OUTCOMES[plan].expected}`);
     });
 
     it('aborts the step at once when the replay fails during the lead', async () => {

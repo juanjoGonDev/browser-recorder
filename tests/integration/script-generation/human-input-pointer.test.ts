@@ -12,6 +12,8 @@ import {
 } from '../../support/input-scenario.ts';
 
 const MIN_APPROACH_MOVES = 5;
+const SEED = '7';
+const RECORDED = { BROWSER_RECORDER_TIMING: 'recorded' };
 const TARGET_BOX = { left: 520, top: 360, right: 680, bottom: 420 };
 const DROP_BOX = { left: 700, top: 560, right: 800, bottom: 620 };
 const BORDER_SLACK_PX = 3;
@@ -188,13 +190,16 @@ describe('human pointer input against a logging page', () => {
     expect(lines.some((line) => line.startsWith('::step 0 '))).toBe(true);
   });
 
-  async function recordedRun(offsets: readonly [number, number]) {
+  async function recordedRun(
+    offsets: readonly [number, number],
+    env: Readonly<Record<string, string>> = RECORDED,
+  ) {
     const { lines, events } = await rig.run(
       scenario(`
         await step(rt.click(page.locator('#target')), ${String(offsets[0])});
         await step(rt.hover(page.locator('#menu')), ${String(offsets[1])});
         rt.done();`),
-      { BROWSER_RECORDER_TIMING: 'recorded' },
+      env,
     );
     const marks = lines
       .filter((line) => line.startsWith('::step '))
@@ -227,14 +232,20 @@ describe('human pointer input against a logging page', () => {
   });
 
   it('compresses an approach into a gap shorter than its natural time and still lands on the offset', async () => {
-    const roomy = await recordedRun([1800, 2900]);
+    // The same seed draws the same two paths in human mode, which sends every
+    // planned move however slow the machine is, so the baseline is the plan
+    // itself and not a second timed run that load could compress as well.
+    const planned = await recordedRun([0, 0], humanEnv(SEED));
     const offsets = [1800, 2100] as const;
 
-    const { marks, moves } = await recordedRun(offsets);
+    const { marks, moves } = await recordedRun(offsets, {
+      ...RECORDED,
+      BROWSER_RECORDER_SEED: SEED,
+    });
 
     expectOnOffsets(marks, offsets);
     expect(moves).toBeGreaterThan(MIN_APPROACH_MOVES * 2);
-    expect(moves).toBeLessThan(roomy.moves);
+    expect(moves).toBeLessThan(planned.moves);
   });
 
   it('never enables Runtime or Console on the sessions it opens', async () => {
