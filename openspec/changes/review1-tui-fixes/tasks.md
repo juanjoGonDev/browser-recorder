@@ -7,7 +7,7 @@
 - [ ] D5 Import form error lines are never cut off at the minimum size.
 - [x] D6 A late certificate-list load keeps the user's choice.
 - [ ] D14 A long label in the certificate picker keeps status and position.
-- [ ] D12 Replace width assertions that cannot fail.
+- [x] D12 Replace width assertions that cannot fail.
 - [ ] D7 Document the real DEBUG behaviour.
 - [ ] D8 Correct the `b` picker fallback wording.
 - [ ] D9 Complete the keys table.
