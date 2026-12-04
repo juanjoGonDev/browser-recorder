@@ -257,6 +257,14 @@ export function rig(options: RigOptions = {}): WheelRig {
       glide: (_page, box, glideOptions) => {
         glides.push({ box, deadline: glideOptions.deadline });
         if (options.canGlide === false) return Promise.resolve(null);
+        // Like the real pointer path, which gives nothing for a window shorter
+        // than the floor of any motion.
+        const { deadline } = glideOptions;
+        if (
+          deadline !== null &&
+          deadline - clock.now() < constants.MOVE_FLOOR_MS
+        )
+          return Promise.resolve(null);
         return Promise.resolve<Point>({ x: box.x + 1, y: box.y + 1 });
       },
     },

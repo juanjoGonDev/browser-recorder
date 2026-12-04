@@ -129,6 +129,31 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(subject.wheels).toStrictEqual([]);
     });
 
+    it.each([50, 80, 100, 180])(
+      'wheels a scroll of %i px, however short, in human mode',
+      async (distance) => {
+        const subject = rig();
+
+        await subject.lead(CHAIN, [0, distance]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dy))).toBe(distance);
+        expect(subject.wheels.length).toBeGreaterThan(0);
+      },
+    );
+
+    it('does not move the pointer when the window leaves no room for the ticks', async () => {
+      const subject = rig();
+
+      await subject.lead(
+        CHAIN,
+        GOAL,
+        constants.MOVE_FLOOR_MS + constants.WHEEL_SETTLE_RESERVE_MS + 10,
+      );
+
+      expect(subject.wheels).toStrictEqual([]);
+      expect(subject.glides).toStrictEqual([]);
+    });
+
     it('sends nothing when the box of the element cannot be measured', async () => {
       const subject = rig({ hasBox: false });
 
@@ -228,6 +253,26 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       const none = rig();
       await none.lead(CHAIN, GOAL, constants.WHEEL_SETTLE_RESERVE_MS + 5);
       expect(none.wheels).toStrictEqual([]);
+    });
+
+    it('compresses the ticks into a window that keeps the floor of an approach', async () => {
+      const natural = rig();
+      await natural.lead();
+      const spanOf = (subject: WheelRig): number =>
+        (subject.wheels.at(-1)?.at ?? 0) - (subject.wheels[0]?.at ?? 0);
+      const withApproach = rig();
+
+      await withApproach.lead(
+        CHAIN,
+        GOAL,
+        spanOf(natural) / 2 +
+          constants.WHEEL_SETTLE_RESERVE_MS +
+          constants.MOVE_FLOOR_MS,
+      );
+
+      expect(withApproach.wheels.length).toBe(natural.wheels.length);
+      expect(spanOf(withApproach)).toBeLessThan(spanOf(natural));
+      expect(withApproach.glides.at(0)?.deadline).not.toBeNull();
     });
   });
 

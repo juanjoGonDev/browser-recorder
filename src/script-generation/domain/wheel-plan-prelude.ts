@@ -79,14 +79,16 @@ function wheelSpanMs(plan) {
 }
 
 // A window that is too short shrinks every gap in proportion, after the call
-// of every tick took its share. One that leaves a tick less than the floor
-// gives nothing, and the scroll jumps at once.
+// of every tick took its share. One that leaves a gap less than the floor
+// gives nothing, and the scroll jumps at once. The floor is for compressed
+// gaps only and counts the gaps between ticks: a natural plan is always kept,
+// and a single tick has no gap to compress.
 function fitWheel(plan, windowMs) {
   const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
   const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
   const factor = fitFactor(plan.totalMs, gapsWindowMs);
-  if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
-  if (factor === 1) return plan;
+  if (factor === 1 || plan.ticks.length === 1) return plan;
+  if ((plan.totalMs * factor) / (plan.ticks.length - 1) < WHEEL_TICK_FLOOR_MS) return null;
   const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
   return { ticks, totalMs: plan.totalMs * factor };
 }
