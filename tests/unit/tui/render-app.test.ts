@@ -186,6 +186,39 @@ describe('src/tui/render/render-app.ts', () => {
       `);
   });
 
+  it('renders a blocked replay with the block message and the run folder at 80x24', () => {
+    const screen: Screen = {
+      kind: 'replay',
+      browser: BRAVE_CHOICE,
+      warnings: [],
+      name: 'Checkout flow',
+      events: clicks(2),
+      startedAtMs: 0,
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'failed',
+        errorMessage:
+          'Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+        warnings: [],
+        runDirectory: '/library/checkout/runs/2026-03-05T14-07-09-123Z',
+        steps: [
+          { index: 0, status: 'running', driftMs: null },
+          { index: 1, status: 'pending', driftMs: null },
+        ],
+      },
+    };
+    const lines = renderApp(on(screen, 900), SIZE, false);
+    const text = lines.join('\n');
+    expect(lines).toHaveLength(SIZE.rows);
+    expect(text).toContain('✖ Blocked by F5 at https://shop.test/login');
+    expect(text).toContain('1234567890123)');
+    expect(text).not.toContain('…');
+    expect(text).toContain(
+      'Run log: /library/checkout/runs/2026-03-05T14-07-09-123Z',
+    );
+    expect(text).not.toContain('\u001b');
+  });
+
   it('is a pure function of state and size', () => {
     const state = on(library, 123);
     expect(renderApp(state, SIZE, true)).toEqual(renderApp(state, SIZE, true));

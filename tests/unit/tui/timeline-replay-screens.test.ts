@@ -333,6 +333,65 @@ describe('src/tui/render/screens/replay-screen.ts (timing)', () => {
   });
 });
 
+describe('src/tui/render/screens/replay-screen.ts (block message)', () => {
+  const blocked = (message: string): ReplayView => ({
+    ...running,
+    status: 'failed',
+    errorMessage: message,
+    runDirectory: FOLDER,
+  });
+
+  it('shows an F5 block with its vendor, status and support ID', () => {
+    const text = renderReplayScreen(
+      replay(
+        blocked(
+          'Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+        ),
+      ),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain('Failed');
+    expect(text).toContain(
+      '✖ Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+    );
+    expect(text).toContain(`Run log: ${FOLDER}`);
+  });
+
+  it('shows a block of an unknown vendor without inventing one', () => {
+    const text = renderReplayScreen(
+      replay(
+        blocked(
+          'Blocked at https://shop.test/login (HTTP 429, vendor unknown)',
+        ),
+      ),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain('Blocked at https://shop.test/login');
+    expect(text).toContain('HTTP 429, vendor unknown');
+    expect(text).not.toContain('Blocked by');
+  });
+
+  it('wraps a long block message instead of cutting its support ID, within the height', () => {
+    const message = `Blocked by F5 at https://shop.test/${'a'.repeat(50)} (HTTP 200, support ID 1234567890123)`;
+    const body = renderReplayScreen(
+      replay(blocked(message), 40),
+      plainContext({ width: 60, height: 14 }),
+    ).body;
+    expect(body.join('\n')).toContain('1234567890123)');
+    expect(body.join('\n')).not.toContain('…');
+    expect(body.length).toBeLessThanOrEqual(14);
+  });
+
+  it('strips control sequences from a block message', () => {
+    const body = renderReplayScreen(
+      replay(blocked('Blocked at https://shop.test/\u001b[2J (HTTP 403)')),
+      plainContext({ width: 100 }),
+    ).body;
+    expect(body.join('')).not.toContain('\u001b');
+    expect(body.join('\n')).toContain('HTTP 403');
+  });
+});
+
 describe('src/tui/render/screens/replay-screen.ts (run folder)', () => {
   const outcomes = ['succeeded', 'failed', 'cancelled'] as const;
 

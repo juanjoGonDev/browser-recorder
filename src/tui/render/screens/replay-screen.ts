@@ -80,6 +80,20 @@ function runLogLines(screen: ReplayScreen, context: RenderContext): string[] {
   );
 }
 
+/**
+ * The rule that closes the header, or the failure wrapped over as many lines
+ * as it needs: a block names a support ID the user must be able to read in
+ * full, so it is never cut with an ellipsis.
+ */
+function closingLines(screen: ReplayScreen, context: RenderContext): string[] {
+  const { errorMessage } = screen.view;
+  if (errorMessage === null) return [rule(context)];
+  const failure = `✖ ${sanitize(errorMessage)}`;
+  return wrapText(failure, context.width).map((line) =>
+    context.style.danger(line),
+  );
+}
+
 function header(screen: ReplayScreen, context: RenderContext): string[] {
   const { style, width, nowMs } = context;
   const { view } = screen;
@@ -88,10 +102,6 @@ function header(screen: ReplayScreen, context: RenderContext): string[] {
       ? `${formatOffset(nowMs - screen.startedAtMs)}  `
       : '';
   const status = style.bold(STATUS_LABELS[view.status]);
-  const closing =
-    view.errorMessage === null
-      ? rule(context)
-      : `${style.danger('✖')} ${style.danger(sanitize(view.errorMessage))}`;
   return [
     spread(status, `${elapsed}${progress(screen)}`, width),
     style.muted(
@@ -99,7 +109,7 @@ function header(screen: ReplayScreen, context: RenderContext): string[] {
     ),
     ...warningLines(allWarnings(screen), context),
     ...runLogLines(screen, context),
-    closing,
+    ...closingLines(screen, context),
   ];
 }
 
@@ -113,7 +123,8 @@ export function renderReplayScreen(
     context.height -
       HEADER_ROWS -
       allWarnings(screen).length -
-      runLogLines(screen, context).length,
+      runLogLines(screen, context).length -
+      (closingLines(screen, context).length - 1),
   );
   const range = followRange(focusIndex(view.steps), {
     count: events.length,
