@@ -79,5 +79,5 @@ No migration; `schemaVersion` stays 2. PR #22 already bumps 0.3.0. Rollback: rev
 
 ## Open Questions
 
-- [ ] Reconciliation task: delta specs say "one merged `wait-for-url` step" and "not one step per hop"; reword to "one wait per consecutive same-origin run" and Coalescing to "same page and origin".
-- [ ] If `page.evaluate` navigations emit no request event, fixtures navigate on their own timers.
+- [x] Reconciliation task (done in P8): delta specs said "one merged `wait-for-url` step" and "not one step per hop"; reword to "one wait per consecutive same-origin run" and Coalescing to "same page and origin".
+- [x] Spike answer (P0): `page.evaluate` navigations do emit the request event, so the integration test triggers them with `page.evaluate`. Original wording: if `page.evaluate` navigations emit no request event, fixtures navigate on their own timers.

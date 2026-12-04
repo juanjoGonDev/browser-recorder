@@ -71,7 +71,7 @@ Same-document navigations (history push or replace, fragment change) remain clas
 
 ### Requirement: Coalescing
 
-Consecutive fills on the same locator MUST merge into one event keeping the last value and the offset of the last input; consecutive selects likewise; consecutive `wait-for-url` events on the same page likewise, while a `goto` followed by its redirect `wait-for-url` keeps both. Merging `wait-for-url` events MUST NOT lose the origins the page navigated through: the saved recording MUST still expose every https origin of the merged chain (see the Certificate origin derivation requirement in `script-library`).
+Consecutive fills on the same locator MUST merge into one event keeping the last value and the offset of the last input; consecutive selects likewise; consecutive `wait-for-url` events on the same page and origin likewise, while a `goto` followed by its redirect `wait-for-url` keeps both. A `wait-for-url` whose origin differs from the previous one, or whose URL cannot be parsed, MUST NOT merge: cross-origin hops stay as separate steps, so the saved recording still exposes every https origin of the chain (see the Certificate origin derivation requirement in `script-library`).
 
 #### Scenario: Typing
 - GIVEN the user types "h", "he", "hey" into one input
@@ -91,4 +91,4 @@ Consecutive fills on the same locator MUST merge into one event keeping the last
 #### Scenario: Page-initiated chain keeps intermediate origins
 - GIVEN the user clicks "Entrar" and the page chain navigates `https://sede.test/icp/acEntrada`, `https://pasarela.clave.test/Proxy2/ServiceProvider`, `https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen`, then `https://sede.test/icp/acEntrada`, all page-initiated on the same page
 - WHEN capture finishes and the recording is saved
-- THEN the saved recording still contains the three hosts' https origins (`https://sede.test`, `https://pasarela.clave.test`, `https://pasarela-ident.clave.test`), the replay still waits for the final page, and replaying the steps does not need one step per hop
+- THEN the saved recording still contains the three hosts' https origins (`https://sede.test`, `https://pasarela.clave.test`, `https://pasarela-ident.clave.test`), the replay still waits for the final page, and the steps keep one wait per consecutive same-origin run
