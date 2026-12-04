@@ -5,6 +5,7 @@ import {
   createPainter,
   formatCancelled,
   formatFailure,
+  formatRunLog,
   formatSuccess,
   formatWarning,
   type Painter,
@@ -190,7 +191,12 @@ function conclude(
     (text) => {
       output.err(text);
     },
-    reportFailure(run, view, errPainter),
+    [
+      ...reportFailure(run, view, errPainter),
+      ...(view.runDirectory === null
+        ? []
+        : [formatRunLog(view.runDirectory, errPainter)]),
+    ],
   );
   return EXIT_FAILURE;
 }

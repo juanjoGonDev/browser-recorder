@@ -25,6 +25,8 @@ export type FinishedRun = Omit<RunLogInput, 'startedAt' | 'durationMs'>;
 export interface RunLogService {
   /** Claims the folder of a replay about to spawn; `null` when it cannot. */
   reserveRun(slug: string): Promise<RunFolder | null>;
+  /** Removes a reserved folder of a replay that never started. Never throws. */
+  discardRun(folder: RunFolder): Promise<void>;
   /** Writes `run.json`, then prunes old runs. Never throws. */
   recordRun(folder: RunFolder, run: FinishedRun): Promise<RecordedRun>;
 }
@@ -67,6 +69,12 @@ class DefaultRunLogService implements RunLogService {
     } catch {
       return null;
     }
+  }
+
+  async discardRun(folder: RunFolder): Promise<void> {
+    await this.store
+      .removeFolder(folder.slug, folder.name)
+      .catch(() => undefined);
   }
 
   async recordRun(folder: RunFolder, run: FinishedRun): Promise<RecordedRun> {

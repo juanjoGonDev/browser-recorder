@@ -95,7 +95,13 @@ describe('src/tui/application/frame-scheduler.ts', () => {
       events: [],
       startedAtMs: 0,
       timing: RECORDED_TIMING,
-      view: { status: 'running', steps: [], errorMessage: null, warnings: [] },
+      view: {
+        status: 'running',
+        steps: [],
+        errorMessage: null,
+        warnings: [],
+        runDirectory: null,
+      },
     };
     for (const screen of [replay, initialState().screen]) {
       const { clock, timers, store } = setup(screen);

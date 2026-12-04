@@ -148,6 +148,7 @@ describe('src/tui/render/render-app.ts', () => {
         status: 'running',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [
           { index: 0, status: 'done', driftMs: 2 },
           { index: 1, status: 'done', driftMs: 5 },

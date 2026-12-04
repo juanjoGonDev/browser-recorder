@@ -163,8 +163,11 @@ describe('browser-recorder replay command server trust', () => {
     expect(withCertificate.exitCode).toBe(1);
     expect(without.exitCode).toBe(1);
     expect(withCertificate.output.stderr()).toContain('net::ERR_CERT_INVALID');
-    // The two recordings differ only by name.
-    const alike = (text: string) => text.replaceAll(/assigned|plain/gu, 'name');
+    // The two recordings differ only by name and by the run folder.
+    const alike = (text: string) =>
+      text
+        .replaceAll(/assigned|plain/gu, 'name')
+        .replaceAll(/Run log: .*/gu, 'Run log: <folder>');
     expect(alike(withCertificate.output.stdout())).toBe(
       alike(without.output.stdout()),
     );

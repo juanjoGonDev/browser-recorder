@@ -374,7 +374,13 @@ describe('startReplay', () => {
       status: 'failed',
       errorMessage: 'Replay script not found: /x/script.mjs',
     });
+    expect(run.isSpawned).toBe(false);
     await expect(run.cancel()).resolves.toBeUndefined();
+  });
+
+  it('says a started script was spawned', () => {
+    const { run } = setup();
+    expect(run.isSpawned).toBe(true);
   });
 
   it('asks the script to abort and does not kill if it exits in time', async () => {

@@ -121,6 +121,7 @@ describe('src/tui (session over a fake terminal)', () => {
       status: 'running',
       errorMessage: null,
       warnings: [],
+      runDirectory: null,
       steps: [
         { index: 0, status: 'done', driftMs: 4 },
         { index: 1, status: 'done', driftMs: -2 },

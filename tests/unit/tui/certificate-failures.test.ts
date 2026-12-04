@@ -91,6 +91,7 @@ describe('src/tui certificate failure display on replay', () => {
       steps: [],
       errorMessage: 'The certificate "FNMT personal" is expired.',
       warnings: [],
+      runDirectory: null,
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(harness.frame()).toContain('is expired.');

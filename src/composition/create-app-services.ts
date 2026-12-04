@@ -177,7 +177,7 @@ class Composition {
   private async startReplay(slug: string, timing: ReplayTiming) {
     const { library, replay, isHeadless, planner, installation } = this.deps;
     const { certificates } = this.deps;
-    const { live, warnings } = await launchReplay(
+    const { live, warnings, runDirectory } = await launchReplay(
       {
         library,
         planner,
@@ -193,7 +193,7 @@ class Composition {
       slug,
       { timing, isHeadless },
     );
-    return toLiveReplayView(live, warnings);
+    return toLiveReplayView(live, warnings, runDirectory);
   }
 
   private async persistActiveRecording(): Promise<void> {

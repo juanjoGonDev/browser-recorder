@@ -37,10 +37,13 @@ function replay(view: ReplayView, count = 5): ReplayScreen {
   };
 }
 
+const FOLDER = '/library/checkout/runs/2026-03-05T14-07-09-123Z';
+
 const running: ReplayView = {
   status: 'running',
   errorMessage: null,
   warnings: [],
+  runDirectory: null,
   steps: [
     { index: 0, status: 'done', driftMs: 4 },
     { index: 1, status: 'done', driftMs: -3 },
@@ -224,6 +227,7 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
       status: 'failed',
       errorMessage: 'locator not found',
       warnings: [],
+      runDirectory: null,
     };
     const view = renderReplayScreen(replay(failed), plainContext());
     expect(view.body.join('\n')).toContain('Failed');
@@ -236,6 +240,7 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
       status: 'succeeded',
       errorMessage: null,
       warnings: [],
+      runDirectory: null,
       steps: running.steps.map((step) => ({
         ...step,
         status: 'done',
@@ -271,7 +276,13 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
     );
     const long: ReplayScreen = {
       ...replay(
-        { status: 'running', errorMessage: null, warnings: [], steps },
+        {
+          status: 'running',
+          errorMessage: null,
+          warnings: [],
+          runDirectory: null,
+          steps,
+        },
         60,
       ),
     };
@@ -319,5 +330,59 @@ describe('src/tui/render/screens/replay-screen.ts (timing)', () => {
     );
     expect(recorded.body.join('\n')).toContain('+4ms');
     expect(human.body.join('\n')).not.toMatch(/[+-]\d+ms/u);
+  });
+});
+
+describe('src/tui/render/screens/replay-screen.ts (run folder)', () => {
+  const outcomes = ['succeeded', 'failed', 'cancelled'] as const;
+
+  it.each(outcomes)('shows the run folder when the replay %s', (status) => {
+    const view: ReplayView = { ...running, status, runDirectory: FOLDER };
+    const text = renderReplayScreen(
+      replay(view),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain(`Run log: ${FOLDER}`);
+  });
+
+  it('shows nothing about a folder while the replay runs or when there is none', () => {
+    const whileRunning = renderReplayScreen(
+      replay({ ...running, runDirectory: FOLDER }),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    const without = renderReplayScreen(
+      replay({ ...running, status: 'succeeded' }),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(whileRunning).not.toContain('Run log');
+    expect(without).not.toContain('Run log');
+  });
+
+  it('wraps a long folder path and strips control characters from it', () => {
+    const long = `/library/${'a'.repeat(60)}/runs/${'b'.repeat(60)}\u001b[2J`;
+    const view: ReplayView = {
+      ...running,
+      status: 'failed',
+      runDirectory: long,
+    };
+    const body = renderReplayScreen(replay(view), plainContext()).body;
+    expect(body.join('')).not.toContain('\u001b');
+    expect(
+      body.filter((line) => line.includes('b'.repeat(10))).length,
+    ).toBeGreaterThan(0);
+    expect(body.join('\n')).toContain('Run log:');
+  });
+
+  it('keeps the screen within its height with the folder lines present', () => {
+    const view: ReplayView = {
+      ...running,
+      status: 'succeeded',
+      runDirectory: FOLDER,
+      steps: running.steps.map((step) => ({ ...step, status: 'done' })),
+    };
+    const context = plainContext({ height: 12 });
+    expect(
+      renderReplayScreen(replay(view, 40), context).body.length,
+    ).toBeLessThanOrEqual(12);
   });
 });

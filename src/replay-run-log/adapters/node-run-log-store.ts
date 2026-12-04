@@ -1,17 +1,16 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import { BROWSER_DIRECTORY_REMOVAL } from '../../shared/domain/browser-directory-removal.ts';
 import type { RunLogStore } from '../application/ports/run-log-store.ts';
 import { isRunFolderName } from '../domain/run-folder-name.ts';
 import { RUN_FILE_NAME } from '../domain/run-log.ts';
 
-const RUNS_DIRECTORY = 'runs';
 const SEGMENT = /^[^/\\\0]+$/u;
 
 export interface NodeRunLogStoreOptions {
-  /** The recordings root: `<root>/<slug>/runs/<name>/`. */
-  readonly root: string;
+  /** The `runs/` folder of a recording, as the library defines it. */
+  readonly runsPathOf: (slug: string) => string;
   /** Temp file plus rename; composition passes the library's writer in. */
   readonly atomicWrite: (path: string, content: string) => Promise<void>;
 }
@@ -34,11 +33,11 @@ export function createNodeRunLogStore(
 }
 
 class NodeRunLogStore implements RunLogStore {
-  private readonly root: string;
+  private readonly runsPathOf: NodeRunLogStoreOptions['runsPathOf'];
   private readonly atomicWrite: NodeRunLogStoreOptions['atomicWrite'];
 
   constructor(options: NodeRunLogStoreOptions) {
-    this.root = resolve(options.root);
+    this.runsPathOf = options.runsPathOf;
     this.atomicWrite = options.atomicWrite;
   }
 
@@ -88,6 +87,6 @@ class NodeRunLogStore implements RunLogStore {
   }
 
   private runsPath(slug: string): string {
-    return join(this.root, segment(slug), RUNS_DIRECTORY);
+    return this.runsPathOf(segment(slug));
   }
 }

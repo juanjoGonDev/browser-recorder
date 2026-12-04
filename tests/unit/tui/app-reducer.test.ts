@@ -105,6 +105,7 @@ const idleReplay: ReplayView = {
   steps: [{ index: 0, status: 'running', driftMs: null }],
   errorMessage: null,
   warnings: [],
+  runDirectory: null,
 };
 
 describe('src/tui/domain/app-reducer.ts', () => {
@@ -688,6 +689,7 @@ describe('src/tui/domain/app-reducer.ts', () => {
         steps: [{ index: 0, status: 'done', driftMs: 4 }],
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
       };
       expect(
         (

@@ -66,10 +66,10 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 5: Wiring and UI (commit: `feat: wire run log into replay, CLI and TUI`)
 
-- [ ] 5.1 Library: `runsPath(slug)` in port, adapter, `library-service.ts`; test that move/remove carry `runs/`.
-- [ ] 5.2 `composition/run-log-wiring.ts`; edit `launch-replay`, `create-production-services`, `create-replay-command-services`, `create-app-services`, `replay-views`. RED: folder reserved right before `startReplay`; none on pre-spawn failure; final snapshot after run.json; only `running` forwarded early.
-- [ ] 5.3 CLI: `RunView.runDirectory`, `formatRunLog`, `run-replay-command`. RED: `Run log: <dir>` on stderr only on failure or block; silent on success.
-- [ ] 5.4 TUI: `ReplayView.runDirectory`, `replay-screen`, `replay-flow` show the folder on every outcome.
+- [x] 5.1 Library: `runsPath(slug)` in port, adapter, `library-service.ts`; test that move/remove carry `runs/`.
+- [x] 5.2 `composition/run-log-wiring.ts`; edit `launch-replay`, `create-production-services`, `create-replay-command-services`, `create-app-services`, `replay-views`. RED: folder reserved right before `startReplay`; none on pre-spawn failure; final snapshot after run.json; only `running` forwarded early.
+- [x] 5.3 CLI: `RunView.runDirectory`, `formatRunLog`, `run-replay-command`. RED: `Run log: <dir>` on stderr only on failure or block; silent on success.
+- [x] 5.4 TUI: `ReplayView.runDirectory`, `replay-screen`, `replay-flow` show the folder on every outcome.
 
 ## Phase 6: E2E, docs, gate (commit: `docs: document run log and reconcile specs`)
 

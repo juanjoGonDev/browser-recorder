@@ -11,8 +11,9 @@ import type { RenderContext, ScreenView } from '../screen-view.ts';
 import { rule } from '../screen-view.ts';
 import { timelineRow, type RowDecoration } from '../timeline-list.ts';
 import { warningLines } from '../warning-lines.ts';
+import { wrapText } from '../wrap-text.ts';
 
-/** Status row, browser row and the closing rule; warnings come on top. */
+/** Status row, browser row and the closing rule; warnings and the run log come on top. */
 const HEADER_ROWS = 3;
 /** Replay timing is considered good up to this much drift. */
 const DRIFT_TOLERANCE_MS = 100;
@@ -70,6 +71,15 @@ function allWarnings(screen: ReplayScreen): readonly string[] {
   return [...screen.warnings, ...screen.view.warnings];
 }
 
+/** Only a finished replay has a log worth pointing at. */
+function runLogLines(screen: ReplayScreen, context: RenderContext): string[] {
+  const { runDirectory, status } = screen.view;
+  if (runDirectory === null || status === 'running') return [];
+  return wrapText(`Run log: ${sanitize(runDirectory)}`, context.width).map(
+    (line) => context.style.muted(line),
+  );
+}
+
 function header(screen: ReplayScreen, context: RenderContext): string[] {
   const { style, width, nowMs } = context;
   const { view } = screen;
@@ -88,6 +98,7 @@ function header(screen: ReplayScreen, context: RenderContext): string[] {
       `${sanitize(describeBrowser(screen.browser))} · ${formatTiming(screen.timing)}`,
     ),
     ...warningLines(allWarnings(screen), context),
+    ...runLogLines(screen, context),
     closing,
   ];
 }
@@ -99,7 +110,10 @@ export function renderReplayScreen(
   const { events, view } = screen;
   const rows = Math.max(
     1,
-    context.height - HEADER_ROWS - allWarnings(screen).length,
+    context.height -
+      HEADER_ROWS -
+      allWarnings(screen).length -
+      runLogLines(screen, context).length,
   );
   const range = followRange(focusIndex(view.steps), {
     count: events.length,

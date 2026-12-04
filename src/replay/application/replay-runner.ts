@@ -22,6 +22,8 @@ import type {
 } from './ports/process-spawner.ts';
 
 export interface LiveReplay {
+  /** `false` when the script never started: nothing ran, nothing to log. */
+  readonly isSpawned: boolean;
   subscribe(listener: (progress: ReplayProgress) => void): () => void;
   cancel(): Promise<void>;
   readonly finished: Promise<ReplayProgress>;
@@ -99,6 +101,7 @@ function failedBeforeStart(
     errorMessage: message,
   };
   return {
+    isSpawned: false,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
     finished: Promise.resolve(progress),
@@ -141,6 +144,7 @@ export function startReplay(
 /** Tracks one running child: progress snapshots, listeners and cancel. */
 class ReplayObserver implements LiveReplay {
   readonly finished: Promise<ReplayProgress>;
+  readonly isSpawned = true;
   private readonly child: SpawnedProcess;
   private readonly cancelGraceMs: number;
   private progress: ReplayProgress;

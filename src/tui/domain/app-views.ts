@@ -136,6 +136,8 @@ export interface ReplayView {
   readonly errorMessage: string | null;
   /** Non-fatal notes the script printed, such as a network settle cap. */
   readonly warnings: readonly string[];
+  /** The folder holding this run's log and evidence; `null` without one. */
+  readonly runDirectory: string | null;
 }
 
 export interface LiveReplayView {

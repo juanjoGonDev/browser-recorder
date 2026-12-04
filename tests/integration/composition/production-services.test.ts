@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  createProductionDeps,
   createProductionReplayCommandServices,
   createProductionServices,
   resolveProductionPaths,
@@ -72,6 +73,27 @@ describe('src/composition/create-production-services.ts', () => {
     ]);
     const first = services.now();
     expect(services.now()).toBeGreaterThanOrEqual(first);
+  });
+
+  it('wires a run log whose folders live inside each recording, never recreating one', async () => {
+    const recordingsRoot = path.join(scratch, 'run-log-recordings');
+    mkdirSync(path.join(recordingsRoot, 'demo'), { recursive: true });
+    const deps = createProductionDeps({
+      paths: {
+        ...resolveProductionPaths(import.meta.url),
+        recordingsRoot,
+        inPageScriptPath: IN_PAGE_BUNDLE_PATH,
+        appDataRoot: path.join(scratch, 'run-log-app-data'),
+      },
+      isHeadless: true,
+    });
+    const folder = await deps.replay.runLog?.reserveRun('demo');
+    expect(
+      folder?.path.startsWith(path.join(recordingsRoot, 'demo', 'runs')),
+    ).toBe(true);
+    expect(existsSync(folder?.path ?? '')).toBe(true);
+    expect(await deps.replay.runLog?.reserveRun('ghost')).toBeNull();
+    expect(existsSync(path.join(recordingsRoot, 'ghost'))).toBe(false);
   });
 
   it('keeps the certificate vault under the app data folder, with the injected key store', async () => {

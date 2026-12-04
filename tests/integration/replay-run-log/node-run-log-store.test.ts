@@ -12,6 +12,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { atomicWriteFile } from '../../../src/script-library/adapters/atomic-write-file.ts';
+import { createFileSystemRecordingRepository } from '../../../src/script-library/adapters/file-system-recording-repository.ts';
 import { createNodeRunLogStore } from '../../../src/replay-run-log/adapters/node-run-log-store.ts';
 
 const NAME = '2026-03-05T14-07-09-123Z';
@@ -29,7 +30,11 @@ describe('src/replay-run-log/adapters/node-run-log-store.ts', () => {
   });
 
   const store = () =>
-    createNodeRunLogStore({ root, atomicWrite: atomicWriteFile });
+    createNodeRunLogStore({
+      runsPathOf: (slug) =>
+        createFileSystemRecordingRepository({ root }).runsPath(slug),
+      atomicWrite: atomicWriteFile,
+    });
 
   it('makes runs/ and a folder under the recording, once each', async () => {
     const runs = store();

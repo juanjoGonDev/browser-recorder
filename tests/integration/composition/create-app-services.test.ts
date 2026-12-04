@@ -640,6 +640,7 @@ describe('src/composition/create-app-services.ts', () => {
         ],
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
       });
     });
 

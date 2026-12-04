@@ -16,7 +16,11 @@ import type { ProcessSpawner } from '../replay/application/ports/process-spawner
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
 import { nodeProcessSpawner } from '../replay/adapters/node-process-spawner.ts';
 import { withScriptCheck } from '../replay/adapters/script-checking-spawner.ts';
+import { createNodeRunLogStore } from '../replay-run-log/adapters/node-run-log-store.ts';
+import { createRunLogService } from '../replay-run-log/application/run-log-service.ts';
+import { atomicWriteFile } from '../script-library/adapters/atomic-write-file.ts';
 import { createFileSystemRecordingRepository } from '../script-library/adapters/file-system-recording-repository.ts';
+import type { RecordingRepository } from '../script-library/application/ports/recording-repository.ts';
 import { createLibraryService } from '../script-library/application/library-service.ts';
 import { generateScript } from '../script-generation/domain/generate-script.ts';
 import type { ReplayCommandServices } from '../cli/application/ports/replay-command-services.ts';
@@ -126,7 +130,7 @@ function createProductionCertificates(
 
 function createReplayDeps(
   options: ProductionOptions,
-  repository: { scriptPath(slug: string): string },
+  repository: Pick<RecordingRepository, 'scriptPath' | 'runsPath'>,
 ): AppServicesDeps['replay'] {
   const { paths } = options;
   return {
@@ -136,6 +140,13 @@ function createReplayDeps(
     cwd: paths.packageRoot,
     scriptPathOf: (slug) => repository.scriptPath(slug),
     parentEnv: process.env,
+    runLog: createRunLogService({
+      store: createNodeRunLogStore({
+        runsPathOf: (slug) => repository.runsPath(slug),
+        atomicWrite: atomicWriteFile,
+      }),
+      now: () => new Date(),
+    }),
   };
 }
 

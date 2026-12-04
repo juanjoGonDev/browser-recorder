@@ -163,6 +163,64 @@ describe('src/cli/application/run-replay-command.ts', () => {
     expect(output.stdout()).not.toContain('✔');
   });
 
+  it('points at the run log on stderr after a failure', async () => {
+    const { run, output, execute } = rig();
+    const done = execute();
+    await tick();
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'failed',
+      errorMessage: 'locator not found',
+      runDirectory: '/library/demo/runs/2026-03-05T14-07-09-123Z',
+    });
+    run.release();
+    expect(await done).toBe(1);
+    expect(output.stderr()).toBe(
+      '✖ Demo failed at step 2 (click): locator not found\n' +
+        'Run log: /library/demo/runs/2026-03-05T14-07-09-123Z\n',
+    );
+    expect(output.stdout()).not.toContain('Run log');
+  });
+
+  it('stays silent about the run log on success and cancellation', async () => {
+    const ok = rig();
+    const okDone = ok.execute();
+    await tick();
+    ok.run.finish({
+      ...stepView(['done', 'done', 'done']),
+      status: 'succeeded',
+      runDirectory: '/library/demo/runs/x',
+    });
+    ok.run.release();
+    await okDone;
+    const stopped = rig();
+    const stoppedDone = stopped.execute();
+    await tick();
+    stopped.run.finish({
+      ...stepView(['done', 'pending', 'pending']),
+      status: 'cancelled',
+      runDirectory: '/library/demo/runs/x',
+    });
+    stopped.run.release();
+    await stoppedDone;
+    expect(ok.output.stderr() + ok.output.stdout()).not.toContain('Run log');
+    expect(stopped.output.stderr()).not.toContain('Run log');
+  });
+
+  it('prints no run log line when the failed run kept none', async () => {
+    const { run, output, execute } = rig();
+    const done = execute();
+    await tick();
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'failed',
+      errorMessage: 'x',
+    });
+    run.release();
+    await done;
+    expect(output.stderr()).not.toContain('Run log');
+  });
+
   it('reports a failure before any step without a step number', async () => {
     const { run, output, execute } = rig();
     const done = execute();

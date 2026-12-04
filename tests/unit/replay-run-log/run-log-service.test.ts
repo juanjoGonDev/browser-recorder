@@ -190,4 +190,19 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     store.failing.listFolders = new Error('EIO');
     expect((await service.recordRun(folder, INPUT)).warning).toBeNull();
   });
+
+  it('discards a reserved folder of a replay that never started', async () => {
+    const { service, store } = setup();
+    const folder = await reserved(service);
+    await service.discardRun(folder);
+    expect(store.folders.get('demo')?.has(BASE_NAME)).toBe(false);
+    expect(store.calls.at(-1)).toBe(`removeFolder:${BASE_NAME}`);
+  });
+
+  it('does not throw when the folder cannot be discarded', async () => {
+    const { service, store } = setup();
+    const folder = await reserved(service);
+    store.failing.removeFolder = new Error('EBUSY');
+    await expect(service.discardRun(folder)).resolves.toBeUndefined();
+  });
 });

@@ -26,7 +26,10 @@ export interface ReplayCommandServicesDeps {
 }
 
 /** The slice of a replay snapshot the command line prints. */
-function toRunView(progress: ReplayProgress): RunView {
+function toRunView(
+  progress: ReplayProgress,
+  runDirectory: string | null,
+): RunView {
   return {
     status: progress.status,
     steps: progress.steps.map(({ index, status, elapsedMs }) => ({
@@ -38,6 +41,7 @@ function toRunView(progress: ReplayProgress): RunView {
     errorMessage: progress.errorMessage,
     warnings: progress.warnings,
     stderrTail: progress.stderrTail,
+    runDirectory,
   };
 }
 
@@ -49,10 +53,12 @@ function toReplayRun(launched: LaunchedReplay): ReplayRun {
     warnings: launched.warnings,
     subscribe: (listener) =>
       live.subscribe((progress) => {
-        listener(toRunView(progress));
+        listener(toRunView(progress, launched.runDirectory));
       }),
     cancel: () => live.cancel(),
-    finished: live.finished.then(toRunView),
+    finished: live.finished.then((progress) =>
+      toRunView(progress, launched.runDirectory),
+    ),
     released: launched.released,
   };
 }

@@ -4,7 +4,7 @@ Mode: Strict TDD. Store: hybrid (openspec files plus Engram `sdd/replay-run-log/
 
 ## Status
 
-See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3, phase 4.
+See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3, phase 4, phase 5.
 
 ## Notes and reconciliations
 
@@ -40,6 +40,13 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 - `collectTypedValues` also covers select-option values (the spec's privacy scenario names one).
 - `RunLogStore.removeFolder` refuses names that are not run folders; every method rejects a slug or name that is not one path segment.
 
+### Phase 5 (wiring, CLI, TUI)
+- `launchReplay` reserves the folder after `planReplay`, right before the spawn, and discards it when the script was never spawned (`LiveReplay.isSpawned`). `withRunLog` forwards only `running` snapshots and writes `run.json` before `finished` resolves, so the folder is complete when the CLI or TUI shows it; a write failure adds a warning, never a failure.
+- Both entry points get the folder: `toReplayView(progress, runDirectory)` and `toRunView(progress, runDirectory)`; `ReplayView.runDirectory` and `RunView.runDirectory` are `string | null`.
+- CLI prints `Run log: <dir>` on stderr after a failed run only (a block is a failure); silent on success and cancellation. The TUI shows it on every finished outcome, wrapped and sanitised, never while running.
+- `production-replay-server-trust` compares two runs' stderr; it now masks the run folder, which differs per run.
+- `launchReplay` was split (`spawnSettings`, `replayRequest`) to stay under 40 lines.
+
 ## TDD Cycle Evidence
 
 | Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
@@ -65,6 +72,10 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | 4.3 | `tests/unit/replay-run-log/build-run-log.test.ts` | Unit | N/A (new) | module missing | 7 pass | passed/failed/cancelled statuses, press `p` vs `Enter`, secrets and URL tokens, caps, crash without message | `cleanLogText` extracted |
 | 4.4 | `tests/unit/replay-run-log/run-log-service.test.ts`, `tests/support/memory-run-log-store.ts` | Unit | N/A (new) | module missing | 11 pass | suffix, all taken, runs dir fails, folder fails, write fails (code/no code), prune order/foreign/other recording, prune failures | class split for the 40-line limit |
 | 4.5 | `tests/integration/replay-run-log/node-run-log-store.test.ts` | Integration (temp dir) | N/A (new) | module missing | 8 pass | collision, atomic rewrite, vanished recording, missing recording, foreign entries, bad segments | clean |
+| 5.1 | `tests/integration/script-library/file-system-recording-repository.test.ts` | Integration (temp dir) | all pass | `runsPath` missing | pass | move and remove carry `runs/` | clean |
+| 5.2 | `tests/integration/composition/run-log-wiring.test.ts`, `production-services.test.ts`, `tests/unit/composition/replay-views.test.ts`, `replay-runner.test.ts` | Integration + Unit | 3170/3170 | `runDirectory` undefined, no folder reserved | pass | not spawned discards, write failure warns, null folder | `launchReplay` split |
+| 5.3 | `tests/unit/cli/format-result.test.ts`, `run-replay-command.test.ts` | Unit | 120/120 | `formatRunLog` missing, no line printed | pass | failed prints, succeeded and cancelled silent, no folder silent | clean |
+| 5.4 | `tests/unit/tui/timeline-replay-screens.test.ts` | Unit | all pass | no `Run log` line | pass | three finished outcomes, running and null hidden, long path wraps, height respected | `HEADER_ROWS` accounting |
 
 ## Work Unit Evidence
 
@@ -74,3 +85,4 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | P2 | same command, 407 passed | headless Patchright vs loopback `block-site`: F5 200, 403, 429, POST, wait-for-url, popup, no env var | revert the phase 2 commit |
 | P3 | `pnpm vitest run tests/unit/replay` 121 passed | N/A: pure parsing and folding | revert the phase 3 commit |
 | P4 | `pnpm vitest run tests/unit/replay-run-log tests/integration/replay-run-log` 42 passed | temp-dir store with the library's real `atomicWriteFile` | revert the phase 4 commit |
+| P5 | `pnpm quality` exit 0, 3688 passed | temp-dir library plus fake spawner, real node store | revert the phase 5 commit |

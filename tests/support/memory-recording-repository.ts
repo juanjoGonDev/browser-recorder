@@ -55,4 +55,8 @@ export class MemoryRecordingRepository implements RecordingRepository {
   scriptPath(slug: string): string {
     return `${SCRIPT_ROOT}/${slug}/script.mjs`;
   }
+
+  runsPath(slug: string): string {
+    return `${SCRIPT_ROOT}/${slug}/runs`;
+  }
 }
