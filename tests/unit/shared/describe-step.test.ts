@@ -152,6 +152,28 @@ describe('src/shared/domain/describe-step.ts', () => {
     });
   });
 
+  it.each([
+    ['data:text/html,<p>secret-token</p>', 'data:'],
+    ['file:///Users/me/Private/tax-2025.pdf', 'file:'],
+    ['blob:https://example.com/0a1b-2c3d', 'blob:'],
+  ])('shows only the scheme of %s', (url, shown) => {
+    expect(describeStep({ ...BASE, kind: 'goto', url }).target).toBe(shown);
+    expect(describeStep({ ...BASE, kind: 'wait-for-url', url }).target).toBe(
+      shown,
+    );
+  });
+
+  it('shows only the scheme of a page opened on a data url', () => {
+    const event = {
+      ...BASE,
+      kind: 'page-opened',
+      openerPageId: 'page1',
+      cause: 'user',
+      url: 'data:text/html,<p>secret</p>',
+    } as const;
+    expect(describeStep(event).target).toBe('data:');
+  });
+
   it('keeps an unparsable url as it is, without a query', () => {
     expect(
       describeStep({ ...BASE, kind: 'goto', url: 'not a url?x=1' }),

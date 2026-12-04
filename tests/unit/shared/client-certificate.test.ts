@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   OPENSSL_LEGACY_PROVIDER_FLAG,
   type ClientCertificateHandoff,
@@ -10,20 +10,8 @@ describe('src/shared/domain/client-certificate.ts', () => {
   });
 
   it('describes the hand-off as label, pfx, passphrase, origins and extra CA certificates', () => {
-    const handoff: ClientCertificateHandoff = {
-      label: 'FNMT',
-      pfxBase64: 'AAAA',
-      passphrase: 'secret',
-      origins: ['https://a.test'],
-      extraCaCertificates: [],
-    };
-
-    expect(Object.keys(handoff)).toEqual([
-      'label',
-      'pfxBase64',
-      'passphrase',
-      'origins',
-      'extraCaCertificates',
-    ]);
+    expectTypeOf<keyof ClientCertificateHandoff>().toEqualTypeOf<
+      'label' | 'pfxBase64' | 'passphrase' | 'origins' | 'extraCaCertificates'
+    >();
   });
 });

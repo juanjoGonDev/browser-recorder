@@ -15,7 +15,7 @@ keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
-- Node.js 22.19 or newer.
+- Node.js 22.19 or newer (the 22.x line, or 24.5 and newer; 23.x and 24.0 to 24.4 lack the CA list API and are refused).
 - [pnpm](https://pnpm.io) 10.16 or newer when running from a source checkout.
 - An interactive terminal for the UI (it refuses to start through a pipe). The
   `replay` command line below works without one.
@@ -267,6 +267,12 @@ assigned or used: import the renewed one instead.
   certificate with 30 days or fewer left only prints a warning (one line on
   stderr for the command).
 
+> **Shared machines.** While a certificate is in use, the engine runs an
+> unauthenticated SOCKS5 proxy on `127.0.0.1` for as long as the browser is
+> open, and any local process or account can use it to reach the listed sites
+> with your certificate. Do not use certificates on shared or multi-user
+> machines. See [SECURITY.md](SECURITY.md).
+
 A recording stores only the certificate's id and its origins in
 `recording.json`. The label, the subject, the password and the key never leave
 the vault.
@@ -306,6 +312,10 @@ after a failed save or a discard.
   instead of failing, so the replay still reports success even though the
   site was not reached. Check the page, or fix the trust (see
   [SECURITY.md](SECURITY.md)), when a certificate site shows an error page.
+- **Proxies**: the chain probe and the issuer fetcher connect directly and
+  ignore `HTTPS_PROXY` and `NO_PROXY`. Behind a proxy that blocks direct
+  connections a certificate launch waits for the probe timeout and incomplete
+  chains cannot be completed. Proxy support is not implemented.
 
 ### Where it is stored
 

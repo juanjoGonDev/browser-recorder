@@ -28,7 +28,7 @@ describe('package.json metadata', () => {
     expect(pkg['license']).toBe('PolyForm-Noncommercial-1.0.0');
     expect(pkg['private']).toBeUndefined();
     expect(pkg['files']).toEqual(['dist']);
-    expect(pkg['engines']).toEqual({ node: '>=22.19.0' });
+    expect(pkg['engines']).toEqual({ node: '^22.19.0 || >=24.5.0' });
     expect(pkg['homepage']).toBe(`${REPO_URL}#readme`);
     expect(pkg['bugs']).toEqual({ url: `${REPO_URL}/issues` });
     expect(pkg['repository']).toEqual({
@@ -170,6 +170,15 @@ describe('minimum Node version', () => {
     expect(text).toContain(sentence);
     expect(text).not.toContain('22.13');
   });
+
+  it.each(['README.md', 'CONTRIBUTING.md'])(
+    '%s names the 24.5 floor and the refused lines',
+    (file) => {
+      const text = read(file).replace(/\s+/gu, ' ');
+      expect(text).toMatch(/24\.5/u);
+      expect(text).toMatch(/23\.x/u);
+    },
+  );
 
   it('is pinned in no other prose file', () => {
     expect(read('SECURITY.md')).not.toMatch(/Node\.js 22\./u);

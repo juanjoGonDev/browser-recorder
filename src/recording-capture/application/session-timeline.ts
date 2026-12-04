@@ -30,6 +30,8 @@ interface PageNavigation {
   readonly url: string | null;
   readonly entryIndex: number | null;
   readonly lastNavigationAtMs: number | null;
+  /** Receipt time of the last action performed on this page itself. */
+  readonly lastActionAtMs: number | null;
   /** URL the tab was opened with; its first navigation to it is not news. */
   readonly openedUrl: string | null;
 }
@@ -64,6 +66,7 @@ const NO_NAVIGATION: PageNavigation = {
   url: null,
   entryIndex: null,
   lastNavigationAtMs: null,
+  lastActionAtMs: null,
   openedUrl: null,
 };
 
@@ -104,12 +107,29 @@ function withEvents(
   return { ...timeline, events: appended, lastOffsetMs };
 }
 
+function withPageAction(
+  timeline: Timeline,
+  signal: DomSignal,
+): ReadonlyMap<PageId, PageNavigation> {
+  const page = timeline.navigation.get(signal.pageId) ?? NO_NAVIGATION;
+  return new Map(timeline.navigation).set(signal.pageId, {
+    ...page,
+    lastActionAtMs: signal.receivedAt,
+  });
+}
+
 function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   const offsetMs = offsetFor(timeline, signal.receivedAt, signal.payload.ageMs);
   const event = domSignalToEvent(signal, offsetMs);
   const isAction = !PASSIVE_KINDS.has(signal.payload.kind);
   const lastActionAtMs = isAction ? signal.receivedAt : timeline.lastActionAtMs;
-  const next = { ...timeline, lastActionAtMs };
+  const next = {
+    ...timeline,
+    lastActionAtMs,
+    navigation: isAction
+      ? withPageAction(timeline, signal)
+      : timeline.navigation,
+  };
   return event === null ? next : withEvents(next, [event]);
 }
 
@@ -138,6 +158,7 @@ function navigationSteps(
     },
     {
       lastActionAtMs: timeline.lastActionAtMs,
+      lastPageActionAtMs: previous.lastActionAtMs,
       lastNavigationAtMs: previous.lastNavigationAtMs,
       currentUrl: previous.url,
       previousEntryIndex: previous.entryIndex,
@@ -161,6 +182,7 @@ function applyNavigation(
     url: signal.url,
     entryIndex: signal.entryIndex,
     lastNavigationAtMs: signal.receivedAt,
+    lastActionAtMs: previous.lastActionAtMs,
     openedUrl: null,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);

@@ -11,23 +11,41 @@ describe('assertSupportedNode', () => {
     expect(MINIMUM_NODE).toBe('22.19.0');
   });
 
-  it.each(['22.19.0', 'v22.19.0', '22.23.1', '23.0.0', '24.1.2', '100.0.0'])(
-    'accepts %s',
-    (version) => {
-      expect(() => {
-        assertSupportedNode(version);
-      }).not.toThrow();
-    },
-  );
+  it('names both floors when it refuses a version', () => {
+    expect(() => {
+      assertSupportedNode('23.11.1');
+    }).toThrow(/22\.19\.0.*24\.5\.0/u);
+  });
 
-  it.each(['22.18.9', '22.13.0', 'v22.0.0', '18.20.0'])(
-    'rejects %s',
-    (version) => {
-      expect(() => {
-        assertSupportedNode(version);
-      }).toThrow(version.replace(/^v/, ''));
-    },
-  );
+  it.each([
+    '22.19.0',
+    'v22.19.0',
+    '22.23.1',
+    '24.5.0',
+    'v24.5.1',
+    '24.12.0',
+    '25.0.0',
+    '100.0.0',
+  ])('accepts %s', (version) => {
+    expect(() => {
+      assertSupportedNode(version);
+    }).not.toThrow();
+  });
+
+  it.each([
+    '22.18.9',
+    '22.13.0',
+    'v22.0.0',
+    '18.20.0',
+    '23.0.0',
+    '23.11.1',
+    '24.0.0',
+    '24.4.1',
+  ])('rejects %s', (version) => {
+    expect(() => {
+      assertSupportedNode(version);
+    }).toThrow(version.replace(/^v/, ''));
+  });
 
   it('rejects a version it cannot read rather than letting it pass', () => {
     expect(() => {

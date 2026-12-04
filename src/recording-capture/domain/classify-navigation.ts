@@ -21,6 +21,8 @@ export interface NavigationInput {
 export interface NavigationHistory {
   /** Last user action on any page, `null` before the first one. */
   readonly lastActionAtMs: number | null;
+  /** Last user action on this same page, `null` before the first one. */
+  readonly lastPageActionAtMs: number | null;
   /** Previous navigation of this same page. */
   readonly lastNavigationAtMs: number | null;
   readonly currentUrl: string | null;
@@ -50,11 +52,14 @@ export function classifyPageOpenCause(
   return isActionRecent(lastActionAtMs, nowMs) ? 'action' : 'user';
 }
 
-/** The user did something since the page's previous navigation. */
+/**
+ * The user did something on this page since its previous navigation. An action
+ * in another tab says nothing about why this page navigated.
+ */
 function hasActedSince(history: NavigationHistory): boolean {
-  const { lastNavigationAtMs, lastActionAtMs } = history;
-  if (lastActionAtMs === null) return false;
-  return lastNavigationAtMs === null || lastActionAtMs > lastNavigationAtMs;
+  const { lastNavigationAtMs, lastPageActionAtMs } = history;
+  if (lastPageActionAtMs === null) return false;
+  return lastNavigationAtMs === null || lastPageActionAtMs > lastNavigationAtMs;
 }
 
 function isRedirect(history: NavigationHistory, nowMs: number): boolean {
@@ -97,7 +102,7 @@ function documentSteps(
 /**
  * The page started this navigation itself: a different URL is a hop to wait
  * for at any delay; the same URL (a reload) only matters when the user acted
- * since the page's previous navigation, because only then did the action cause it.
+ * on that page since its previous navigation, because only then did the action cause it.
  */
 function pageInitiatedSteps(
   input: NavigationInput,
