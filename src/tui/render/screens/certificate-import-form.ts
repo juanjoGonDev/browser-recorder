@@ -57,6 +57,10 @@ function fieldLines(spec: FieldLine, context: RenderContext): string[] {
   return [`  ${title}`, `  ${bar} ${text}`];
 }
 
+/**
+ * The two import forms stay within the 7 body rows of the smallest frame, so
+ * the message line is never the one `box` drops.
+ */
 function messageLines(
   error: string | null,
   help: string,
@@ -74,7 +78,6 @@ function sourceView(
   return {
     title: 'Import certificate',
     body: [
-      '',
       ...fieldLines(
         {
           title: 'Certificate file (.p12 or .pfx)',
@@ -121,7 +124,6 @@ function labelView(
   return {
     title: 'Import certificate',
     body: [
-      '',
       previewLine('Certificate', hideIdentifier(preview.commonName), context),
       previewLine('Expires', formatExpiry(preview.validTo), context),
       previewLine('Status', status, context),
@@ -136,7 +138,6 @@ function labelView(
         },
         context,
       ),
-      '',
       ...messageLines(error, LABEL_HELP, context),
     ],
     hints: LABEL_HINTS,

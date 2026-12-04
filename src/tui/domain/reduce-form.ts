@@ -84,11 +84,11 @@ export function formCertificatesLoaded(
   state: AppState,
   certificates: readonly CertificateView[],
 ): AppState {
-  return onForm(state, (screen) => ({
-    ...screen,
-    certificates,
-    certificateIndex: 0,
-  }));
+  return onForm(state, (screen) => {
+    const keptId = chosenCertificate(screen)?.id;
+    const kept = certificates.findIndex((item) => item.id === keptId);
+    return { ...screen, certificates, certificateIndex: kept + 1 };
+  });
 }
 
 const FOCUS_ORDER: readonly FormFocus[] = [

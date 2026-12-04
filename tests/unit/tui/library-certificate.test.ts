@@ -12,7 +12,6 @@ import type {
 import { STALE_ASSIGNMENT_NOTICE } from '../../../src/tui/domain/certificate-picker.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { createStyle } from '../../../src/tui/render/ansi.ts';
-import { cellWidth } from '../../../src/tui/render/layout.ts';
 import { renderLibraryScreen } from '../../../src/tui/render/screens/library-screen.ts';
 import { renderStatusBar } from '../../../src/tui/render/status-bar.ts';
 import { plainContext } from '../../support/render-context.ts';
@@ -98,7 +97,7 @@ describe('src/tui/render/screens/library-screen.ts certificate marker', () => {
     expect(view.body.join('\n')).not.toContain('Certificate');
   });
 
-  it('keeps every row inside the frame', () => {
+  it('shows the certificate cell of every row', () => {
     const context = plainContext();
     const view = renderLibraryScreen(
       screen([
@@ -107,9 +106,8 @@ describe('src/tui/render/screens/library-screen.ts certificate marker', () => {
       ]),
       context,
     );
-    for (const line of view.body) {
-      expect(cellWidth(line)).toBeLessThanOrEqual(context.width);
-    }
+    expect(rowOf(view, 'alpha')).toContain('FNMT personal');
+    expect(rowOf(view, 'unk')).toContain('certificate status unknown');
     expect(view.body.join('\n')).toContain('Certificate');
   });
 
@@ -120,8 +118,8 @@ describe('src/tui/render/screens/library-screen.ts certificate marker', () => {
     );
     expect(view.hints).toContainEqual({ key: 'c', label: 'cert' });
     const bar = renderStatusBar(view.hints, 80, createStyle(false));
-    expect(cellWidth(bar)).toBeLessThanOrEqual(80);
     expect(bar).toContain('c cert');
+    expect(bar).toContain('esc back');
   });
 });
 

@@ -4,7 +4,11 @@ import type {
   LibraryScreen,
 } from './app-state.ts';
 import type { CertificateView, LibraryCertificateView } from './app-views.ts';
-import { cycleCertificate, preselectPicker } from './certificate-picker.ts';
+import {
+  chosenCertificate,
+  cycleCertificate,
+  preselectPicker,
+} from './certificate-picker.ts';
 import type { TextEdit } from './intent.ts';
 import { onLibrary } from './reduce-library.ts';
 import { applyEdit } from './text-input.ts';
@@ -67,7 +71,10 @@ export function cycleAssignCertificate(
 export function switchAssignField(state: AppState): AppState {
   return onAssign(state, (mode) => ({
     ...mode,
-    focus: mode.focus === 'certificate' ? 'origins' : 'certificate',
+    focus:
+      mode.focus === 'certificate' && chosenCertificate(mode) !== null
+        ? 'origins'
+        : 'certificate',
   }));
 }
 
