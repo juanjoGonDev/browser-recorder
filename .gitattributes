@@ -11,6 +11,7 @@
 *.zip binary
 *.gz binary
 *.p12 binary
+*.cer binary
 
 # Generated goldens are compared byte for byte: never rewrite line endings.
 tests/unit/script-generation/goldens/** -text
