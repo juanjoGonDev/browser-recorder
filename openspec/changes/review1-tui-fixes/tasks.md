@@ -1,11 +1,11 @@
 # Tasks
 
-- [ ] D1 Tab skips the hidden origins field in the library `c` picker.
-- [ ] D2 Esc clears the last error (certificates mode and library mode).
+- [x] D1 Tab skips the hidden origins field in the library `c` picker.
+- [x] D2 Esc clears the last error (certificates mode and library mode).
 - [ ] D3 Recording names stay readable between 40 and 56 columns.
 - [ ] D4 Duplicate certificate labels keep their ` (2)` suffix at 80x24.
 - [ ] D5 Import form error lines are never cut off at the minimum size.
-- [ ] D6 A late certificate-list load keeps the user's choice.
+- [x] D6 A late certificate-list load keeps the user's choice.
 - [ ] D14 A long label in the certificate picker keeps status and position.
 - [ ] D12 Replace width assertions that cannot fail.
 - [ ] D7 Document the real DEBUG behaviour.

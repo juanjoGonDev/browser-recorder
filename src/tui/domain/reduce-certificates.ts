@@ -142,6 +142,7 @@ export function certificateDeleteRequested(
 export function cancelCertificatesMode(state: AppState): AppState {
   return onCertificates(state, (screen) => ({
     ...screen,
+    error: null,
     mode: { kind: 'browse' },
   }));
 }

@@ -1,9 +1,4 @@
-import type {
-  AppState,
-  LibraryMode,
-  LibraryScreen,
-  TimelineScreen,
-} from './app-state.ts';
+import type { AppState, LibraryScreen, TimelineScreen } from './app-state.ts';
 import type { LibraryEntryView } from './app-views.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import { toggleTiming } from '../../shared/domain/replay-timing.ts';
@@ -16,10 +11,6 @@ export function onLibrary(
   update: (screen: LibraryScreen) => LibraryScreen,
 ): AppState {
   return updateScreen(state, 'library', update);
-}
-
-function setMode(state: AppState, mode: LibraryMode): AppState {
-  return onLibrary(state, (screen) => ({ ...screen, mode }));
 }
 
 export function libraryLoaded(
@@ -83,7 +74,11 @@ export function beginDelete(state: AppState): AppState {
 }
 
 export function cancelMode(state: AppState): AppState {
-  return setMode(state, { kind: 'browse' });
+  return onLibrary(state, (screen) => ({
+    ...screen,
+    error: null,
+    mode: { kind: 'browse' },
+  }));
 }
 
 export function timelineOpened(

@@ -12,6 +12,7 @@ import {
   appReducer,
   initialState,
 } from '../../../src/tui/domain/app-reducer.ts';
+import { chosenCertificate } from '../../../src/tui/domain/certificate-picker.ts';
 import { keymap } from '../../../src/tui/domain/keymap.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { renderNewRecordingScreen } from '../../../src/tui/render/screens/new-recording-screen.ts';
@@ -73,6 +74,24 @@ describe('src/tui/domain/reduce-form.ts certificate fields', () => {
       certificates: [ALPHA],
       certificateIndex: 0,
     });
+  });
+
+  it('keeps the chosen certificate when a late list arrives', () => {
+    const state = reduce(
+      on(newRecordingScreen({ focus: 'certificate' })),
+      { type: 'form-certificates-loaded', certificates: [ALPHA] },
+      { type: 'cycle-option', delta: 1 },
+    );
+    const reloaded = reduce(state, {
+      type: 'form-certificates-loaded',
+      certificates: [OLD, ALPHA],
+    });
+    expect(chosenCertificate(form(reloaded))?.id).toBe('a');
+    const gone = reduce(state, {
+      type: 'form-certificates-loaded',
+      certificates: [OLD],
+    });
+    expect(form(gone).certificateIndex).toBe(0);
   });
 
   it('cycles the certificate and prefills the https origin of the start URL', () => {

@@ -117,6 +117,23 @@ describe('src/tui/domain/reduce-certificates.ts', () => {
     expect(screenOf(cleared).error).toBeNull();
   });
 
+  it.each([
+    ['import-source', IMPORT_SOURCE],
+    ['rename', { kind: 'rename', id: 'a', field: emptyField('Alpha') }],
+  ] as const)('clears the error when %s is cancelled', (_name, mode) => {
+    const state = reduce(
+      on(
+        certificates({
+          mode,
+          error: 'The password does not open this certificate.',
+        }),
+      ),
+      { type: 'cancel-mode' },
+    );
+    expect(screenOf(state).error).toBeNull();
+    expect(screenOf(state).mode).toEqual({ kind: 'browse' });
+  });
+
   it('ignores certificate actions on another screen', () => {
     const state = initialState();
     expect(
