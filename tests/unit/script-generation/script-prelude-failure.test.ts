@@ -10,6 +10,7 @@ import type { NodeRunOptions } from '../../support/run-node-module.ts';
 
 const FAR_OFFSET_MS = 60_000;
 const PROMPT_MS = 2_000;
+const SLOW_BODY_MS = 150;
 
 /** A runtime on a fake context whose pages answer CDP calls and can respond. */
 const FAKES = String.raw`
@@ -188,6 +189,53 @@ describe('src/script-generation/domain/script-prelude.ts failure handling', () =
     );
     expect(lines(result.stdout)).not.toContain('settled');
     expect(result.exitCode).toBe(1);
+  });
+
+  it('does not let a step act on a page whose body is still being checked', async () => {
+    const result = await run(
+      `rt.start(); rt.mark(0);
+       const slow = mainDocument(200, ${JSON.stringify(F5_PAGE)});
+       slow.body = async () => { await new Promise((r) => setTimeout(r, ${String(SLOW_BODY_MS)})); return Buffer.from(${JSON.stringify(F5_PAGE)}); };
+       context.emit('response', slow);
+       try { await rt.at(0, { isPassive: true }); console.log('acted'); } catch (error) { console.log('stopped ' + error.message); }`,
+    );
+    const out = lines(result.stdout);
+    expect(out).not.toContain('acted');
+    expect(out.find((line) => line.startsWith('stopped '))).toContain(
+      'Blocked by F5',
+    );
+  });
+
+  it('does not end the settle phase while a page body is still being checked', async () => {
+    const result = await run(
+      `const quick = createRuntime(context, { close, quietWindowMs: 0, settlePollMs: 5 });
+       quick.start(); quick.mark(0);
+       const slow = mainDocument(200, ${JSON.stringify(F5_PAGE)});
+       slow.body = async () => { await new Promise((r) => setTimeout(r, ${String(SLOW_BODY_MS)})); return Buffer.from(${JSON.stringify(F5_PAGE)}); };
+       context.emit('response', slow);
+       try { await quick.settle(); console.log('settled'); } catch (error) { console.log('stopped ' + error.message); }`,
+    );
+    const out = lines(result.stdout);
+    expect(out).not.toContain('settled');
+    expect(out.find((line) => line.startsWith('stopped '))).toContain(
+      'Blocked by F5',
+    );
+  });
+
+  it('writes no evidence and prints no error for a failure that arrives after an abort', async () => {
+    const result = await run(
+      `rt.start(); rt.mark(0);
+       rt.onAbort(async () => { await new Promise((r) => setTimeout(r, ${String(SLOW_BODY_MS)})); });
+       await new Promise((r) => setTimeout(r, 60));
+       await rt.fail(new Error('late'));
+       await new Promise((r) => setTimeout(r, 1000));`,
+      { env: env(), stdin: 'abort\n' },
+    );
+    expect(
+      lines(result.stdout).filter((line) => line.startsWith('::error')),
+    ).toStrictEqual([]);
+    expect(readdirSync(runDir)).toStrictEqual([]);
+    expect(result.exitCode).toBe(130);
   });
 
   it('prints navigation markers with reduced urls for every document', async () => {

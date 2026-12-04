@@ -53,6 +53,19 @@ describe('src/replay/domain/run-markers.ts', () => {
     ).toMatchObject({ status: null, failure: 'net::ERR_FAILED' });
   });
 
+  it('reduces the url of a request marker again, as a child may send a full one', () => {
+    const line =
+      '::request {"step":1,"tab":1,"status":404,"failure":null,"type":"script","method":"GET","url":"https://h.test/a.js?token=abc#frag","ms":830}';
+    expect(decodeRunMarker(line)).toMatchObject({
+      kind: 'request',
+      url: 'https://h.test/a.js',
+    });
+    const other = line.replace('a.js?token=abc#frag', 'b.js?key=1');
+    expect(decodeRunMarker(other)).toMatchObject({
+      url: 'https://h.test/b.js',
+    });
+  });
+
   it('decodes a block marker with and without vendor and support ID', () => {
     expect(
       decodeRunMarker(

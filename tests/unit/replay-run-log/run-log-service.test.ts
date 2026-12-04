@@ -158,6 +158,18 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     );
   });
 
+  it('prunes the oldest runs even when the store lists them newest first', async () => {
+    const { service, store } = setup();
+    const newestFirst = Array.from({ length: 10 }, (_, index) =>
+      stamp(index),
+    ).reverse();
+    store.folders.set('demo', new Set(newestFirst));
+    const folder = await reserved(service);
+    await service.recordRun(folder, INPUT);
+    expect(store.folders.get('demo')?.has(stamp(0))).toBe(false);
+    expect(store.folders.get('demo')?.has(stamp(8))).toBe(true);
+  });
+
   it('leaves foreign entries and other recordings alone', async () => {
     const { service, store } = setup();
     store.folders.set(
