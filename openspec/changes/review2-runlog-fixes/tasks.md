@@ -11,3 +11,6 @@
 - [x] 9. C2-8: keystore guard self-test, per-call scanner and a runtime guard that covers the e2e CLI child.
 - [x] 10. Spec hygiene: every main spec has a single `## Requirements` section (docs only, separate commit).
 - [x] 11. Docs: README and SECURITY describe the path-encoded and host-label blanking, the case-insensitive `DEBUG` removal, and the run log written on quit, signal or crash.
+- [x] 12. Privacy: URLs in free text are reduced from their original text before typed values are blanked (any case, raw, percent and path forms), so a value covering `https:` or `://user` cannot keep credentials.
+- [x] 13. Delta specs: every MODIFIED header names a requirement of the main specs, with its full block; "Cancel is bounded" is ADDED.
+- [x] 14. Docs: reflow the legacy-provider paragraph of the README and record the forced-kill limit in the proposal.

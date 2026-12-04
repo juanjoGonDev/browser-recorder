@@ -22,3 +22,10 @@ environment, the keystore test guard and the cancel escalation.
 ## Out of scope
 
 `src/script-generation/**`, the README, SECURITY and CONTRIBUTING wording.
+
+## Known limits
+
+- The forced kill (SIGKILL on POSIX, the platform forced kill on Windows) reaches
+  only the direct child, not its descendants. This is accepted: Chromium started
+  by Patchright exits when its pipe to the script closes, so a killed script
+  does not leave an orphaned browser behind.

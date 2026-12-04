@@ -346,8 +346,9 @@ when it starts; you will not notice. The `replay` command never restarts
 itself: the replay script that opens such a certificate is started with the
 flag. On a Node.js built against an OpenSSL older than 3, which needs no legacy
 provider, the flag is never passed: the terminal UI does not restart, and the
-certificate inspector and the certificate replays run without it. If your Node.js build has no legacy provider, importing or using these
-certificates fails with a message asking you to re-export the file with AES-256
+certificate inspector and the certificate replays run without it. If your
+Node.js build has no legacy provider, importing or using these certificates
+fails with a message asking you to re-export the file with AES-256
 (OpenSSL 3 reads the old file with `-legacy` and exports a new one with its
 defaults).
 
