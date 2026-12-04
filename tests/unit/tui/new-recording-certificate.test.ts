@@ -323,6 +323,18 @@ describe('src/tui/render/screens/new-recording-screen.ts certificate', () => {
     expect(text).not.toContain('Origins');
   });
 
+  it('aligns the values of the browser, profile and certificate rows', () => {
+    const lines = view({ certificateIndex: 1 }).body;
+    const column = (title: string, value: string): number => {
+      const line = lines.find((row) => row.includes(title)) ?? '';
+      return line.indexOf(value);
+    };
+    const browser = column('Browser', BROWSER_VIEWS[0]?.label ?? '');
+    expect(browser).toBeGreaterThan(0);
+    expect(column('Certificate', 'Alpha')).toBe(browser);
+    expect(column('Profile', 'Managed')).toBe(browser);
+  });
+
   it('shows the origins field once a certificate is chosen', () => {
     const text = view({
       certificateIndex: 1,

@@ -2,9 +2,10 @@ import type { NewRecordingScreen } from '../../domain/app-state.ts';
 import { renderField } from '../field-view.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
-import { renderPickers } from './browser-pickers.ts';
+import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
+import { pickerBlocks } from './browser-pickers.ts';
 import {
-  certificatePickerLines,
+  certificatePickerBlocks,
   type PickerFocus,
 } from './certificate-picker-lines.ts';
 import { indentedErrorLines, wrappedErrorLines } from './wrapped-error.ts';
@@ -42,35 +43,62 @@ function label(
   return `  ${isFocused ? style.bold(text) : style.muted(text)}`;
 }
 
+const FIELD_RANK = 4;
+const SPACE: BodyBlock = { lines: [''], rank: SPACER };
+
+function fieldBlock(
+  screen: NewRecordingScreen,
+  which: 'name' | 'url',
+  context: RenderContext,
+): BodyBlock {
+  const isName = which === 'name';
+  const title = isName ? 'Name' : 'Start URL (optional)';
+  const isFocused = screen.focus === which;
+  return {
+    lines: [
+      label(title, isFocused, context),
+      fieldLine(screen, which, context),
+    ],
+    rank: isFocused ? REQUIRED : FIELD_RANK,
+  };
+}
+
+function messageBlock(
+  screen: NewRecordingScreen,
+  context: RenderContext,
+): BodyBlock {
+  const { style } = context;
+  if (screen.error === null) {
+    return { lines: [`  ${style.muted(URL_HELP)}`], rank: FIELD_RANK };
+  }
+  const wrapped = wrappedErrorLines(screen.error, context.width - 2, context);
+  const lines =
+    wrapped.length > 0
+      ? indentedErrorLines(screen.error, 2, context)
+      : [`  ${style.danger('✖')} ${style.danger(screen.error)}`];
+  return { lines, rank: REQUIRED };
+}
+
 export function renderNewRecordingScreen(
   screen: NewRecordingScreen,
   context: RenderContext,
 ): ScreenView {
-  const { style } = context;
-  const hasLongError =
-    screen.error !== null &&
-    wrappedErrorLines(screen.error, context.width - 2, context).length > 0;
-  const message =
-    screen.error === null
-      ? style.muted(URL_HELP)
-      : `${style.danger('✖')} ${style.danger(screen.error)}`;
   return {
     title: 'New recording',
-    body: [
-      '',
-      label('Name', screen.focus === 'name', context),
-      fieldLine(screen, 'name', context),
-      '',
-      label('Start URL (optional)', screen.focus === 'url', context),
-      fieldLine(screen, 'url', context),
-      '',
-      ...renderPickers(screen, screen.focus, context),
-      ...certificatePickerLines(screen, certificateFocus(screen), context),
-      '',
-      ...(hasLongError
-        ? indentedErrorLines(screen.error, 2, context)
-        : [`  ${message}`]),
-    ],
+    body: fitBody(
+      [
+        SPACE,
+        fieldBlock(screen, 'name', context),
+        SPACE,
+        fieldBlock(screen, 'url', context),
+        SPACE,
+        ...pickerBlocks(screen, screen.focus, context),
+        ...certificatePickerBlocks(screen, certificateFocus(screen), context),
+        SPACE,
+        messageBlock(screen, context),
+      ],
+      context.height,
+    ),
     hints: hintsFor(screen),
   };
 }

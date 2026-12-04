@@ -54,7 +54,7 @@ async function openLibrary(harness: ReturnType<typeof setup>): Promise<void> {
   await harness.press(named('down'), named('return'));
 }
 
-describe('src/tui certificate failure display on replay', () => {
+describe('src/tui/application/tui-controller.ts certificate failure on replay', () => {
   it.each(REPLAY_FAILURES)(
     'shows "%s" visibly, starts no replay and keeps the library usable',
     async (message) => {
@@ -100,7 +100,7 @@ describe('src/tui certificate failure display on replay', () => {
   });
 });
 
-describe('src/tui certificate failure display on recording', () => {
+describe('src/tui/application/tui-controller.ts certificate failure on recording', () => {
   it.each(RECORDING_FAILURES)(
     'shows "%s" visibly and keeps the form editable',
     async (message) => {

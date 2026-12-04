@@ -68,7 +68,7 @@ async function openChangeBrowser(harness: Harness): Promise<LibraryScreen> {
   return harness.store.getState().screen as LibraryScreen;
 }
 
-describe('bundled Chromium as the default over the production catalogue order', () => {
+describe('src/tui/application/tui-controller.ts bundled Chromium default', () => {
   it('preselects the bundled browser on the create form', async () => {
     const harness = setup();
     await startRecordingWith(harness);

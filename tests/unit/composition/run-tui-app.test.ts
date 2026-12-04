@@ -95,7 +95,9 @@ describe('src/composition/run-tui-app.ts', () => {
   it('refuses an old Node before building anything', async () => {
     const { deps, proc, createServices } = setup({ nodeVersion: '18.0.0' });
     expect(await runTuiApp(deps)).toBe(1);
-    expect(proc.errors[0]).toMatch(/Node\.js .* or newer; found 18\.0\.0/u);
+    expect(proc.errors[0]).toMatch(
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 18\.0\.0/u,
+    );
     expect(createServices).not.toHaveBeenCalled();
   });
 
@@ -103,7 +105,7 @@ describe('src/composition/run-tui-app.ts', () => {
     const { deps, proc, createServices } = setup({ nodeVersion: '22.18.0' });
     expect(await runTuiApp(deps)).toBe(1);
     expect(proc.errors[0]).toMatch(
-      /Node\.js 22\.19\.0 or newer; found 22\.18\.0/u,
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 22\.18\.0/u,
     );
     expect(createServices).not.toHaveBeenCalled();
   });

@@ -6,7 +6,7 @@ terms of the [LICENSE](LICENSE) (PolyForm Noncommercial 1.0.0).
 
 ## Setup
 
-Requirements: Node.js 22.19 or newer (24.5 or newer on 24.x; 23.x is refused) and [pnpm](https://pnpm.io) 10.16 or
+Requirements: Node.js `^22.19.0 || >=24.5.0` (22.19 or newer on 22.x, or 24.5 and newer; 23.x is refused) and [pnpm](https://pnpm.io) 10.16 or
 newer. pnpm is the only supported package manager: do not use npm or Yarn.
 
 ```sh

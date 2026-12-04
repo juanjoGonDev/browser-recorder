@@ -84,7 +84,7 @@ describe('src/composition/run-cli-app.ts', () => {
     const { output, createServices, exec } = setup('22.18.0');
     expect(await exec(['--version'])).toBe(1);
     expect(output.stderr()).toMatch(
-      /Node\.js 22\.19\.0 or newer; found 22\.18\.0/u,
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 22\.18\.0/u,
     );
     expect(createServices).not.toHaveBeenCalled();
   });
@@ -92,7 +92,9 @@ describe('src/composition/run-cli-app.ts', () => {
   it('refuses an old Node before parsing anything', async () => {
     const { output, createServices, exec } = setup('18.0.0');
     expect(await exec(['--version'])).toBe(1);
-    expect(output.stderr()).toMatch(/Node\.js .* or newer; found 18\.0\.0/u);
+    expect(output.stderr()).toMatch(
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 18\.0\.0/u,
+    );
     expect(createServices).not.toHaveBeenCalled();
     expect(output.flushCount()).toBe(1);
   });

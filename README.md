@@ -15,7 +15,7 @@ keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
-- Node.js 22.19 or newer (the 22.x line, or 24.5 and newer; 23.x and 24.0 to 24.4 lack the CA list API and are refused).
+- Node.js `^22.19.0 || >=24.5.0`: 22.19 or newer on the 22.x line, or 24.5 and newer. 23.x and 24.0 to 24.4 lack the CA list API and are refused.
 - [pnpm](https://pnpm.io) 10.16 or newer when running from a source checkout.
 - An interactive terminal for the UI (it refuses to start through a pipe). The
   `replay` command line below works without one.
@@ -344,7 +344,9 @@ encryption that modern OpenSSL only opens with its legacy provider. The
 terminal UI therefore restarts itself once, with `--openssl-legacy-provider`,
 when it starts; you will not notice. The `replay` command never restarts
 itself: the replay script that opens such a certificate is started with the
-flag. If your Node.js build has no legacy provider, importing or using these
+flag. On a Node.js built against an OpenSSL older than 3, which needs no legacy
+provider, the flag is never passed: the terminal UI does not restart, and the
+certificate inspector and the certificate replays run without it. If your Node.js build has no legacy provider, importing or using these
 certificates fails with a message asking you to re-export the file with AES-256
 (OpenSSL 3 reads the old file with `-legacy` and exports a new one with its
 defaults).
