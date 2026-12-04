@@ -1,0 +1,90 @@
+# Tasks: Human-like input during replay
+
+Order: applied after `replay-run-log` (owns `createRuntime(context, { close })`, `rt.fail`, `failure`, `createScrolling`, `traceSessions`). The design wins over the spec; Phase 0 fixes the spec first.
+
+## Review Workload Forecast
+
+| Field | Value |
+|-------|-------|
+| Estimated changed lines | 5000-7000 (about 60% tests) |
+| 400-line budget risk | High, accepted: AGENTS.md sets no review budget |
+| Chained PRs recommended | No |
+| Suggested split | Single PR #22, one commit per phase |
+| Delivery strategy | single-pr |
+| Chain strategy | size-exception |
+
+Decision needed before apply: No
+Chained PRs recommended: No
+Chain strategy: size-exception
+400-line budget risk: High
+
+### Suggested Work Units
+
+| Unit | Goal | Likely PR | Focused test command | Runtime harness | Rollback boundary |
+|------|------|-----------|----------------------|-----------------|-------------------|
+| P0 | Spec reconciled to design | PR #22 | N/A: docs | N/A: docs | Revert commit |
+| P1 | Pin risky assumptions | PR #22 | `pnpm vitest run tests/integration/script-generation/input-protocol-pins.test.ts` | headless Patchright + `traceSessions` | Revert commit |
+| P2 | Seed split | PR #22 | `pnpm vitest run tests/unit/script-generation/timing-prelude.test.ts` | N/A: pure | Revert commit |
+| P3 | Pure preludes and rules | PR #22 | `pnpm vitest run tests/unit/script-generation` | N/A: pure | Revert commit |
+| P4 | Runtime preludes | PR #22 | `pnpm vitest run tests/unit/script-generation` | `runNodeModule` fakes | Revert commit |
+| P5 | Generation wiring and goldens | PR #22 | `pnpm vitest run tests/unit/script-generation` | goldens | Revert commit |
+| P6 | Integration and e2e | PR #22 | `pnpm vitest run tests/integration/script-generation tests/e2e/record-replay-roundtrip.test.ts` | headless vs `input-log*.html` | Revert commit |
+| P7 | Docs and gate | PR #22 | `pnpm quality` | `pnpm build` | Revert commit |
+
+Rule for every task: RED test first (watch it fail for the right reason), GREEN minimum, then a triangulation case; headless only (`BROWSER_RECORDER_HEADLESS=1`); lint limits (40-line functions, 300-line files, complexity 10, depth 3, 3 params); no new runtime dependency. Determinism tests run in human mode or with generous gaps. New JS lives in `String.raw` preludes under `src/script-generation/domain/`.
+
+## Phase 0: Spec reconciliation (commit: `docs: reconcile human-input-simulation spec with design`)
+
+- [ ] 0.1 `specs/human-input-simulation/spec.md`, requirement "Recorded-mode budget": typing and wheel end at their own offset, approach ends at its offset, only drag carry is bounded by `nextOffsetMs`; drop "last step natural"; rewrite "Compression" and "Fallback" around the gap before the fill; drop "Last step".
+- [ ] 0.2 Same file, "Wheel scroll": no wheel when no point qualifies or no progress, `scrollTo` always finishes, outer page unchanged; rewrite "Non-wheel box". "Per-page pointer position": visible area from CDP `Page.getLayoutMetrics` only, no recorded display, failed read means no motion.
+- [ ] 0.3 `specs/script-generation/spec.md`: scenario "Click navigation still armed with motion" becomes armed after the approach, before the first press; arming rules for passive scroll/hover; keep every other scenario.
+- [ ] 0.4 Readback: grep both files for the four old phrasings; none remain.
+
+## Phase 1: Pin assumptions (commit: `test: pin protocol assumptions for input simulation`)
+
+- [ ] 1.1 Re-read `script-prelude.ts` (line budget), goldens, replay-run-log's `scroll-prelude.ts`, `failure-prelude.ts`, `evidence-prelude.ts`, `tests/support/traceSessions`; record the real state in apply-progress.
+- [ ] 1.2 `tests/fixtures/site/input-log.html` (listeners report moves, buttons, wheel, keys to `/__report`) + `tests/support/load-input-preludes.ts`.
+- [ ] 1.3 `tests/integration/script-generation/input-protocol-pins.test.ts`. RED: `Page.getLayoutMetrics` via `newCDPSession` enables neither `Runtime` nor `Console`, works with `viewport: null`; triangulate a `trial` click with `position` enables neither.
+- [ ] 1.4 Same file. RED/pin: after a smooth wheel, an isolated-world `scrollTo` ends exact; triangulate scrolling that never reaches target. On failure, stop and amend design (open questions 1 and 2).
+
+## Phase 2: Seed streams (commit: `refactor: split input randomness from the inter-step stream`)
+
+- [ ] 2.1 `tests/unit/script-generation/timing-prelude.test.ts`: characterization array of seed-7 waits captured BEFORE the change (also with human fills advancing `LEGACY_KEY_DRAWS`). Replace the `keyPause` test.
+- [ ] 2.2 RED: `deriveSeed` (fmix32) and `inputRandom(ordinal, purpose)`; independent by ordinal and purpose, same seed gives same values; triangulate seed 8 differs. GREEN in `timing-prelude.ts`; remove `keyPause`, `KEY_DELAY_DIVISOR`, `fillField`.
+
+## Phase 3: Pure modules (commit: `feat: add pure pointer, typing and wheel planning`)
+
+- [ ] 3.1 `input-context.ts` + test: click or dblclick on same page and target, Tab or Shift+Tab gives `isFocused`, walk back over follow-ups and passive; triangulate different target, intervening action, and `nextOffsetMs`.
+- [ ] 3.2 `pointer-path-prelude.ts` + test (`new Function`, injected `random`): inner point strictly inside over many seeds, not collinear, steps grow with distance, overshoot stays in box, fixed `PATH_DRAWS`, clamps, compression.
+- [ ] 3.3 `typing-rhythm-prelude.ts` + test: gap after space and punctuation above median, fixed draws per key, compression, below `KEY_FLOOR_MS` returns null.
+- [ ] 3.4 `wheel-plan-prelude.ts` + test: delta sum equals distance, no tick exceeds remainder, `WHEEL_MAX_TICKS`, floor null.
+
+## Phase 4: Runtime (commit: `feat: add input plans for pointer, typing and wheel`)
+
+- [ ] 4.1 `scroll-prelude.ts` + `wheel-probe-prelude.ts`: generic arm/read/release probe and session helper; `scrollTo` reuses them (existing tests stay green). RED: shadow-piercing clear point; none gives null.
+- [ ] 4.2 `pointer-prelude.ts` (fakes, injected `now`/`sleep`): per-page state, CDP metrics failure means no motion, moved box gives plain action, failed trial gives plain action, throwing move still acts; triangulate iframe main-frame coordinates, new page no state.
+- [ ] 4.3 `typing-prelude.ts`: click-in only when not focused, clear only when non-empty, first throw stops, `perform` falls back to `fill`; secret value absent from output. Update `script-prelude-fill.test.ts` (recorded mode now types).
+- [ ] 4.4 `wheel-prelude.ts`: no progress stops wheel, always ends with `scrollTo`, no point means `scrollTo` only.
+- [ ] 4.5 `input-prelude.ts` (`createInput`, `guard`, arming): arm once right before the first acting event, passive plans never arm; `failure` aborts lead and `perform` at once; drag releases button in `finally`; recorded lead ends `LEAD_END_MARGIN_MS` before offset, human runs lead in `perform`; below floors, instant action.
+- [ ] 4.6 `hover-prelude.ts`: optional position; `::warn` unchanged.
+
+## Phase 5: Generation (commit: `feat: generate input plan lines and regenerate goldens`)
+
+- [ ] 5.1 `render-input.ts` + test, `render-step.ts`, `generate-script.ts`: `const inputN = rt.<kind>(...)`, `rt.at(offset, { [isPassive,] input })`, `rt.mark(N)`, `await inputN.perform()`; byte-identical across environments.
+- [ ] 5.2 `script-prelude.ts` wires `createInput` and the `at` option within 300 lines.
+- [ ] 5.3 Regenerate `tests/unit/script-generation/goldens/*`; update `generate-script.test.ts` regexes and `generate-script-certificate.test.ts`.
+
+## Phase 6: Integration and e2e (commit: `test: cover human input against logging fixtures`)
+
+- [ ] 6.1 `input-log-iframe.html`, `input-log-wheel.html`; integration: curved paths before click, hover, dblclick, check; drag holds button while carrying; select sends no button event; iframe point in main-frame coordinates; second step starts at previous end.
+- [ ] 6.2 Wheel: inner list exact, outer page unchanged; non-wheel box gets no wheel and exact `scrollTo`; shadow root exact.
+- [ ] 6.3 Typing: one keydown and keyup per character, value `a"b\n€` exact, click skipped after same-target click or Tab, password value absent from output and evidence.
+- [ ] 6.4 Budget and determinism: drift within ±100 ms; short gaps run instant actions; seed 7 gives equal logs twice and seed 8 differs; `traceSessions` shows no `Runtime`/`Console`; markers unchanged; `generated-script.test.ts` still holds.
+- [ ] 6.5 `tests/e2e/record-replay-roundtrip.test.ts`: user types with `pressSequentially`; recorded and replayed reports match.
+
+## Phase 7: Docs and gate (commit: `docs: document human-like input and finish gate`)
+
+- [ ] 7.1 `README.md`: human-like pointer, wheel and typing, tuning constants, headless note.
+- [ ] 7.2 `SECURITY.md`: input events, bounding boxes and isolated-world wheel reads only; typed values never printed.
+- [ ] 7.3 Record spec and design reconciliation in apply-progress; no `package.json` bump (covered by 0.3.0).
+- [ ] 7.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

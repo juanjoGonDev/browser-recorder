@@ -1,0 +1,282 @@
+# Human input simulation Specification
+
+## Purpose
+
+During replay, the generated script points, scrolls and types the way a person does, using only Patchright input events. It never fails a step because of motion and never delays a step past its recorded offset. Exact numbers (step counts, delay ranges, overshoot, compression floor, margins, polling bounds) belong to the design and MUST be named tunable constants; this spec fixes behavior only.
+
+## ADDED Requirements
+
+### Requirement: Pointer approach before pointer actions
+
+Before a click, dblclick, hover, check or drag step acts, the script MUST move the page's pointer along a curved, eased, multi-point path ending at a point inside the target's bounding box, using `mouse.move` events only. The path MUST be scaled to the distance (short moves use fewer points and less time) and long moves MAY overshoot the target and return. The end point MUST be an inner point of the box, not the exact centre by default and never on its border. The same Patchright call as before MUST then perform the action, so strictness, retries and actionability checks are unchanged. A `select-option` step MUST get the approach only and MUST NOT click, because the native popup is not drivable. A drag MUST approach the source, then carry the pointer to the destination along a path with the button held.
+
+#### Scenario: Click is preceded by a curved path
+- GIVEN a visible button and a page whose last pointer point is far from it
+- WHEN a click step runs
+- THEN the page logs several `mousemove` events whose points are not collinear, the last one inside the button's box, and then one click on the button
+
+#### Scenario: Dblclick, hover and check
+- GIVEN a dblclick, a hover and a check step on visible targets
+- WHEN each runs
+- THEN each is preceded by a multi-point `mousemove` path ending inside its target and is then performed by its usual call
+
+#### Scenario: Drag approaches and carries
+- GIVEN a drag step from a source to a destination
+- WHEN it runs
+- THEN the pointer first approaches the source, then moves along a multi-point path to the destination while the button is held, and the drop lands on the destination
+
+#### Scenario: Select-option approach only
+- GIVEN a select-option step on a visible `select`
+- WHEN it runs
+- THEN the pointer approaches the element, no mouse button event is sent, and the option is chosen by the usual call
+
+#### Scenario: Short move uses a short path
+- GIVEN the pointer already a few pixels from the target
+- WHEN a click step runs
+- THEN the path has fewer points than for a cross-page move
+
+#### Scenario: Inner point
+- GIVEN a target box of known size
+- WHEN many seeds are tried
+- THEN every end point lies strictly inside the box and the points are not all the centre
+
+### Requirement: Per-page pointer position
+
+The script MUST keep the last pointer point per page in Node and MUST start each approach from it. On a page with no previous point, the first move MUST start from a random visible point derived from protocol layout metrics (not page code, not `page.viewportSize()`, which is null with `viewport: null`) or the recorded display, and MUST stay inside the visible area. A page opened later (new tab or popup) MUST have its own state and MUST NOT inherit another page's point.
+
+#### Scenario: Second step starts where the first ended
+- GIVEN two consecutive click steps on one page
+- WHEN they run
+- THEN the first logged point of step 2's path is the last point of step 1's action, not a fresh random point
+
+#### Scenario: First move
+- GIVEN a page with no previous point
+- WHEN the first pointer step runs
+- THEN the path starts at a point inside the visible area and is not the target
+
+#### Scenario: Pages are independent
+- GIVEN steps on `page` and then on `page2` opened by a new-tab event
+- WHEN the first step on `page2` runs
+- THEN its path starts from a fresh visible point of `page2`, not from the last point of `page`
+
+#### Scenario: Viewport size is null
+- GIVEN the browser launched with `viewport: null`
+- WHEN the first move is computed
+- THEN it still succeeds and uses no page-world code
+
+### Requirement: Targets inside iframes
+
+For a target inside an iframe, including nested and cross-origin ones, the script MUST compute the approach and the final point in main-frame coordinates (the bounding box Patchright reports) and the same pointer state MUST be shared with the main frame of that page.
+
+#### Scenario: Click inside an iframe
+- GIVEN a button inside an iframe offset from the page origin
+- WHEN a click step runs
+- THEN the logged path ends inside the button's box in main-frame coordinates and the click lands on it
+
+#### Scenario: Frame and main frame share the pointer
+- GIVEN a click inside an iframe followed by a click in the main frame
+- WHEN they run
+- THEN the second path starts at the point where the first action ended
+
+### Requirement: Moving or covered targets
+
+Just before acting, the script MUST re-measure the target's box. It MUST pass the chosen point to the action as its position only if that point is still inside the fresh box, and otherwise MUST fall back to the existing action without a position. A box that cannot be measured (missing, detached, hidden) MUST skip the motion and run the existing action. Motion MUST NOT fail a step on its own, and the strict or best-effort semantics of the existing action MUST remain exactly as before.
+
+#### Scenario: Target moved during the approach
+- GIVEN a target that moves so the chosen point falls outside its fresh box
+- WHEN the click step runs
+- THEN the click uses no position, lands on the element, and the step succeeds
+
+#### Scenario: Target still in place
+- GIVEN a target whose box is unchanged
+- WHEN the click step runs
+- THEN the click lands at the chosen inner point
+
+#### Scenario: Covered target keeps strict failure
+- GIVEN a click on an element covered by a modal that never closes
+- WHEN replayed
+- THEN the step fails with `::error` naming it, exactly as without motion
+
+#### Scenario: Unmeasurable target
+- GIVEN a target whose box cannot be measured
+- WHEN the step runs
+- THEN no motion is attempted, the existing action runs and its outcome is unchanged
+
+#### Scenario: Motion error is swallowed
+- GIVEN a pointer call that throws during the approach
+- WHEN the step runs
+- THEN the existing action still runs and the step is not failed by the motion
+
+### Requirement: Wheel scroll
+
+A recorded scroll step MUST move the pointer over the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each burst MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal, so the script MUST poll the scroll position in the existing isolated world, bounded in time. If the position is not exactly the recorded one at the end, or the wheel cannot scroll it (non-wheel boxes, inner scrollers), the script MUST finish with the existing isolated-world `scrollTo` so the element ends at exactly the recorded position. No code MUST run in the page's main world.
+
+#### Scenario: Wheel reaches the position
+- GIVEN a scrollable list and a recorded scroll to y=900
+- WHEN the step runs
+- THEN the page logs several `wheel` events with eased deltas and the element ends at y=900
+
+#### Scenario: Non-wheel box finished by scrollTo
+- GIVEN a scroll target that does not react to the wheel
+- WHEN the step runs
+- THEN wheel events are sent and the element still ends at the recorded position through `scrollTo`
+
+#### Scenario: No overshoot into outer scroller
+- GIVEN an inner scroller one burst from its end inside a scrollable page
+- WHEN the step runs
+- THEN the outer page's scroll position is unchanged
+
+#### Scenario: Bounded wait
+- GIVEN a wheel that never changes the position
+- WHEN the step runs
+- THEN polling stops at its bound and `scrollTo` finishes the move
+
+#### Scenario: Shadow root target
+- GIVEN a recorded scroll inside an open shadow root
+- WHEN replayed
+- THEN the element ends at exactly the recorded position and no page main-world code ran
+
+### Requirement: Key-by-key typing
+
+A recorded fill MUST be typed one key per character with skewed per-key delays, bursts, and longer pauses after spaces and punctuation, in both `recorded` and `human` modes. Before typing, the script MUST focus the field with a motion click, unless the previous action step focused it already: the previous action step is a click on the same target, or a Tab press. The field MUST end with the exact recorded value, including characters that cannot be typed as a key. If the field cannot be typed (for example, it is not editable by keys, or a key call throws), the script MUST fall back to the existing `fill`. The password value, and every typed value, MUST appear in no stdout, stderr, marker or evidence, sensitive or not. A field recorded as a password MUST follow the same key-by-key rhythm and the same privacy guarantees.
+
+#### Scenario: One key event per character
+- GIVEN a fill with value `hola mundo`
+- WHEN replayed in recorded mode
+- THEN the page receives one keydown and one keyup per character and the field ends with `hola mundo`
+
+#### Scenario: Exact value with special characters
+- GIVEN a fill with value `a"b\n€`
+- WHEN replayed in either mode
+- THEN the field value equals the recorded value exactly
+
+#### Scenario: Pauses after punctuation
+- GIVEN a value with a space and a period in the middle
+- WHEN typed with a fixed seed
+- THEN the gaps after those characters are longer than the median gap of the letters around them
+
+#### Scenario: Click into the field first
+- GIVEN a fill whose previous action step is not a click on the same target
+- WHEN it runs
+- THEN a motion click focuses the field before the first key
+
+#### Scenario: Skip the click after a click on the same target
+- GIVEN a click on field F immediately followed by a fill on F
+- WHEN replayed
+- THEN no extra click is sent before the keys
+
+#### Scenario: Skip the click after Tab
+- GIVEN a Tab press followed by a fill
+- WHEN replayed
+- THEN no extra click is sent before the keys
+
+#### Scenario: Fill fallback
+- GIVEN a field on which key typing leaves a different value or throws
+- WHEN the step runs
+- THEN the script falls back to `fill` and the field ends with the recorded value
+
+#### Scenario: Password privacy
+- GIVEN a password field filled with `s3cret-Value`
+- WHEN replayed in either mode
+- THEN the value appears in no stdout or stderr line, marker, or evidence file
+
+### Requirement: Recorded-mode budget
+
+In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. The pointer approach MUST finish before the step's offset; typing, wheel scrolling and drag carry MUST finish before the next step's offset, minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. The last step has no deadline and uses the natural rhythm. Typing time for a fill MUST be measured from the fill's own offset, because capture stamps a fill with the offset of its last input. Step markers and error attribution MUST stay as before. The ±100 ms tolerance MUST hold.
+
+#### Scenario: Step stays on its offset
+- GIVEN steps at 0, 1000 and 1500 ms with pointer actions
+- WHEN replayed in recorded mode
+- THEN every step starts within ±100 ms of its offset
+
+#### Scenario: Compression
+- GIVEN a fill of a long value followed by a step 400 ms later
+- WHEN replayed in recorded mode
+- THEN typing finishes before the next step's offset minus the margin, with a faster rhythm than the natural one, and the value is exact
+
+#### Scenario: Fallback to the instant action
+- GIVEN a fill followed by a step 20 ms later
+- WHEN replayed in recorded mode
+- THEN no keys are typed, the existing instant fill runs and the next step starts within ±100 ms of its offset
+
+#### Scenario: Pointer fallback
+- GIVEN two clicks 10 ms apart
+- WHEN replayed in recorded mode
+- THEN no step is delayed, and the click runs without a long path
+
+#### Scenario: Last step
+- GIVEN a fill as the final step
+- WHEN replayed in recorded mode
+- THEN it is typed at the natural rhythm and nothing waits for a deadline
+
+#### Scenario: Already late step
+- GIVEN a step already past its offset
+- WHEN it runs
+- THEN it runs the instant action without any added motion time
+
+### Requirement: Human mode adds natural duration
+
+In `human` mode the script MUST perform every approach, wheel burst and typed fill at its natural duration, with no compression and no instant fallback because of budget. The inter-step delay of the human timing mode MUST be unchanged and MUST still be waited after the previous step finishes. Motion time is part of the step, not of the inter-step delay.
+
+#### Scenario: Natural duration
+- GIVEN human mode and a recording with a long fill
+- WHEN replayed
+- THEN the fill takes its natural typing time, and the step markers show the elapsed time increased accordingly
+
+#### Scenario: Inter-step delay unchanged
+- GIVEN human mode with range `250-900`
+- WHEN replayed
+- THEN each inter-step wait is within the range, after the previous step including its motion has finished
+
+### Requirement: Determinism under seed
+
+The script MUST draw all simulation randomness (paths, inner points, first points, delays, pauses) from its own pseudo-random stream, derived from `BROWSER_RECORDER_SEED` and separate from the stream that draws the inter-step delays. With the same seed and recording, the same simulation inputs MUST be produced across runs, and the existing inter-step delay sequence for a given seed MUST be identical to the sequence before this feature. Without a seed, the stream MAY vary. Sensitive data MUST NOT influence the stream.
+
+#### Scenario: Same seed, same input
+- GIVEN `BROWSER_RECORDER_SEED=7` and a recording with clicks and a fill
+- WHEN replayed twice against a logging fixture
+- THEN both runs log the same point sequence and the same key delays
+
+#### Scenario: Different seed
+- GIVEN seeds 7 and 8
+- WHEN replayed
+- THEN the logged paths differ
+
+#### Scenario: Inter-step delays preserved
+- GIVEN `BROWSER_RECORDER_SEED=7` in human mode
+- WHEN the inter-step delay sequence is computed
+- THEN it equals the sequence produced before this feature, whatever the recording's step types
+
+#### Scenario: No seed
+- GIVEN no seed
+- WHEN the script runs
+- THEN it runs and the simulation MAY vary between runs
+
+### Requirement: No page-world code and no new dependency
+
+The simulation MUST use only Patchright bounding boxes, Input events (`mouse`, `keyboard`) and the existing isolated world. It MUST NOT evaluate code in the page's main world, add scripts or listeners to the page, enable `Runtime` or `Console`, change fingerprints or evade detection, and MUST NOT add a package or an import other than `patchright` and `node:` builtins. It MUST add no marker and MUST NOT change the `replay-run-log` markers or the evidence written on failure. The generated output MUST stay byte-identical for the same `recording.json` regardless of environment variables.
+
+#### Scenario: No page code
+- GIVEN the generated script
+- WHEN inspected and replayed
+- THEN it evaluates no code in the page's main world and enables neither `Runtime` nor `Console`
+
+#### Scenario: Imports unchanged
+- GIVEN the generated script
+- WHEN parsed
+- THEN it imports nothing but `patchright` and `node:` builtins, and `package.json` has no new dependency
+
+#### Scenario: Markers unchanged
+- GIVEN a recording replayed with simulation active
+- WHEN stdout is read
+- THEN it contains the same marker kinds as without simulation and none new
+
+#### Scenario: Failure evidence unchanged
+- GIVEN `BROWSER_RECORDER_RUN_DIR` set and a step that fails after a pointer approach
+- WHEN the script exits
+- THEN the evidence files are written as for any failing step and `::error` names the step
+
+#### Scenario: Deterministic output
+- GIVEN the same `recording.json`
+- WHEN generated twice, with different environment variables set at run time
+- THEN the outputs are byte-identical
