@@ -5,20 +5,44 @@ import {
 } from '../../domain/certificate-picker.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import { describeCertificateStatus } from '../certificate-status-label.ts';
+import { fitLabel } from '../fit-label.ts';
+import { cellWidth } from '../layout.ts';
 import { renderField } from '../field-view.ts';
 import type { RenderContext } from '../screen-view.ts';
 
 const TITLE_WIDTH = 12;
 const INDENT = 2;
+/** The two arrows, their spaces and the space before the position. */
+const ARROWS_AND_SPACES_WIDTH = 5;
 const ORIGINS_PLACEHOLDER = 'https://example.test';
 
 export type PickerFocus = 'certificate' | 'origins' | null;
 
-function choiceText(picker: CertificatePicker): string {
+/** Room left for the label once the title, arrows, status and position fit. */
+function labelRoom(
+  context: RenderContext,
+  fixed: { readonly status: string; readonly position: string },
+): number {
+  return (
+    context.width -
+    INDENT -
+    TITLE_WIDTH -
+    ARROWS_AND_SPACES_WIDTH -
+    cellWidth(` (${fixed.status})`) -
+    cellWidth(fixed.position)
+  );
+}
+
+function choiceText(
+  picker: CertificatePicker,
+  position: string,
+  context: RenderContext,
+): string {
   const chosen = chosenCertificate(picker);
   if (chosen === null) return NO_CERTIFICATE_LABEL;
   const status = describeCertificateStatus(chosen.status, chosen.daysLeft);
-  return `${sanitize(chosen.label)} (${status})`;
+  const room = Math.max(1, labelRoom(context, { status, position }));
+  return `${fitLabel(sanitize(chosen.label), room)} (${status})`;
 }
 
 function choiceLine(
@@ -28,9 +52,9 @@ function choiceLine(
 ): string {
   const { style } = context;
   const title = 'Certificate'.padEnd(TITLE_WIDTH);
-  const text = choiceText(picker);
-  const value = isFocused ? style.accent(`◂ ${text} ▸`) : text;
   const position = `${String(picker.certificateIndex + 1)}/${String(picker.certificates.length + 1)}`;
+  const text = choiceText(picker, position, context);
+  const value = isFocused ? style.accent(`◂ ${text} ▸`) : text;
   const head = isFocused ? style.bold(title) : style.muted(title);
   return `${' '.repeat(INDENT)}${head}${value} ${style.muted(position)}`;
 }

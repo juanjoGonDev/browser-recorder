@@ -11,6 +11,7 @@ import {
   formatExpiry,
   hideIdentifier,
 } from '../certificate-status-label.ts';
+import { fitLabel } from '../fit-label.ts';
 import { renderField } from '../field-view.ts';
 import { padEnd, spread } from '../layout.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
@@ -56,7 +57,7 @@ interface RowText {
 
 function cells(text: RowText, plan: Columns): string {
   return [
-    padEnd(text.label, plan.label),
+    padEnd(fitLabel(text.label, plan.label), plan.label),
     ...(plan.hasCommonName ? [padEnd(text.commonName, COMMON_NAME_WIDTH)] : []),
     ...(plan.hasExpiry ? [padEnd(text.expiry, EXPIRY_WIDTH)] : []),
     padEnd(text.status, STATUS_WIDTH),
