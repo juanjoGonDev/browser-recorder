@@ -29,6 +29,16 @@ Limits of the pins and one discovery:
 - Discovery: Patchright's click `position` counts from the padding box, so a button with a 2px border lands 2px right and down of `box.origin + position`. The design's `position = T - box.origin` can therefore be off by the border width. The inner point sits at least `INNER_MARGIN_RATIO` (20%) inside the box and the pointer path already ended at T, so the result still lands inside the box. Later tasks assert "within the box" and not "exactly T" for the click point.
 - `tests/support/load-input-preludes.ts` (task 1.2) is created in Phase 3 together with the first prelude it loads, so it never exists as dead code.
 
+## P3 notes and deviations
+
+- `isFollowUp` and `isPassive` moved from `render-step.ts` to a new `step-kinds.ts` so the pure `input-context.ts` can use them without an import cycle with the render modules (render-step will import render-input, which imports input-context). Behavior unchanged; `generate-script.ts` imports from the new file.
+- Added `input-budget-prelude.ts` (not in the design's file list): the budget constants (`LEAD_END_MARGIN_MS`, `MOVE_FLOOR_MS`, `STEP_FLOOR_MS`, `BOX_TIMEOUT_MS`, `TRIAL_TIMEOUT_MS`, `PROBE_TIMEOUT_MS`, `CARRY_END_MARGIN_MS`) and the three shared helpers `fitFactor`, `clamp`, `lerp`, so the three pure preludes do not repeat them.
+- `planPath` also returns `entry` (where the straight last stretch starts), so the "tail stays on the target" rule of decision 9 is testable. It draws exactly `PATH_DRAWS` (10) values: 2 inner point, 4 control points, 1 overshoot gate and ratio, 1 duration jitter, 2 random start. A box with no visible inner point returns null after drawing.
+- Compression of a path keeps the move and thins steps once a step would be shorter than `STEP_FLOOR_MS`, so a 200 ms window gives 25 steps instead of an instant action. Below `MOVE_FLOOR_MS` it returns null (instant action).
+- Typing draws 1 + 5 per code point regardless of characters; typing and wheel compression return null when the mean per-key (tick) time falls under `KEY_FLOOR_MS` (`WHEEL_TICK_FLOOR_MS`).
+- Wheel ticks are one `WHEEL_NOTCH_PX` each with a remainder last, or `ceil(distance / WHEEL_MAX_TICKS)` when the scroll would exceed the cap. They are built from cumulative per-axis amounts so the sum is exact on both axes.
+- `tests/support/load-input-preludes.ts` (the loader deferred from task 1.2) is created here.
+
 ## TDD Cycle Evidence
 
 | Task | Test file | Layer | Safety Net | RED | GREEN | Triangulate | Refactor |
@@ -40,6 +50,10 @@ Limits of the pins and one discovery:
 | 2.1 | `tests/unit/script-generation/timing-prelude.test.ts` | Unit | 33/33 (timing + fill files) | Characterization captured pre-change | Passed | N/A (approval) | Clean |
 | 2.2 | same file | Unit | 33/33 | Failed to load: `deriveSeed` not defined | 39/39 | seeds 0,7,8 x keys 0,1; ordinal, purpose, seed independence; no draw leakage | Clean |
 | 1.4 | same file | Integration | N/A (new) | Pin written first | 2/2 | wheel reaches panel; wheel never reaches panel | Clean |
+| 3.1 | `tests/unit/script-generation/input-context.test.ts` | Unit | 101/101 (generate-script, render-step) | Module not found | 14/14 | click, dblclick, Tab, Shift+Tab; other target, nth, frame, page, key, intervening action, walk-back, first-action-decides; nextOffset last/null | Moved step kinds into `step-kinds.ts` |
+| 3.2 | `tests/unit/script-generation/pointer-path-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 23/23 | 200 seeds per property; short/long, corner start, partly offscreen, offscreen null; fit: long/short/floor | Last-move rounding fixed, thin moves extracted |
+| 3.3 | `tests/unit/script-generation/typing-rhythm-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 14/14 | space vs punctuation vs letter over 300 seeds; bursts; skew; fixed draws on 4 value shapes; fit/floor/empty | Clean |
+| 3.4 | `tests/unit/script-generation/wheel-plan-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 21/21 | 10 distances x both signs, both axes, cap, zero, burst shape, fit/floor | Backtick in a comment broke the raw template; fixed |
 
 ## P2 notes and deviation
 
@@ -50,4 +64,4 @@ Limits of the pins and one discovery:
 
 ## Status
 
-- P0, P1, P2 done.
+- P0, P1, P2, P3 done. Next: P4 (runtime preludes).

@@ -54,10 +54,10 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 3: Pure modules (commit: `feat: add pure pointer, typing and wheel planning`)
 
-- [ ] 3.1 `input-context.ts` + test: click or dblclick on same page and target, Tab or Shift+Tab gives `isFocused`, walk back over follow-ups and passive; triangulate different target, intervening action, and `nextOffsetMs`.
-- [ ] 3.2 `pointer-path-prelude.ts` + test (`new Function`, injected `random`): inner point strictly inside over many seeds, not collinear, steps grow with distance, overshoot stays in box, fixed `PATH_DRAWS`, clamps, compression.
-- [ ] 3.3 `typing-rhythm-prelude.ts` + test: gap after space and punctuation above median, fixed draws per key, compression, below `KEY_FLOOR_MS` returns null.
-- [ ] 3.4 `wheel-plan-prelude.ts` + test: delta sum equals distance, no tick exceeds remainder, `WHEEL_MAX_TICKS`, floor null.
+- [x] 3.1 `input-context.ts` + test: click or dblclick on same page and target, Tab or Shift+Tab gives `isFocused`, walk back over follow-ups and passive; triangulate different target, intervening action, and `nextOffsetMs`.
+- [x] 3.2 `pointer-path-prelude.ts` + test (`new Function`, injected `random`): inner point strictly inside over many seeds, not collinear, steps grow with distance, overshoot stays in box, fixed `PATH_DRAWS`, clamps, compression.
+- [x] 3.3 `typing-rhythm-prelude.ts` + test: gap after space and punctuation above median, fixed draws per key, compression, below `KEY_FLOOR_MS` returns null.
+- [x] 3.4 `wheel-plan-prelude.ts` + test: delta sum equals distance, no tick exceeds remainder, `WHEEL_MAX_TICKS`, floor null.
 
 ## Phase 4: Runtime (commit: `feat: add input plans for pointer, typing and wheel`)
 

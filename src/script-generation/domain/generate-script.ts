@@ -7,8 +7,9 @@ import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
-import { isFollowUp, isPassive, renderStep } from './render-step.ts';
+import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
+import { isFollowUp, isPassive } from './step-kinds.ts';
 
 const INDENT = '  ';
 const FIRST_PAGE = 'page1';

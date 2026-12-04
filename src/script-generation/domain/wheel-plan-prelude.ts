@@ -1,0 +1,77 @@
+// The ticks of a human wheel scroll, as pure functions: notches in bursts
+// with short, eased gaps and a pause between bursts. The last tick is the
+// remainder, so the deltas always add up to the distance and no tick goes
+// past it. The draws come in as a function. Plain JavaScript inside a string,
+// like the rest of the prelude: no backticks and no dollar-brace. Needs the
+// input budget prelude (clamp, lerp, fitFactor).
+export const wheelPlanPrelude = String.raw`const WHEEL_NOTCH_PX = 100;
+const WHEEL_BURST_TICKS_MIN = 2;
+const WHEEL_BURST_TICKS_MAX = 6;
+const WHEEL_TICK_FAST_MS = 16;
+const WHEEL_TICK_SLOW_MS = 60;
+const WHEEL_BURST_PAUSE_MIN_MS = 120;
+const WHEEL_BURST_PAUSE_MAX_MS = 350;
+const WHEEL_MAX_TICKS = 30;
+const WHEEL_POLL_MS = 30;
+const WHEEL_SETTLE_MAX_MS = 400;
+const WHEEL_POINT_CANDIDATES = 4;
+const WHEEL_TICK_FLOOR_MS = 8;
+const WHEEL_TICK_JITTER = 0.15;
+const WHEEL_TICK_DRAWS = 2;
+
+// The scroll each tick travels, as cumulative amounts so
+// that the pieces always add up to the exact distance on each axis.
+function wheelTicks(distance) {
+  const reach = Math.max(Math.abs(distance.dx), Math.abs(distance.dy));
+  const size = Math.max(WHEEL_NOTCH_PX, Math.ceil(reach / WHEEL_MAX_TICKS));
+  const count = Math.ceil(reach / size);
+  const upTo = (axis, index) => Math.round((axis * Math.min(index * size, reach)) / reach);
+  return Array.from({ length: count }, (_, index) => ({
+    dx: upTo(distance.dx, index + 1) - upTo(distance.dx, index),
+    dy: upTo(distance.dy, index + 1) - upTo(distance.dy, index),
+  }));
+}
+
+function burstTicks(draw) {
+  return WHEEL_BURST_TICKS_MIN + Math.floor(draw * (WHEEL_BURST_TICKS_MAX - WHEEL_BURST_TICKS_MIN + 1));
+}
+
+// Slow at the start and the end of a burst, fastest in the middle.
+function tickGap(position, length, jitterDraw) {
+  const eased = lerp(WHEEL_TICK_SLOW_MS, WHEEL_TICK_FAST_MS, Math.sin((Math.PI * position) / length));
+  return eased * (1 + WHEEL_TICK_JITTER * (2 * jitterDraw - 1));
+}
+
+// Null for a scroll of no distance. Every tick draws the same number of
+// values, so the plan of a scroll never shifts the plans after it.
+function planWheel(distance, random) {
+  if (distance.dx === 0 && distance.dy === 0) return null;
+  const ticks = [];
+  let burstLength = 0;
+  let inBurst = 0;
+  for (const delta of wheelTicks(distance)) {
+    const draws = Array.from({ length: WHEEL_TICK_DRAWS }, () => random());
+    const isNewBurst = inBurst === burstLength;
+    if (isNewBurst) {
+      burstLength = burstTicks(draws[0]);
+      inBurst = 0;
+    }
+    inBurst += 1;
+    const pause = lerp(WHEEL_BURST_PAUSE_MIN_MS, WHEEL_BURST_PAUSE_MAX_MS, draws[1]);
+    const gapMs = ticks.length === 0 ? 0 : isNewBurst ? pause : tickGap(inBurst - 1, burstLength, draws[1]);
+    ticks.push({ dx: delta.dx, dy: delta.dy, gapMs, isBurstEnd: inBurst === burstLength });
+  }
+  ticks[ticks.length - 1].isBurstEnd = true;
+  return { ticks, totalMs: ticks.reduce((sum, tick) => sum + tick.gapMs, 0) };
+}
+
+// A window that is too short shrinks every gap in proportion. One that leaves
+// a tick less than the floor gives nothing, and the scroll jumps at once.
+function fitWheel(plan, windowMs) {
+  const factor = fitFactor(plan.totalMs, windowMs);
+  if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
+  if (factor === 1) return plan;
+  const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
+  return { ticks, totalMs: plan.totalMs * factor };
+}
+`;
