@@ -28,7 +28,7 @@ describe('package.json metadata', () => {
     expect(pkg['license']).toBe('PolyForm-Noncommercial-1.0.0');
     expect(pkg['private']).toBeUndefined();
     expect(pkg['files']).toEqual(['dist']);
-    expect(pkg['engines']).toEqual({ node: '>=22.13.0' });
+    expect(pkg['engines']).toEqual({ node: '>=22.19.0' });
     expect(pkg['homepage']).toBe(`${REPO_URL}#readme`);
     expect(pkg['bugs']).toEqual({ url: `${REPO_URL}/issues` });
     expect(pkg['repository']).toEqual({
@@ -157,6 +157,23 @@ describe('contributor docs', () => {
 
   it('CODEOWNERS assigns everything to the owner', () => {
     expect(read('.github/CODEOWNERS')).toContain('* @juanjoGonDev');
+  });
+});
+
+describe('minimum Node version', () => {
+  it.each([
+    ['README.md', 'Node.js 22.19 or newer'],
+    ['CONTRIBUTING.md', 'Node.js 22.19 or newer'],
+    ['.github/ISSUE_TEMPLATE/bug_report.yml', 'placeholder: v22.19.0'],
+  ])('%s states the minimum', (file, sentence) => {
+    const text = read(file);
+    expect(text).toContain(sentence);
+    expect(text).not.toContain('22.13');
+  });
+
+  it('is pinned in no other prose file', () => {
+    expect(read('SECURITY.md')).not.toMatch(/Node\.js 22\./u);
+    expect(read('AGENTS.md')).not.toMatch(/Node\.js 22\./u);
   });
 });
 

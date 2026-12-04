@@ -10,7 +10,7 @@ function setup() {
   const runCli = vi.fn((_argv: readonly string[]) => Promise.resolve(7));
   const runTui = (): Promise<number> =>
     runTuiApp({
-      nodeVersion: '22.13.0',
+      nodeVersion: '22.19.0',
       input: { isTTY: true, on: vi.fn(), off: vi.fn() } as never,
       output: { isTTY: true } as never,
       process: {} as never,

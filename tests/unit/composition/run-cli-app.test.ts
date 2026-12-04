@@ -9,7 +9,7 @@ import {
   stepView,
 } from '../../support/cli-fakes.ts';
 
-function setup(nodeVersion = '22.13.0') {
+function setup(nodeVersion = '22.19.0') {
   const output = createFakeOutput();
   const signals = createFakeSignals();
   const run = createFakeRun([]);
@@ -78,6 +78,15 @@ describe('src/composition/run-cli-app.ts', () => {
     run.release();
     expect(await done).toBe(0);
     expect(output.stdout()).toContain('✔ Demo replayed');
+  });
+
+  it('refuses Node 22.18, below the CA list API', async () => {
+    const { output, createServices, exec } = setup('22.18.0');
+    expect(await exec(['--version'])).toBe(1);
+    expect(output.stderr()).toMatch(
+      /Node\.js 22\.19\.0 or newer; found 22\.18\.0/u,
+    );
+    expect(createServices).not.toHaveBeenCalled();
   });
 
   it('refuses an old Node before parsing anything', async () => {

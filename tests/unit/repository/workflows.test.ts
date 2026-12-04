@@ -275,7 +275,7 @@ describe('ci.yml package job', () => {
 
   it('runs on Linux at the minimum supported Node version', () => {
     expect(packageBlock).toContain('runs-on: ubuntu-latest');
-    expect(packageBlock).toContain('node-version: 22.13.0');
+    expect(packageBlock).toContain('node-version: 22.19.0');
     expect(packageBlock).toContain(REPOSITORY_GUARD);
   });
 
@@ -381,6 +381,15 @@ describe('publish-npm.workflow.yml', () => {
     );
     expect(publish).toContain('npm publish "$TARBALL" --access public');
     expect(publish).not.toContain('--provenance');
+  });
+
+  it('validates on the CA list Node and publishes on the OIDC Node', () => {
+    const publish = readWorkflow('publish-npm.workflow.yml');
+    const [validation = '', publishing = ''] = publish.split('  publish:');
+    expect(validation).toContain('node-version: 22.19.0');
+    expect(validation).not.toContain('22.13.0');
+    expect(publishing).toContain('node-version: 22.14.0');
+    expect(publishing).not.toContain('22.19.0');
   });
 
   it('requires the protected environment only for a real publication', () => {

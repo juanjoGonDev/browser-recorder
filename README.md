@@ -15,7 +15,7 @@ keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
-- Node.js 22.13 or newer.
+- Node.js 22.19 or newer.
 - [pnpm](https://pnpm.io) 10.16 or newer when running from a source checkout.
 - An interactive terminal for the UI (it refuses to start through a pipe). The
   `replay` command line below works without one.

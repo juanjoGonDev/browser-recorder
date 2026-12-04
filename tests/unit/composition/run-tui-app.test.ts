@@ -60,7 +60,7 @@ function setup(
   const createServices = vi.fn((_context: TuiAppContext) => services);
   const sessions: TuiSessionDeps[] = [];
   const deps: TuiAppDeps = {
-    nodeVersion: options.nodeVersion ?? '22.13.0',
+    nodeVersion: options.nodeVersion ?? '22.19.0',
     input,
     output,
     process: proc,
@@ -96,6 +96,15 @@ describe('src/composition/run-tui-app.ts', () => {
     const { deps, proc, createServices } = setup({ nodeVersion: '18.0.0' });
     expect(await runTuiApp(deps)).toBe(1);
     expect(proc.errors[0]).toMatch(/Node\.js .* or newer; found 18\.0\.0/u);
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
+  it('refuses Node 22.18, below the CA list API', async () => {
+    const { deps, proc, createServices } = setup({ nodeVersion: '22.18.0' });
+    expect(await runTuiApp(deps)).toBe(1);
+    expect(proc.errors[0]).toMatch(
+      /Node\.js 22\.19\.0 or newer; found 22\.18\.0/u,
+    );
     expect(createServices).not.toHaveBeenCalled();
   });
 
