@@ -124,7 +124,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     const script = generateScript(BASIC_RECORDING);
     const offsets = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?:, \{ isFollowUp: true \})?\); rt\.mark\((\d+)\);/gu,
+        /await rt\.at\((\d+)(?:, \{ is(?:FollowUp|Passive): true \})?\); rt\.mark\((\d+)\);/gu,
       ),
     ].map((match) => [Number(match[1]), Number(match[2])]);
     expect(offsets).toStrictEqual(
@@ -204,6 +204,35 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       [400, false],
       [500, true],
       [600, false],
+    ]);
+  });
+
+  it('marks scroll and hover as passive so they never re-arm the navigation log', () => {
+    const base = { pageId: 'page1' } as const;
+    const target = BASIC_RECORDING.events.find(
+      (event) => event.kind === 'hover',
+    );
+    const script = generateScript(
+      recordingOf([
+        { ...base, kind: 'reload', offsetMs: 0 },
+        { ...base, kind: 'scroll', offsetMs: 100, target: null, x: 0, y: 5 },
+        { ...base, kind: 'hover', offsetMs: 200, target: target?.target },
+        { ...base, kind: 'press', offsetMs: 300, target: null, key: 'Enter' },
+      ] as never),
+    );
+    const passive = [
+      ...script.matchAll(
+        /await rt\.at\((\d+)(?<passive>, \{ isPassive: true \})?\);/gu,
+      ),
+    ].map((match) => [
+      Number(match[1]),
+      match.groups?.['passive'] !== undefined,
+    ]);
+    expect(passive).toStrictEqual([
+      [0, false],
+      [100, true],
+      [200, true],
+      [300, false],
     ]);
   });
 

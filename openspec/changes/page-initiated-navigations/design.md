@@ -23,6 +23,10 @@ The tracker pairs `Page.frameRequestedNavigation` with the next main-frame `Page
 
 Owner chain: waits for `ServiceRedirect`, `AuthenticateCitizen`, `icp/acEntrada`. `derive-certificate-origins.ts` is unchanged.
 
+### Passive steps do not arm the replay log
+
+Late page-initiated hops are `wait-for-url`. Replay arms the navigation log on every non-follow-up step, so a `scroll` or `hover` recorded between the triggering click and such a hop re-armed the log after the hop had committed, and the wait timed out after 30 s. `render-step.ts` now names `scroll` and `hover` passive (`isPassive`); `generate-script.ts` emits `rt.at(offset, { isPassive: true })` and `rt.at` skips `settling.arm()` for them. Chosen conservatively: `press`, `check`, `fill`, `select-option`, `drag-and-drop` and `dblclick` can submit or auto-navigate, so they keep arming. Spec: script-generation delta "Only navigating actions arm the navigation log". The goldens change only in those `rt.at` calls and in the `at` runtime.
+
 ### Timeline state
 
 `lastNavigationAtMs` (per page) updates on every navigation, dropped and same-document included. `lastActionAtMs` is session-wide and skips hover and scroll, as in `isRedirect`.

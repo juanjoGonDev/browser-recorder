@@ -169,3 +169,17 @@ export function isFollowUp(event: RecordingEvent): boolean {
   }
   return FOLLOW_UP_KINDS.has(event.kind);
 }
+
+const PASSIVE_KINDS: ReadonlySet<RecordingEventKind> = new Set([
+  'scroll',
+  'hover',
+]);
+
+/**
+ * A passive step cannot start a main-frame navigation. It must not re-arm the
+ * navigation log: a late page-initiated hop that already committed would then
+ * be invisible to the wait that follows.
+ */
+export function isPassive(event: RecordingEvent): boolean {
+  return PASSIVE_KINDS.has(event.kind);
+}

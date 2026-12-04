@@ -598,10 +598,10 @@ function createRuntime(context, options = {}) {
     },
     waitForNavigation: settling.waitForNavigation,
     settle: settling.settle,
-    async at(offsetMs, { isFollowUp = false } = {}) {
+    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
       await pace(offsetMs, isFollowUp);
       // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp) settling.arm();
+      if (!isFollowUp && !isPassive) settling.arm();
     },
     hover: hovering.hover,
     fill: (locator, value) => fillField(locator, value, timing),
@@ -675,7 +675,7 @@ try {
   await rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
   await rt.at(300); rt.mark(3);
   await page1.getByText("</script>", { exact: true }).selectOption(["\"); process.exit(1); (\"", "it's"]);
-  await rt.at(400); rt.mark(4);
+  await rt.at(400, { isPassive: true }); rt.mark(4);
   await rt.scrollTo(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);
   await rt.settle();
   rt.done();

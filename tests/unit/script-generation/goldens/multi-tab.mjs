@@ -598,10 +598,10 @@ function createRuntime(context, options = {}) {
     },
     waitForNavigation: settling.waitForNavigation,
     settle: settling.settle,
-    async at(offsetMs, { isFollowUp = false } = {}) {
+    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
       await pace(offsetMs, isFollowUp);
       // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp) settling.arm();
+      if (!isFollowUp && !isPassive) settling.arm();
     },
     hover: hovering.hover,
     fill: (locator, value) => fillField(locator, value, timing),
@@ -691,7 +691,7 @@ try {
   await page2.close();
   await rt.at(4000); rt.mark(11);
   const page3 = await context.newPage();
-  await rt.at(4500); rt.mark(12);
+  await rt.at(4500, { isPassive: true }); rt.mark(12);
   await rt.scrollTo(page3, [page3.locator("nav > .menu").nth(2)], [3, 9]);
   await rt.at(4600); rt.mark(13);
   await page3.goto("https://example.com/done");

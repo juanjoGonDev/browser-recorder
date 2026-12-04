@@ -124,6 +124,43 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
     expect(text.split('\n')[1]).toContain('Timed out');
   });
 
+  it('does not re-arm on a passive step, so a late hop already committed still resolves', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: true });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toBe('resolved');
+  });
+
+  it('still re-arms on a step that is neither passive nor a follow-up', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: false });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toContain('Timed out');
+  });
+
+  it('keeps the arm of the last navigating step across several passive steps', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: true });
+      await rt.at(0, { isPassive: true });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));
+      await rt.at(0);
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text.split('\n')[0]).toBe('resolved');
+    expect(text.split('\n')[1]).toContain('Timed out');
+  });
+
   it('ignores navigations of child frames', async () => {
     const text = await outcome(`
       const page = fakePage('${SITE}');

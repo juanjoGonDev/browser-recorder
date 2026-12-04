@@ -598,10 +598,10 @@ function createRuntime(context, options = {}) {
     },
     waitForNavigation: settling.waitForNavigation,
     settle: settling.settle,
-    async at(offsetMs, { isFollowUp = false } = {}) {
+    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
       await pace(offsetMs, isFollowUp);
       // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp) settling.arm();
+      if (!isFollowUp && !isPassive) settling.arm();
     },
     hover: hovering.hover,
     fill: (locator, value) => fillField(locator, value, timing),
@@ -670,7 +670,7 @@ try {
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
   await rt.at(0); rt.mark(1);
   await page1.goto("https://example.com/");
-  await rt.at(400); rt.mark(2);
+  await rt.at(400, { isPassive: true }); rt.mark(2);
   await rt.hover(page1.locator("nav > .menu").nth(2));
   await rt.at(900); rt.mark(3);
   await page1.getByRole("button", { name: "Save", exact: true }).click();
@@ -686,7 +686,7 @@ try {
   await page1.getByLabel("Accept", { exact: true }).setChecked(true);
   await rt.at(3500); rt.mark(9);
   await page1.locator("select#size").selectOption(["m", "l"]);
-  await rt.at(4000); rt.mark(10);
+  await rt.at(4000, { isPassive: true }); rt.mark(10);
   await rt.scrollTo(page1, [], [0, 640]);
   await rt.at(4400); rt.mark(11);
   await page1.getByRole("button", { name: "Save", exact: true }).dblclick({ modifiers: ["Shift"] });

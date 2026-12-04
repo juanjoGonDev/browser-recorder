@@ -227,10 +227,10 @@ function createRuntime(context, options = {}) {
     },
     waitForNavigation: settling.waitForNavigation,
     settle: settling.settle,
-    async at(offsetMs, { isFollowUp = false } = {}) {
+    async at(offsetMs, { isFollowUp = false, isPassive = false } = {}) {
       await pace(offsetMs, isFollowUp);
       // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp) settling.arm();
+      if (!isFollowUp && !isPassive) settling.arm();
     },
     hover: hovering.hover,
     fill: (locator, value) => fillField(locator, value, timing),

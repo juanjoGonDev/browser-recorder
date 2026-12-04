@@ -7,7 +7,7 @@ import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
-import { isFollowUp, renderStep } from './render-step.ts';
+import { isFollowUp, isPassive, renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 
 const INDENT = '  ';
@@ -68,6 +68,13 @@ function renderHeader(recording: Recording): string[] {
   ];
 }
 
+function renderWait(event: RecordingEvent): string {
+  const at = `rt.at(${jsNumber(event.offsetMs)}`;
+  if (isFollowUp(event)) return `${at}, { isFollowUp: true })`;
+  if (isPassive(event)) return `${at}, { isPassive: true })`;
+  return `${at})`;
+}
+
 function renderStepBlock(
   event: RecordingEvent,
   index: number,
@@ -78,11 +85,8 @@ function renderStepBlock(
     event.kind === 'page-opened' && event.pageId !== FIRST_PAGE
       ? renderPageHooks(event.pageId, events)
       : [];
-  const wait = isFollowUp(event)
-    ? `rt.at(${jsNumber(event.offsetMs)}, { isFollowUp: true })`
-    : `rt.at(${jsNumber(event.offsetMs)})`;
   return [
-    `await ${wait}; rt.mark(${jsNumber(index)});`,
+    `await ${renderWait(event)}; rt.mark(${jsNumber(index)});`,
     ...statements,
     ...hooks,
   ];
