@@ -24,7 +24,7 @@ const CORRECTION_STEPS = 4;
 const INNER_MARGIN_RATIO = 0.2;
 const EDGE_GUARD_PX = 2;
 const ARC_SAMPLES = 64;
-const PATH_DRAWS = 10;
+const PATH_DRAWS = 12;
 const DRAG_SLOWDOWN = 1.3;
 
 function easeInOutCubic(t) {
@@ -71,11 +71,12 @@ function innerRegion(box, visible) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-// Triangular: mostly near the middle, never on the border of the region.
-function innerPoint(region, first, second) {
+// Triangular on each axis, with two draws of its own per axis: mostly near
+// the middle, never on the border of the region, and x and y independent.
+function innerPoint(region, xDraws, yDraws) {
   return {
-    x: region.x + region.width * ((first + second) / 2),
-    y: region.y + region.height * ((second + first * 0.5) / 1.5),
+    x: region.x + region.width * ((xDraws[0] + xDraws[1]) / 2),
+    y: region.y + region.height * ((yDraws[0] + yDraws[1]) / 2),
   };
 }
 
@@ -210,7 +211,7 @@ function planPath({ start, box, visible, canOvershoot, slowdown }, random) {
     x: lerp(EDGE_GUARD_PX, visible.width - EDGE_GUARD_PX, draws[8]),
     y: lerp(EDGE_GUARD_PX, visible.height - EDGE_GUARD_PX, draws[9]),
   };
-  const target = innerPoint(region, draws[0], draws[1]);
+  const target = innerPoint(region, [draws[0], draws[1]], [draws[10], draws[11]]);
   const entry = entryPoint(origin, target, box);
   const turn = overshootEnd(origin, target, region, draws, canOvershoot);
   const reach = distanceBetween(origin, target);

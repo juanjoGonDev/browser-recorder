@@ -28,6 +28,11 @@ const BOX: Box = { x: 900, y: 400, width: 120, height: 40 };
 const FAR_START: Point = { x: 60, y: 90 };
 const SEEDS = Array.from({ length: 200 }, (_, seed) => seed + 1);
 const NO_SLOWDOWN = 1;
+// Independent axes correlate by chance within about 1/sqrt(200).
+const MAX_AXIS_CORRELATION = 0.3;
+const MIN_PER_QUADRANT = 20;
+const GOLDEN_RATIO_32 = 0x9e3779b1;
+const WARM_UP_DRAWS = 8;
 
 function spec(overrides: Partial<PathSpec> = {}): PathSpec {
   return {
@@ -93,6 +98,53 @@ describe('src/script-generation/domain/pointer-path-prelude.ts', () => {
       expect(new Set(targets.map((point) => point.x)).size).toBeGreaterThan(
         100,
       );
+    });
+
+    // The test generator's first draws move in step with a small seed, which
+    // would correlate any two draws: mix the seed and skip a few values.
+    const independentTargets = (): Point[] =>
+      SEEDS.map((seed) => {
+        const random = seededRandom(Math.imul(seed, GOLDEN_RATIO_32) >>> 0);
+        for (let skipped = 0; skipped < WARM_UP_DRAWS; skipped += 1) random();
+        const result = planPath(spec(), random);
+        if (result === null) throw new Error('expected a motion plan');
+        return result.target;
+      });
+
+    it('does not lie on a diagonal band: x and y vary independently', () => {
+      const targets = independentTargets();
+      const meanOf = (values: readonly number[]): number =>
+        values.reduce((total, value) => total + value, 0) / values.length;
+      const xs = targets.map((point) => (point.x - BOX.x) / BOX.width);
+      const ys = targets.map((point) => (point.y - BOX.y) / BOX.height);
+      const meanX = meanOf(xs);
+      const meanY = meanOf(ys);
+      const covariance = meanOf(
+        xs.map((x, index) => (x - meanX) * ((ys[index] ?? 0) - meanY)),
+      );
+      const spread = (values: readonly number[], mean: number): number =>
+        Math.sqrt(meanOf(values.map((value) => (value - mean) ** 2)));
+      const correlation = covariance / (spread(xs, meanX) * spread(ys, meanY));
+
+      expect(Math.abs(correlation)).toBeLessThan(MAX_AXIS_CORRELATION);
+    });
+
+    it('reaches the corners of the inner region that a shared draw never reached', () => {
+      const targets = independentTargets();
+      const midX = BOX.x + BOX.width / 2;
+      const midY = BOX.y + BOX.height / 2;
+      const inQuadrant = (isRight: boolean, isLower: boolean): number =>
+        targets.filter(
+          (point) => point.x > midX === isRight && point.y > midY === isLower,
+        ).length;
+
+      for (const isRight of [true, false]) {
+        for (const isLower of [true, false]) {
+          expect(inQuadrant(isRight, isLower)).toBeGreaterThan(
+            MIN_PER_QUADRANT,
+          );
+        }
+      }
     });
 
     it('is the last move of a path without overshoot', () => {
