@@ -47,6 +47,26 @@ describe('deriveCertificateOrigins', () => {
     expect(deriveCertificateOrigins(recording)).toEqual(['https://d.test']);
   });
 
+  it('lists each origin of a login chain once, in first-seen order', () => {
+    const recording = recordingOf(
+      [
+        waitForUrl('https://sede.test/icp/acEntrada'),
+        waitForUrl('https://pasarela.clave.test/Proxy2/ServiceProvider'),
+        waitForUrl(
+          'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+        ),
+        waitForUrl('https://sede.test/icp/acEntrada'),
+        waitForUrl('http://insecure.test/hop'),
+      ],
+      { startUrl: null },
+    );
+    expect(deriveCertificateOrigins(recording)).toEqual([
+      'https://sede.test',
+      'https://pasarela.clave.test',
+      'https://pasarela-ident.clave.test',
+    ]);
+  });
+
   it('keeps a non default port as a distinct origin', () => {
     const recording = recordingOf([goto('https://a.test:8443/')], {
       startUrl: 'https://a.test/',

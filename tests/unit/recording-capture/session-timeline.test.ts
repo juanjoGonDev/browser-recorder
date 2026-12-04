@@ -169,6 +169,41 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       expect(kinds(timeline)).toEqual(['goto', 'click']);
     });
 
+    it('keeps one wait-for-url per origin of a page-initiated chain after a click', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://sede.test/'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(
+          5000,
+          'https://pasarela.clave.test/Proxy2/ServiceProvider',
+          pageInitiated,
+        ),
+        navigationSignal(
+          9000,
+          'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+          pageInitiated,
+        ),
+        navigationSignal(
+          13_000,
+          'https://sede.test/icp/acEntrada',
+          pageInitiated,
+        ),
+      ]);
+      expect(timeline.events).toMatchObject([
+        { kind: 'goto' },
+        { kind: 'click' },
+        {
+          kind: 'wait-for-url',
+          url: 'https://pasarela.clave.test/Proxy2/ServiceProvider',
+        },
+        {
+          kind: 'wait-for-url',
+          url: 'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+        },
+        { kind: 'wait-for-url', url: 'https://sede.test/icp/acEntrada' },
+      ]);
+    });
+
     it('waits for the URL of a reload the click caused', () => {
       const timeline = run([
         navigationSignal(2000, 'https://a.test/a'),

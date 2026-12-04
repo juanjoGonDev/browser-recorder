@@ -32,9 +32,31 @@ const KEEP_LAST_ON_SAME_TARGET: ReadonlySet<string> = new Set([
   'hover',
 ]);
 
+/** Opaque origins (`about:`, `data:`) and unparseable URLs have none. */
+function originOf(url: string): string | null {
+  try {
+    const { origin } = new URL(url);
+    return origin === 'null' ? null : origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Waits merge only inside one origin: every cross-origin hop stays its own
+ * step, so the saved recording still names each origin the page went through.
+ */
+function isSameOriginWait(last: RecordingEvent, next: RecordingEvent): boolean {
+  if (last.kind !== 'wait-for-url' || next.kind !== 'wait-for-url') {
+    return false;
+  }
+  const origin = originOf(next.url);
+  return origin !== null && origin === originOf(last.url);
+}
+
 function isSuperseded(last: RecordingEvent, next: RecordingEvent): boolean {
   if (last.kind !== next.kind || last.pageId !== next.pageId) return false;
-  if (next.kind === 'wait-for-url') return true;
+  if (next.kind === 'wait-for-url') return isSameOriginWait(last, next);
   if (!isSameTarget(last, next)) return false;
   if (next.kind === 'check')
     return last.kind === 'check' && last.checked === next.checked;
