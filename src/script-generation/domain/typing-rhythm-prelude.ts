@@ -79,14 +79,18 @@ function planTyping(value, random) {
 }
 
 // A window that is too short slows nothing down: every gap and hold shrinks
-// in proportion. One that leaves a key less than the floor gives nothing, and
-// the field is filled at once instead.
+// in proportion. The per-key overhead is what a key call takes besides its
+// hold, so it does not shrink: the rest is fitted into the window without it.
+// One that leaves a key less than the floor gives nothing, and the field is
+// filled at once instead.
 function fitTyping(plan, windowMs) {
   if (plan.keys.length === 0) return plan;
-  const factor = fitFactor(plan.totalMs, windowMs);
-  if ((plan.totalMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
+  const overheadMs = plan.keys.length * KEY_OVERHEAD_MS;
+  const rhythmMs = plan.totalMs - overheadMs;
+  const factor = fitFactor(rhythmMs, windowMs === null || windowMs === undefined ? null : windowMs - overheadMs);
+  if ((rhythmMs * factor) / plan.keys.length < KEY_FLOOR_MS) return null;
   if (factor === 1) return plan;
   const keys = plan.keys.map((item) => ({ key: item.key, gapMs: item.gapMs * factor, holdMs: item.holdMs * factor }));
-  return { keys, totalMs: plan.totalMs * factor };
+  return { keys, totalMs: rhythmMs * factor + overheadMs };
 }
 `;

@@ -33,6 +33,10 @@ function field({ dropsEuro = false, failsRead = false } = {}) {
       ops.push('type:' + JSON.stringify(key));
       if (!(dropsEuro && key === '€')) text += key;
     },
+    press: async (chord) => {
+      ops.push('press:' + chord);
+      text += '\\n';
+    },
     inputValue: async () => { if (failsRead) throw new Error('no value'); return text; },
     read: () => text,
   };
@@ -50,7 +54,7 @@ const reported = (stdout: string): unknown =>
   JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
 
 const typed = (ops: readonly string[]): string[] =>
-  ops.filter((op) => op.startsWith('type:'));
+  ops.filter((op) => op.startsWith('type:') || op.startsWith('press:'));
 
 describe('src/script-generation/domain/script-prelude.ts fill', () => {
   it('only fills the value when the step has no time to type in', async () => {
@@ -79,7 +83,7 @@ describe('src/script-generation/domain/script-prelude.ts fill', () => {
     expect(outcome.text).toBe('hi');
   });
 
-  it('types a value with quotes, a newline and a euro sign key by key', async () => {
+  it('types a value with quotes, a newline (as Shift+Enter) and a euro sign key by key', async () => {
     const result = await run(
       `const value = 'a"b\\n€';
        const box = field(); await fillStep(box, value, 0);
@@ -93,7 +97,7 @@ describe('src/script-generation/domain/script-prelude.ts fill', () => {
       'type:"a"',
       'type:"\\""',
       'type:"b"',
-      'type:"\\n"',
+      'press:Shift+Enter',
       'type:"€"',
     ]);
     expect(outcome.isExact).toBe(true);

@@ -176,24 +176,44 @@ describe('src/script-generation/domain/typing-rhythm-prelude.ts', () => {
       expect(fitTyping(natural, natural.totalMs + 1)).toStrictEqual(natural);
     });
 
+    // The per-key overhead is time the call takes besides the hold: it does not
+    // shrink with the rhythm, so only gaps and holds are compressed.
+    const overheadMs = natural.keys.length * constants.KEY_OVERHEAD_MS;
+    const rhythmMs = natural.totalMs - overheadMs;
+
     it('compresses every gap and hold in proportion to fit a shorter window', () => {
       const window = natural.totalMs / 2;
+      const factor = (window - overheadMs) / rhythmMs;
       const fitted = fitTyping(natural, window);
       expect(fitted?.totalMs).toBeCloseTo(window, 6);
       expect(fitted?.keys.map((key) => key.key)).toStrictEqual(
         natural.keys.map((key) => key.key),
       );
       natural.keys.forEach((key, index) => {
-        expect(fitted?.keys[index]?.gapMs).toBeCloseTo(key.gapMs / 2, 6);
-        expect(fitted?.keys[index]?.holdMs).toBeCloseTo(key.holdMs / 2, 6);
+        expect(fitted?.keys[index]?.gapMs).toBeCloseTo(key.gapMs * factor, 6);
+        expect(fitted?.keys[index]?.holdMs).toBeCloseTo(key.holdMs * factor, 6);
       });
     });
 
-    it('gives nothing when a key would get less than the floor', () => {
+    it('schedules every key, overhead included, inside the window it was fitted to', () => {
+      const window = natural.totalMs / 3;
+      const fitted = fitTyping(natural, window);
+
+      const scheduledMs = (fitted?.keys ?? []).reduce(
+        (total, key) =>
+          total + key.gapMs + key.holdMs + constants.KEY_OVERHEAD_MS,
+        0,
+      );
+
+      expect(scheduledMs).toBeCloseTo(window, 6);
+    });
+
+    it('gives nothing when a key would get less than the floor besides its overhead', () => {
       const count = natural.keys.length;
-      const floor = constants.KEY_FLOOR_MS;
-      expect(fitTyping(natural, count * floor - 1)).toBeNull();
-      expect(fitTyping(natural, count * floor)).not.toBeNull();
+      const needed = overheadMs + count * constants.KEY_FLOOR_MS;
+      expect(fitTyping(natural, needed - 1)).toBeNull();
+      expect(fitTyping(natural, needed)).not.toBeNull();
+      expect(fitTyping(natural, overheadMs)).toBeNull();
       expect(fitTyping(natural, 0)).toBeNull();
       expect(fitTyping(natural, -10)).toBeNull();
     });

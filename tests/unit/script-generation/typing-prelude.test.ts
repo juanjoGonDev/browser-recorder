@@ -42,6 +42,8 @@ interface FieldOptions {
   readonly isMismatching?: boolean;
   readonly shouldFailClick?: boolean;
   readonly isMissing?: boolean;
+  /** A key call takes its hold, as the real one does. */
+  readonly isPressTimed?: boolean;
 }
 
 function rig(position: Point | null = CLICK_POSITION): Rig {
@@ -118,7 +120,9 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
           if (options.isMismatching !== true) text += '\n';
           return Promise.resolve();
         },
-        pressSequentially: (key, keyOptions) => {
+        pressSequentially: async (key, keyOptions) => {
+          if (options.isPressTimed === true)
+            await clock.sleep(keyOptions.delay);
           typed += 1;
           log.push('type');
           pressTimes.push(clock.now());
@@ -326,6 +330,25 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.clock.now()).toBeLessThanOrEqual(window);
       expect(subject.holds[0]).toBeLessThan(natural.keys[0]?.holdMs ?? 0);
     });
+
+    it.each([0.3, 0.6])(
+      'types every key of a long value before the deadline when the window is %f of the natural one',
+      async (share) => {
+        const subject = rig();
+        const field = subject.field({ isPressTimed: true });
+        const value = 'a longer value of forty-four characters, typed';
+        const natural = planTyping(value, seededRandom(3));
+        const window = natural.totalMs * share;
+
+        await subject.lead(field, value, { deadline: window, isFocused: true });
+
+        expect(subject.log.filter((entry) => entry === 'type')).toHaveLength(
+          value.length,
+        );
+        expect(lastOf(subject.pressTimes)).toBeLessThan(window);
+        expect(field.text()).toBe(value);
+      },
+    );
 
     it('types nothing, clicks nothing and leaves the field to the fill when the window is below the floor', async () => {
       const subject = rig();
