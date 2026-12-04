@@ -49,8 +49,8 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 2: Seed streams (commit: `refactor: split input randomness from the inter-step stream`)
 
-- [ ] 2.1 `tests/unit/script-generation/timing-prelude.test.ts`: characterization array of seed-7 waits captured BEFORE the change (also with human fills advancing `LEGACY_KEY_DRAWS`). Replace the `keyPause` test.
-- [ ] 2.2 RED: `deriveSeed` (fmix32) and `inputRandom(ordinal, purpose)`; independent by ordinal and purpose, same seed gives same values; triangulate seed 8 differs. GREEN in `timing-prelude.ts`; remove `keyPause`, `KEY_DELAY_DIVISOR`, `fillField`.
+- [x] 2.1 `tests/unit/script-generation/timing-prelude.test.ts`: characterization array of seed-7 waits captured BEFORE the change (also with human fills advancing `LEGACY_KEY_DRAWS`). Replace the `keyPause` test.
+- [x] 2.2 RED: `deriveSeed` (fmix32) and `inputRandom(ordinal, purpose)`; independent by ordinal and purpose, same seed gives same values; triangulate seed 8 differs. GREEN in `timing-prelude.ts`; remove `keyPause`, `KEY_DELAY_DIVISOR`, `fillField`.
 
 ## Phase 3: Pure modules (commit: `feat: add pure pointer, typing and wheel planning`)
 

@@ -9,6 +9,9 @@ export interface Timing {
     readonly isFollowUp: boolean;
   }) => Promise<void>;
   readonly keyPause: () => Promise<void>;
+  /** Consumes the main stream the way one typed key used to. */
+  readonly advanceLegacyKeyDraws: (count: number) => void;
+  readonly inputRandom: (ordinal: number, purpose: string) => () => number;
 }
 
 interface TimingModule {
@@ -21,6 +24,7 @@ interface TimingModule {
     readonly maxMs: number;
   };
   readonly readSeed: (text: string | undefined) => number;
+  readonly deriveSeed: (seed: number, key: number) => number;
 }
 
 /** Evaluates the timing runtime the way a generated script carries it. */
@@ -28,7 +32,7 @@ export function loadTimingPrelude(): TimingModule {
   // The prelude is source text for a script: evaluating it is the point.
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const factory = new Function(
-    `${timingPrelude}\nreturn { createTiming, readDelayRange, readSeed };`,
+    `${timingPrelude}\nreturn { createTiming, readDelayRange, readSeed, deriveSeed };`,
   ) as () => TimingModule;
   return factory();
 }

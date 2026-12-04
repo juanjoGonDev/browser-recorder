@@ -37,8 +37,17 @@ Limits of the pins and one discovery:
 | 1.1 | N/A: reading | Docs | N/A | N/A | N/A | N/A | N/A |
 | 1.2 | fixture `input-log.html`, used by 1.3 | Fixture | N/A (new) | Written | Used by 1.3 | N/A | Clean |
 | 1.3 | `tests/integration/script-generation/input-protocol-pins.test.ts` | Integration | N/A (new) | First run failed on the console probe (instrument was a no-op on Chromium 153) and the click point (padding box); both fixed in the pin, not in code | 7/7 | 3 metrics cases + control, trial, real click | Clean |
+| 2.1 | `tests/unit/script-generation/timing-prelude.test.ts` | Unit | 33/33 (timing + fill files) | Characterization captured pre-change | Passed | N/A (approval) | Clean |
+| 2.2 | same file | Unit | 33/33 | Failed to load: `deriveSeed` not defined | 39/39 | seeds 0,7,8 x keys 0,1; ordinal, purpose, seed independence; no draw leakage | Clean |
 | 1.4 | same file | Integration | N/A (new) | Pin written first | 2/2 | wheel reaches panel; wheel never reaches panel | Clean |
+
+## P2 notes and deviation
+
+- Characterization first: seed-7 inter-step waits are `[257,290,885,705,589]`, and after a fill of 4 code points `[589,513,553]`, captured from the old code before the change. They are now asserted against `advanceLegacyKeyDraws(n)`, which draws `n` values from the main stream in human mode only. `perform()` of a fill calls it (not the plan factory), so the order of draws stays the same as before.
+- New API: `deriveSeed(seed, key)` (fmix32 of `seed ^ imul(key+1, 0x9e3779b9)`, constants cross-checked with an independent Python implementation) and `timing.inputRandom(ordinal, purpose)` for `APPROACH`, `TYPING`, `WHEEL`, `CARRY`.
+- Deviation: `keyPause`, `KEY_DELAY_DIVISOR` and `fillField` stay (marked transitional) until task 4.3, because `rt.fill` still uses them and removing them now would leave the commit without a typing path. Task 4.3 removes them.
+- Goldens regenerated (the prelude text is part of every golden) with a scratch script that calls `generateScript` on the same recordings the test uses.
 
 ## Status
 
-- P0 done, P1 done.
+- P0, P1, P2 done.
