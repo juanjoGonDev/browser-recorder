@@ -107,7 +107,11 @@ export function newRecordingScreen(
   };
 }
 
-/** Brave with three profile options, then the bundled browser with one. */
+/**
+ * Brave with three profile options, then the bundled browser with one. This
+ * is a generic two-browser list for position-based tests; it is NOT the
+ * production order (see PRODUCTION_BROWSER_VIEWS).
+ */
 export const BROWSER_VIEWS: readonly BrowserOptionView[] = [
   {
     browserId: 'brave',
@@ -145,6 +149,29 @@ export const BROWSER_VIEWS: readonly BrowserOptionView[] = [
       },
     ],
   },
+];
+
+const CHROME_VIEW: BrowserOptionView = {
+  browserId: 'chrome',
+  label: 'Chrome',
+  profiles: [
+    {
+      choice: {
+        browserId: 'chrome',
+        profileMode: 'managed',
+        sourceProfile: null,
+      },
+      label: 'Managed (keeps logins)',
+      note: null,
+    },
+  ],
+};
+
+/** The real catalogue order: the bundled browser first, then installed ones. */
+export const PRODUCTION_BROWSER_VIEWS: readonly BrowserOptionView[] = [
+  ...BROWSER_VIEWS.filter((view) => view.browserId === 'bundled'),
+  ...BROWSER_VIEWS.filter((view) => view.browserId !== 'bundled'),
+  CHROME_VIEW,
 ];
 
 /** A stored certificate; override only what a test cares about. */

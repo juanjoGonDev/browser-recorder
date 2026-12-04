@@ -109,7 +109,7 @@ describe('src/composition/browser-views.ts', () => {
       ).toEqual(['managed', 'ephemeral']);
     });
 
-    it('lists the bundled browser first with managed and ephemeral only', async () => {
+    it('keeps the catalogue order and offers bundled managed and ephemeral only', async () => {
       const { views } = setup({
         installed: [BUNDLED_INSTALLED, BRAVE_INSTALLED],
       });
