@@ -11,7 +11,7 @@ const LEGACY_PROVIDER_UNAVAILABLE: VaultFailureDetail['kind'] =
   'legacy-provider-unavailable';
 
 const NOTICE_TEXT =
-  'The TUI could not restart itself with the OpenSSL legacy provider, so old PKCS#12 files cannot be used. Start it from a Node.js build that includes the provider or re-export the certificate with AES-256.';
+  'The TUI could not restart with the OpenSSL legacy provider. Re-export the certificate with AES-256.';
 
 type SignalListener = () => void;
 
