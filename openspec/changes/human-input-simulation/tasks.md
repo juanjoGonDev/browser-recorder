@@ -35,10 +35,10 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 0: Spec reconciliation (commit: `docs: reconcile human-input-simulation spec with design`)
 
-- [ ] 0.1 `specs/human-input-simulation/spec.md`, requirement "Recorded-mode budget": typing and wheel end at their own offset, approach ends at its offset, only drag carry is bounded by `nextOffsetMs`; drop "last step natural"; rewrite "Compression" and "Fallback" around the gap before the fill; drop "Last step".
-- [ ] 0.2 Same file, "Wheel scroll": no wheel when no point qualifies or no progress, `scrollTo` always finishes, outer page unchanged; rewrite "Non-wheel box". "Per-page pointer position": visible area from CDP `Page.getLayoutMetrics` only, no recorded display, failed read means no motion.
-- [ ] 0.3 `specs/script-generation/spec.md`: scenario "Click navigation still armed with motion" becomes armed after the approach, before the first press; arming rules for passive scroll/hover; keep every other scenario.
-- [ ] 0.4 Readback: grep both files for the four old phrasings; none remain.
+- [x] 0.1 `specs/human-input-simulation/spec.md`, requirement "Recorded-mode budget": typing and wheel end at their own offset, approach ends at its offset, only drag carry is bounded by `nextOffsetMs`; drop "last step natural"; rewrite "Compression" and "Fallback" around the gap before the fill; drop "Last step".
+- [x] 0.2 Same file, "Wheel scroll": no wheel when no point qualifies or no progress, `scrollTo` always finishes, outer page unchanged; rewrite "Non-wheel box". "Per-page pointer position": visible area from CDP `Page.getLayoutMetrics` only, no recorded display, failed read means no motion.
+- [x] 0.3 `specs/script-generation/spec.md`: scenario "Click navigation still armed with motion" becomes armed after the approach, before the first press; arming rules for passive scroll/hover; keep every other scenario.
+- [x] 0.4 Readback: grep both files for the four old phrasings; none remain.
 
 ## Phase 1: Pin assumptions (commit: `test: pin protocol assumptions for input simulation`)
 

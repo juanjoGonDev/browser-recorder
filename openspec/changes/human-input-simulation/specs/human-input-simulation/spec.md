@@ -42,7 +42,7 @@ Before a click, dblclick, hover, check or drag step acts, the script MUST move t
 
 ### Requirement: Per-page pointer position
 
-The script MUST keep the last pointer point per page in Node and MUST start each approach from it. On a page with no previous point, the first move MUST start from a random visible point derived from protocol layout metrics (not page code, not `page.viewportSize()`, which is null with `viewport: null`) or the recorded display, and MUST stay inside the visible area. A page opened later (new tab or popup) MUST have its own state and MUST NOT inherit another page's point.
+The script MUST keep the last pointer point per page in Node and MUST start each approach from it. On a page with no previous point, the first move MUST start from a random visible point derived from the CDP `Page.getLayoutMetrics` layout viewport (not page code, not `page.viewportSize()`, which is null with `viewport: null`, and not the recorded display, whose size includes the browser frame), and MUST stay inside the visible area. If the metrics cannot be read, no motion MUST run and the existing action runs. A page opened later (new tab or popup) MUST have its own state and MUST NOT inherit another page's point.
 
 #### Scenario: Second step starts where the first ended
 - GIVEN two consecutive click steps on one page
@@ -63,6 +63,11 @@ The script MUST keep the last pointer point per page in Node and MUST start each
 - GIVEN the browser launched with `viewport: null`
 - WHEN the first move is computed
 - THEN it still succeeds and uses no page-world code
+
+#### Scenario: Metrics unreadable
+- GIVEN a page whose layout metrics cannot be read
+- WHEN a pointer step runs
+- THEN no motion is attempted and the existing action runs
 
 ### Requirement: Targets inside iframes
 
@@ -109,7 +114,7 @@ Just before acting, the script MUST re-measure the target's box. It MUST pass th
 
 ### Requirement: Wheel scroll
 
-A recorded scroll step MUST move the pointer over the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each burst MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal, so the script MUST poll the scroll position in the existing isolated world, bounded in time. If the position is not exactly the recorded one at the end, or the wheel cannot scroll it (non-wheel boxes, inner scrollers), the script MUST finish with the existing isolated-world `scrollTo` so the element ends at exactly the recorded position. No code MUST run in the page's main world.
+A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal, so the script MUST poll the scroll position in the existing isolated world, bounded in time. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo`, so the element ends at exactly the recorded position. No code MUST run in the page's main world.
 
 #### Scenario: Wheel reaches the position
 - GIVEN a scrollable list and a recorded scroll to y=900
@@ -117,9 +122,9 @@ A recorded scroll step MUST move the pointer over the target (or its scrolling a
 - THEN the page logs several `wheel` events with eased deltas and the element ends at y=900
 
 #### Scenario: Non-wheel box finished by scrollTo
-- GIVEN a scroll target that does not react to the wheel
+- GIVEN a scroll target on which no point qualifies for the wheel, or on which the wheel makes no progress
 - WHEN the step runs
-- THEN wheel events are sent and the element still ends at the recorded position through `scrollTo`
+- THEN no wheel is sent or it stops, `scrollTo` gives the exact recorded position and the outer page does not move
 
 #### Scenario: No overshoot into outer scroller
 - GIVEN an inner scroller one burst from its end inside a scrollable page
@@ -182,7 +187,7 @@ A recorded fill MUST be typed one key per character with skewed per-key delays, 
 
 ### Requirement: Recorded-mode budget
 
-In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. The pointer approach MUST finish before the step's offset; typing, wheel scrolling and drag carry MUST finish before the next step's offset, minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. The last step has no deadline and uses the natural rhythm. Typing time for a fill MUST be measured from the fill's own offset, because capture stamps a fill with the offset of its last input. Step markers and error attribution MUST stay as before. The ±100 ms tolerance MUST hold.
+In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. Typing and wheel scrolling MUST end at their own step's offset (capture stamps a fill with the offset of its last keystroke and a scroll with the offset of its last scroll event, so the motion starts earlier and finishes at the stamp). The pointer approach MUST also end at its step's offset, minus a small margin. Only a drag's carry, which capture stamps at the drop, MAY run past the offset: it is bounded by the next step's offset minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. Step markers and error attribution MUST stay as before. The ±100 ms tolerance MUST hold.
 
 #### Scenario: Step stays on its offset
 - GIVEN steps at 0, 1000 and 1500 ms with pointer actions
@@ -190,24 +195,24 @@ In `recorded` mode, the script MUST NOT delay any step past its recorded offset 
 - THEN every step starts within ±100 ms of its offset
 
 #### Scenario: Compression
-- GIVEN a fill of a long value followed by a step 400 ms later
+- GIVEN a fill of a long value whose gap since the previous step is shorter than its natural typing time
 - WHEN replayed in recorded mode
-- THEN typing finishes before the next step's offset minus the margin, with a faster rhythm than the natural one, and the value is exact
+- THEN typing starts as early as the gap allows, finishes at the fill's offset, with a faster rhythm than the natural one, and the value is exact
 
 #### Scenario: Fallback to the instant action
-- GIVEN a fill followed by a step 20 ms later
+- GIVEN a fill whose gap since the previous step is too short for the minimum rhythm
 - WHEN replayed in recorded mode
-- THEN no keys are typed, the existing instant fill runs and the next step starts within ±100 ms of its offset
+- THEN no keys are typed, the existing instant fill runs and the step starts within ±100 ms of its offset
 
 #### Scenario: Pointer fallback
 - GIVEN two clicks 10 ms apart
 - WHEN replayed in recorded mode
 - THEN no step is delayed, and the click runs without a long path
 
-#### Scenario: Last step
-- GIVEN a fill as the final step
+#### Scenario: Drag carry bounded by the next step
+- GIVEN a drag followed by a step shortly after
 - WHEN replayed in recorded mode
-- THEN it is typed at the natural rhythm and nothing waits for a deadline
+- THEN the carry finishes before the next step's offset minus the margin and the button is released
 
 #### Scenario: Already late step
 - GIVEN a step already past its offset

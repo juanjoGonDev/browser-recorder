@@ -70,7 +70,12 @@ Every event type MUST map to a Patchright call: reload to `page.reload`, back/fo
 #### Scenario: Click navigation still armed with motion
 - GIVEN a click with a pointer approach followed by `wait-for-url`
 - WHEN replayed
-- THEN the navigation is armed before the approach begins and is not missed
+- THEN the navigation is armed after the approach and before the first press, and is not missed
+
+#### Scenario: Passive plans never arm
+- GIVEN a scroll or hover step with simulated motion
+- WHEN replayed
+- THEN no navigation wait is armed for it
 
 #### Scenario: Click-into-field decided at generation
 - GIVEN a click on field F followed by a fill on F, and a Tab press followed by a fill
