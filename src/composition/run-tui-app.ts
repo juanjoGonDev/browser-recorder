@@ -20,6 +20,8 @@ import {
 
 const EXIT_FAILURE = 1;
 const EXIT_OK = 0;
+/** 128 plus signal 1, as a shell reports a process ended by SIGHUP. */
+const EXIT_CODE_SIGHUP = 129;
 /**
  * A recording is saved and a replay cancelled when the process is cut short.
  * A replay needs its abort grace and its forced kill (3 s and 2 s), then time
@@ -77,7 +79,28 @@ export async function runTuiApp(deps: TuiAppDeps): Promise<number> {
     exit: (code) => deps.process.exit(code),
     deadlineMs: SAVE_DEADLINE_MS,
   });
-  await deps.runSession({
+  // The terminal adapter guards SIGINT and SIGTERM; a closed terminal or a
+  // dropped SSH session sends SIGHUP, which Node answers by ending the process
+  // unless it is handled. Windows emulates it on console close, so listening
+  // is harmless there.
+  const onHangUp = (): void => {
+    leave(EXIT_CODE_SIGHUP);
+  };
+  deps.process.on('SIGHUP', onHangUp);
+  try {
+    await startSession(deps, services, leave);
+  } finally {
+    deps.process.off('SIGHUP', onHangUp);
+  }
+  return EXIT_OK;
+}
+
+function startSession(
+  deps: TuiAppDeps,
+  services: ComposedServices,
+  leave: (code: number) => void,
+): Promise<void> {
+  return deps.runSession({
     services,
     terminal: createNodeTerminal({
       input: deps.input,
@@ -93,5 +116,4 @@ export async function runTuiApp(deps: TuiAppDeps): Promise<number> {
     timers: createNodeTimers(),
     renderFrame: createFrameRenderer(isColorEnabled(deps.env)),
   });
-  return EXIT_OK;
 }

@@ -132,6 +132,26 @@ describe('src/composition/run-tui-app.ts', () => {
     expect(persist).toHaveBeenCalledTimes(1);
   });
 
+  it('saves the live recording and leaves with 129 when the terminal is closed', async () => {
+    const { deps, proc, persist } = setup({
+      session: () => {
+        proc.emit('SIGHUP');
+        return Promise.resolve();
+      },
+    });
+    await runTuiApp(deps);
+    await vi.waitFor(() => {
+      expect(proc.exitCodes).toStrictEqual([129]);
+    });
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops listening for SIGHUP once the session is over', async () => {
+    const { deps, proc } = setup();
+    await runTuiApp(deps);
+    expect(proc.listenerCount('SIGHUP')).toBe(0);
+  });
+
   it('draws colored frames only when the environment allows color', async () => {
     const sizes = { columns: 80, rows: 24 };
     const colored = setup();
