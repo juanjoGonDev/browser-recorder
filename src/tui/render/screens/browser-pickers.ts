@@ -94,12 +94,3 @@ export function pickerBlocks(
         ]),
   ];
 }
-
-/** The same rows as plain lines, for a screen that never has to shrink them. */
-export function renderPickers(
-  screen: BrowserPicker,
-  focus: PickerField | OtherFocus,
-  context: RenderContext,
-): string[] {
-  return pickerBlocks(screen, focus, context).flatMap((block) => block.lines);
-}
