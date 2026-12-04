@@ -10,9 +10,12 @@ import type {
 import { nodeProcessSpawner } from '../../../src/replay/adapters/node-process-spawner.ts';
 
 const WAIT_MS = 10_000;
+/** Longer than the test waits, so only the forced pipe close can end it. */
+const GRANDCHILD_LIFETIME_MS = 60_000;
 
 let dir = '';
 const running: SpawnedProcess[] = [];
+const grandchildPids: number[] = [];
 
 interface Outcome {
   readonly stdout: string;
@@ -60,6 +63,9 @@ describe('nodeProcessSpawner', () => {
   afterEach(async () => {
     running.splice(0).forEach((child) => {
       child.kill();
+    });
+    grandchildPids.splice(0).forEach((pid) => {
+      process.kill(pid, 'SIGKILL');
     });
     await rm(dir, { recursive: true, force: true });
   });
@@ -198,6 +204,33 @@ describe('nodeProcessSpawner', () => {
           resolve();
         });
       });
+      child.kill(true);
+
+      expect((await outcome).code).toBeNull();
+    },
+    WAIT_MS,
+  );
+
+  it(
+    'reports the exit after a forced kill even when a grandchild holds the pipes',
+    async () => {
+      const file = await script(
+        'grandparent.mjs',
+        `import { spawn } from 'node:child_process';
+process.on('SIGTERM', () => undefined);
+const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => undefined, ${GRANDCHILD_LIFETIME_MS})'], { stdio: 'inherit', detached: true });
+process.stdout.write('pid ' + grandchild.pid + '\\n');
+setInterval(() => undefined, 1000);`,
+      );
+
+      const { child, outcome } = start(request(file));
+      const pid = await new Promise<number>((resolve) => {
+        child.onStdout((chunk) => {
+          const match = /pid (\d+)/u.exec(chunk);
+          if (match?.[1] !== undefined) resolve(Number(match[1]));
+        });
+      });
+      grandchildPids.push(pid);
       child.kill(true);
 
       expect((await outcome).code).toBeNull();
