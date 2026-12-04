@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,6 +18,13 @@ const MODERN_PFX = readFileSync(
 ).toString('base64');
 const MODERN_PASSWORD = 'test-modern';
 const SECRET = 'hunter2-never-printed';
+const INTERMEDIATE_PEM = new X509Certificate(
+  readFileSync(path.join(FIXTURES, 'aia-intermediate.cer')),
+).toString();
+const INTERMEDIATE_FINGERPRINT = new X509Certificate(INTERMEDIATE_PEM)
+  .fingerprint256;
+const MALFORMED_PEM =
+  '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n';
 
 function handoff(overrides: Record<string, unknown> = {}): string {
   return `${JSON.stringify({
@@ -26,6 +34,7 @@ function handoff(overrides: Record<string, unknown> = {}): string {
       pfx: MODERN_PFX,
       passphrase: MODERN_PASSWORD,
       origins: ['https://a.test', 'https://b.test'],
+      extraCaCertificates: [],
       ...overrides,
     },
   })}\n`;
@@ -44,6 +53,22 @@ function run(body: string, stdin?: string, shouldCloseStdin = true) {
 
 const READ = 'const certificates = await readClientCertificates();';
 
+/** The prelude over a `tls` object that wraps the real module with overrides. */
+function runWithTls(overrides: string, body: string, stdin: string) {
+  return runNodeModule(
+    `import realTls from 'node:tls';
+const tls = { ...realTls, ${overrides} };
+${certificatePrelude}
+${body}
+`,
+    { stdin, shouldCloseStdin: true },
+  );
+}
+
+/** Fingerprints of Node's default list, printed as JSON by the child. */
+const PRINT_DEFAULT_FINGERPRINTS = `const crypto = process.getBuiltinModule('node:crypto');
+console.log(JSON.stringify(tls.getCACertificates('default').map((pem) => new crypto.X509Certificate(pem).fingerprint256)));`;
+
 function errorMessage(stdout: string): string {
   const match = /^::error - (.*)$/mu.exec(stdout);
   return match === null ? '' : (JSON.parse(match[1]) as string);
@@ -61,6 +86,123 @@ describe('src/script-generation/domain/certificate-prelude.ts', () => {
       ['https://b.test', MODERN_PASSWORD, true],
     ]);
     expect(result.exitCode).toBe(0);
+  });
+
+  it('adds the handed-over intermediates to the default CA list', async () => {
+    const withExtra = await run(
+      `${READ}
+      ${PRINT_DEFAULT_FINGERPRINTS}`,
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    const without = await run(
+      `${READ}
+      ${PRINT_DEFAULT_FINGERPRINTS}`,
+      handoff(),
+    );
+    const fingerprints = JSON.parse(withExtra.stdout.trim()) as string[];
+    expect(fingerprints).toContain(INTERMEDIATE_FINGERPRINT);
+    expect(JSON.parse(without.stdout.trim())).not.toContain(
+      INTERMEDIATE_FINGERPRINT,
+    );
+    expect(withExtra.exitCode).toBe(0);
+  });
+
+  it('still returns every entry with an empty extra list', async () => {
+    const result = await run(
+      `${READ}
+      console.log(certificates.length);`,
+      handoff({ extraCaCertificates: [] }),
+    );
+    expect(result.stdout.trim()).toBe('2');
+  });
+
+  it('keeps the system roots in the default list even without extras', async () => {
+    const result = await runWithTls(
+      `getCACertificates: (kind) => kind === 'system' ? [${JSON.stringify(INTERMEDIATE_PEM)}] : realTls.getCACertificates(kind)`,
+      `${READ}
+      ${PRINT_DEFAULT_FINGERPRINTS}`,
+      handoff(),
+    );
+    expect(JSON.parse(result.stdout.trim())).toContain(
+      INTERMEDIATE_FINGERPRINT,
+    );
+  });
+
+  it.each([
+    [
+      'a missing extraCaCertificates',
+      handoff({ extraCaCertificates: undefined }),
+    ],
+    [
+      'a non-array extraCaCertificates',
+      handoff({ extraCaCertificates: 'PEM' }),
+    ],
+    [
+      'a non-string entry',
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM, 7] }),
+    ],
+  ])('rejects %s as a failed hand-off', async (_name, line) => {
+    const result = await run(READ, line);
+    expect(errorMessage(result.stdout)).toContain('did not hand over');
+    expect(result.exitCode).toBe(1);
+  });
+
+  it('leaves the abort line unread when the hand-off arrives with it', async () => {
+    const result = await run(
+      `${READ}
+      let rest = '';
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (chunk) => { rest += chunk; });
+      process.stdin.on('end', () => console.log(JSON.stringify(rest)));`,
+      `${handoff({ extraCaCertificates: [INTERMEDIATE_PEM] })}abort\n`,
+    );
+    expect(JSON.parse(result.stdout.trim())).toBe('abort\n');
+  });
+
+  it('stays silent for a malformed PEM and still returns the entries', async () => {
+    const result = await run(
+      `${READ}
+      console.log(certificates.length);`,
+      handoff({ extraCaCertificates: [MALFORMED_PEM] }),
+    );
+    expect(result.stdout.trim()).toBe('2');
+    expect(result.stderr).toBe('');
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('stays silent when setting the default list throws', async () => {
+    const result = await runWithTls(
+      `setDefaultCACertificates: () => { throw new Error('refused'); }`,
+      `${READ}
+      console.log(certificates.length);`,
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    expect(result.stdout.trim()).toBe('2');
+    expect(result.stderr).toBe('');
+  });
+
+  it('stays silent on a Node without the CA list API', async () => {
+    const result = await runWithTls(
+      `getCACertificates: undefined, setDefaultCACertificates: undefined`,
+      `${READ}
+      console.log(certificates.length);`,
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    expect(result.stdout.trim()).toBe('2');
+    expect(result.stderr).toBe('');
+  });
+
+  it('counts a throwing system list as empty', async () => {
+    const result = await runWithTls(
+      `getCACertificates: (kind) => { if (kind === 'system') throw new Error('no system store'); return realTls.getCACertificates(kind); }`,
+      `${READ}
+      ${PRINT_DEFAULT_FINGERPRINTS}`,
+      handoff({ extraCaCertificates: [INTERMEDIATE_PEM] }),
+    );
+    expect(JSON.parse(result.stdout.trim())).toContain(
+      INTERMEDIATE_FINGERPRINT,
+    );
+    expect(result.stderr).toBe('');
   });
 
   it('leaves later lines on stdin for the abort reader', async () => {

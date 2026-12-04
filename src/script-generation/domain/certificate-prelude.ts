@@ -62,11 +62,12 @@ function parseHandoff(line) {
   }
   const certificate = parsed?.certificate;
   if (parsed?.version !== HANDOFF_VERSION || typeof certificate !== 'object' || certificate === null) return null;
-  const { label, pfx, passphrase, origins } = certificate;
+  const { label, pfx, passphrase, origins, extraCaCertificates } = certificate;
   if (typeof label !== 'string' || typeof pfx !== 'string' || typeof passphrase !== 'string') return null;
   if (pfx.length === 0 || !Array.isArray(origins)) return null;
   if (origins.length < 1 || origins.length > MAX_HANDOFF_ORIGINS || !origins.every(isHttpsOrigin)) return null;
-  return { label, pfx, passphrase, origins };
+  if (!Array.isArray(extraCaCertificates) || !extraCaCertificates.every((pem) => typeof pem === 'string')) return null;
+  return { label, pfx, passphrase, origins, extraCaCertificates };
 }
 
 // The vault already checked the password, so a load failure means this Node.js
@@ -74,6 +75,19 @@ function parseHandoff(line) {
 function legacyProviderMessage(label) {
   return 'The certificate "' + label + '" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. '
     + 'Re-export it with AES-256 or use a Node.js build that includes the legacy provider.';
+}
+
+// Node never sets OpenSSL's partial-chain flag, so an added intermediate is not
+// a trust anchor: verification still has to reach a self-signed root. The list
+// is default + system + the intermediates browser-recorder fetched. Every
+// failure is silent and leaves the list as it was (older Node, bad PEM).
+function trustServerChains(extra) {
+  try {
+    const base = tls.getCACertificates('default');
+    let system = [];
+    try { system = tls.getCACertificates('system'); } catch {}
+    tls.setDefaultCACertificates([...new Set([...base, ...system, ...extra])]);
+  } catch {}
 }
 
 // One Patchright client certificate entry per handed-over origin.
@@ -87,6 +101,7 @@ async function readClientCertificates(input = process.stdin, options = {}) {
   } catch {
     return failHandoff(legacyProviderMessage(handoff.label));
   }
+  trustServerChains(handoff.extraCaCertificates);
   return handoff.origins.map((origin) => ({ origin, pfx, passphrase: handoff.passphrase }));
 }
 
