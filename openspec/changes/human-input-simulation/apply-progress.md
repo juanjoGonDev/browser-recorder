@@ -220,3 +220,14 @@ The unit rig of `wheel-prelude.test.ts` moved to `tests/support/wheel-rig.ts` (t
 - `pnpm quality` run 1 and run 2: exit 0 (357 files passed, 2 skipped; 4073 tests passed, 7 skipped).
 - `pnpm test:coverage`: exit 0, 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
 - `pnpm build`: exit 0.
+
+## Remediation round 4
+
+Branch `fix/human-input-r4` from d464903; the commit list and the finding for each commit are in tasks.md, phase 11. Decisions 2, 11, 13, 15, 17 and 21 and the constants table of design.md describe the result.
+
+### Notes
+
+- C5 needed a `timeout` port on `createWheeling` (production passes `sleep`), because a virtual sequential clock cannot race a lead against a timer. `tests/support/concurrent-clock.ts` drives timers by the virtual time.
+- B13: the probe arms before the planned distance is known, so hasX/hasY cannot come from it; the dead settings were removed instead.
+- B16: `stateOf` kept on purpose.
+- Known limits, documented in the design: a page listener registered earlier on the same window or shadow root runs before the probe's capture listener (W13); the last tick is still dropped in about 9% of idle runs at 600 ms and the read-back makes the result exact.
