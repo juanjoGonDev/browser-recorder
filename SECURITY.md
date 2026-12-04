@@ -59,8 +59,10 @@ vault](#client-certificates-and-the-vault), below.
   Positions come from element bounding boxes and the visible area from
   `Page.getLayoutMetrics`, over a short-lived protocol session. Wheel progress
   is read in a DevTools isolated world, never in the page's own world, and no
-  `Runtime` or `Console` domain is enabled. Typed values are never printed, put
-  in an error or logged: a failure names the step and the action only.
+  `Runtime` or `Console` domain is enabled. The input runtime never prints, logs or
+  puts a typed value in an error: a failure names the step and the action
+  only. (The run log is separate: its free text may quote short values, as
+  described below.)
 - **Run logs hold page evidence in plaintext.** A failed replay saves a
   screenshot and the HTML of each open tab under
   `recordings/<slug>/runs/<time>/`, as the page showed them. That can include

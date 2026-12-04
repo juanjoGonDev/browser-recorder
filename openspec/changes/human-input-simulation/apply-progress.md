@@ -63,7 +63,7 @@ Limits of the pins and one discovery:
 | 2.1 | `tests/unit/script-generation/timing-prelude.test.ts` | Unit | 33/33 (timing + fill files) | Characterization captured pre-change | Passed | N/A (approval) | Clean |
 | 2.2 | same file | Unit | 33/33 | Failed to load: `deriveSeed` not defined | 39/39 | seeds 0,7,8 x keys 0,1; ordinal, purpose, seed independence; no draw leakage | Clean |
 | 1.4 | same file | Integration | N/A (new) | Pin written first | 2/2 | wheel reaches panel; wheel never reaches panel | Clean |
-| 3.1 | `tests/unit/script-generation/input-context.test.ts` | Unit | 101/101 (generate-script, render-step) | Module not found | 14/14 | click, dblclick, Tab, Shift+Tab; other target, nth, frame, page, key, intervening action, walk-back, first-action-decides; nextOffset last/null | Moved step kinds into `step-kinds.ts` |
+| 3.1 | `tests/unit/script-generation/input-context.test.ts` | Unit | 101/101 (generate-script, render-step) | Module not found | 13/13 | click, dblclick, Tab, Shift+Tab; other target, nth, frame, page, key, intervening action, walk-back, first-action-decides; nextOffset last/null | Moved step kinds into `step-kinds.ts` |
 | 3.2 | `tests/unit/script-generation/pointer-path-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 23/23 | 200 seeds per property; short/long, corner start, partly offscreen, offscreen null; fit: long/short/floor | Last-move rounding fixed, thin moves extracted |
 | 3.3 | `tests/unit/script-generation/typing-rhythm-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 14/14 | space vs punctuation vs letter over 300 seeds; bursts; skew; fixed draws on 4 value shapes; fit/floor/empty | Clean |
 | 3.4 | `tests/unit/script-generation/wheel-plan-prelude.test.ts` | Unit (pure) | N/A (new) | Module not found | 21/21 | 10 distances x both signs, both axes, cap, zero, burst shape, fit/floor | Backtick in a comment broke the raw template; fixed |
@@ -94,7 +94,7 @@ Limits of the pins and one discovery:
 ## P5 notes
 
 - `rt` now exposes `click`, `dblclick`, `check`, `hover`, `select`, `fill`, `scroll` and `drag` as plan factories; `at(offset, { isFollowUp, isPassive, input })` sets the plan's arming, runs the lead before the marker in recorded mode (ending `LEAD_END_MARGIN_MS` before the offset) and leaves arming to the plan. A step without a plan still arms from `at`.
-- Existing e2e tests changed because replay now types key by key: the round trip compares the states with the whole name in, and the managed-profile legacy test checks the last report. The user-side `pressSequentially` change planned for 6.5 is still to do.
+- Existing e2e tests changed because replay now types key by key: the round trip compares the states with the whole name in, and the managed-profile legacy test checks the last report. The user-side `pressSequentially` change planned for 6.5 is done (task 6.5).
 - Prelude tests that called `rt.fill` or `rt.hover` directly now use plans.
 
 ## P6 notes
@@ -108,3 +108,40 @@ Limits of the pins and one discovery:
 - Design names win for frozen contracts. P0 rewrote three spec statements to match the design: the recorded-mode budget (the lead ends `LEAD_END_MARGIN_MS` before the offset), the wheel scroll (ticks, then the exact isolated-world `scrollTo`) and the visible area (CDP `Page.getLayoutMetrics` only, with a "Metrics unreadable" scenario). The script-generation spec now says arming happens after the approach and before the first press, and passive plans never arm.
 - Deviations from the design, all small: an extra `input-budget-prelude.ts` (shared constants and `boundedMs`) and `step-kinds.ts` (moved out of `render-step.ts`), `composeInput` at the end of `input-prelude.ts` to keep `script-prelude.ts` under 300 lines, wheel point candidates computed with both axes enabled, and drag strictness decided as hover on both ends with a manual down and up in `finally`, falling back to `dragTo` without a position.
 - Docs: README (human-like input, tuning constants, headless) and SECURITY (input events, bounding boxes, isolated-world reads, no printed values). No `package.json` bump: the task list says it is covered by 0.3.0.
+
+## Phase 8: verify remediation
+
+Verdict of the first verify was FAIL (1 CRITICAL, 7 WARNING, 6 SUGGESTION). Commits: `fix:` wheel lead (C1), `fix:` pointer catch-up, `test:` W1 to W4, S5, S6, `docs:` this phase.
+
+### Findings and fixes
+
+- **C1.** The wheel lead looked up its target with `elementTimeoutMs` and outside the failure race. RED: a scroll target attached 1.5 s after a 600 ms offset printed `::step` +1022 ms late, and a failure at 250 ms aborted 1351 ms later. Fix: `scroll-prelude.ts` takes a `lookupMs` function for the frame hosts, the element dispatch and the session; the wheel lead passes `boundedMs(PROBE_TIMEOUT_MS, deadline, now)`, is skipped below `MOVE_FLOOR_MS`, and `makePlan` races every lead against the failure signal. Audit of the other leads: the pointer approach (`measure` bounded by deadline and `BOX_TIMEOUT_MS`, `settle` trial bounded by `TRIAL_TIMEOUT_MS`), the typing click-in and `clearField` were already bounded; late click and fill targets are pinned. Mutant check: an unbounded `measure` fails the late click and fill tests.
+- **New finding while writing the W3 test.** Compressed pointer paths drifted: with a 300 ms gap the second step printed +183 ms late because the fixture reports every move through a synchronous request, so each call outlasted its time slice and the path ran to its natural length. Fix in `pointer-prelude.ts` `runMoves`: inside a window a late call skips the moves it is behind on and always sends the target; without a window it sends every move, so a seed still gives one path in human mode.
+- **W1.** `typing-prelude-failure`, `pointer-prelude-failure`, `wheel-prelude-failure` unit tests and `script-prelude-input` kill the 8 guard mutants. Because the wheel lead is now raced as a whole, the wheel tests check that abandoned work makes no further call after the failure instead of only that the lead rejects. A block while typing aborts within 200 ms in human and recorded mode in real Chromium.
+- **W2.** M10i, M10m, M08c and M13e are killed (the last by leading plans out of creation order; the generated scripts always lead in creation order, so M13e stays equivalent for them and the test pins the API contract).
+- **W3.** Curve threshold 10 px (straight path measures 2.2 px, the seeded curve 79 px); compression test with a 300 ms gap.
+- **W4.** Covered target, end of an inner scroller (page stays at `[0, 0]`) and secret evidence tests added; S3c dies.
+- **W5.** Decision: keep the attribution (design decision 18). A block that lands during step N's lead comes from what step N-1 started, and a marker printed early would break the "never early" rule. Pinned by `script-prelude-input.test.ts` (error names step 0, no `::step 1` before the lead ends; first step prints `-`; human mode names its own step).
+- **W6.** Both specs now describe the drag as hover, press, carry, release, with `dragTo` when there is no position.
+- **W7.** Accepted follow-up: the JavaScript held in preludes is not covered by `lint:strict` (`max-params` is exceeded in `controlPoint`, `routeOf`, `overshootEnd`, `naturalDuration`, the wheel `call` and `sendTicks`, `carryDrag` and others, typing `lead` has complexity 11, `armWheelProbe` has 69 lines). No new lint pipeline was built. The functions added in this phase are short (`runMoves` 12 lines, wheel `lead` 12, `lookupMs` closures 1).
+
+### Suggestions
+
+- S1 skipped: `KEY_OVERHEAD_MS` is a tuning value that needs measurement on real pages; the closing fill keeps the value exact and the marker on time, so nothing breaks today.
+- S2 applied: Engram spec updated to 10 requirements, the P5 note, the design's open questions (answered by the P1 pins), the 3.1 row (13 tests) and the task count (32 tasks, 31 in the first orchestrator brief; Phase 8 adds 10).
+- S3 applied: README says the drag carry runs after the marker, and describes `KEY_MIN_MS` with its real floor (30 ms).
+- S4 applied: SECURITY scopes "never printed" to the input runtime.
+- S5 applied: eased speed profile asserted on sampled moves (kills the linear-sampling mutant for seeds 1 and 3).
+- S6 partly applied: the managed-profile legacy test asserts the whole name is reported exactly once. The R1 mutant (closing fill always runs) still passes there because a same-value fill reports nothing extra in that fixture; R1 stays killed by `record-replay-roundtrip`.
+
+### TDD Cycle Evidence (Phase 8)
+
+| Task | Test file | Layer | Safety net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 8.1 | `human-input-lead-bounds.test.ts`, `wheel-prelude.test.ts`, `scroll-prelude.test.ts`, `input-prelude.test.ts` | Integration + Unit | 565/565 unit | scroll marker +1022 ms, abort 1351 ms | 6/6 and 23/23 | scroll, click, fill; cap, shrinking bound, floor, failure | Naming of `lookupMs` |
+| 8.2 | `pointer-prelude.test.ts`, `human-input-pointer.test.ts` | Unit + Integration | 23/23 | 750 ms vs 230 ms bound; integration +183 ms | 24/24, 12/12 | windowed skip, human sends all | Clean |
+| 8.3 | four new unit files, `human-input-wheel-typing.test.ts` | Unit + Integration | n/a (new) | guard-removal mutants applied one by one | 6, 4, 5, 6 tests | each wait and call, healthy case | Shared `failure-signal.ts` |
+| 8.4 | wheel, input, script-prelude-input, wheel-probe | Unit + Integration | n/a | mutants M10i, M10m, M08c, M13e fail the new tests | all green | margin 0 and 50, two frame widths | Clean |
+| 8.5, 8.6 | `human-input-pointer.test.ts`, `human-input-strictness.test.ts`, `pointer-path-prelude.test.ts` | Integration + Unit | n/a | straight-path, linear-sampling and S3c mutants fail | all green | 5 seeds, two secret paths | Clean |
+
+Test summary: about 60 tests added across 11 files; layers Unit and Integration; no approval tests.

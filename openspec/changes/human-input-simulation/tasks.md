@@ -88,3 +88,16 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 7.2 `SECURITY.md`: input events, bounding boxes and isolated-world wheel reads only; typed values never printed.
 - [x] 7.3 Record spec and design reconciliation in apply-progress; no `package.json` bump (covered by 0.3.0).
 - [x] 7.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+
+## Phase 8: verify remediation (commits: `fix:`, `fix:`, `test:`, `docs:`)
+
+- [x] 8.1 C1. RED `human-input-lead-bounds.test.ts`: a late scroll target keeps `::step` within ±100 ms (failed at +1022 ms) and a failure during the lead aborts within 150 ms (failed at 1351 ms); late click and fill targets triangulate. GREEN: `lookupMs` through `scroll-prelude.ts` (`framesOf`, `probeElement`, `withSession`), wheel `lead` bounded by `boundedMs(PROBE_TIMEOUT_MS, deadline, now)`, skipped below `MOVE_FLOOR_MS`, and the whole lead raced against the failure signal in `makePlan`. Audit: the pointer approach (`measure`, `trial`) and the typing click-in and clear were already bounded by the deadline.
+- [x] 8.2 W3 finding. RED: a compression test with a gap of 300 ms drifted +183 ms in the logging fixture (each move waits for a synchronous report, so a slow call stretched the path). GREEN: inside a window `runMoves` skips the moves it is late for and always sends the target; without a window every move is sent, so the seed still gives one path. Triangulated by a human-mode test.
+- [x] 8.3 W1. Failure-racing tests that kill M12a to M12f, M12h and M12j, plus a block while typing in both modes (unit and real Chromium).
+- [x] 8.4 W2. Tests for M10i (wheel stops past its deadline), M10m (lead margin at `rt.at`), M08c (a frame is a scroller) and M13e (plan number fixed at creation). All four mutants now die.
+- [x] 8.5 W3. Curve check at 10 px (a straight path bends about 2 px) and the compression test above.
+- [x] 8.6 W4. Covered target keeps the strict timeout, a list wheeled to its end leaves the page where it was, a typed secret is in no evidence file or output of a failing replay, and not on the typing error path (S3c dies).
+- [x] 8.7 W5 and W6. Attribution of a lead failure to the previous step is kept and pinned by test (design decision 18, spec "Recorded-mode budget"); the drag wording in both specs now describes the hover, press, carry and release path.
+- [x] 8.8 W7. The JavaScript inside the preludes stays outside the lint gate: recorded as an accepted follow-up in apply-progress. The new functions (`runMoves`, wheel `lead`, `lookupMs`) are under 15 lines each.
+- [x] 8.9 S1 to S6: S2 to S4 and S6 applied, S5 applied, S1 skipped with a reason (apply-progress).
+- [x] 8.10 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

@@ -198,9 +198,11 @@ types the way a person does, instead of jumping to the target:
   longer pauses after spaces and punctuation. The field always ends with the
   exact recorded value.
 
-In recorded mode all of it happens inside the time the person had before the
-step, so the step still lands on its recorded offset; when the gap is too short
-for a motion the action runs at once, as before. In human mode the motion is
+In recorded mode the approach, the wheel and the typing happen inside the time
+the person had before the step, so the step still lands on its recorded offset;
+only a drag's carry runs after the step starts, bounded by the next step. When
+the gap is too short for a motion the action runs at once, as before, and a
+target that is not on the page yet never delays the step. In human mode the motion is
 part of the step. All of it is best effort: if a motion cannot run, the same
 strict action as always runs, so a replay never fails because of it. The same
 seed repeats the same motion. It works the same headless: it sends real input
@@ -210,7 +212,7 @@ The tuning constants live in the generated runtime
 (`src/script-generation/domain/`): `MOVE_MIN_MS` and `MOVE_MAX_MS` (pointer
 duration), `OVERSHOOT_MIN_DISTANCE_PX` (shortest move that may overshoot),
 `WHEEL_NOTCH_PX` and `WHEEL_MAX_TICKS` (wheel tick size and count),
-`KEY_MIN_MS` (fastest key gap), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
+`KEY_MIN_MS` (shortest key gap before the burst speed-up, so the real floor is 30 ms), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
 the motion is skipped) and `LEAD_END_MARGIN_MS` (how long before the offset the
 motion ends).
 

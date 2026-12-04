@@ -8,7 +8,7 @@ During replay, the generated script points, scrolls and types the way a person d
 
 ### Requirement: Pointer approach before pointer actions
 
-Before a click, dblclick, hover, check or drag step acts, the script MUST move the page's pointer along a curved, eased, multi-point path ending at a point inside the target's bounding box, using `mouse.move` events only. The path MUST be scaled to the distance (short moves use fewer points and less time) and long moves MAY overshoot the target and return. The end point MUST be an inner point of the box, not the exact centre by default and never on its border. The same Patchright call as before MUST then perform the action, so strictness, retries and actionability checks are unchanged. A `select-option` step MUST get the approach only and MUST NOT click, because the native popup is not drivable. A drag MUST approach the source, then carry the pointer to the destination along a path with the button held.
+Before a click, dblclick, hover, check or drag step acts, the script MUST move the page's pointer along a curved, eased, multi-point path ending at a point inside the target's bounding box, using `mouse.move` events only. The path MUST be scaled to the distance (short moves use fewer points and less time) and long moves MAY overshoot the target and return. The end point MUST be an inner point of the box, not the exact centre by default and never on its border. The same Patchright call as before MUST then perform the action, so strictness, retries and actionability checks are unchanged; a drag that approached with a position is performed as a hover on the source at that position, the button down, the carry, a hover on the destination and the button up in a `finally`, and a drag without a position is the same `dragTo` as before. A `select-option` step MUST get the approach only and MUST NOT click, because the native popup is not drivable. A drag MUST approach the source, then carry the pointer to the destination along a path with the button held.
 
 #### Scenario: Click is preceded by a curved path
 - GIVEN a visible button and a page whose last pointer point is far from it
@@ -187,12 +187,27 @@ A recorded fill MUST be typed one key per character with skewed per-key delays, 
 
 ### Requirement: Recorded-mode budget
 
-In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. Typing and wheel scrolling MUST end at their own step's offset (capture stamps a fill with the offset of its last keystroke and a scroll with the offset of its last scroll event, so the motion starts earlier and finishes at the stamp). The pointer approach MUST also end at its step's offset, minus a small margin. Only a drag's carry, which capture stamps at the drop, MAY run past the offset: it is bounded by the next step's offset minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. Step markers and error attribution MUST stay as before. The ±100 ms tolerance MUST hold.
+In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. Typing and wheel scrolling MUST end at their own step's offset (capture stamps a fill with the offset of its last keystroke and a scroll with the offset of its last scroll event, so the motion starts earlier and finishes at the stamp). The pointer approach MUST also end at its step's offset, minus a small margin. Only a drag's carry, which capture stamps at the drop, MAY run past the offset: it is bounded by the next step's offset minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. Every lookup a lead makes for its target (the element, its frames and its box) MUST be bounded by what is left before the lead's deadline and MUST end at once when the replay fails, so a target that is not there yet delays nothing; when the window is below the floor of any motion, the lead is skipped. Step markers and error attribution MUST stay as before: a marker is never printed early, so a failure raised while a lead runs ahead of the marker is attributed to the previous step (to no step for the first one), and every strict action after the marker is attributed to its own step. The ±100 ms tolerance MUST hold.
 
 #### Scenario: Step stays on its offset
 - GIVEN steps at 0, 1000 and 1500 ms with pointer actions
 - WHEN replayed in recorded mode
 - THEN every step starts within ±100 ms of its offset
+
+#### Scenario: Late target
+- GIVEN a scroll, click or fill whose target appears long after the step's offset
+- WHEN replayed in recorded mode
+- THEN the lead gives up at its deadline, the marker is printed within ±100 ms of the offset and the strict action waits for the target after the marker
+
+#### Scenario: Failure during a lead
+- GIVEN a block or another replay failure that arrives while a lead waits or types
+- WHEN it is raised
+- THEN the step aborts at once, no further key, move or wheel tick is sent, and the error names the previous step
+
+#### Scenario: Compression of a pointer approach
+- GIVEN an approach whose gap since the previous step is shorter than its natural duration and whose moves are slow to send
+- WHEN replayed in recorded mode
+- THEN the late moves are skipped, the last one still lands on the target and the step starts within ±100 ms of its offset
 
 #### Scenario: Compression
 - GIVEN a fill of a long value whose gap since the previous step is shorter than its natural typing time
