@@ -35,10 +35,6 @@ async function navigateAt(
 describe('src/recording-capture/application/session-timeline.ts with a real browser', () => {
   const factory = useSessionRig();
 
-  it('runs without opening a browser window', () => {
-    expect(process.env.BROWSER_RECORDER_HEADLESS).toBe('1');
-  });
-
   it('records wait-for-url for a POST the page submitted 2 s after loading', async () => {
     const rig = await factory.start('auto-post.html');
     await rig.waitForSignal('navigation');

@@ -107,7 +107,7 @@ Needs P1. `[P]` with P2 to P4.
 
 - [x] 6.1 `tests/fixtures/site/auto-post.html`: a page whose script submits a POST form to `nav-b.html` after a delay (delay via query or constant, injected so the test controls timing). Reuse `nav-a.html`/`nav-b.html` if present.
 - [x] 6.2 RED, one case each, signals folded through `applySignal` and classified: a POST auto-submitted about 2 s later records `wait-for-url`; a redirect about 3 s later records `wait-for-url`; a self-reload with no action records no step; a link click records `click` then `wait-for-url`; `page.goto` records `goto`; `page.reload` records `reload`. Trigger per spike 0.2 (`page.evaluate` after advancing the fake clock, or fixture timers). GREEN: fix any wiring gap found (none expected).
-- [x] 6.3 Skip the file unless headless Chromium is available; assert `BROWSER_RECORDER_HEADLESS=1` is in effect and no literal `headless: false`. Commit `test: cover page-initiated navigations in a headless browser`.
+- [x] 6.3 Skip the file unless headless Chromium is available. The browser is headless through `tests/support/persistent-context.ts` and ESLint rejects a literal `headless: false`; the file asserts nothing about the environment variable. Commit `test: cover page-initiated navigations in a headless browser`.
 
 ## Phase 7: documentation
 
@@ -124,6 +124,16 @@ Needs P1. `[P]` with P2 to P4.
 - [x] 9.1 `pnpm quality` (`typecheck`, `lint:strict`, `format:check`, `deadcode`, `deps:check`, `test`); run `pnpm format` first if needed.
 - [x] 9.2 `pnpm test:coverage` (thresholds hold) and `pnpm build`.
 - [x] 9.3 Confirm `package.json` `version` is still 0.3.0, no stray `recordings/` content is staged, and no window opened during tests. Push only when the owner asks.
+
+## Phase 10: verify remediation (verify-report.md)
+
+- [x] 10.1 R1 (C1) Delete the test that asserts `BROWSER_RECORDER_HEADLESS` without running production code; reword 6.3.
+- [x] 10.2 R2 (W1) Flagged `push` and `replace` to a different URL with no recent action stay time-based (`goto`); confirmed by mutation.
+- [x] 10.3 R3 (S7) `hasActedSince` edge tests: equal timestamps, no previous navigation, no action history; confirmed by mutation.
+- [x] 10.4 R4 (S8) Remove the unreachable guard in `coalesce-events.ts` `isSameOriginWait`; commit `refactor:`.
+- [ ] 10.5 R5 (W3) Spec delta `script-generation` (ADDED "Only navigating actions arm the navigation log"), design note, RED test, GREEN fix; commit `fix:`.
+- [ ] 10.6 R6 (docs) README time-window fallback and wording, spec scenario rename, design reload sentence, apply-progress corrections; commit `docs:`.
+- [ ] 10.7 Final gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
 
 ## Dependency summary
 

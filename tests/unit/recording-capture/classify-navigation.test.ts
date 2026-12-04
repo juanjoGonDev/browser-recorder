@@ -252,6 +252,20 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
   });
 
   describe('the page-initiated flag on other navigation types', () => {
+    it.each(['push', 'replace'] as const)(
+      'keeps a flagged %s to a different URL time-based, as a goto',
+      (navigationType) => {
+        const history = { ...idle, lastNavigationAtMs: 5_000 };
+        const input = {
+          ...navigation({ navigationType }),
+          isPageInitiated: true,
+        };
+        expect(classifyNavigation(input, history)).toEqual([
+          { kind: 'goto', url: 'https://a.test/y' },
+        ]);
+      },
+    );
+
     it.each(['push', 'replace', 'unknown'] as const)(
       'changes nothing for a %s',
       (navigationType) => {
@@ -309,6 +323,60 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
     it('is the user when the last action is older or there was none', () => {
       expect(classifyPageOpenCause(9_000, 10_000)).toBe('user');
       expect(classifyPageOpenCause(null, 10_000)).toBe('user');
+    });
+  });
+
+  describe('whether the user acted since the previous navigation', () => {
+    const flaggedReload = navigation({
+      navigationType: 'reload',
+      url: SAME_URL,
+      isPageInitiated: true,
+    });
+    const waitForSameUrl = [{ kind: 'wait-for-url', url: SAME_URL }];
+
+    it('does not count an action at the very moment of the navigation', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 5_000,
+        lastActionAtMs: 5_000,
+      };
+      expect(classifyNavigation(flaggedReload, history)).toEqual([]);
+    });
+
+    it('counts an action one millisecond after the navigation', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 5_000,
+        lastActionAtMs: 5_001,
+      };
+      expect(classifyNavigation(flaggedReload, history)).toEqual(
+        waitForSameUrl,
+      );
+    });
+
+    it('counts any action when the page has no previous navigation', () => {
+      const history = { ...idle, lastActionAtMs: 0 };
+      expect(classifyNavigation(flaggedReload, history)).toEqual(
+        waitForSameUrl,
+      );
+    });
+
+    it('counts nothing when the user never acted', () => {
+      const history = { ...idle, lastNavigationAtMs: 5_000 };
+      expect(classifyNavigation(flaggedReload, history)).toEqual([]);
+      expect(classifyNavigation(flaggedReload, idle)).toEqual([]);
+    });
+
+    it('treats an action at the navigation time as no action for a redirect', () => {
+      const history = {
+        ...idle,
+        lastNavigationAtMs: 9_000,
+        lastActionAtMs: 9_000,
+      };
+      const input = navigation({ url: 'https://a.test/y' });
+      expect(classifyNavigation(input, history)).toEqual([
+        { kind: 'wait-for-url', url: 'https://a.test/y' },
+      ]);
     });
   });
 });
