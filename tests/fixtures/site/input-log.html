@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Input log</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 1600px;
+      }
+      #target {
+        position: absolute;
+        left: 520px;
+        top: 360px;
+        width: 160px;
+        height: 60px;
+      }
+      #field {
+        position: absolute;
+        left: 120px;
+        top: 120px;
+        width: 220px;
+      }
+      #menu {
+        position: absolute;
+        left: 700px;
+        top: 120px;
+        width: 140px;
+        height: 40px;
+        border: 1px solid #333;
+      }
+      #choice {
+        position: absolute;
+        left: 120px;
+        top: 220px;
+      }
+      #agree {
+        position: absolute;
+        left: 120px;
+        top: 300px;
+      }
+      #source,
+      #drop {
+        position: absolute;
+        width: 100px;
+        height: 60px;
+        border: 1px solid #333;
+      }
+      #source {
+        left: 120px;
+        top: 460px;
+      }
+      #drop {
+        left: 700px;
+        top: 560px;
+      }
+      #panel {
+        position: absolute;
+        left: 120px;
+        top: 700px;
+        width: 300px;
+        height: 120px;
+        overflow: auto;
+        border: 1px solid #333;
+        scroll-behavior: smooth;
+      }
+      #panel-content {
+        height: 1600px;
+      }
+    </style>
+  </head>
+  <body>
+    <input id="field" type="text" aria-label="Field" />
+    <div id="menu" role="presentation">Menu</div>
+    <select id="choice" aria-label="Choice">
+      <option value="a">A</option>
+      <option value="b">B</option>
+    </select>
+    <input id="agree" type="checkbox" aria-label="Agree" />
+    <button id="target" type="button">Target</button>
+    <div id="source" draggable="false">Source</div>
+    <div id="drop">Drop</div>
+    <div id="panel"><div id="panel-content">Panel</div></div>
+    <script>
+      // Each event tells the fixture server what the page saw. The request is
+      // synchronous, like typing.html: the event ends only once the server has
+      // the report, so a replay that closes the browser right after its last
+      // step loses nothing, and reports arrive in order.
+      function report(kind, detail) {
+        const state = [kind, Math.round(performance.now()), detail].join('|');
+        const request = new XMLHttpRequest();
+        request.open(
+          'GET',
+          '/__report?state=' + encodeURIComponent(state),
+          false,
+        );
+        request.send();
+      }
+      const point = (event) => event.clientX + ',' + event.clientY;
+      const button = (event) => point(event) + ',' + event.button;
+      document.addEventListener('mousemove', (e) => report('move', point(e)));
+      document.addEventListener('mousedown', (e) => report('down', button(e)));
+      document.addEventListener('mouseup', (e) => report('up', button(e)));
+      document.addEventListener('click', (e) => report('click', button(e)));
+      document.addEventListener('dblclick', (e) =>
+        report('dblclick', point(e)),
+      );
+      document.addEventListener(
+        'wheel',
+        (e) => report('wheel', e.deltaX + ',' + e.deltaY),
+        { passive: true },
+      );
+      document.addEventListener('keydown', (e) => report('keydown', e.key));
+      document.addEventListener('keyup', (e) => report('keyup', e.key));
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'field') report('input', e.target.value);
+      });
+      document.getElementById('menu').addEventListener('mouseenter', () => {
+        report('enter', 'menu');
+      });
+    </script>
+  </body>
+</html>

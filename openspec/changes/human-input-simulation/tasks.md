@@ -42,10 +42,10 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 1: Pin assumptions (commit: `test: pin protocol assumptions for input simulation`)
 
-- [ ] 1.1 Re-read `script-prelude.ts` (line budget), goldens, replay-run-log's `scroll-prelude.ts`, `failure-prelude.ts`, `evidence-prelude.ts`, `tests/support/traceSessions`; record the real state in apply-progress.
-- [ ] 1.2 `tests/fixtures/site/input-log.html` (listeners report moves, buttons, wheel, keys to `/__report`) + `tests/support/load-input-preludes.ts`.
-- [ ] 1.3 `tests/integration/script-generation/input-protocol-pins.test.ts`. RED: `Page.getLayoutMetrics` via `newCDPSession` enables neither `Runtime` nor `Console`, works with `viewport: null`; triangulate a `trial` click with `position` enables neither.
-- [ ] 1.4 Same file. RED/pin: after a smooth wheel, an isolated-world `scrollTo` ends exact; triangulate scrolling that never reaches target. On failure, stop and amend design (open questions 1 and 2).
+- [x] 1.1 Re-read `script-prelude.ts` (line budget), goldens, replay-run-log's `scroll-prelude.ts`, `failure-prelude.ts`, `evidence-prelude.ts`, `tests/support/traceSessions`; record the real state in apply-progress.
+- [x] 1.2 `tests/fixtures/site/input-log.html` (listeners report moves, buttons, wheel, keys to `/__report`) + `tests/support/load-input-preludes.ts`.
+- [x] 1.3 `tests/integration/script-generation/input-protocol-pins.test.ts`. RED: `Page.getLayoutMetrics` via `newCDPSession` enables neither `Runtime` nor `Console`, works with `viewport: null`; triangulate a `trial` click with `position` enables neither.
+- [x] 1.4 Same file. RED/pin: after a smooth wheel, an isolated-world `scrollTo` ends exact; triangulate scrolling that never reaches target. On failure, stop and amend design (open questions 1 and 2).
 
 ## Phase 2: Seed streams (commit: `refactor: split input randomness from the inter-step stream`)
 
