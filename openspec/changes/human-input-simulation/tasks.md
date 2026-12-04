@@ -76,11 +76,11 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 ## Phase 6: Integration and e2e (commit: `test: cover human input against logging fixtures`)
 
-- [ ] 6.1 `input-log-iframe.html`, `input-log-wheel.html`; integration: curved paths before click, hover, dblclick, check; drag holds button while carrying; select sends no button event; iframe point in main-frame coordinates; second step starts at previous end.
-- [ ] 6.2 Wheel: inner list exact, outer page unchanged; non-wheel box gets no wheel and exact `scrollTo`; shadow root exact.
-- [ ] 6.3 Typing: one keydown and keyup per character, value `a"b\n€` exact, click skipped after same-target click or Tab, password value absent from output and evidence.
-- [ ] 6.4 Budget and determinism: drift within ±100 ms; short gaps run instant actions; seed 7 gives equal logs twice and seed 8 differs; `traceSessions` shows no `Runtime`/`Console`; markers unchanged; `generated-script.test.ts` still holds.
-- [ ] 6.5 `tests/e2e/record-replay-roundtrip.test.ts`: user types with `pressSequentially`; recorded and replayed reports match.
+- [x] 6.1 `input-log-iframe.html`, `input-log-wheel.html`; integration: curved paths before click, hover, dblclick, check; drag holds button while carrying; select sends no button event; iframe point in main-frame coordinates; second step starts at previous end.
+- [x] 6.2 Wheel: inner list exact, outer page unchanged; non-wheel box gets no wheel and exact `scrollTo`; shadow root exact.
+- [x] 6.3 Typing: one keydown and keyup per character, value `a"b\n€` exact, click skipped after same-target click or Tab, password value absent from output and evidence.
+- [x] 6.4 Budget and determinism: drift within ±100 ms; short gaps run instant actions; seed 7 gives equal logs twice and seed 8 differs; `traceSessions` shows no `Runtime`/`Console`; markers unchanged; `generated-script.test.ts` still holds.
+- [x] 6.5 `tests/e2e/record-replay-roundtrip.test.ts`: user types with `pressSequentially`; recorded and replayed reports match.
 
 ## Phase 7: Docs and gate (commit: `docs: document human-like input and finish gate`)
 

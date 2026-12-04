@@ -33,8 +33,8 @@ const DRIFT_TOLERANCE_MS = 100;
 const THINK_TIME_MS = 1500;
 const FINAL_STATE = 'Ada Lovelace|agreed|sent';
 
-// The replay types the name key by key, so the page also reports every partial
-// name. The states that matter are the ones with the whole name in.
+// The user and the replay both type the name key by key, so the page reports
+// every partial name as well. The states that matter are the ones with the whole name in.
 const settledStates = (reports: readonly string[]): string[] =>
   reports.filter((report) => report.startsWith('Ada Lovelace|'));
 const WAIT = { timeout: 10_000, interval: 50 };
@@ -105,7 +105,7 @@ describe('record, generate and replay round trip', () => {
     const page = recordingPage();
     await page.waitForLoadState('load');
     await page.waitForTimeout(THINK_TIME_MS);
-    await page.getByLabel('Full name').fill('Ada Lovelace');
+    await page.getByLabel('Full name').pressSequentially('Ada Lovelace');
     await page.waitForTimeout(THINK_TIME_MS);
     await page.getByLabel('I agree').check();
     await page.waitForTimeout(THINK_TIME_MS);
@@ -149,7 +149,7 @@ describe('record, generate and replay round trip', () => {
     });
     await userSession(live);
     await live.stop();
-    const recordedStates = server.reports();
+    const recordedStates = settledStates(server.reports());
     expect(recordedStates).toEqual([
       'Ada Lovelace||',
       'Ada Lovelace|agreed|',

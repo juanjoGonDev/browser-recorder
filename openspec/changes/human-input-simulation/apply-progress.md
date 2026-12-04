@@ -76,6 +76,9 @@ Limits of the pins and one discovery:
 | 5.1 | `render-input.test.ts` (new), `render-step.test.ts`, `generate-script.test.ts` | Unit | 101/101 | Module not found; old regexes failed on `input:` | 113/113 | every kind, button and modifiers, focus carry over, multi-focus recording, hostile value escaped, passive and follow-up options, drag next offset | Click, scroll and option helpers moved out of `render-step.ts` |
 | 5.2 | `script-prelude-fill.test.ts`, `script-prelude.test.ts`, `settle-prelude.test.ts` (2 new) | Unit | 551/551 (script-generation) | 7 fill tests, 2 arming tests and the hover test failed against the old `rt` | 551/551 | recorded with and without time, human quotes/newline/euro, astral key, reconcile on dropped key and unreadable value, secret absent, acting plan arms at perform, passive plan never arms | `composeInput` added so `script-prelude.ts` stays under 300 lines; `fillField`, `keyPause`, `KEY_DELAY_DIVISOR` removed |
 | 5.3 | `generate-script.test.ts` goldens | Unit | 3250/3250 unit | 5 golden byte tests failed | regenerated, 3250/3250 | five recordings | N/A |
+| 6.1 | `human-input-pointer.test.ts` (new) + fixtures `input-log-iframe.html`, textarea and password in `input-log.html` | Integration (real Chromium) | N/A (new) | Written after the unit-tested code, so they passed on first run; the fixture and harness errors were fixed first (leftover helper, marker format) | 11/11 | curve, hover and dblclick, check and select without button, second path from the previous end, drag holds the button, HTML5 drop zone, iframe, seeds, budget, drift, no Runtime or Console enable | Shared harness `tests/support/input-scenario.ts` |
+| 6.2-6.4 | `human-input-wheel-typing.test.ts` (new) | Integration (real Chromium) | N/A (new) | One failing assertion: marker format (nav line, done carries elapsed) fixed in the test | 9/9 | list, wheel-less box, shadow root, per-character keys, multi-line value, focus carry over, click-in, secret not printed, markers | N/A |
+| 6.5 | `tests/e2e/record-replay-roundtrip.test.ts` | E2E | 2/2 | N/A (existing, already adapted in P5) | 2/2 | user types with `pressSequentially`; settled states match | N/A |
 
 ## P2 notes and deviation
 
@@ -86,10 +89,16 @@ Limits of the pins and one discovery:
 
 ## Status
 
-- P0, P1, P2, P3, P4, P5 done. Next: P6 (integration and e2e).
+- P0 to P6 done. Next: P7 (docs and final gate).
 
 ## P5 notes
 
 - `rt` now exposes `click`, `dblclick`, `check`, `hover`, `select`, `fill`, `scroll` and `drag` as plan factories; `at(offset, { isFollowUp, isPassive, input })` sets the plan's arming, runs the lead before the marker in recorded mode (ending `LEAD_END_MARGIN_MS` before the offset) and leaves arming to the plan. A step without a plan still arms from `at`.
 - Existing e2e tests changed because replay now types key by key: the round trip compares the states with the whole name in, and the managed-profile legacy test checks the last report. The user-side `pressSequentially` change planned for 6.5 is still to do.
 - Prelude tests that called `rt.fill` or `rt.hover` directly now use plans.
+
+## P6 notes
+
+- The integration tests drive the real runtime in a headless Chromium child process, one scenario each, and read what the fixture page saw from `/__report`. Wheel-less boxes get no wheel dispatch and an exact `scrollTo`; recorded drift stays within 100 ms after the offset.
+- Runtime and Console are checked through the methods sent on every session the runtime opens (the event-delivery proof is the P1 pin).
+- A shared harness (`tests/support/input-scenario.ts`) keeps each test short.

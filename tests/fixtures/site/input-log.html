@@ -21,6 +21,19 @@
         top: 120px;
         width: 220px;
       }
+      #notes {
+        position: absolute;
+        left: 120px;
+        top: 160px;
+        width: 220px;
+        height: 40px;
+      }
+      #secret {
+        position: absolute;
+        left: 400px;
+        top: 120px;
+        width: 220px;
+      }
       #menu {
         position: absolute;
         left: 700px;
@@ -71,6 +84,8 @@
   </head>
   <body>
     <input id="field" type="text" aria-label="Field" />
+    <textarea id="notes" aria-label="Notes"></textarea>
+    <input id="secret" type="password" aria-label="Secret" />
     <div id="menu" role="presentation">Menu</div>
     <select id="choice" aria-label="Choice">
       <option value="a">A</option>
@@ -113,7 +128,9 @@
       document.addEventListener('keydown', (e) => report('keydown', e.key));
       document.addEventListener('keyup', (e) => report('keyup', e.key));
       document.addEventListener('input', (e) => {
-        if (e.target.id === 'field') report('input', e.target.value);
+        if (e.target.id === 'field' || e.target.id === 'notes') {
+          report('input', e.target.value);
+        }
       });
       document.getElementById('menu').addEventListener('mouseenter', () => {
         report('enter', 'menu');
