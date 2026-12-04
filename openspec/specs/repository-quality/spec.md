@@ -1,6 +1,6 @@
 # Delta for repository-quality
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Dependency hygiene
 

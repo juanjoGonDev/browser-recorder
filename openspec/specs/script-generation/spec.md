@@ -1,6 +1,6 @@
 # Delta for script-generation
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Plain Patchright ESM output
 
@@ -118,8 +118,6 @@ The script MUST be written via temp file then rename.
 - GIVEN the rename fails
 - WHEN generation ends
 - THEN any previous `script.mjs` remains unchanged
-
-## ADDED Requirements
 
 ### Requirement: Launch recorded browser and profile
 

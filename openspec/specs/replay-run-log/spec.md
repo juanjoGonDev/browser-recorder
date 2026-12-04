@@ -4,7 +4,7 @@
 
 Every replay leaves a local, sanitized log of what happened. When a site blocks the replay (WAF page, HTTP 403 or 429) or a step fails, the replay stops at once, says which vendor blocked it and under which support ID, and keeps screenshot and HTML evidence of every open page. Plaintext local data like `recording.json`: never committed, never printed.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Run folder per replay
 
@@ -111,8 +111,6 @@ Every URL in `run.json`, in markers and in any message MUST lose its query, its 
 - GIVEN a typed value `s3cret-Value` and a navigation to `https://shop.test/search/s3cret-Value`
 - WHEN logged
 - THEN `run.json` does not contain the value in navigations, requests or block
-
-## ADDED Requirements
 
 ### Requirement: Run written before the process exits
 

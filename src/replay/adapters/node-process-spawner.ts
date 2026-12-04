@@ -35,8 +35,16 @@ function toSpawnedProcess(child: ReturnType<typeof spawn>): SpawnedProcess {
     writeStdin(text) {
       if (child.stdin?.writable === true) child.stdin.write(text);
     },
-    kill() {
-      child.kill();
+    kill(isForced) {
+      if (isForced !== true) {
+        child.kill();
+        return;
+      }
+      // SIGKILL is the platform's forced stop, on Windows too. Closing the
+      // pipes lets `close` fire even when a grandchild still holds them.
+      child.kill('SIGKILL');
+      child.stdout?.destroy();
+      child.stderr?.destroy();
     },
   };
 }

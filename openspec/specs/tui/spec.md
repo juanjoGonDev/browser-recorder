@@ -1,6 +1,6 @@
 # Delta for tui
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Terminal lifecycle
 

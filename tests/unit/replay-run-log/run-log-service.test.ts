@@ -121,7 +121,7 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     });
   });
 
-  it('turns a write failure into a warning and does not prune', async () => {
+  it('turns a write failure into a warning and still prunes', async () => {
     const { service, store } = setup();
     const folder = await reserved(service);
     store.failing.writeRunJson = Object.assign(new Error('disk full'), {
@@ -129,7 +129,59 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     });
     const result = await service.recordRun(folder, INPUT);
     expect(result.warning).toBe('The run log could not be saved (ENOSPC).');
-    expect(store.calls).not.toContain('listFolders');
+    expect(store.calls).toContain('listFolders');
+  });
+
+  it('turns a log that cannot be built into a warning and still prunes', async () => {
+    const { service, store } = setup();
+    store.folders.set(
+      'demo',
+      new Set(Array.from({ length: 10 }, (_, index) => stamp(index))),
+    );
+    const folder = await reserved(service);
+    const unbuildable = {
+      ...INPUT,
+      get warnings(): readonly string[] {
+        throw new RangeError('cannot build');
+      },
+    };
+    const result = await service.recordRun(folder, unbuildable);
+    expect(result.warning).toBe('The run log could not be saved.');
+    expect(store.folders.get('demo')?.size).toBe(10);
+    expect(store.files.size).toBe(0);
+  });
+
+  it('writes the log of a typed value with a lone surrogate', async () => {
+    const { service, store } = setup();
+    store.folders.set(
+      'demo',
+      new Set(Array.from({ length: 10 }, (_, index) => stamp(index))),
+    );
+    const folder = await reserved(service);
+    const result = await service.recordRun(folder, {
+      ...INPUT,
+      recording: {
+        ...INPUT.recording,
+        events: [
+          {
+            offsetMs: 0,
+            pageId: 'page1',
+            kind: 'fill',
+            target: {
+              locator: { kind: 'label', text: 'Name' },
+              nth: null,
+              framePath: [],
+              description: 'Name',
+            },
+            value: 'abc\uD83D',
+            isSensitive: false,
+          },
+        ],
+      },
+    });
+    expect(result.warning).toBeNull();
+    expect(store.files.has(`demo/${folder.name}`)).toBe(true);
+    expect(store.folders.get('demo')?.size).toBe(10);
   });
 
   it('words a write failure without a code plainly', async () => {

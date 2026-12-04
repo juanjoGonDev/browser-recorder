@@ -307,6 +307,20 @@ describe('src/composition/launch-replay.ts with a client certificate', () => {
     );
   });
 
+  it('leaves the legacy provider flag out when the build cannot use it', async () => {
+    const { deps, spawner } = assignedSetup(() =>
+      Promise.resolve({ handoff, warnings: [] }),
+    );
+    await launchReplay(
+      { ...deps, replay: { ...deps.replay, legacyProviderArgs: [] } },
+      'demo',
+      options,
+    );
+    expect(spawner.children[0]?.request.args).toStrictEqual([
+      '/library/demo/script.mjs',
+    ]);
+  });
+
   it('adds the certificate warnings after the plan warnings', async () => {
     const base = assignedSetup(() =>
       Promise.resolve({

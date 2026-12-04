@@ -31,6 +31,8 @@ export interface ReplayDeps {
   readonly scriptPathOf: (slug: string) => string;
   /** The parent environment; only the test seed is read from it. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** Node options of a certificate replay; the legacy provider flag when absent. */
+  readonly legacyProviderArgs?: readonly string[];
   /** Absent in tests that do not care: a replay then leaves no run folder. */
   readonly runLog?: RunLogService;
 }
@@ -131,6 +133,9 @@ function spawnSettings(replay: ReplayDeps) {
     nodePath: replay.nodePath,
     cancelGraceMs: replay.cancelGraceMs,
     ...(replay.parentEnv === undefined ? {} : { parentEnv: replay.parentEnv }),
+    ...(replay.legacyProviderArgs === undefined
+      ? {}
+      : { legacyProviderArgs: replay.legacyProviderArgs }),
   };
 }
 

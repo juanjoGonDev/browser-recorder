@@ -1,6 +1,6 @@
 # Delta for script-library
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Storage layout
 

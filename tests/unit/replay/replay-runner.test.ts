@@ -10,6 +10,7 @@ import { humanTiming } from '../../../src/shared/domain/replay-timing.ts';
 import type { ReplayProgress } from '../../../src/replay/domain/replay-progress.ts';
 
 const GRACE_MS = 3000;
+const FORCE_KILL_MS = 2000;
 const RECORDED_ENV = {
   BROWSER_RECORDER_TIMING: 'recorded',
   BROWSER_RECORDER_HUMAN_DELAY: '',
@@ -21,7 +22,7 @@ interface FakeProcess extends SpawnedProcess {
   stderr(chunk: string): void;
   exit(code: number | null): void;
   readonly stdinWrites: string[];
-  readonly kills: { count: number };
+  readonly kills: { count: number; forced: number };
 }
 
 function fakeProcess(): FakeProcess {
@@ -29,14 +30,15 @@ function fakeProcess(): FakeProcess {
   const err: ((chunk: string) => void)[] = [];
   const exits: ((code: number | null) => void)[] = [];
   const stdinWrites: string[] = [];
-  const kills = { count: 0 };
+  const kills = { count: 0, forced: 0 };
   return {
     onStdout: (listener) => out.push(listener),
     onStderr: (listener) => err.push(listener),
     onExit: (listener) => exits.push(listener),
     writeStdin: (text) => stdinWrites.push(text),
-    kill: () => {
-      kills.count += 1;
+    kill: (isForced) => {
+      if (isForced === true) kills.forced += 1;
+      else kills.count += 1;
     },
     stdout: (chunk) => {
       out.forEach((listener) => {
@@ -410,6 +412,39 @@ describe('startReplay', () => {
     await cancelled;
 
     expect((await run.finished).status).toBe('cancelled');
+  });
+
+  it('escalates to a forced kill when the child ignores the first kill', async () => {
+    vi.useFakeTimers();
+    const { child, run } = setup();
+
+    let isResolved = false;
+    const cancelled = run.cancel().then(() => {
+      isResolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    expect(child.kills).toEqual({ count: 1, forced: 0 });
+    await vi.advanceTimersByTimeAsync(FORCE_KILL_MS - 1);
+    expect(child.kills.forced).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.kills.forced).toBe(1);
+    child.exit(null);
+    await cancelled;
+
+    expect(isResolved).toBe(true);
+  });
+
+  it('never force-kills a child that exits after the first kill', async () => {
+    vi.useFakeTimers();
+    const { child, run } = setup();
+
+    const cancelled = run.cancel();
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    child.exit(null);
+    await cancelled;
+    await vi.advanceTimersByTimeAsync(FORCE_KILL_MS * 2);
+
+    expect(child.kills.forced).toBe(0);
   });
 
   it('treats cancel after exit as a no-op', async () => {

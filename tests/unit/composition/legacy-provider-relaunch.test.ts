@@ -113,6 +113,21 @@ describe('planLegacyProviderRelaunch', () => {
     });
   });
 
+  it('drops DEBUG and DEBUG_FILE whatever their case', () => {
+    const { env } = planLegacyProviderRelaunch({
+      ...input,
+      env: Object.fromEntries([
+        ['debug', 'pw:*'],
+        ['Debug_File', 'x'],
+        ['PATH', '/bin'],
+      ]),
+    });
+    expect(Object.keys(env).filter((name) => /^debug/iu.test(name))).toEqual(
+      [],
+    );
+    expect(env['PATH']).toBe('/bin');
+  });
+
   it('never puts an environment value into the arguments', () => {
     const { args } = planLegacyProviderRelaunch(input);
     expect(args.join(' ')).not.toContain('pw:channel');

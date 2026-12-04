@@ -1,6 +1,6 @@
 # Delta for recording-capture
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Event coverage
 

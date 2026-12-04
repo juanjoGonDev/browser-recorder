@@ -27,7 +27,52 @@ async function firstCommandOf(
   return runner.requests[0]?.command;
 }
 
+const FORBID = 'BROWSER_RECORDER_FORBID_REAL_KEYSTORE';
+const ALLOW = 'BROWSER_RECORDER_REAL_KEYSTORE_TESTS';
+
 describe('src/composition/certificate-vault-wiring.ts', () => {
+  it('refuses the real keystore when a test forbids it, without running a command', async () => {
+    const runner = createFakeCommandRunner([]);
+    const store = createKeyStoreFor({
+      platform: 'darwin',
+      runner,
+      environment: { [FORBID]: '1' },
+      vaultFolder: '/app/certificates',
+    });
+    await expect(store.load()).rejects.toThrow(/real keystore/u);
+    await expect(store.save(new Uint8Array(32))).rejects.toThrow(
+      /real keystore/u,
+    );
+    expect(runner.requests).toHaveLength(0);
+  });
+
+  it('allows the real keystore when the opt-in variable is set as well', async () => {
+    const runner = createFakeCommandRunner([{ kind: 'missing' }]);
+    const store = createKeyStoreFor({
+      platform: 'darwin',
+      runner,
+      environment: { [FORBID]: '1', [ALLOW]: '1' },
+      vaultFolder: '/app/certificates',
+    });
+    await store.load().catch(() => undefined);
+    expect(runner.requests).toHaveLength(1);
+  });
+
+  it.skipIf(process.env[ALLOW] === '1')(
+    'is forbidden by the test configuration itself, so spawned CLIs inherit it',
+    async () => {
+      const runner = createFakeCommandRunner([]);
+      const store = createKeyStoreFor({
+        platform: process.platform,
+        runner,
+        environment: process.env,
+        vaultFolder: '/app/certificates',
+      });
+      await expect(store.load()).rejects.toThrow(/real keystore/u);
+      expect(runner.requests).toHaveLength(0);
+    },
+  );
+
   it('uses the macOS keychain tool on darwin', async () => {
     expect(await firstCommandOf('darwin')).toBe('/usr/bin/security');
   });
@@ -57,6 +102,33 @@ describe('src/composition/certificate-vault-wiring.ts', () => {
     );
     expect(wiring.platform).toBe('linux');
   });
+
+  it.each([
+    ['1.1.1w', false],
+    ['3.0.13', true],
+  ])(
+    'inspects with the legacy flag on OpenSSL %s: %s',
+    async (openssl, hasFlag) => {
+      const folder = createScratchDir('wiring-inspect-');
+      const file = path.join(folder, 'client.p12');
+      writeFileSync(file, 'not a certificate');
+      const runner = createFakeCommandRunner([{ kind: 'missing' }]);
+      const wiring = createCertificateWiring({
+        platform: 'linux',
+        appDataRoot: folder,
+        home: folder,
+        environment: {},
+        keyStore: createMemoryKeyStore(),
+        runner,
+        openssl,
+      });
+      await wiring.vault
+        .prepareImport({ path: file, password: 'pw' })
+        .catch(() => undefined);
+      const args = runner.requests[0]?.args ?? [];
+      expect(args.includes('--openssl-legacy-provider')).toBe(hasFlag);
+    },
+  );
 
   it('builds a working vault over the injected key store, never the real one', async () => {
     const keyStore: MasterKeyStore = createMemoryKeyStore();
