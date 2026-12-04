@@ -1,6 +1,10 @@
 import { describeStep } from '../../shared/domain/describe-step.ts';
 import { cleanLogText } from './clean-log-text.ts';
-import { collectTypedValues } from './redact-values.ts';
+import {
+  collectTypedValues,
+  createValueRedactor,
+  type ValueRedactor,
+} from './redact-values.ts';
 import {
   RUN_LOG_VERSION,
   type CappedEntries,
@@ -26,10 +30,7 @@ function stepStatus(
   return outcome === 'failed' ? 'failed' : 'passed';
 }
 
-function buildSteps(
-  input: RunLogInput,
-  typedValues: readonly string[],
-): RunStep[] {
+function buildSteps(input: RunLogInput, redact: ValueRedactor): RunStep[] {
   const { events } = input.recording;
   return input.steps.flatMap((step) => {
     const event = events[step.index];
@@ -39,7 +40,7 @@ function buildSteps(
       {
         index: step.index,
         kind: description.kind,
-        target: cleanLogText(description.target, typedValues),
+        target: cleanLogText(description.target, redact),
         status: stepStatus(step.status, input.outcome),
         startedAtMs: step.elapsedMs,
         driftMs: step.driftMs,
@@ -55,13 +56,13 @@ function firstLine(text: string): string {
 
 function buildError(
   input: RunLogInput,
-  typedValues: readonly string[],
+  redact: ValueRedactor,
 ): RunLogV1['error'] {
   if (input.errorMessage === null && input.outcome !== 'failed') return null;
   const message =
     input.errorMessage === null
       ? GENERIC_FAILURE
-      : cleanLogText(firstLine(input.errorMessage), typedValues);
+      : cleanLogText(firstLine(input.errorMessage), redact);
   return { step: input.errorStepIndex, message };
 }
 
@@ -86,8 +87,10 @@ function cleanUrls<T extends { readonly url: string }>(
 
 /** The run log of one finished replay. Pure: no clock and no IO. */
 export function buildRunLog(input: RunLogInput): RunLogV1 {
-  const typedValues = collectTypedValues(input.recording.events);
-  const clean = (text: string): string => cleanLogText(text, typedValues);
+  const redact = createValueRedactor(
+    collectTypedValues(input.recording.events),
+  );
+  const clean = (text: string): string => cleanLogText(text, redact);
   return {
     version: RUN_LOG_VERSION,
     recording: {
@@ -103,9 +106,9 @@ export function buildRunLog(input: RunLogInput): RunLogV1 {
     durationMs: input.durationMs,
     outcome: input.outcome,
     exitCode: input.exitCode,
-    error: buildError(input, typedValues),
+    error: buildError(input, redact),
     block: cleanBlock(input.block, clean),
-    steps: buildSteps(input, typedValues),
+    steps: buildSteps(input, redact),
     warnings: input.warnings.map(clean),
     navigations: cleanUrls(input.navigations, clean),
     requests: cleanUrls(input.requests, clean),

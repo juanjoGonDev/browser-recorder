@@ -10,6 +10,8 @@ import { createMemoryRunLogStore } from '../../support/memory-run-log-store.ts';
 
 const START = new Date('2026-03-05T14:07:09.123Z');
 const BASE_NAME = '2026-03-05T14-07-09-123Z';
+/** Past the length where a RegExp built from the value overflows the stack. */
+const HUGE_VALUE_LENGTH = 20_000;
 const END_MS = START.getTime() + 2500;
 
 function stamp(second: number): string {
@@ -149,6 +151,39 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     expect(result.warning).toBe('The run log could not be saved.');
     expect(store.folders.get('demo')?.size).toBe(10);
     expect(store.files.size).toBe(0);
+  });
+
+  it('writes the log of a typed value of 20,000 characters, blanked', async () => {
+    const { service, store } = setup();
+    const folder = await reserved(service);
+    const value = `n${'x'.repeat(HUGE_VALUE_LENGTH)}`;
+    const result = await service.recordRun(folder, {
+      ...INPUT,
+      errorMessage: `could not type ${value} here`,
+      outcome: 'failed',
+      recording: {
+        ...INPUT.recording,
+        events: [
+          {
+            offsetMs: 0,
+            pageId: 'page1',
+            kind: 'fill',
+            target: {
+              locator: { kind: 'label', text: 'Name' },
+              nth: null,
+              framePath: [],
+              description: 'Name',
+            },
+            value,
+            isSensitive: false,
+          },
+        ],
+      },
+    });
+    expect(result.warning).toBeNull();
+    const written = store.files.get(`demo/${folder.name}`) ?? '';
+    expect(written).toContain('could not type [redacted] here');
+    expect(written).not.toContain('xxxxxxxx');
   });
 
   it('writes the log of a typed value with a lone surrogate', async () => {
