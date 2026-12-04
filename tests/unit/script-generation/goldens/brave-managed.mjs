@@ -1092,13 +1092,19 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   }
 
   // One move per step, each on its own time slice, so a slow call does not
-  // stretch the whole path.
-  async function runMoves(page, plan) {
+  // stretch the whole path. Inside a window, a call that outlasts its slice
+  // skips the moves it is already late for, and the last move, the target, is
+  // always sent; without one, every move is sent, so a seed gives one path.
+  async function runMoves(page, plan, isWindowed) {
     const startedAt = now();
-    for (let index = 0; index < plan.moves.length; index += 1) {
+    const last = plan.moves.length - 1;
+    let index = 0;
+    while (index <= last) {
       await guard(page.mouse.move(plan.moves[index].x, plan.moves[index].y));
       const wait = startedAt + (index + 1) * plan.stepMs - now();
       if (wait > 0) await guard(sleep(wait));
+      const due = isWindowed ? Math.floor((now() - startedAt) / plan.stepMs) : 0;
+      index = Math.max(index + 1, Math.min(due, last));
     }
   }
 
@@ -1111,7 +1117,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
     const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
     if (fitted === null) return null;
     try {
-      await runMoves(page, fitted);
+      await runMoves(page, fitted, deadline !== null);
     } catch (error) {
       rethrowFailure(error);
       positions.delete(page);

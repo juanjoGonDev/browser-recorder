@@ -38,6 +38,7 @@ function rig(
   settings: {
     metrics?: 'ok' | 'fails';
     shouldFailMove?: boolean;
+    moveCostMs?: number;
     shouldFailTrial?: boolean;
     guard?: <T>(promise: Promise<T>) => Promise<T>;
     isFailed?: () => boolean;
@@ -75,6 +76,9 @@ function rig(
           return Promise.reject(new Error('move failed'));
         }
         moves.push({ x, y });
+        if (settings.moveCostMs !== undefined) {
+          clock.sleep(settings.moveCostMs).catch(() => undefined);
+        }
         return Promise.resolve();
       },
     },
@@ -181,6 +185,36 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
       expect(subject.clock.now()).toBeLessThanOrEqual(200);
       expect(subject.moves.length).toBeLessThan(natural.moves.length);
       expect(subject.moves.length).toBeGreaterThan(0);
+    });
+
+    it('skips the moves it is already late for when each one is slow, and still ends on the target', async () => {
+      const natural = rig();
+      await natural.pointing.lead(natural.locator([BUTTON]), natural.options());
+      const window = 200;
+      const slowMoveMs = 30;
+      const subject = rig({ moveCostMs: slowMoveMs });
+      const owner = subject.page();
+
+      await subject.pointing.lead(
+        subject.locator([BUTTON], owner),
+        subject.options({ deadline: window }),
+      );
+
+      expect(subject.clock.now()).toBeLessThanOrEqual(window + slowMoveMs * 2);
+      expect(subject.moves.length).toBeLessThan(natural.moves.length / 2);
+      expect(subject.moves.at(-1)).toStrictEqual(
+        subject.pointing.stateOf(owner),
+      );
+    });
+
+    it('sends every move of the path when there is no window, however slow each one is', async () => {
+      const natural = rig();
+      await natural.pointing.lead(natural.locator([BUTTON]), natural.options());
+      const slow = rig({ moveCostMs: 30 });
+
+      await slow.pointing.lead(slow.locator([BUTTON]), slow.options());
+
+      expect(slow.moves).toStrictEqual(natural.moves);
     });
 
     it('moves nothing when the deadline leaves no room, and still answers with no position', async () => {
