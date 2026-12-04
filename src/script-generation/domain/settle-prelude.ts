@@ -31,7 +31,7 @@ function originAndPath(url) {
 // A log of main-frame navigations. An action arms it; a follow-up then waits
 // for the first navigation newer than that, so one that happened before the
 // action never counts, even to the same URL the page already shows.
-function createNavigationTracker({ timeoutMs, describeStep }) {
+function createNavigationTracker({ timeoutMs, describeStep, guard }) {
   const log = [];
   const consumed = new Set();
   const listeners = new Set();
@@ -74,11 +74,11 @@ function createNavigationTracker({ timeoutMs, describeStep }) {
       const check = {};
       const message = 'Timed out waiting for the navigation of step ' + describeStep() + ' to ' + expected;
       try {
-        await withTimeout(arrivalOf(page, expected, check), timeoutMs, message);
+        await withTimeout(guard(arrivalOf(page, expected, check)), timeoutMs, message);
       } finally {
         listeners.delete(check);
       }
-      await page.waitForLoadState('load');
+      await guard(page.waitForLoadState('load'));
     },
   };
 }
@@ -90,7 +90,7 @@ function describeCap(capMs, pendingCount) {
 
 // The requests in flight on every page of the context, popups included.
 // WebSockets emit no request event, so an open one never blocks quiet.
-function createNetworkTracker(context, { quietWindowMs, capMs, pollMs, sleep, print }) {
+function createNetworkTracker(context, { quietWindowMs, capMs, pollMs, sleep, print, isFailed }) {
   const inFlight = new Set();
   let lastActivityAt = performance.now();
   const touch = () => {
@@ -114,6 +114,8 @@ function createNetworkTracker(context, { quietWindowMs, capMs, pollMs, sleep, pr
     async settle() {
       const startedAt = performance.now();
       for (;;) {
+        // A failed run stops waiting: the guard around settle() already woke its caller.
+        if (isFailed()) return { isQuiet: false, pendingCount: inFlight.size };
         const now = performance.now();
         const isIdle = inFlight.size === 0 && now - Math.max(lastActivityAt, startedAt) >= quietWindowMs;
         if (isIdle) return { isQuiet: true, pendingCount: 0 };
@@ -132,6 +134,7 @@ function createSettling(context, options) {
   const navigation = createNavigationTracker({
     timeoutMs: options.navigationTimeoutMs ?? NAVIGATION_TIMEOUT_MS,
     describeStep: options.describeStep,
+    guard: options.guard ?? ((promise) => promise),
   });
   const network = createNetworkTracker(context, {
     quietWindowMs: options.quietWindowMs ?? QUIET_WINDOW_MS,
@@ -139,6 +142,7 @@ function createSettling(context, options) {
     pollMs: options.settlePollMs ?? SETTLE_POLL_MS,
     sleep: options.sleep,
     print: options.print,
+    isFailed: options.isFailed ?? (() => false),
   });
   return {
     start() {

@@ -63,7 +63,7 @@ function renderHeader(recording: Recording): string[] {
     scriptPrelude,
     ...(hasCertificate ? [certificatePrelude] : []),
     ...renderOpenContext(recording),
-    'const rt = createRuntime(context);',
+    'const rt = createRuntime(context, { close });',
     'rt.onAbort(close);',
   ];
 }
@@ -117,7 +117,7 @@ export function generateScript(recording: Recording): string {
     ...header,
     'try {',
     ...body,
-    '} catch (error) { rt.fail(error); } finally { await close(); }',
+    '} catch (error) { await rt.fail(error); } finally { await close(); }',
     '',
   ].join('\n');
 }

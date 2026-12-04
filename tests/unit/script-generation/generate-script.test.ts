@@ -246,8 +246,19 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     ).toBeLessThan(lines.indexOf('rt.start();'));
     expect(lines).toContain('rt.done();');
     expect(lines).toContain(
-      '} catch (error) { rt.fail(error); } finally { await close(); }',
+      '} catch (error) { await rt.fail(error); } finally { await close(); }',
     );
+  });
+
+  it('hands the browser close to the runtime and awaits the failure report', () => {
+    const lines = generateScript(BASIC_RECORDING)
+      .split('\n')
+      .map((line) => line.trim());
+    expect(lines).toContain('const rt = createRuntime(context, { close });');
+    expect(lines).toContain('rt.onAbort(close);');
+    expect(lines.filter((line) => line.includes('rt.fail('))).toStrictEqual([
+      '} catch (error) { await rt.fail(error); } finally { await close(); }',
+    ]);
   });
 
   it('settles the network after the last step and only on the success path', () => {
@@ -262,7 +273,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     expect(
       lines.indexOf(
-        '} catch (error) { rt.fail(error); } finally { await close(); }',
+        '} catch (error) { await rt.fail(error); } finally { await close(); }',
       ),
     ).toBeGreaterThan(settleAt);
   });

@@ -40,15 +40,15 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 2: Child detection (commit: `feat: detect site blocks and capture evidence in generated scripts`)
 
-- [ ] 2.1 `block-signatures.ts` rows F5, Cloudflare, Akamai, Imperva (`tests/unit/script-generation/block-signatures.test.ts`). RED: each id extracted; Cloudflare 522 page is not a block; triangulate a page mentioning "rejected".
-- [ ] 2.2 `tests/support/{block-site,load-block-prelude}.ts` loopback server (F5 200, 403, 429, POST to F5, vendor bodies, MutationObserver page).
-- [ ] 2.3 `block-prelude.ts`: main-frame document gate, skip 3xx, content-type/length gates, 3 s body race, 64 KiB scan, `::nav`/`::block` JSON, ID charset and length validation. RED: F5 200 and 403 (vendor unknown); triangulate iframe/subresource 403 ignored, 404 page passes.
-- [ ] 2.4 `reduce-url` in the prelude from the shared table. RED: runs the 1.3 cases against the prelude.
-- [ ] 2.5 `failure-prelude.ts`: `rt.fail` memoized, `::block` before `::error`, shared `failure` deferred, no-op after `done()`/abort. RED: first failure wins; waits reject at once; triangulate cancelled run adds no evidence.
-- [ ] 2.6 `evidence-prelude.ts`: CDP only (`Page.captureScreenshot`, `DOM.getDocument`, `DOM.getOuterHTML`), detach in `finally`, `wx`, `page-<tab>` names, run-dir validation, 8 tabs, 3 s per call, 2 MiB HTML cap. RED: only those three methods; bad or missing env var writes nothing; triangulate truncation flag.
-- [ ] 2.7 `::request` marker for `requestfailed` and status >= 400. RED: 404 listed, 200 not.
-- [ ] 2.8 Wire `createRuntime(context, { close })`, `await rt.fail(error)` and `at`/`waitForNavigation`/`settle`/`nextPage`/`filesSet` racing `failure` in `script-prelude.ts`, `generate-script.ts`; update goldens; each file within 300 lines.
-- [ ] 2.9 `tests/integration/script-generation/evidence-capture.test.ts` and `block-detection.test.ts`, real headless Patchright with `traceSessions`: no `Runtime.*`/`Console.*`, no page mutation, doctype present, `::error` within 2 s, files only in run dir, no env var gives exit 1 and nothing written.
+- [x] 2.1 `block-signatures.ts` rows F5, Cloudflare, Akamai, Imperva (`tests/unit/script-generation/block-signatures.test.ts`). RED: each id extracted; Cloudflare 522 page is not a block; triangulate a page mentioning "rejected".
+- [x] 2.2 `tests/support/{block-site,load-block-prelude}.ts` loopback server (F5 200, 403, 429, POST to F5, vendor bodies, MutationObserver page).
+- [x] 2.3 `block-prelude.ts`: main-frame document gate, skip 3xx, content-type/length gates, 3 s body race, 64 KiB scan, `::nav`/`::block` JSON, ID charset and length validation. RED: F5 200 and 403 (vendor unknown); triangulate iframe/subresource 403 ignored, 404 page passes.
+- [x] 2.4 `reduce-url` in the prelude from the shared table. RED: runs the 1.3 cases against the prelude.
+- [x] 2.5 `failure-prelude.ts`: `rt.fail` memoized, `::block` before `::error`, shared `failure` deferred, no-op after `done()`/abort. RED: first failure wins; waits reject at once; triangulate cancelled run adds no evidence.
+- [x] 2.6 `evidence-prelude.ts`: CDP only (`Page.captureScreenshot`, `DOM.getDocument`, `DOM.getOuterHTML`), detach in `finally`, `wx`, `page-<tab>` names, run-dir validation, 8 tabs, 3 s per call, 2 MiB HTML cap. RED: only those three methods; bad or missing env var writes nothing; triangulate truncation flag.
+- [x] 2.7 `::request` marker for `requestfailed` and status >= 400. RED: 404 listed, 200 not.
+- [x] 2.8 Wire `createRuntime(context, { close })`, `await rt.fail(error)` and `at`/`waitForNavigation`/`settle`/`nextPage`/`filesSet` racing `failure` in `script-prelude.ts`, `generate-script.ts`; update goldens; each file within 300 lines.
+- [x] 2.9 `tests/integration/script-generation/evidence-capture.test.ts` and `block-detection.test.ts`, real headless Patchright with `traceSessions`: no `Runtime.*`/`Console.*`, no page mutation, doctype present, `::error` within 2 s, files only in run dir, no env var gives exit 1 and nothing written.
 
 ## Phase 3: Parent protocol (commit: `feat: parse run markers into replay progress`)
 
