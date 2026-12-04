@@ -109,16 +109,18 @@ describe('src/composition/browser-views.ts', () => {
       ).toEqual(['managed', 'ephemeral']);
     });
 
-    it('lists the bundled browser last with managed and ephemeral only', async () => {
-      const { views } = setup();
+    it('lists the bundled browser first with managed and ephemeral only', async () => {
+      const { views } = setup({
+        installed: [BUNDLED_INSTALLED, BRAVE_INSTALLED],
+      });
       const options = await views.options();
       expect(options.map((option) => option.browserId)).toEqual([
-        'brave',
         'bundled',
+        'brave',
       ]);
-      const bundled = options.at(-1);
-      expect(bundled?.label).toBe('Chromium (bundled)');
-      expect(bundled?.profiles.map((profile) => profile.choice)).toEqual([
+      const bundled = options[0];
+      expect(bundled.label).toBe('Chromium (bundled)');
+      expect(bundled.profiles.map((profile) => profile.choice)).toEqual([
         { browserId: 'bundled', profileMode: 'managed', sourceProfile: null },
         { browserId: 'bundled', profileMode: 'ephemeral', sourceProfile: null },
       ]);
@@ -163,12 +165,12 @@ describe('src/composition/browser-views.ts', () => {
   describe('labels', () => {
     it('names every detected browser in catalogue order', async () => {
       const { views } = setup({
-        installed: [BRAVE_INSTALLED, OPERA_INSTALLED, BUNDLED_INSTALLED],
+        installed: [BUNDLED_INSTALLED, BRAVE_INSTALLED, OPERA_INSTALLED],
       });
       await expect(views.labels()).resolves.toEqual([
+        'Chromium (bundled)',
         'Brave',
         'Opera',
-        'Chromium (bundled)',
       ]);
     });
   });

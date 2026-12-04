@@ -321,10 +321,11 @@ system's store (see [SECURITY.md](SECURITY.md)).
 
 ## Browsers and profiles
 
-The browser picker lists what is installed on this machine, in this order:
-Brave, Chrome, Edge, Chromium, Vivaldi and Opera, then the bundled Chromium
-(always available, installed on first start). The first detected browser with
-a managed profile is preselected. Firefox and Safari are not supported: the
+The browser picker lists the bundled Chromium first (it ships with the tool and
+is installed on first start), then the installed browsers in this order: Brave,
+Chrome, Edge, Chromium, Vivaldi and Opera. The bundled Chromium with a managed
+profile is preselected; when its install fails, the first installed browser is
+preselected instead. Firefox and Safari are not supported: the
 recorder drives Chromium-based browsers only.
 
 Each recording remembers its browser and profile mode, and a replay uses the
@@ -333,8 +334,8 @@ shows a warning that names the missing browser.
 
 To move a saved recording to another browser or profile, select it in the
 library and press `b`. The same browser and profile fields as the new recording
-form appear, preselected on the current choice (on the first option when that
-browser is no longer detected); `Left` / `Right` change a field, `Enter` saves
+form appear, preselected on the current choice (on the first option, the bundled
+Chromium, when that browser is no longer detected); `Left` / `Right` change a field, `Enter` saves
 and `Esc` cancels. Only the browser, the profile mode and the profile change:
 the name, the start URL and the steps stay as recorded. The browser is changed in
 the terminal UI only, there is no command line option for it.

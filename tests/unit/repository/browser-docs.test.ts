@@ -34,6 +34,19 @@ describe('README.md browser and profile selection', () => {
     expect(browsers).toMatch(/Firefox and Safari are not supported/);
   });
 
+  it('says the bundled Chromium is listed first and preselected', () => {
+    const flat = browsers.replace(/\s+/g, ' ');
+    expect(flat).toMatch(/lists the bundled Chromium first/);
+    expect(flat).toMatch(/then the installed browsers[^.]*Brave/);
+    expect(flat).toMatch(
+      /bundled Chromium with a managed profile is preselected/,
+    );
+    expect(flat).not.toMatch(/first detected browser with a managed profile/);
+    expect(flat).toMatch(
+      /first option, the bundled Chromium, when that browser/,
+    );
+  });
+
   it('describes the three profile modes', () => {
     expect(browsers).toMatch(/Managed/);
     expect(browsers).toMatch(/Copy of/);

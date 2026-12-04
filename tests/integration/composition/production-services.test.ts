@@ -47,7 +47,7 @@ describe('src/composition/create-production-services.ts', () => {
     });
     await expect(services.library.list()).resolves.toEqual([]);
     const options = await services.browsers.list();
-    expect(options.at(-1)?.browserId).toBe('bundled');
+    expect(options[0]?.browserId).toBe('bundled');
     await expect(services.persistActiveRecording()).resolves.toBeUndefined();
   });
 
