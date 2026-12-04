@@ -2,6 +2,7 @@ import type { Target } from '../../shared/domain/locator.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 
 type Events = readonly RecordingEvent[];
+type WaitForUrl = Extract<RecordingEvent, { kind: 'wait-for-url' }>;
 /** A rule answers the new list, or `null` when it does not apply. */
 type Rule = (events: Events, next: RecordingEvent) => Events | null;
 
@@ -46,17 +47,16 @@ function originOf(url: string): string | null {
  * Waits merge only inside one origin: every cross-origin hop stays its own
  * step, so the saved recording still names each origin the page went through.
  */
-function isSameOriginWait(last: RecordingEvent, next: RecordingEvent): boolean {
-  if (last.kind !== 'wait-for-url' || next.kind !== 'wait-for-url') {
-    return false;
-  }
+function isSameOriginWait(last: WaitForUrl, next: WaitForUrl): boolean {
   const origin = originOf(next.url);
   return origin !== null && origin === originOf(last.url);
 }
 
 function isSuperseded(last: RecordingEvent, next: RecordingEvent): boolean {
   if (last.kind !== next.kind || last.pageId !== next.pageId) return false;
-  if (next.kind === 'wait-for-url') return isSameOriginWait(last, next);
+  if (next.kind === 'wait-for-url' && last.kind === 'wait-for-url') {
+    return isSameOriginWait(last, next);
+  }
   if (!isSameTarget(last, next)) return false;
   if (next.kind === 'check')
     return last.kind === 'check' && last.checked === next.checked;
