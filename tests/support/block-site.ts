@@ -12,11 +12,14 @@ import {
 
 const LOOPBACK = '127.0.0.1';
 const HTML = 'text/html; charset=utf-8';
+const SLOW_ANSWER_MS = 1200;
 
 interface Reply {
   readonly status: number;
   readonly body: string;
   readonly type?: string;
+  /** Holds the answer back, so a block lands while a step already waits. */
+  readonly delayMs?: number;
 }
 
 const DOCTYPE = '<!DOCTYPE html>';
@@ -66,9 +69,11 @@ const ROUTES: Readonly<Partial<Record<string, Reply>>> = {
     status: 200,
     body: page(
       '<a id="to-f5" href="/f5">Go</a><form method="post" action="/f5"><button id="post-f5">Send</button></form>' +
-        '<a id="popup" target="_blank" href="/cloudflare">Popup</a>',
+        '<a id="popup" target="_blank" href="/cloudflare">Popup</a>' +
+        '<a id="to-slow-f5" href="/slow-f5">Slow</a>',
     ),
   },
+  '/slow-f5': { status: 200, body: F5_PAGE, delayMs: SLOW_ANSWER_MS },
   '/binary': { status: 403, body: 'GIF89a', type: 'image/gif' },
 };
 
@@ -85,7 +90,12 @@ function handle(request: IncomingMessage, response: ServerResponse): void {
   const route = ROUTES[pathname];
   if (route === undefined)
     reply(response, { status: 404, body: page('Not found') });
-  else reply(response, route);
+  else if (route.delayMs === undefined) reply(response, route);
+  else {
+    setTimeout(() => {
+      reply(response, route);
+    }, route.delayMs);
+  }
 }
 
 function listen(server: Server): Promise<number> {

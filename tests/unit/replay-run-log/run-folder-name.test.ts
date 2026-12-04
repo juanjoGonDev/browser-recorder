@@ -65,6 +65,17 @@ describe('src/replay-run-log/domain/run-folder-name.ts', () => {
     ]);
   });
 
+  it('orders by name whatever order the directory listed them in', () => {
+    const listed = [5, 12, 0, 9, 13, 2, 11, 7, 1, 10, 4, 8, 3, 6].map(stamp);
+    const removed = selectRunsToRemove(listed, stamp(13));
+    expect([...removed].sort()).toStrictEqual([
+      stamp(0),
+      stamp(1),
+      stamp(2),
+      stamp(3),
+    ]);
+  });
+
   it('removes nothing while ten or fewer runs exist', () => {
     const names = Array.from({ length: 10 }, (_, index) => stamp(index));
     expect(selectRunsToRemove(names, stamp(9))).toStrictEqual([]);

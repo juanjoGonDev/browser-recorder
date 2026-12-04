@@ -124,7 +124,7 @@ describe('src/script-generation/domain/block-prelude.ts', () => {
     expect(failures).toHaveLength(0);
   });
 
-  it('never reads a body that is not text or is larger than 1 MiB, but keeps the status rule', async () => {
+  it('never reads a body that is not text, but keeps the status rule', async () => {
     const { receive, failures } = rig();
     const body = vi.fn(() => Promise.resolve(Buffer.from(F5_PAGE)));
     await receive({
@@ -132,6 +132,13 @@ describe('src/script-generation/domain/block-prelude.ts', () => {
       headers: { 'content-type': 'image/gif' },
       body,
     });
+    expect(body).not.toHaveBeenCalled();
+    expect(failures).toHaveLength(1);
+  });
+
+  it('never reads a body larger than 1 MiB, but keeps the status rule', async () => {
+    const { receive, failures } = rig();
+    const body = vi.fn(() => Promise.resolve(Buffer.from(F5_PAGE)));
     await receive({
       status: 403,
       headers: {
@@ -142,6 +149,24 @@ describe('src/script-generation/domain/block-prelude.ts', () => {
     });
     expect(body).not.toHaveBeenCalled();
     expect(failures).toHaveLength(1);
+    expect(failures[0]?.block).toMatchObject({
+      reason: 'status',
+      vendor: null,
+    });
+  });
+
+  it('still reads a body of exactly 1 MiB', async () => {
+    const { receive, failures } = rig();
+    const body = vi.fn(() => Promise.resolve(Buffer.from(F5_PAGE)));
+    await receive({
+      headers: {
+        'content-type': 'text/html',
+        'content-length': String(KIB * KIB),
+      },
+      body,
+    });
+    expect(body).toHaveBeenCalledTimes(1);
+    expect(failures[0]?.block).toMatchObject({ vendor: 'F5' });
   });
 
   it('scans a body whose content type is absent and only its first 64 KiB', async () => {
@@ -151,6 +176,12 @@ describe('src/script-generation/domain/block-prelude.ts', () => {
     const late = rig();
     await late.receive({ body: `${' '.repeat(SCAN_LIMIT)}${F5_PAGE}` });
     expect(late.failures).toHaveLength(0);
+  });
+
+  it('still finds a signature that starts 60 KiB into the body', async () => {
+    const { receive, failures } = rig();
+    await receive({ body: `${' '.repeat(60 * KIB)}${F5_PAGE}` });
+    expect(failures[0]?.block).toMatchObject({ vendor: 'F5' });
   });
 
   it('falls back to the status rule when the body never arrives', async () => {

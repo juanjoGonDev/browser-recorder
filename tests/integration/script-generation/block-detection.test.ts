@@ -191,6 +191,24 @@ describe('block detection in generated scripts against a loopback site', () => {
     expect(run.exitCode).toBe(1);
   });
 
+  it('fails a wait-for-url that is already waiting when the block answers', async () => {
+    const startedAt = performance.now();
+    const { run } = await execute([
+      goto(0, site.urlFor('/links')),
+      click(300, '#to-slow-f5'),
+      {
+        kind: 'wait-for-url',
+        offsetMs: 400,
+        pageId: 'page1',
+        url: site.urlFor('/done'),
+      },
+    ]);
+    expect(markersOf(run, 'block')[0]).toMatchObject({ vendor: 'F5' });
+    expect(run.stdout).not.toContain('Timed out');
+    expect(performance.now() - startedAt).toBeLessThan(15_000);
+    expect(run.exitCode).toBe(1);
+  });
+
   it('stops when a popup lands on a block page and keeps evidence of both tabs', async () => {
     const popup: RecordingEvent = {
       kind: 'page-opened',

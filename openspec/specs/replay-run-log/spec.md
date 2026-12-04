@@ -75,7 +75,7 @@ The replay MUST write `run.json` in the run folder after the child exits, by tem
 
 ### Requirement: Privacy of the log
 
-Every URL in `run.json`, in markers and in any message MUST lose its query, its fragment and its credentials. No typed value MUST reach `run.json` or any output: fill, select and dialog values never appear, sensitive or not, and a `press` of a single-character key MUST be recorded without the character. Support IDs MUST be restricted to the safe character set of their vendor entry (digits, hex digits, dots and hyphens) and the decoder MUST drop one longer than 64 characters. The log MUST NOT hold cookies, request or response headers, request bodies or response bodies.
+Every URL in `run.json`, in markers and in any message MUST lose its query, its fragment and its credentials. No typed value MUST reach `run.json` or any output through a step description: fill, select and dialog values never appear there, sensitive or not, and a `press` of a single-character key MUST be recorded without the character. In free text (messages, warnings, output tails) every typed value of 4 or more characters MUST be blanked; shorter values are not, by design, because blanking them would also erase ordinary words and digits, and the documentation MUST say so. Support IDs MUST be restricted to the safe character set of their vendor entry (digits, hex digits, dots and hyphens) and the decoder MUST drop one longer than 64 characters. The log MUST NOT hold cookies, request or response headers, request bodies or response bodies.
 
 #### Scenario: URL stripped
 - GIVEN a navigation to `https://user:pw@shop.test/cart?token=abc#frag`

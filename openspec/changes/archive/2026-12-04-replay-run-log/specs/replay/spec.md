@@ -81,7 +81,7 @@ The system MUST report success on exit code 0 and failure details (code, last st
 
 ### Requirement: Replay writes the run log
 
-For every replay that spawns the script, the replay MUST create the run folder before the spawn, pass it as `BROWSER_RECORDER_RUN_DIR`, write `run.json` after the child exits (also after a crash, a kill or a cancel) and then apply retention, as the `replay-run-log` capability defines. Writing the log or pruning MUST NOT change the replay result, and a failure to create the folder MUST NOT prevent the replay (the replay runs without a log and no path is reported). The spawn argv and environment otherwise MUST stay as before, and secrets MUST NOT reach `run.json`.
+For every replay that spawns the script, the replay MUST create the run folder before the spawn, pass it as `BROWSER_RECORDER_RUN_DIR`, write `run.json` after the child exits (also after a crash, a kill or a cancel) and then apply retention, as the `replay-run-log` capability defines. Writing the log or pruning MUST NOT change the replay result, and a failure to create the folder MUST NOT prevent the replay (the replay runs without a log, no path is reported and a visible warning says so). A failure to write the log MUST likewise add a visible, secret-free warning and nothing else. The spawn argv and environment otherwise MUST stay as before, and secrets MUST NOT reach `run.json`.
 
 #### Scenario: Log after exit
 - GIVEN a passing replay with a fake spawner
@@ -96,12 +96,12 @@ For every replay that spawns the script, the replay MUST create the run folder b
 #### Scenario: Folder creation fails
 - GIVEN `runs/` cannot be created
 - WHEN replay starts
-- THEN the script is still spawned without `BROWSER_RECORDER_RUN_DIR`, the result is the usual one and carries no path
+- THEN the script is still spawned with `BROWSER_RECORDER_RUN_DIR` set to the empty string (it is always set, so a value in the user's shell never reaches the script), the result is the usual one and carries no path, and a visible warning says the run will not be logged
 
 #### Scenario: Log write fails
 - GIVEN `run.json` cannot be written
 - WHEN the replay ends
-- THEN the result is unchanged and no error reaches the user
+- THEN the result is unchanged (same outcome and exit code) and a visible warning says the run log could not be saved, with no secret in it
 
 #### Scenario: Spawn contract otherwise unchanged
 - GIVEN a recording without an assignment

@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'patchright';
 import type { Browser, BrowserContext, Page } from 'patchright';
@@ -23,6 +29,9 @@ const PNG_SIGNATURE = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ]);
 const DOCTYPE = '<!doctype html>';
+// A screenshot is best effort and times out under machine load, so the test
+// that needs one tries a bounded number of times, each in a fresh folder.
+const SCREENSHOT_ATTEMPTS = 5;
 
 describe('evidence capture against a real headless browser', () => {
   let site: BlockSite;
@@ -70,6 +79,19 @@ describe('evidence capture against a real headless browser', () => {
     return printed;
   }
 
+  async function captureScreenshot(): Promise<{
+    printed: string[];
+    directory: string;
+  }> {
+    let attempt = { printed: [] as string[], directory: runDir };
+    for (let tries = 0; tries < SCREENSHOT_ATTEMPTS; tries += 1) {
+      const directory = mkdtempSync(path.join(scratch, 'shot-'));
+      attempt = { printed: await capture(directory), directory };
+      if (existsSync(path.join(directory, 'page-1.png'))) break;
+    }
+    return attempt;
+  }
+
   async function open(route: string): Promise<Page> {
     const page = await context.newPage();
     await page.goto(site.urlFor(route));
@@ -99,10 +121,10 @@ describe('evidence capture against a real headless browser', () => {
 
   it('writes a real png and only the files of the run directory', async () => {
     await open('/ok');
-    const printed = await capture(runDir);
-    const png = readFileSync(path.join(runDir, 'page-1.png'));
+    const { printed, directory } = await captureScreenshot();
+    const png = readFileSync(path.join(directory, 'page-1.png'));
     expect(png.subarray(0, PNG_SIGNATURE.length)).toStrictEqual(PNG_SIGNATURE);
-    expect(readdirSync(runDir).sort()).toStrictEqual([
+    expect(readdirSync(directory).sort()).toStrictEqual([
       'page-1.html',
       'page-1.png',
     ]);

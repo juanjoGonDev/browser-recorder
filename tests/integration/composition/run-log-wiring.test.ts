@@ -233,6 +233,24 @@ describe('src/composition/run-log-wiring.ts through launchReplay', () => {
     expect(text).not.toContain('token=abc');
   });
 
+  it('records a cancelled run: aborts the child and logs cancelled', async () => {
+    const { deps, spawner } = setup();
+    const launched = await launchReplay(deps, 'demo', OPTIONS);
+    const child = spawner.children[0];
+    child.stdout('::step 0 3\n');
+    const cancelling = launched.live.cancel();
+    expect(child.stdin).toContain('abort\n');
+    child.exit(null);
+    await cancelling;
+    const progress = await launched.live.finished;
+    const folder = path.join(root, 'demo', 'runs', runFolders()[0] ?? '');
+    const log = JSON.parse(
+      readFileSync(path.join(folder, 'run.json'), 'utf8'),
+    ) as { outcome: string };
+    expect(progress.status).toBe('cancelled');
+    expect(log.outcome).toBe('cancelled');
+  });
+
   it('adds a warning, not a failure, when the log cannot be saved', async () => {
     const { deps, spawner } = setup();
     const launched = await launchReplay(deps, 'demo', OPTIONS);
