@@ -24,7 +24,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.
   async function armTarget(session, chain, lookupMs) {
-    const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
+    const settings = { isPage: chain.length === 0 };
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();

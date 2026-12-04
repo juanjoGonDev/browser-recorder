@@ -962,7 +962,6 @@ const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
-const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
 // What one mouse.wheel call takes besides the gap before it: the median of 498
 // calls measured in headless Chromium (p90 54 ms).
@@ -1046,7 +1045,7 @@ function fitWheel(plan, windowMs) {
 // It also answers how far the target can scroll on each axis, so a wheel never
 // aims past it and chains into the scroller behind.
 function armWheelProbe(type, settings) {
-  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75], [0.75, 0.25]];
+  const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75]];
   const state = { isFound: false, fractions: [], error: '', max: null };
   const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
@@ -1056,8 +1055,8 @@ function armWheelProbe(type, settings) {
   const scrollsOn = (element) => {
     const style = getComputedStyle(element);
     const canScroll = (overflow, size, client) => /auto|scroll|overlay/u.test(overflow) && size > client;
-    const isY = settings.hasY && canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
-    const isX = settings.hasX && canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
+    const isY = canScroll(style.overflowY, element.scrollHeight, element.clientHeight);
+    const isX = canScroll(style.overflowX, element.scrollWidth, element.clientWidth);
     return isY || isX;
   };
   const deepHit = (x, y) => {
@@ -1087,7 +1086,7 @@ function armWheelProbe(type, settings) {
     const bottom = Math.min(box.top + box.height, window.innerHeight);
     if (right <= left || bottom <= top || box.width === 0 || box.height === 0) return [];
     const clear = [];
-    for (const [shareX, shareY] of candidateFractions.slice(0, settings.candidates)) {
+    for (const [shareX, shareY] of candidateFractions) {
       const x = left + shareX * (right - left);
       const y = top + shareY * (bottom - top);
       const hit = deepHit(x, y);
@@ -1401,7 +1400,7 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
   // Arms the wheel probe and reads where the wheel reaches the target: the
   // page's own scroller when the chain is empty, otherwise the last element.
   async function armTarget(session, chain, lookupMs) {
-    const settings = { isPage: chain.length === 0, candidates: WHEEL_POINT_CANDIDATES, hasX: true, hasY: true };
+    const settings = { isPage: chain.length === 0 };
     if (chain.length === 0) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();

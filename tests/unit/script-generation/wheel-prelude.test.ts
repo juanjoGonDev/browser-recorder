@@ -78,6 +78,16 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       ).toStrictEqual(['releaseWheelProbe@7', 'releaseWheelProbe@8']);
     });
 
+    it('releases the probe in every world when a call of the wheel throws', async () => {
+      const subject = rig({ throwsAt: 'readWheelPosition' });
+
+      await subject.lead();
+
+      expect(
+        subject.log.filter((entry) => entry.startsWith('releaseWheelProbe')),
+      ).toStrictEqual(['releaseWheelProbe@7', 'releaseWheelProbe@8']);
+    });
+
     it('releases the probe in a recorded window with no clear point too', async () => {
       const subject = rig({ fractions: [] });
 

@@ -18,7 +18,6 @@ const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
-const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
 // What one mouse.wheel call takes besides the gap before it: the median of 498
 // calls measured in headless Chromium (p90 54 ms).
