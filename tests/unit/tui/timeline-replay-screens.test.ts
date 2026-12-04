@@ -11,6 +11,7 @@ import type {
 import type { ReplayView } from '../../../src/tui/domain/app-views.ts';
 import { renderReplayScreen } from '../../../src/tui/render/screens/replay-screen.ts';
 import { renderTimelineScreen } from '../../../src/tui/render/screens/timeline-screen.ts';
+import { cellWidth } from '../../../src/tui/render/layout.ts';
 import { createStyle } from '../../../src/tui/render/ansi.ts';
 import { plainContext } from '../../support/render-context.ts';
 import { clicks, recordingWith } from '../../support/tui-fixtures.ts';
@@ -371,15 +372,17 @@ describe('src/tui/render/screens/replay-screen.ts (block message)', () => {
     expect(text).not.toContain('Blocked by');
   });
 
-  it('wraps a long block message instead of cutting its support ID, within the height', () => {
+  it('shortens a long URL instead of cutting the support ID, within the height and width', () => {
     const message = `Blocked by F5 at https://shop.test/${'a'.repeat(50)} (HTTP 200, support ID 1234567890123)`;
     const body = renderReplayScreen(
       replay(blocked(message), 40),
       plainContext({ width: 60, height: 14 }),
     ).body;
-    expect(body.join('\n')).toContain('1234567890123)');
-    expect(body.join('\n')).not.toContain('…');
+    expect(body.join('\n')).toContain('Blocked by F5');
+    expect(body.join('\n')).toContain('support ID 1234567890123)');
+    expect(body.join('\n')).not.toContain('a'.repeat(50));
     expect(body.length).toBeLessThanOrEqual(14);
+    for (const line of body) expect(cellWidth(line)).toBeLessThanOrEqual(60);
   });
 
   it('strips control sequences from a block message', () => {
