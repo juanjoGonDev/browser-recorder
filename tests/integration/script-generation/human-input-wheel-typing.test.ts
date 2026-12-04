@@ -11,6 +11,11 @@ const HUMAN_BLOCK_AFTER_MS = 3500;
 const RECORDED_BLOCK_AFTER_MS = 1200;
 const ABORT_BOUND_MS = 200;
 const SETTLE_MS = 600;
+// A key call that is in flight when the block arrives cannot be cancelled: the
+// browser still delivers that key. The runtime sends none after it, so the
+// field may grow by one character once the abort has been reported, never by
+// two (typing on would add many in SETTLE_MS).
+const IN_FLIGHT_KEYS = 1;
 const RECORDED_OFFSET_MS = 6000;
 // Goals that make the wheel send ticks inside a recorded window, one after the
 // other: a tick that lands after the exact scrollTo shows as a position one
@@ -187,7 +192,7 @@ describe('human wheel and typing input against logging pages', () => {
   ])(
     'a block while typing in $mode mode',
     ({ env, offsetMs, blockAfterMs }) => {
-      it('aborts at once and types no key after it', async () => {
+      it('aborts at once and sends no key after it, but the one in flight', async () => {
         const { lines } = await rig.run(
           logPage(`
           let failedAt = 0;
@@ -217,7 +222,10 @@ describe('human wheel and typing input against logging pages', () => {
         expect(aborted).toBeLessThanOrEqual(ABORT_BOUND_MS);
         expect(Number(typed?.[1])).toBeGreaterThan(0);
         expect(Number(typed?.[1])).toBeLessThan(LONG_VALUE.length);
-        expect(typed?.[2]).toBe(typed?.[1]);
+        expect(Number(typed?.[2]) - Number(typed?.[1])).toBeLessThanOrEqual(
+          IN_FLIGHT_KEYS,
+        );
+        expect(Number(typed?.[2])).toBeLessThan(LONG_VALUE.length);
       });
     },
   );

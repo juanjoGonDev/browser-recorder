@@ -202,7 +202,8 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
 
   // Whatever the wheel did, the element ends at exactly the recorded position:
   // the exact scrollTo, and after a wheel a read-back, since a tick that landed
-  // after the scrollTo moves the element on again; one more scrollTo undoes it.
+  // after the scrollTo moves the element on again; one more scrollTo undoes it,
+  // with the read-back's short bound: the element was there a moment ago.
   async function finish(page, chain, position) {
     const { hasTicked: didTick, settledAt } = outcome;
     const wasReached = isSame(settledAt, position);
@@ -211,7 +212,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
     const landed = await readBack(page, chain);
-    if (landed !== null && !isSame(landed, position)) await guard(scrolling.scrollTo(page, chain, position));
+    if (landed !== null && !isSame(landed, position)) await applyExact(page, chain, position, true);
   }
 
   return { lead, finish };

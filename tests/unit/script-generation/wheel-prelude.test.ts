@@ -474,6 +474,30 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       );
     });
 
+    it('restarts the stable window every time a late tick moves the element', async () => {
+      // The last two ticks land 100 and 200 ms after the last call: each move
+      // comes less than the stable window after the one before, but the whole
+      // run is longer than the window. The settle must wait for the last one.
+      const natural = rig();
+      await natural.lead();
+      const lastAt = natural.wheels.at(-1)?.at ?? 0;
+      const previous = natural.wheels.length - 2;
+      const last = natural.wheels.length - 1;
+      const steps = constants.WHEEL_STABLE_MS - constants.WHEEL_POLL_MS * 2;
+      const subject = rig({
+        landingLagMs: (index) => {
+          if (index === previous)
+            return lastAt + steps - (natural.wheels[previous]?.at ?? 0);
+          return index === last ? steps * 2 : 0;
+        },
+      });
+
+      await subject.lead();
+
+      expect(steps * 2).toBeGreaterThan(constants.WHEEL_STABLE_MS);
+      expect(subject.position).toStrictEqual(GOAL);
+    });
+
     it('waits until the position has been stable for the whole window, not for one poll', async () => {
       const lagMs = constants.WHEEL_STABLE_MS - constants.WHEEL_POLL_MS * 2;
       const subject = rig({ landingLagMs: lagMs });
