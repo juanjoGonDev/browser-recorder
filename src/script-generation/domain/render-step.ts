@@ -5,6 +5,7 @@ import type {
 } from '../../shared/domain/recording-event.ts';
 import { inputName } from './render-input.ts';
 import { jsNumber, jsString } from './js-literal.ts';
+import { originAndPath } from './origin-and-path.ts';
 import { assertPageVariable, renderTarget } from './render-target.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
@@ -27,16 +28,6 @@ const FIRST_PAGE = 'page1';
 
 function on(context: StepContext, target: Target): string {
   return renderTarget(context.page, target);
-}
-
-/** The wait matches origin and pathname only, as the recording does. */
-function originAndPath(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.origin + parsed.pathname;
-  } catch {
-    return url;
-  }
 }
 
 function renderPress(event: EventOf<'press'>, context: StepContext): string[] {
