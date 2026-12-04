@@ -275,6 +275,8 @@ export interface LeadOptions {
   readonly deadline: number | null;
   readonly canOvershoot: boolean;
   readonly trial: ((options: TrialOptions) => Promise<void>) | null;
+  /** False for an action that sends no mouse event, such as a select. */
+  readonly isPointerMoved?: boolean;
 }
 
 export interface Pointing {
@@ -286,6 +288,10 @@ export interface Pointing {
     locator: FakeLocator,
     options: Pick<LeadOptions, 'random' | 'deadline'>,
   ) => Promise<Point | null>;
+  readonly rest: (
+    locator: FakeLocator,
+    deadline: number | null,
+  ) => Promise<void>;
   readonly glide: (
     page: FakePage,
     box: Box,

@@ -1229,12 +1229,12 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   // The point is kept only while it is still inside the box, because a box
   // that moved or is covered would turn it into a miss. A trial then proves
   // the point can be acted on without acting.
-  async function settle(locator, target, { deadline, trial }) {
+  async function settle(locator, target, { deadline, trial, isPointerMoved }) {
     const page = locator.page();
     const box = await measure(locator, deadline);
     if (box === null) return { position: null };
     if (!isWithin(target, box, EDGE_GUARD_PX)) {
-      positions.set(page, centreOf(box));
+      if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
     }
     const position = { x: target.x - box.x, y: target.y - box.y };
@@ -1244,34 +1244,59 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
       return { position };
     } catch (error) {
       rethrowFailure(error);
-      positions.set(page, centreOf(box));
+      if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
     }
   }
 
   // The approach before an action: the position to act at, or null when the
-  // action should run as it always did.
-  async function lead(locator, { random, deadline, canOvershoot, trial }) {
-    const box = await measure(locator, deadline);
-    if (box === null) return { position: null };
-    const target = await glide(locator.page(), box, { random, deadline, canOvershoot, slowdown: 1 });
-    if (target === null) {
-      positions.set(locator.page(), centreOf(box));
+  // action should run as it always did. An action that sends no mouse event
+  // (a select) leaves the pointer where the approach put it; any other plain
+  // action ends at the centre of the box, or somewhere unknown when the box
+  // was never measured. A window below the floor of any motion measures
+  // nothing and opens no session.
+  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true }) {
+    if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) {
+      if (isPointerMoved) positions.delete(locator.page());
       return { position: null };
     }
-    return settle(locator, target, { deadline, trial });
+    const box = await measure(locator, deadline);
+    if (box === null) return { position: null };
+    const page = locator.page();
+    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1 });
+    if (target === null) {
+      if (isPointerMoved) positions.set(page, centreOf(box));
+      return { position: null };
+    }
+    return settle(locator, target, { deadline, trial, isPointerMoved });
   }
 
   // The carry of a drag: slower, never overshooting, to a point of the drop box.
+  // Without a point the plain hover that follows ends at the centre of the box.
   async function carry(locator, { random, deadline }) {
     const box = await measure(locator, deadline);
-    if (box === null) return null;
-    const target = await glide(locator.page(), box, { random, deadline, canOvershoot: false, slowdown: DRAG_SLOWDOWN });
-    if (target === null) return null;
-    return (await settle(locator, target, { deadline, trial: null })).position;
+    if (box === null) {
+      positions.delete(locator.page());
+      return null;
+    }
+    const page = locator.page();
+    const target = await glide(page, box, { random, deadline, canOvershoot: false, slowdown: DRAG_SLOWDOWN });
+    if (target === null) {
+      positions.set(page, centreOf(box));
+      return null;
+    }
+    return (await settle(locator, target, { deadline, trial: null, isPointerMoved: true })).position;
   }
 
-  return { lead, carry, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
+  // Where the pointer is after a plain action ended on the centre of this box:
+  // the drag of the engine moves it there.
+  async function rest(locator, deadline) {
+    const box = await measure(locator, deadline);
+    if (box === null) positions.delete(locator.page());
+    else positions.set(locator.page(), centreOf(box));
+  }
+
+  return { lead, carry, rest, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
 }
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
@@ -1628,13 +1653,13 @@ function createInput(settings) {
 
   // A click, double click, check, hover or select: approach, then act at the
   // position the approach proved, or as the action always did without one.
-  function pointerPlan(locator, { trial, act }) {
+  function pointerPlan(locator, { trial, act, isPointerMoved = true }) {
     let position = null;
     return makePlan({
       async lead(helpers, deadline) {
         if (!locator) return;
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial })).position;
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
       },
       async perform(helpers) {
         helpers.armOnce();
@@ -1672,6 +1697,7 @@ function createInput(settings) {
         if (position === null) {
           helpers.armOnce();
           await guard(source.dragTo(target));
+          await pointing.rest(target, null);
           return;
         }
         // The carry ends before the next step, which the offsets bound.
@@ -1731,7 +1757,7 @@ function createInput(settings) {
         act: (position) => hovering.hover(locator, position),
       }),
     // A native popup cannot be driven: the approach only, no click and no trial.
-    select: (locator, values) => pointerPlan(locator, { trial: null, act: () => locator.selectOption(values) }),
+    select: (locator, values) => pointerPlan(locator, { trial: null, isPointerMoved: false, act: () => locator.selectOption(values) }),
     fill,
     scroll,
     drag,
