@@ -40,7 +40,7 @@ JavaScript, no DOM mutation.
 | run.json writer | Parent after exit, `atomicWriteFile` injected by composition into the run-log adapter | Child writes it | A crashed child still gets a log; no cross-feature import |
 | Folder | `recordings/<slug>/runs/<yyyy-mm-ddThh-mm-ss-mmmZ>/` (UTC), reserved with non-recursive `mkdir`, `-2`…`-9` on EEXIST, default modes like `recordings/`; `runs/` created non-recursively so a vanished recording is never recreated | Local time; 0700 | Sortable, Windows-safe, consistent tree |
 | Retention | After run.json: names matching the pattern, sorted, all but the newest 10 removed | mtime | Deterministic; unknown entries untouched |
-| Child files | Only `page-<tab>.png`/`.html`, flag `wx`, into `BROWSER_RECORDER_RUN_DIR` when absolute, an existing directory and not a symlink; ≤ 8 tabs, 3 s per CDP call, HTML ≤ 2 MiB (`isHtmlTruncated`) | Any path | Missing/invalid: detection still works, nothing written (standalone `node script.mjs`) |
+| Child files | Only `page-<tab>.png`/`.html`, flag `wx`, into `BROWSER_RECORDER_RUN_DIR` when absolute, an existing directory and not a symlink; ≤ 8 tabs, 3 s per CDP call, HTML ≤ 2 MiB (`isHtmlTruncated`) | Any path | Missing/invalid: detection still works, nothing written (standalone `node script.mjs`). Known window: the `lstat` check runs once when the script starts, not at capture time, so a folder swapped for a link in between would be followed; the folder is created by the parent in a library the user owns, so the window is local and small |
 | Env var | Parent always sets it after `launchEnv` (empty without a folder) | Unset | Never inherited from the shell |
 | Pre-spawn | Folder reserved right before `startReplay`; earlier failures leave nothing | — | Scope |
 | Arming | `rt.at` arms the navigation wait after `detection.idle()`: a page-initiated hop that commits while a body read is pending counts as before the action. Harmless for passive steps (they never arm) | Arm before `idle()` | The block check must finish before an action runs |
@@ -149,3 +149,7 @@ untouched. No version bump beyond PR #22's unreleased 0.3.0.
 
 - [ ] `DOM.getOuterHTML` on the document node should include the doctype; `evidence-capture.test.ts` pins it (fallback: the `<html>` element).
 - [ ] Headed background tabs may not paint for `Page.captureScreenshot`; the 3 s bound leaves that tab with HTML only.
+
+## Replay failure rows (TUI)
+
+The replay screen shows the failure in at most 3 rows. `failure-lines.ts` keeps only the first line of the message (engine errors such as Patchright continue with a long call log), shortens every URL over 40 cells with an ellipsis, wraps to the width and ends the last row with an ellipsis when it cut. Why not change the block message instead: `describeBlock` lives in the generated script prelude, so putting the support ID before the URL would change five goldens, the run log message and the specs for one display problem. Shortening in the TUI keeps the vendor and the support ID whole at 80 columns for any URL, and the run log still holds the full reduced URL.

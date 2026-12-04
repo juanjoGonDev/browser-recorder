@@ -93,3 +93,14 @@ Source: `verify-report.md` (verdict FAIL: 4 CRITICAL test gaps, 9 WARNING, 7 SUG
 - [x] 7.9 W8, W9, S3, S6: replay spec text matches the code (empty `BROWSER_RECORDER_RUN_DIR`, visible warnings); SECURITY.md, README and the run-log spec state that only typed values of 4 or more characters are blanked from free text and why; design records the arming order; SECURITY.md says evidence capture runs no code in the page.
 - [x] 7.10 S7: Engram `sdd/replay-run-log/tasks` and `apply-progress` now say 29 tasks (phases 1 to 6) plus the phase 7 tasks.
 - [x] 7.11 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+
+## Phase 8: re-verify remediation (commits: `fix: cap the replay failure to its first line and a few rows`, `test: pin the replay step rows, bound the screenshot wait and drop a vacuous check`, `docs: close the replay-run-log re-verify findings`)
+
+Source: `verify-report.md` (re-verify, PASS WITH WARNINGS).
+
+- [x] 8.1 R1 (W1): the replay screen shows the first line of the failure only, URLs shortened, at most 3 rows ending with an ellipsis; frame tests at 80x24 for a 12-line call log, a 2 KB URL block, a short error and the width.
+- [x] 8.2 R2 (S1): a test pins the step-row count; mutant T3 is killed.
+- [x] 8.3 R3 (W3): the vacuous `page-*` assertion of the cancel test is dropped (the fake child cannot write files; M26 covers the scenario).
+- [x] 8.4 R4 (docs): reasons for the three PARTIAL scenarios, the W6 row, the S4 premise, the TOCTOU note in design and SECURITY.md.
+- [x] 8.5 R4 (tests): S4 describe rename; S7 bounded screenshot attempts.
+- [x] 8.6 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

@@ -67,7 +67,10 @@ vault](#client-certificates-and-the-vault), below.
   scrubbed at all. They live under the git-ignored `recordings/` folder: do not
   commit, share or paste them, and note the newest 10 runs are kept. Evidence is
   captured over the DevTools protocol (`Page.captureScreenshot`, `DOM`), never
-  with `Runtime` or `Console`: evidence capture runs no code in the page.
+  with `Runtime` or `Console`: evidence capture runs no code in the page. The script checks once, at
+  start, that the run folder is a real directory and not a link; it does not
+  check again at capture time, a small local window since the folder sits in
+  your own library.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
