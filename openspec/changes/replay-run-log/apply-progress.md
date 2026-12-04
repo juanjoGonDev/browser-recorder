@@ -96,3 +96,37 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | P4 | `pnpm vitest run tests/unit/replay-run-log tests/integration/replay-run-log` 42 passed | temp-dir store with the library's real `atomicWriteFile` | revert the phase 4 commit |
 | P5 | `pnpm quality` exit 0, 3688 passed | temp-dir library plus fake spawner, real node store | revert the phase 5 commit |
 | P6 | `pnpm vitest run tests/e2e/cli-replay-run-log.test.ts` 4 passed; final gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build` all exit 0 | built CLI on a temp root, loopback block site | revert the phase 6 commit |
+
+## Phase 7: verify remediation
+
+Worktree `runlog-fix`, branch `feat/runlog-verify-fixes`, from 4f03cde. Task count: `tasks.md` held 29 tasks after phase 6 (4 + 9 + 3 + 5 + 4 + 4); the earlier "34" in the Engram records was wrong and is corrected. With phase 7 there are 40 (29 + 11).
+
+### Mutation evidence (RED = mutant survives before, killed by the new test)
+
+| Finding | Mutant | New test | Result |
+|---------|--------|----------|--------|
+| C1 | P31 `cancel` no-op; P32 `cancelled` mapped to `failed` | `run-log-wiring.test.ts` cancelled run | both killed |
+| C2 | library `write` creates `runs/` / removes `runs/` | `library-runs-folder.test.ts` | both killed (2 tests each) |
+| C3 | `regenerateScript` rewrites `recording.json` | e2e byte-for-byte test | killed |
+| C4 | M13 1 MiB gate removed | `block-prelude.test.ts` own-rig case | killed |
+| W1 | P17 `.sort()` removed | `run-folder-name.test.ts` and `run-log-service.test.ts` | killed (2) |
+| W2 | P02 request URL kept raw | `run-markers.test.ts` | killed |
+| W3 | M12 scan cap 1 KiB | signature at 60 KiB | killed |
+| W4 | M21 `at` and M22 `settle` skip `idle()` | `script-prelude-failure.test.ts` slow body cases | both killed |
+| W5 | M26 abort does not set `isFinished` | late `fail` after abort | killed |
+| W6 | `describeStep` appends the fill value (secret reaches `run.json`) | e2e typing test now decodes UTF-8 | killed; with latin1 it could not fail |
+| W7 | wrapped failure line | `render-app.test.ts` frame at 80x24, `timeline-replay-screens.test.ts` | RED without the production change (support ID cut by an ellipsis) |
+
+### Deviations and reconciliations
+
+- Production change (7.8): `src/tui/render/screens/replay-screen.ts` now wraps the failure line over several rows instead of truncating it. The new frame test showed that a real block message (URL plus support ID) is cut by an ellipsis at 80 columns, hiding the support ID the TUI spec says must be shown. The row budget subtracts the extra lines.
+- W8: spec text now matches the code (empty `BROWSER_RECORDER_RUN_DIR`; visible warnings on a missing folder and on a failed log write).
+- W9: SECURITY.md, README and the run-log spec say typed values of 4 or more characters are blanked from free text; shorter values may appear (short values would blank ordinary words).
+- S1 skipped: M07 and M35 are equivalent mutants kept as defence in depth.
+- S2: a delayed-answer block route (`/slow-f5`) now makes the block land while `wait-for-url` already waits. Mutant M17 still survives in that integration test, because a failure ends the process by itself; only the unit test can kill it, and it does. The test is kept as a real-browser check of the late block.
+- S3: design records the arming order.
+- S4 skipped: commit labels of a pushed history are not rewritten (squash merge makes it cosmetic).
+- S5 skipped: re-checking `lstat` at capture time is a production change outside test or doc fixes; recorded as a known, local-only window.
+- S6: SECURITY.md says "evidence capture runs no code in the page".
+- S7: Engram records corrected.
+- Still PARTIAL by design: TUI "No sensitive text" (the screen prints the message it is given; secret-freeness is proved upstream by the wiring and e2e tests), "Typed values in no marker" (fixed marker fields by construction), "Documented" (no docs test).

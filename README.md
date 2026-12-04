@@ -425,7 +425,10 @@ the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
 `interrupted` or `not-run`), the page navigations (at most 200) and the
 requests that failed or answered with status 400 or more (at most 100).
 Addresses are reduced to origin and path: no query, no fragment, no credentials.
-Typed values never reach the log.
+A step records what it acts on, never what it types. In free text such as an
+error message, typed values of 4 or more characters are blanked; shorter ones
+are not, because blanking them would also erase ordinary words and digits, so a
+short value (a PIN, say) may appear if an error message quotes it.
 
 A replay that fails keeps evidence too: a screenshot and the page HTML of each
 open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They

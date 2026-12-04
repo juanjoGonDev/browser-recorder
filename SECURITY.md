@@ -58,12 +58,16 @@ vault](#client-certificates-and-the-vault), below.
   screenshot and the HTML of each open tab under
   `recordings/<slug>/runs/<time>/`, as the page showed them. That can include
   anything visible on the page, such as account data or values the page echoed
-  back. `run.json` itself holds no typed value (they are blanked from every
-  text) and reduces each address to origin and path, but the evidence files are
-  not scrubbed. They live under the git-ignored `recordings/` folder: do not
+  back. `run.json` never records what a step types (a step shows what it acts
+  on), and it reduces each address to origin and path. Free text in it, such as
+  an error message, has every typed value of 4 or more characters blanked, but
+  a shorter typed value (a PIN, say) is not: blanking values that short would
+  also erase ordinary words and digits from the message, so such a value may
+  appear if the engine or the script quotes it. The evidence files are not
+  scrubbed at all. They live under the git-ignored `recordings/` folder: do not
   commit, share or paste them, and note the newest 10 runs are kept. Evidence is
   captured over the DevTools protocol (`Page.captureScreenshot`, `DOM`), never
-  with `Runtime` or `Console`, and the replay never runs code in the page.
+  with `Runtime` or `Console`: evidence capture runs no code in the page.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's

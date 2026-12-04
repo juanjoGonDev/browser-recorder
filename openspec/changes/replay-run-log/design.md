@@ -43,6 +43,7 @@ JavaScript, no DOM mutation.
 | Child files | Only `page-<tab>.png`/`.html`, flag `wx`, into `BROWSER_RECORDER_RUN_DIR` when absolute, an existing directory and not a symlink; ≤ 8 tabs, 3 s per CDP call, HTML ≤ 2 MiB (`isHtmlTruncated`) | Any path | Missing/invalid: detection still works, nothing written (standalone `node script.mjs`) |
 | Env var | Parent always sets it after `launchEnv` (empty without a folder) | Unset | Never inherited from the shell |
 | Pre-spawn | Folder reserved right before `startReplay`; earlier failures leave nothing | — | Scope |
+| Arming | `rt.at` arms the navigation wait after `detection.idle()`: a page-initiated hop that commits while a body read is pending counts as before the action. Harmless for passive steps (they never arm) | Arm before `idle()` | The block check must finish before an action runs |
 | Rename race | Composition forwards only `running` snapshots; the final one arrives via `finished` after run.json | Library lock | Verified: `tui/domain/keymap.ts` gives a running replay screen only `c`/`escape` → cancel, so rename/delete cannot overlap the write; `move`/`remove` rename/rm the whole slug folder, carrying `runs/` |
 | Redaction | run.json free text (error first line, warnings, stderr tail): recorded fill/prompt values ≥ 4 chars → `[redacted]` | Trust messages | Defense in depth for "no typed values" |
 | describeStep | Pure move `src/cli/domain/describe-step.ts` → `src/shared/domain/` | Duplicate | run.json and CLI describe steps alike |
