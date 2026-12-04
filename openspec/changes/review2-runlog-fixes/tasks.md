@@ -10,3 +10,4 @@
 - [x] 8. C2-9: cancel escalates to a forced kill after a deadline.
 - [x] 9. C2-8: keystore guard self-test, per-call scanner and a runtime guard that covers the e2e CLI child.
 - [x] 10. Spec hygiene: every main spec has a single `## Requirements` section (docs only, separate commit).
+- [x] 11. Docs: README and SECURITY describe the path-encoded and host-label blanking, the case-insensitive `DEBUG` removal, and the run log written on quit, signal or crash.

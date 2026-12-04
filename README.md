@@ -483,7 +483,8 @@ requests that failed or answered with status 400 or more (at most 100).
 Addresses are reduced to origin and path: no query, no fragment, no credentials.
 A step records what it acts on, never what it types. In free text such as an
 error message, typed values of 4 or more characters are blanked, each line of a multi-line
-value on its own and also inside an address; shorter ones
+value on its own, also inside an address and in the forms a browser encodes it
+in a path (a host label equal to a typed value is blanked on its own); shorter ones
 are not, because blanking them would also erase ordinary words and digits, so a
 short value (a PIN, say) may appear if an error message quotes it.
 
@@ -494,6 +495,10 @@ the page. After a failure the command line prints `Run log: <folder>` on
 stderr; a successful replay prints nothing about it, and the UI shows the
 folder on every finished replay. The newest 10 runs of a recording are kept and
 older folders are deleted; moving or deleting a recording takes its runs along.
+Quitting the UI, a termination signal or a crash during a replay cancels it and
+still writes `run.json` before the process exits. If the log cannot be built,
+the replay reports that the run log could not be saved, and old runs are still
+pruned.
 
 When a site refuses the replay, the log has a `block` entry: the status, the
 vendor when the page names one (F5, Cloudflare, Akamai, Imperva) and the
