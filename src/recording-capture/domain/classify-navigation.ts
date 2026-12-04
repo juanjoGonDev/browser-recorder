@@ -62,12 +62,17 @@ function hasActedSince(history: NavigationHistory): boolean {
   return lastNavigationAtMs === null || lastPageActionAtMs > lastNavigationAtMs;
 }
 
+/**
+ * Unlike the page-initiated rule, the time-window redirect rule stays
+ * session-wide: with no page signal, an action in any tab may be what the
+ * navigation answers, so only a quiet session makes it a redirect.
+ */
 function isRedirect(history: NavigationHistory, nowMs: number): boolean {
-  const { lastNavigationAtMs } = history;
+  const { lastNavigationAtMs, lastActionAtMs } = history;
   if (lastNavigationAtMs === null) return false;
-  return (
-    nowMs - lastNavigationAtMs < REDIRECT_WINDOW_MS && !hasActedSince(history)
-  );
+  const hasActed =
+    lastActionAtMs !== null && lastActionAtMs > lastNavigationAtMs;
+  return nowMs - lastNavigationAtMs < REDIRECT_WINDOW_MS && !hasActed;
 }
 
 function historySteps(

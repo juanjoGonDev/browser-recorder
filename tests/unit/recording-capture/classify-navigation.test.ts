@@ -105,6 +105,35 @@ describe('src/recording-capture/domain/classify-navigation.ts', () => {
     });
   });
 
+  describe('the redirect window counts actions on any page', () => {
+    const redirectedHistory: NavigationHistory = {
+      ...idle,
+      lastNavigationAtMs: 8_800,
+    };
+
+    it('is not a redirect when the action since the previous navigation was in another tab', () => {
+      const history = {
+        ...redirectedHistory,
+        lastActionAtMs: 8_900,
+        lastPageActionAtMs: null,
+      };
+      expect(classifyNavigation(navigation({}), history)).toEqual([
+        { kind: 'goto', url: 'https://a.test/y' },
+      ]);
+    });
+
+    it('is a redirect when the last action on any page came before the previous navigation', () => {
+      const history = {
+        ...redirectedHistory,
+        lastActionAtMs: 8_000,
+        lastPageActionAtMs: null,
+      };
+      expect(classifyNavigation(navigation({}), history)).toEqual([
+        { kind: 'wait-for-url', url: 'https://a.test/y' },
+      ]);
+    });
+  });
+
   describe('reload, back and forward', () => {
     it('records a reload even right after an action', () => {
       const history = { ...idle, lastActionAtMs: 9_900 };
