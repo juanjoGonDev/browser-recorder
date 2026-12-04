@@ -190,6 +190,41 @@ describe('the wheel probe functions in a real isolated world', () => {
     });
   });
 
+  describe('for the page with a frame on it', () => {
+    const pageProbe: WheelProbeSettings = { ...VERTICAL, isPage: true };
+    const half = 0.5;
+
+    async function frameOver(width: string): Promise<void> {
+      await page.evaluate((frameWidth) => {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = `position:fixed;left:0;top:0;width:${frameWidth};height:100vh;border:0;z-index:5`;
+        document.body.append(frame);
+      }, width);
+    }
+
+    it('finds nothing when a frame covers every candidate, because the frame takes the wheel', async () => {
+      await frameOver('100vw');
+      await runIn(probe.armWheelProbe, TYPE, pageProbe);
+
+      const state = await runIn(probe.readWheelProbe, TYPE);
+
+      expect(state.isFound).toBe(true);
+      expect(state.fractions).toStrictEqual([]);
+    });
+
+    it('keeps only the candidates the frame does not cover', async () => {
+      await frameOver('50vw');
+      await runIn(probe.armWheelProbe, TYPE, pageProbe);
+
+      const state = await runIn(probe.readWheelProbe, TYPE);
+
+      expect(state.fractions.length).toBeGreaterThan(0);
+      for (const fraction of state.fractions) {
+        expect(fraction[0]).toBeGreaterThanOrEqual(half);
+      }
+    });
+  });
+
   describe('reading the position and releasing', () => {
     it('reads the element position the probe kept, then forgets it', async () => {
       await probeElement('#list');

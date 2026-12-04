@@ -419,6 +419,22 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
     });
   });
 
+  describe('the numbering of plans', () => {
+    it('keeps the number a plan got when it was made, whatever order the plans lead in', async () => {
+      const subject = rig();
+      const first = subject.input.click(subject.locator('a'));
+      const second = subject.input.fill(subject.locator('b'), 'x');
+      await second.lead(1);
+      await first.lead(1);
+
+      expect(subject.ordinals).toStrictEqual([
+        '1:TYPING',
+        '1:APPROACH',
+        '0:APPROACH',
+      ]);
+    });
+  });
+
   describe('a drag', () => {
     it('approaches the source, then holds the button for the carry and releases it on the drop', async () => {
       const subject = rig();

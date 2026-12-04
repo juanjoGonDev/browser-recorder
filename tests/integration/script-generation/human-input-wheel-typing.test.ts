@@ -1,11 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { InputRig, PageEvent } from '../../support/input-scenario.ts';
-import { startInputRig } from '../../support/input-scenario.ts';
+import { humanEnv, startInputRig } from '../../support/input-scenario.ts';
 
 const SCROLL_TARGET_PX = 517;
 const SECRET = 'p@ss€word-7';
 const MULTILINE = 'a"b\n€';
+const LONG_VALUE = 'long typed value for a block that lands midway';
+const HUMAN_BLOCK_AFTER_MS = 3500;
+const RECORDED_BLOCK_AFTER_MS = 1200;
+const ABORT_BOUND_MS = 200;
+const SETTLE_MS = 600;
+const RECORDED_OFFSET_MS = 6000;
 
 interface Positions {
   readonly window: readonly number[];
@@ -122,8 +128,63 @@ describe('human wheel and typing input against logging pages', () => {
         console.log('typed ' + (await page.locator('#secret').inputValue()).length);`),
     );
     expect(output).not.toContain('p@ss');
-    expect(lines).toContain(`typed ${String(SECRET.length)}`);
+    // Beside the runtime's own markers, only the line above: a value printed
+    // one key per line would add lines without ever forming the whole value.
+    expect(lines.filter((line) => !line.startsWith('::'))).toStrictEqual([
+      `typed ${String(SECRET.length)}`,
+    ]);
   });
+
+  describe.each([
+    {
+      mode: 'human',
+      env: humanEnv('7'),
+      offsetMs: 0,
+      blockAfterMs: HUMAN_BLOCK_AFTER_MS,
+    },
+    {
+      mode: 'recorded',
+      env: { BROWSER_RECORDER_TIMING: 'recorded' },
+      offsetMs: RECORDED_OFFSET_MS,
+      blockAfterMs: RECORDED_BLOCK_AFTER_MS,
+    },
+  ])(
+    'a block while typing in $mode mode',
+    ({ env, offsetMs, blockAfterMs }) => {
+      it('aborts at once and types no key after it', async () => {
+        const { lines } = await rig.run(
+          logPage(`
+          let failedAt = 0;
+          setTimeout(() => {
+            failedAt = performance.now();
+            rt.fail(new Error('blocked by probe'));
+          }, ${String(blockAfterMs)});
+          const length = () => page.locator('#field').inputValue().then((text) => text.length);
+          let atFailure = -1;
+          try {
+            await step(rt.fill(page.locator('#field'), ${JSON.stringify(LONG_VALUE)}), ${String(offsetMs)});
+          } catch {
+            console.log('aborted ' + Math.round(performance.now() - failedAt));
+            atFailure = await length();
+          }
+          await new Promise((resolve) => setTimeout(resolve, ${String(SETTLE_MS)}));
+          console.log('typed ' + atFailure + ' then ' + await length());`),
+          env,
+        );
+
+        const aborted = Number(
+          lines.find((line) => line.startsWith('aborted '))?.split(' ')[1],
+        );
+        const typed = /^typed (-?\d+) then (\d+)$/u.exec(
+          lines.find((line) => line.startsWith('typed ')) ?? '',
+        );
+        expect(aborted).toBeLessThanOrEqual(ABORT_BOUND_MS);
+        expect(Number(typed?.[1])).toBeGreaterThan(0);
+        expect(Number(typed?.[1])).toBeLessThan(LONG_VALUE.length);
+        expect(typed?.[2]).toBe(typed?.[1]);
+      });
+    },
+  );
 
   it('keeps the markers the replay reads, one per step and a final done', async () => {
     const { lines } = await rig.run(

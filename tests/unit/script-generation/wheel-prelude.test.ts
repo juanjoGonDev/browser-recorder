@@ -35,6 +35,7 @@ interface RigOptions {
   readonly start?: [number, number];
   readonly throwsAt?: string;
   readonly isLookupHanging?: boolean;
+  readonly wheelCostMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -54,6 +55,9 @@ function rig(options: RigOptions = {}) {
     mouse: {
       wheel: (dx, dy) => {
         wheels.push({ dx, dy, at: clock.now() });
+        if (options.wheelCostMs !== undefined) {
+          clock.sleep(options.wheelCostMs).catch(() => undefined);
+        }
         if (options.isScrolling !== false) {
           position[0] += dx;
           position[1] += dy;
@@ -317,6 +321,19 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(last?.at).toBeGreaterThan(FAR_DEADLINE_MS - 500);
       expect(subject.glides.at(0)?.deadline).toBeLessThan(FAR_DEADLINE_MS);
       expect(subject.position).toStrictEqual([0, 900]);
+    });
+
+    it('stops sending ticks once they run past the deadline, leaving the rest to the exact scrollTo', async () => {
+      const natural = rig();
+      await natural.lead(CHAIN, GOAL, FAR_DEADLINE_MS);
+      const deadline = 5000;
+      const slow = rig({ wheelCostMs: 400 });
+
+      await slow.lead(CHAIN, GOAL, deadline);
+
+      expect(slow.wheels.length).toBeGreaterThan(0);
+      expect(slow.wheels.length).toBeLessThan(natural.wheels.length);
+      expect(slow.wheels.at(-1)?.at).toBeLessThanOrEqual(deadline);
     });
 
     it('compresses the ticks into a short window and sends none below the floor', async () => {

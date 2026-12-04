@@ -342,6 +342,30 @@ describe('src/script-generation/domain/pointer-path-prelude.ts', () => {
     });
   });
 
+  describe('the speed along a move', () => {
+    const stepLengths = (path: PathPlan): number[] =>
+      path.moves.map((move, index) =>
+        distance(path.moves[index - 1] ?? path.start, move),
+      );
+
+    it.each([1, 2, 3, 4, 5])(
+      'is slower at both ends than in the middle of a far move, for seed %i',
+      (seed) => {
+        const steps = stepLengths(plan(seed));
+        const quarter = Math.floor(steps.length / 4);
+        const middle = steps.slice(quarter, steps.length - quarter);
+        const mean = (values: readonly number[]): number =>
+          values.reduce((total, value) => total + value, 0) / values.length;
+
+        expect(steps.length).toBeGreaterThan(constants.PATH_MIN_STEPS);
+        expect(mean(steps.slice(0, quarter))).toBeLessThan(mean(middle));
+        expect(mean(steps.slice(steps.length - quarter))).toBeLessThan(
+          mean(middle),
+        );
+      },
+    );
+  });
+
   it('eases in and out of a move', () => {
     expect(easeInOutCubic(0)).toBe(0);
     expect(easeInOutCubic(1)).toBe(1);
