@@ -226,4 +226,16 @@ describe('src/script-generation/domain/render-input.ts', () => {
     ];
     expect(plan(events[1], events)).toStrictEqual(plan(events[1], events));
   });
+
+  it.each(['page1; evil()', 'page 2'])(
+    'refuses a hostile page variable %j even for a target-less scroll',
+    (pageId) => {
+      const event = at(
+        { kind: 'scroll', target: null, x: 0, y: 5 },
+        100,
+        pageId as RecordingEvent['pageId'],
+      );
+      expect(() => plan(event)).toThrow(/page/iu);
+    },
+  );
 });
