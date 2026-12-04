@@ -36,6 +36,7 @@ interface RigOptions {
   readonly throwsAt?: string;
   readonly isLookupHanging?: boolean;
   readonly wheelCostMs?: number;
+  readonly landingLagMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -50,7 +51,21 @@ function rig(options: RigOptions = {}) {
     position: readonly [number, number];
   }[] = [];
   const lookups: { call: string; ms: number }[] = [];
+  const reads: number[] = [];
   const position: [number, number] = options.start ?? [0, 0];
+  // Chromium applies a wheel tick after the call returned: a tick with a lag is
+  // pending until the clock passes its landing time.
+  const pending: { dx: number; dy: number; at: number }[] = [];
+  const apply = (dx: number, dy: number): void => {
+    position[0] += dx;
+    position[1] += dy;
+  };
+  const land = (isEverything = false): void => {
+    for (const tick of pending.splice(0)) {
+      if (isEverything || tick.at <= clock.now()) apply(tick.dx, tick.dy);
+      else pending.push(tick);
+    }
+  };
   const page: WheelPage = {
     mouse: {
       wheel: (dx, dy) => {
@@ -58,10 +73,9 @@ function rig(options: RigOptions = {}) {
         if (options.wheelCostMs !== undefined) {
           clock.sleep(options.wheelCostMs).catch(() => undefined);
         }
-        if (options.isScrolling !== false) {
-          position[0] += dx;
-          position[1] += dy;
-        }
+        if (options.isScrolling === false) return Promise.resolve();
+        if (options.landingLagMs === undefined) apply(dx, dy);
+        else pending.push({ dx, dy, at: clock.now() + options.landingLagMs });
         return Promise.resolve();
       },
     },
@@ -77,7 +91,7 @@ function rig(options: RigOptions = {}) {
   const settings: WheelSettings = {
     scrolling: {
       withSession: async (...call) => {
-        const [, , run, lookupMs] = call;
+        const [{ lookupMs }, run] = call;
         lookups.push({ call: 'withSession', ms: lookupMs?.() ?? Number.NaN });
         if (options.isLookupHanging === true)
           return new Promise<never>(() => undefined);
@@ -112,14 +126,23 @@ function rig(options: RigOptions = {}) {
           return Promise.resolve(state(options.fractions ?? FRACTIONS));
         }
         if (fn.name === 'readWheelPosition') {
+          land();
           if (options.isAlwaysMoving === true) position[1] += 1;
           return Promise.resolve([...position]);
         }
         return Promise.resolve(null);
       },
       scrollTo: (_page, chain, target) => {
+        land();
         finishes.push({ chain, position: target });
+        position[0] = target[0];
+        position[1] = target[1];
         return Promise.resolve();
+      },
+      positionOf: () => {
+        land();
+        reads.push(clock.now());
+        return Promise.resolve<[number, number]>([...position]);
       },
     },
     pointing: {
@@ -146,7 +169,13 @@ function rig(options: RigOptions = {}) {
     glides,
     finishes,
     lookups,
+    reads,
     position,
+    // Where the element ends once every tick has landed, however late.
+    settled: (): [number, number] => {
+      land(true);
+      return [...position];
+    },
     clock,
     lead: (
       chain: readonly unknown[] = CHAIN,
@@ -311,15 +340,16 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
   });
 
   describe('the recorded window', () => {
-    it('ends the last tick at the deadline when the natural plan fits, and asks the approach to end before the ticks', async () => {
+    it('ends the last tick a settle reserve before the deadline when the natural plan fits, and asks the approach to end before the ticks', async () => {
       const subject = rig();
+      const ticksEnd = FAR_DEADLINE_MS - constants.WHEEL_SETTLE_RESERVE_MS;
 
       await subject.lead(CHAIN, GOAL, FAR_DEADLINE_MS);
 
       const last = subject.wheels.at(-1);
-      expect(last?.at).toBeLessThanOrEqual(FAR_DEADLINE_MS);
-      expect(last?.at).toBeGreaterThan(FAR_DEADLINE_MS - 500);
-      expect(subject.glides.at(0)?.deadline).toBeLessThan(FAR_DEADLINE_MS);
+      expect(last?.at).toBeLessThanOrEqual(ticksEnd);
+      expect(last?.at).toBeGreaterThan(ticksEnd - 500);
+      expect(subject.glides.at(0)?.deadline).toBeLessThan(ticksEnd);
       expect(subject.position).toStrictEqual([0, 900]);
     });
 
@@ -333,7 +363,9 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
 
       expect(slow.wheels.length).toBeGreaterThan(0);
       expect(slow.wheels.length).toBeLessThan(natural.wheels.length);
-      expect(slow.wheels.at(-1)?.at).toBeLessThanOrEqual(deadline);
+      expect(slow.wheels.at(-1)?.at).toBeLessThanOrEqual(
+        deadline - constants.WHEEL_SETTLE_RESERVE_MS,
+      );
     });
 
     it('compresses the ticks into a short window and sends none below the floor', async () => {
@@ -342,15 +374,106 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       const naturalSpan =
         (natural.wheels.at(-1)?.at ?? 0) - (natural.wheels[0]?.at ?? 0);
       const short = rig();
-      await short.lead(CHAIN, GOAL, naturalSpan / 2);
+      await short.lead(
+        CHAIN,
+        GOAL,
+        naturalSpan / 2 + constants.WHEEL_SETTLE_RESERVE_MS,
+      );
       const shortSpan =
         (short.wheels.at(-1)?.at ?? 0) - (short.wheels[0]?.at ?? 0);
       expect(short.wheels.length).toBe(natural.wheels.length);
       expect(shortSpan).toBeLessThan(naturalSpan);
 
       const none = rig();
-      await none.lead(CHAIN, GOAL, 5);
+      await none.lead(CHAIN, GOAL, constants.WHEEL_SETTLE_RESERVE_MS + 5);
       expect(none.wheels).toStrictEqual([]);
+    });
+  });
+
+  describe('a tick that lands after its call returned', () => {
+    const deadlineMs = 5000;
+
+    it.each([20, 40, 70, 90])(
+      'ends exactly on the goal in recorded mode when a tick lands %i ms late',
+      async (lagMs) => {
+        const subject = rig({ landingLagMs: lagMs });
+
+        await subject.lead(CHAIN, GOAL, deadlineMs);
+        await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+        expect(subject.settled()).toStrictEqual(GOAL);
+      },
+    );
+
+    it('waits for the last tick to land before the exact scrollTo, also when a tick was dropped at the deadline', async () => {
+      const subject = rig({ landingLagMs: 40, wheelCostMs: 400 });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.wheels.length).toBeGreaterThan(0);
+      expect(subject.settled()).toStrictEqual(GOAL);
+    });
+
+    it('ends exactly on the goal in human mode too', async () => {
+      const subject = rig({ landingLagMs: 40 });
+
+      await subject.lead();
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.settled()).toStrictEqual(GOAL);
+    });
+
+    it('reads the position back after the scrollTo and applies it again when a late tick moved it', async () => {
+      const lagMs = constants.WHEEL_SETTLE_RESERVE_MS + 20;
+      const subject = rig({ landingLagMs: lagMs });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.finishes.length).toBeGreaterThan(1);
+      expect(subject.finishes.length).toBeLessThanOrEqual(2);
+      expect(subject.settled()).toStrictEqual(GOAL);
+    });
+
+    it('does not read anything back after a scroll that sent no tick', async () => {
+      const subject = rig({ fractions: [] });
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.reads).toStrictEqual([]);
+      expect(subject.finishes).toHaveLength(1);
+    });
+
+    it('applies the exact position once when the read-back agrees', async () => {
+      const subject = rig();
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.finishes).toHaveLength(1);
+      expect(subject.reads).toHaveLength(1);
+    });
+
+    it('reads back only for the scroll that sent ticks, not for the next one', async () => {
+      const subject = rig();
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.reads).toHaveLength(1);
+    });
+
+    it('lets the settle wait for the tick to land but never past the deadline plus two polls', async () => {
+      const subject = rig({ landingLagMs: 10_000 });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      expect(subject.clock.now()).toBeLessThanOrEqual(
+        deadlineMs + constants.WHEEL_POLL_MS * 2,
+      );
     });
   });
 
@@ -396,10 +519,12 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       ]);
     });
 
-    it('looks up nothing when the window is below the floor of any motion', async () => {
+    it('looks up nothing when the window is below the floor of any motion plus the settle reserve', async () => {
       const subject = rig();
+      const floorMs =
+        constants.MOVE_FLOOR_MS + constants.WHEEL_SETTLE_RESERVE_MS;
 
-      await subject.lead(CHAIN, GOAL, constants.MOVE_FLOOR_MS - 1);
+      await subject.lead(CHAIN, GOAL, floorMs - 1);
 
       expect(subject.lookups).toStrictEqual([]);
       expect(subject.wheels).toStrictEqual([]);
@@ -408,7 +533,11 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
     it('looks up when the window is just at the floor', async () => {
       const subject = rig();
 
-      await subject.lead(CHAIN, GOAL, constants.MOVE_FLOOR_MS);
+      await subject.lead(
+        CHAIN,
+        GOAL,
+        constants.MOVE_FLOOR_MS + constants.WHEEL_SETTLE_RESERVE_MS,
+      );
 
       expect(subject.lookups.length).toBeGreaterThan(0);
     });

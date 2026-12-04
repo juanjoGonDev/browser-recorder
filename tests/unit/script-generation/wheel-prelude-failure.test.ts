@@ -58,7 +58,7 @@ function wheelingWith(hanging: Hanging) {
   };
   const wheeling = createWheeling({
     scrolling: {
-      withSession: (...call) => call[2]({ id: 'session' }),
+      withSession: (...call) => call[1]({ id: 'session' }),
       probeElement: () =>
         Promise.resolve({ type: 'probe', worlds: [7], states: [FOUND] }),
       worldsOf: () => Promise.resolve([7]),
@@ -73,6 +73,7 @@ function wheelingWith(hanging: Hanging) {
         return Promise.resolve(null);
       },
       scrollTo: () => Promise.resolve(),
+      positionOf: () => Promise.resolve<[number, number]>([0, 0]),
     },
     pointing: {
       measure: () => Promise.resolve(LIST_BOX),

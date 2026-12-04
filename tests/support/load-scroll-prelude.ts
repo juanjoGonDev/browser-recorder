@@ -28,10 +28,12 @@ export interface Probed {
 export interface Scrolling {
   readonly withSession: <T>(
     ...call: [
-      page: unknown,
-      chain: readonly unknown[],
+      target: {
+        readonly page: unknown;
+        readonly chain: readonly unknown[];
+        readonly lookupMs?: () => number;
+      },
       run: (session: FakeScrollSession) => Promise<T>,
-      lookupMs?: () => number,
     ]
   ) => Promise<T>;
   readonly probeElement: (
@@ -53,6 +55,10 @@ export interface Scrolling {
     chain: readonly unknown[],
     position: readonly [number, number],
   ) => Promise<void>;
+  readonly positionOf: (
+    page: unknown,
+    chain: readonly unknown[],
+  ) => Promise<readonly [number, number] | null>;
 }
 
 interface ScrollModule {

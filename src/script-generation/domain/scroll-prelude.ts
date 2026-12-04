@@ -30,6 +30,22 @@ function armScrollProbe(type, left, top) {
   window[Symbol.for(type)] = { state, handler };
 }
 
+// Like the scroll probe, but only reads where the element is.
+function armPositionProbe(type) {
+  const state = { position: null, error: '' };
+  const handler = (event) => {
+    window.removeEventListener(type, handler, true);
+    const [target] = event.composedPath();
+    if (target instanceof Element) state.position = [target.scrollLeft, target.scrollTop];
+  };
+  window.addEventListener(type, handler, true);
+  window[Symbol.for(type)] = { state, handler };
+}
+
+function readWindowPosition() {
+  return [window.scrollX, window.scrollY];
+}
+
 function readScrollProbe(type) {
   const probe = window[Symbol.for(type)];
   if (!probe) return { scrolled: false, error: '' };
@@ -151,7 +167,9 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   // One DevTools session for the frames that host the chain, detached after.
-  async function withSession(page, chain, run, lookupMs = strictLookupMs) {
+  // The lookups for those frames wait as long as the target says, by default
+  // as long as the runtime's own timeout.
+  async function withSession({ page, chain, lookupMs = strictLookupMs }, run) {
     const frames = await framesOf(page, chain, lookupMs);
     const { session } = await sessionFor(page, frames);
     try {
@@ -162,13 +180,25 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   function scrollInWorld(page, chain, position) {
-    return withSession(page, chain, async (session) => {
+    return withSession({ page, chain }, async (session) => {
       if (chain.length > 0) return scrollElement(session, chain, position);
       const [world] = await worldsOf(session);
       await call(session, world, scrollWindowInIsolatedWorld, position);
     });
   }
 
-  return { scrollTo: scrollInWorld, withSession, probeElement, worldsOf, callInWorld: call };
+  // Where the element is now, or null when it cannot be told.
+  function positionInWorld(page, chain) {
+    return withSession({ page, chain }, async (session) => {
+      if (chain.length === 0) {
+        const [world] = await worldsOf(session);
+        return call(session, world, readWindowPosition, []);
+      }
+      const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [] });
+      return states.find((state) => state.position)?.position ?? null;
+    });
+  }
+
+  return { scrollTo: scrollInWorld, positionOf: positionInWorld, withSession, probeElement, worldsOf, callInWorld: call };
 }
 `;

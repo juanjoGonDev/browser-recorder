@@ -401,10 +401,12 @@ export interface WheelSettings {
   readonly scrolling: {
     readonly withSession: <T>(
       ...call: [
-        page: WheelPage,
-        chain: readonly unknown[],
+        target: {
+          readonly page: WheelPage;
+          readonly chain: readonly unknown[];
+          readonly lookupMs?: () => number;
+        },
         run: (session: unknown) => Promise<T>,
-        lookupMs?: () => number,
       ]
     ) => Promise<T>;
     readonly probeElement: (
@@ -433,6 +435,10 @@ export interface WheelSettings {
       chain: readonly unknown[],
       position: readonly [number, number],
     ) => Promise<void>;
+    readonly positionOf: (
+      page: WheelPage,
+      chain: readonly unknown[],
+    ) => Promise<readonly [number, number] | null>;
   };
   readonly pointing: {
     readonly measure: (
@@ -482,6 +488,8 @@ export interface WheelModule {
   readonly constants: Readonly<
     Record<
       | 'WHEEL_SETTLE_MAX_MS'
+      | 'WHEEL_SETTLE_RESERVE_MS'
+      | 'WHEEL_READBACK_MS'
       | 'WHEEL_POLL_MS'
       | 'WHEEL_STALL_BURSTS'
       | 'WHEEL_POINT_CANDIDATES'
@@ -495,7 +503,7 @@ export interface WheelModule {
 export function loadWheelPrelude(): WheelModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}\n${wheelProbePrelude}\n${wheelPrelude}`,
-    '{ createWheeling, constants: { WHEEL_SETTLE_MAX_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, WHEEL_POINT_CANDIDATES, MOVE_FLOOR_MS } }',
+    '{ createWheeling, constants: { WHEEL_SETTLE_MAX_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, WHEEL_POINT_CANDIDATES, MOVE_FLOOR_MS } }',
   ) as WheelModule;
 }
 

@@ -67,6 +67,92 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
     expect(detached).toStrictEqual([true]);
   });
 
+  describe('the position read back', () => {
+    interface Called {
+      readonly name: string;
+      readonly world: unknown;
+    }
+
+    function positionRig(valueOf: (name: string, world: unknown) => unknown) {
+      const called: Called[] = [];
+      const detached: boolean[] = [];
+      const session: FakeScrollSession = {
+        send: (method, params) => {
+          if (method === 'Page.getFrameTree') {
+            return Promise.resolve({
+              frameTree: {
+                frame: { id: 'main' },
+                childFrames: [{ frame: { id: 'child' } }],
+              },
+            });
+          }
+          if (method === 'Page.createIsolatedWorld') {
+            const id = params?.['frameId'] === 'main' ? 7 : 8;
+            return Promise.resolve({ executionContextId: id });
+          }
+          const name =
+            /function (\w+)/u.exec(
+              String(params?.['functionDeclaration']),
+            )?.[1] ?? '?';
+          const world = params?.['executionContextId'];
+          called.push({ name, world });
+          return Promise.resolve({ result: { value: valueOf(name, world) } });
+        },
+        detach: () => {
+          detached.push(true);
+          return Promise.resolve();
+        },
+      };
+      const context = { newCDPSession: () => Promise.resolve(session) };
+      const scrolling = loadScrollPrelude().createScrolling(context, {
+        elementTimeoutMs: 100,
+      });
+      const element = { dispatchEvent: () => Promise.resolve() };
+      return { scrolling, called, detached, element };
+    }
+
+    const page = { mainFrame: () => ({}) };
+
+    it('reads the window in the main isolated world when the chain is empty, and detaches', async () => {
+      const { scrolling, called, detached } = positionRig(() => [0, 217]);
+
+      const position = await scrolling.positionOf(page, []);
+
+      expect(position).toStrictEqual([0, 217]);
+      expect(called).toStrictEqual([{ name: 'readWindowPosition', world: 7 }]);
+      expect(detached).toStrictEqual([true]);
+    });
+
+    it('arms a position probe, dispatches at the element and answers the position the world that saw it read', async () => {
+      const { scrolling, called, detached, element } = positionRig(
+        (name, world) =>
+          name === 'readScrollProbe'
+            ? { position: world === 8 ? [3, 217] : null, error: '' }
+            : null,
+      );
+
+      const position = await scrolling.positionOf(page, [element]);
+
+      expect(position).toStrictEqual([3, 217]);
+      expect(called.map((call) => call.name)).toStrictEqual([
+        'armPositionProbe',
+        'armPositionProbe',
+        'readScrollProbe',
+        'readScrollProbe',
+      ]);
+      expect(detached).toStrictEqual([true]);
+    });
+
+    it('answers null when no world saw the element', async () => {
+      const { scrolling, element } = positionRig(() => ({
+        position: null,
+        error: '',
+      }));
+
+      await expect(scrolling.positionOf(page, [element])).resolves.toBeNull();
+    });
+  });
+
   describe('the generic probe', () => {
     function probeRig() {
       const log: string[] = [];
@@ -191,12 +277,9 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         const seen: number[] = [];
         const chain = [timedTarget(seen), timedTarget(seen)];
 
-        await scrolling.withSession(page, chain, () => Promise.resolve());
-        await scrolling.withSession(
-          page,
-          chain,
-          () => Promise.resolve(),
-          lookupMs,
+        await scrolling.withSession({ page, chain }, () => Promise.resolve());
+        await scrolling.withSession({ page, chain, lookupMs }, () =>
+          Promise.resolve(),
         );
 
         expect(seen).toStrictEqual([elementTimeoutMs, leadLookupMs]);
@@ -208,11 +291,11 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
       const page = { mainFrame: () => ({}) };
 
       await expect(
-        scrolling.withSession(page, [], () =>
+        scrolling.withSession({ page, chain: [] }, () =>
           Promise.reject(new Error('boom')),
         ),
       ).rejects.toThrow(/^boom$/u);
-      const value = await scrolling.withSession(page, [], () =>
+      const value = await scrolling.withSession({ page, chain: [] }, () =>
         Promise.resolve('done'),
       );
 

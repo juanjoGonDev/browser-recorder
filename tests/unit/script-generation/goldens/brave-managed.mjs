@@ -217,6 +217,22 @@ function armScrollProbe(type, left, top) {
   window[Symbol.for(type)] = { state, handler };
 }
 
+// Like the scroll probe, but only reads where the element is.
+function armPositionProbe(type) {
+  const state = { position: null, error: '' };
+  const handler = (event) => {
+    window.removeEventListener(type, handler, true);
+    const [target] = event.composedPath();
+    if (target instanceof Element) state.position = [target.scrollLeft, target.scrollTop];
+  };
+  window.addEventListener(type, handler, true);
+  window[Symbol.for(type)] = { state, handler };
+}
+
+function readWindowPosition() {
+  return [window.scrollX, window.scrollY];
+}
+
 function readScrollProbe(type) {
   const probe = window[Symbol.for(type)];
   if (!probe) return { scrolled: false, error: '' };
@@ -338,7 +354,9 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   // One DevTools session for the frames that host the chain, detached after.
-  async function withSession(page, chain, run, lookupMs = strictLookupMs) {
+  // The lookups for those frames wait as long as the target says, by default
+  // as long as the runtime's own timeout.
+  async function withSession({ page, chain, lookupMs = strictLookupMs }, run) {
     const frames = await framesOf(page, chain, lookupMs);
     const { session } = await sessionFor(page, frames);
     try {
@@ -349,14 +367,26 @@ function createScrolling(context, { elementTimeoutMs }) {
   }
 
   function scrollInWorld(page, chain, position) {
-    return withSession(page, chain, async (session) => {
+    return withSession({ page, chain }, async (session) => {
       if (chain.length > 0) return scrollElement(session, chain, position);
       const [world] = await worldsOf(session);
       await call(session, world, scrollWindowInIsolatedWorld, position);
     });
   }
 
-  return { scrollTo: scrollInWorld, withSession, probeElement, worldsOf, callInWorld: call };
+  // Where the element is now, or null when it cannot be told.
+  function positionInWorld(page, chain) {
+    return withSession({ page, chain }, async (session) => {
+      if (chain.length === 0) {
+        const [world] = await worldsOf(session);
+        return call(session, world, readWindowPosition, []);
+      }
+      const { states } = await probeElement(session, chain, { arm: armPositionProbe, read: readScrollProbe, args: [] });
+      return states.find((state) => state.position)?.position ?? null;
+    });
+  }
+
+  return { scrollTo: scrollInWorld, positionOf: positionInWorld, withSession, probeElement, worldsOf, callInWorld: call };
 }
 
 const NAVIGATION_TIMEOUT_MS = 30000;
@@ -898,6 +928,8 @@ const WHEEL_BURST_PAUSE_MAX_MS = 350;
 const WHEEL_MAX_TICKS = 30;
 const WHEEL_POLL_MS = 30;
 const WHEEL_SETTLE_MAX_MS = 400;
+const WHEEL_SETTLE_RESERVE_MS = 90;
+const WHEEL_READBACK_MS = 40;
 const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
 const WHEEL_STALL_BURSTS = 2;
@@ -1247,6 +1279,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
 function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (session, world, fn, args) => scrolling.callInWorld(session, world, fn, args);
+  // Set by every tick sent, read and cleared by the finish that follows.
+  let hasTicked = false;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
 
   async function waitUntil(due) {
@@ -1284,33 +1318,51 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // Ticks are due at their planned time. After each burst the position is read:
-  // bursts that move nothing mean this box does not take the wheel.
+  // bursts that move nothing mean this box does not take the wheel. Answers
+  // where the element ends once every tick has landed, or null when that is
+  // not known (no position, or a box that does not take the wheel).
   async function sendTicks(page, session, probe, plan, deadline) {
     let due = now();
-    let seen = await positionOf(session, probe);
+    const start = await positionOf(session, probe);
+    let seen = start;
+    let sent = [0, 0];
     let stalls = 0;
     for (const tick of plan.ticks) {
       due += tick.gapMs;
       await waitUntil(due);
       // The last tick is due at the deadline itself, so only later is late.
-      if (deadline !== null && now() > deadline) return;
+      if (deadline !== null && now() > deadline) break;
       await guard(page.mouse.wheel(tick.dx, tick.dy));
+      hasTicked = true;
+      sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
       stalls = isSame(next, seen) ? stalls + 1 : 0;
-      if (stalls >= WHEEL_STALL_BURSTS) return;
+      if (stalls >= WHEEL_STALL_BURSTS) return null;
       seen = next;
     }
+    return start === null ? null : [start[0] + sent[0], start[1] + sent[1]];
   }
 
-  // A wheel scroll may still be animating when the last tick is sent.
-  async function settle(session, probe, deadline) {
+  // The latest moment a settle may poll: its own bound, and in a recorded
+  // window the deadline, with room for two reads when the ticks ran late.
+  function settleLimit(deadline) {
     const limit = now() + WHEEL_SETTLE_MAX_MS;
+    if (deadline === null) return limit;
+    return Math.min(limit, Math.max(deadline, now() + WHEEL_POLL_MS * 2));
+  }
+
+  // mouse.wheel returns before Chromium applies the scroll, so the last tick may
+  // still be on its way. Waits until the element is where the ticks sent take
+  // it; without that point, until the position stops changing.
+  async function settle(session, probe, { deadline, expected }) {
+    const limit = settleLimit(deadline);
     let seen = await positionOf(session, probe);
-    while (now() < limit && (deadline === null || now() < deadline)) {
+    while (expected === null || !isSame(seen, expected)) {
+      if (now() >= limit) return;
       await guard(sleep(WHEEL_POLL_MS));
       const next = await positionOf(session, probe);
-      if (isSame(next, seen)) return;
+      if (expected === null && isSame(next, seen)) return;
       seen = next;
     }
   }
@@ -1324,13 +1376,16 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
     const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
-    const approachDeadline = deadline === null ? null : deadline - plan.totalMs;
+    // The ticks end a settle reserve before the deadline, so the last of them
+    // has time to land inside the window.
+    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const approachDeadline = ticksEnd === null ? null : ticksEnd - plan.totalMs;
     const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
-    const fitted = landed === null ? null : fitWheel(plan, deadline === null ? null : deadline - now());
+    const fitted = landed === null ? null : fitWheel(plan, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
-    if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
-    await sendTicks(page, session, probe, fitted, deadline);
-    await settle(session, probe, deadline);
+    if (ticksEnd !== null) await waitUntil(ticksEnd - fitted.totalMs);
+    const expected = await sendTicks(page, session, probe, fitted, ticksEnd);
+    await settle(session, probe, { deadline, expected });
   }
 
   async function inSession(page, chain, session, options) {
@@ -1348,18 +1403,37 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
   async function lead(page, chain, goal, { random, approachRandom, deadline }) {
-    if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) return;
+    if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
     const run = (session) => inSession(page, chain, session, { goal, random, approachRandom, deadline, lookupMs });
     try {
-      await guard(scrolling.withSession(page, chain, run, lookupMs));
+      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
     } catch (error) {
       if (isFailed()) throw error;
     }
   }
 
-  // Whatever the wheel did, the element ends at exactly the recorded position.
-  const finish = (page, chain, position) => guard(scrolling.scrollTo(page, chain, position));
+  // Where the element is, read back; an element that went away leaves nothing
+  // to correct, and only the failure of the replay is an error.
+  function readBack(page, chain) {
+    return guard(scrolling.positionOf(page, chain)).catch((error) => {
+      if (isFailed()) throw error;
+      return null;
+    });
+  }
+
+  // Whatever the wheel did, the element ends at exactly the recorded position:
+  // the exact scrollTo, and after a wheel a read-back, since a tick that landed
+  // after the scrollTo moves the element on again; one more scrollTo undoes it.
+  async function finish(page, chain, position) {
+    const didTick = hasTicked;
+    hasTicked = false;
+    await guard(scrolling.scrollTo(page, chain, position));
+    if (!didTick) return;
+    await guard(sleep(WHEEL_READBACK_MS));
+    const landed = await readBack(page, chain);
+    if (landed !== null && !isSame(landed, position)) await guard(scrolling.scrollTo(page, chain, position));
+  }
 
   return { lead, finish };
 }

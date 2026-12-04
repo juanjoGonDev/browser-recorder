@@ -12,6 +12,15 @@ const RECORDED_BLOCK_AFTER_MS = 1200;
 const ABORT_BOUND_MS = 200;
 const SETTLE_MS = 600;
 const RECORDED_OFFSET_MS = 6000;
+// Goals that make the wheel send ticks inside a recorded window, one after the
+// other: a tick that lands after the exact scrollTo shows as a position one
+// tick off, so each goal is read back after the late tick had time to land.
+const RECORDED_GOALS = [517, 117, 417, 217, 517, 317] as const;
+const RECORDED_STEP_GAP_MS = 500;
+const LATE_TICK_LANDS_MS = 100;
+// A wheel listener that keeps the page busy makes every wheel call return
+// late, the way a loaded renderer does.
+const BUSY_WHEEL_MS = 10;
 
 interface Positions {
   readonly window: readonly number[];
@@ -71,6 +80,33 @@ describe('human wheel and typing input against logging pages', () => {
     const { positions } = await scrollAndRead('#shadow-list');
     expect(positions.shadow).toBe(SCROLL_TARGET_PX);
     expect(positions.window).toStrictEqual([0, 0]);
+  });
+
+  it('ends exactly on every goal of recorded scrolls that wheel in a short window', async () => {
+    const steps = RECORDED_GOALS.map(
+      (goal, index) => `
+        await step(rt.scroll(page, [page.locator('#list')], [0, ${String(goal)}]), ${String((index + 1) * RECORDED_STEP_GAP_MS)});
+        await new Promise((resolve) => setTimeout(resolve, ${String(LATE_TICK_LANDS_MS)}));
+        console.log('list ' + await page.locator('#list').evaluate((element) => element.scrollTop));`,
+    ).join('');
+
+    const busy = `
+        await page.locator('#list').evaluate((element, ms) => {
+          element.addEventListener('wheel', () => {
+            const end = performance.now() + ms;
+            while (performance.now() < end);
+          }, { passive: false });
+        }, ${String(BUSY_WHEEL_MS)});`;
+
+    const { events, lines } = await rig.run(wheelPage(busy + steps), {
+      BROWSER_RECORDER_TIMING: 'recorded',
+    });
+
+    const reached = lines
+      .filter((line) => line.startsWith('list '))
+      .map((line) => Number(line.split(' ')[1]));
+    expect(reached).toStrictEqual([...RECORDED_GOALS]);
+    expect(kinds(events)).toContain('wheel');
   });
 
   it('types one key down and up per character into a text field', async () => {
