@@ -73,7 +73,7 @@ Rule for every task: RED test first (watch it fail), GREEN minimum, then a trian
 
 ## Phase 6: E2E, docs, gate (commit: `docs: document run log and reconcile specs`)
 
-- [ ] 6.1 `tests/e2e/cli-replay-run-log.test.ts`: block, pass, 11 become 10, secret fill and query token absent from `runs/` and output.
-- [ ] 6.2 Docs: `README.md` (storage, run log, block help), `SECURITY.md` (plaintext evidence, CDP-only capture), `AGENTS.md` features list.
-- [ ] 6.3 Reconcile specs under `openspec/changes/replay-run-log/specs/`: CLI prints `Run log:` (design capitalisation) only on failure or block; single-char `press` omitted via shared `describeStep`; requests cap 100 (navigations 200); support IDs follow design charsets, keep the 64-character limit as decoder defence; spec outcome `blocked` becomes `failed` plus `block` field; record in apply-progress.
-- [ ] 6.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`; bump `package.json` only if the release policy requires it (design: none beyond 0.3.0).
+- [x] 6.1 `tests/e2e/cli-replay-run-log.test.ts`: block, pass, 11 become 10, secret fill and query token absent from `runs/` and output.
+- [x] 6.2 Docs: `README.md` (storage, run log, block help), `SECURITY.md` (plaintext evidence, CDP-only capture), `AGENTS.md` features list.
+- [x] 6.3 Reconcile specs under `openspec/changes/replay-run-log/specs/`: CLI prints `Run log:` (design capitalisation) only on failure or block; single-char `press` omitted via shared `describeStep`; requests cap 100 (navigations 200); support IDs follow design charsets, keep the 64-character limit as decoder defence; spec outcome `blocked` becomes `failed` plus `block` field; record in apply-progress.
+- [x] 6.4 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`; bump `package.json` only if the release policy requires it (design: none beyond 0.3.0).

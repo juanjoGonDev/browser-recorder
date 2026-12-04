@@ -29,7 +29,7 @@ The system MUST parse the script's progress lines from stdout, tolerating chunk 
 
 ### Requirement: Exit handling
 
-The system MUST report success on exit code 0 and failure details (code, last stderr lines) otherwise, and MUST terminate the child on user cancel. Success MUST be reported only after the script has settled. A navigation timeout MUST fail the replay with a message naming the step. A settle-cap warning on stderr MUST be surfaced (CLI prints it on stderr, TUI shows it among warnings) without changing the success result. A reported block MUST make the result `blocked`, a failed result carrying the step, vendor, status, sanitized URL and support ID; a block MUST win over the generic message of the `::error` that follows it. Every result of a replay that created a run folder MUST carry the folder path.
+The system MUST report success on exit code 0 and failure details (code, last stderr lines) otherwise, and MUST terminate the child on user cancel. Success MUST be reported only after the script has settled. A navigation timeout MUST fail the replay with a message naming the step. A settle-cap warning on stderr MUST be surfaced (CLI prints it on stderr, TUI shows it among warnings) without changing the success result. A reported block MUST keep the result `failed` and add a block result carrying the step, vendor, status, sanitized URL and support ID; a block MUST win over the generic message of the `::error` that follows it. Every result of a replay that created a run folder MUST carry the folder path.
 (Previously: no block result and no run folder path)
 
 #### Scenario: Failing step
@@ -70,7 +70,7 @@ The system MUST report success on exit code 0 and failure details (code, last st
 #### Scenario: Blocked result
 - GIVEN the script prints a block marker for F5 with ID `123456789012345` then `::error 2 "..."`
 - WHEN the replay ends
-- THEN the result is blocked at step 2 with vendor, status, URL and ID, not the generic error text
+- THEN the result is failed at step 2 with a block carrying vendor, status, URL and ID, not the generic error text
 
 #### Scenario: Result carries the folder
 - GIVEN a replay that spawned the script
@@ -120,7 +120,7 @@ A block MUST end the replay as a failed result at the step in progress. The repl
 #### Scenario: Fast failure
 - GIVEN a fixture returning HTTP 429 for the document of step 1
 - WHEN replayed headless
-- THEN the result is blocked within 2 s of that response and exactly one child was spawned
+- THEN the result is failed with a block within 2 s of that response and exactly one child was spawned
 
 #### Scenario: Recording untouched
 - GIVEN a blocked replay

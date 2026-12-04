@@ -389,6 +389,7 @@ own data.
 recordings/<slug>/recording.json   the recorded events (source of truth); an assigned certificate adds only its id and origins, and sites that asked for one add an optional `certificateRequests` list of origins
 recordings/<slug>/script.mjs       the generated Patchright script
 recordings/<slug>/files/           files for file inputs, picked by name
+recordings/<slug>/runs/<time>/     the log of one replay (`run.json`, plus `page-<tab>.png` and `.html` when it failed); the newest 10 are kept
 ```
 
 `script.mjs` is plain ESM that imports only `patchright`. The replay passes it
@@ -415,6 +416,30 @@ step's recorded offset, so a slow step does not shift the ones after it; see
 Human timing for the other mode. Run one yourself with
 `node recordings/<slug>/script.mjs`; set `BROWSER_RECORDER_HEADLESS=1` to run
 without a window.
+
+## Run log
+
+Every replay, from the UI or the command line, writes a log to
+`recordings/<slug>/runs/<UTC time>/run.json` (schema version 1): the outcome,
+the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
+`interrupted` or `not-run`), the page navigations (at most 200) and the
+requests that failed or answered with status 400 or more (at most 100).
+Addresses are reduced to origin and path: no query, no fragment, no credentials.
+Typed values never reach the log.
+
+A replay that fails keeps evidence too: a screenshot and the page HTML of each
+open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
+are taken over the DevTools protocol only, so the replay still runs no code in
+the page. After a failure the command line prints `Run log: <folder>` on
+stderr; a successful replay prints nothing about it, and the UI shows the
+folder on every finished replay. The newest 10 runs of a recording are kept and
+older folders are deleted; moving or deleting a recording takes its runs along.
+
+When a site refuses the replay, the log has a `block` entry: the status, the
+vendor when the page names one (F5, Cloudflare, Akamai, Imperva) and the
+support ID the page shows, so you can quote it to whoever runs the site. A
+block is reported as a failed replay; it is detected by reading the answer of
+the page, never by working around it.
 
 ## Recordings are plaintext
 

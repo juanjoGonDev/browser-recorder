@@ -55,17 +55,17 @@ The generated script MUST contain the block detection of the `replay-run-log` ca
 
 ### Requirement: Script writes failure evidence
 
-When `BROWSER_RECORDER_RUN_DIR` is set and the run fails or is blocked, the script MUST write a screenshot and the HTML of every open page under `<BROWSER_RECORDER_RUN_DIR>/evidence/` before closing the browser, best effort per page and bounded in time, and print one marker per file. It MUST NOT write evidence when the run succeeds, aborts or is cancelled, and MUST NOT change the exit code or the `::error` text because of a capture problem. Capture MUST evaluate nothing in the page's main world.
+When `BROWSER_RECORDER_RUN_DIR` is set and the run fails (a block is a failure), the script MUST write a screenshot and the HTML of every open page directly in `<BROWSER_RECORDER_RUN_DIR>` as `page-<tab>.png` and `page-<tab>.html` before closing the browser, best effort per page and bounded in time, and print one marker per file. It MUST NOT write evidence when the run succeeds, aborts or is cancelled, and MUST NOT change the exit code or the `::error` text because of a capture problem. Capture MUST evaluate nothing in the page's main world.
 
 #### Scenario: Failing step writes evidence
 - GIVEN `BROWSER_RECORDER_RUN_DIR` set and a locator step that fails with two pages open
 - WHEN the script exits
-- THEN two screenshots and two HTML files exist under `evidence/` and `::error` names the step
+- THEN two screenshots and two HTML files exist in the run folder and `::error` names the step
 
 #### Scenario: Success writes none
 - GIVEN `BROWSER_RECORDER_RUN_DIR` set and a passing run
 - WHEN the script exits
-- THEN `evidence/` does not exist
+- THEN no `page-*` file exists
 
 #### Scenario: Abort writes none
 - GIVEN `abort` arrives on stdin during a step

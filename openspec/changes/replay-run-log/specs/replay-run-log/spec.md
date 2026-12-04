@@ -32,7 +32,7 @@ Each replay that reaches the spawn of the script MUST own one folder `recordings
 
 ### Requirement: Run record
 
-The replay MUST write `run.json` in the run folder after the child exits, by temp file plus rename. It MUST be written for every outcome (`succeeded`, `failed`, `blocked`, `cancelled`) and also when the child crashes or is killed, so a crash still leaves a log. It MUST hold: a schema version, the recording slug, start and end instants, the timing mode, the outcome, one entry per started step (index, kind, `describeStep` target, start offset and duration in ms), the warnings, the main-frame navigations with their HTTP status, the failed or HTTP >= 400 requests (capped), the block result when there is one, and the failure (step and message) when there is one.
+The replay MUST write `run.json` in the run folder after the child exits, by temp file plus rename. It MUST be written for every outcome (`succeeded`, `failed`, `cancelled`; a block is a `failed` run with a non-null `block` field) and also when the child crashes or is killed, so a crash still leaves a log. It MUST hold: a schema version, the recording slug, start and end instants, the timing mode, the outcome, one entry per recorded step (index, kind, `describeStep` target, status `passed`, `failed`, `interrupted` or `not-run`, start offset and drift in ms), the warnings, the main-frame navigations with their HTTP status, the failed or HTTP >= 400 requests (capped), the block result when there is one, and the failure (step and message) when there is one.
 
 #### Scenario: Normal run
 - GIVEN a passing 3-step recording
@@ -61,7 +61,7 @@ The replay MUST write `run.json` in the run folder after the child exits, by tem
 
 ### Requirement: Requests capture is capped
 
-`run.json` MUST list main-frame navigations (URL, HTTP status, step) and only requests that failed or answered with HTTP status 400 or above; successful requests MUST NOT be listed. The request list MUST hold at most 200 entries (named constant); when more occur the file MUST say how many were omitted.
+`run.json` MUST list main-frame navigations (URL, HTTP status, step) and only requests that failed or answered with HTTP status 400 or above; successful requests MUST NOT be listed. The request list MUST hold at most 100 entries and the navigation list at most 200 (named constants); when more occur the file MUST say how many were omitted.
 
 #### Scenario: Only problems listed
 - GIVEN a run with 50 successful requests, one 404 and one network failure
@@ -71,11 +71,11 @@ The replay MUST write `run.json` in the run folder after the child exits, by tem
 #### Scenario: Cap
 - GIVEN 250 failed requests
 - WHEN `run.json` is written
-- THEN 200 are listed and the file states that 50 were omitted
+- THEN 100 are listed and the file states that 150 were omitted
 
 ### Requirement: Privacy of the log
 
-Every URL in `run.json`, in markers and in any message MUST lose its query, its fragment and its credentials. No typed value MUST reach `run.json` or any output: fill, select and dialog values never appear, sensitive or not, and a `press` of a single-character key MUST be recorded without the character. Support IDs MUST be restricted to a short safe character set. The log MUST NOT hold cookies, request or response headers, request bodies or response bodies.
+Every URL in `run.json`, in markers and in any message MUST lose its query, its fragment and its credentials. No typed value MUST reach `run.json` or any output: fill, select and dialog values never appear, sensitive or not, and a `press` of a single-character key MUST be recorded without the character. Support IDs MUST be restricted to the safe character set of their vendor entry (digits, hex digits, dots and hyphens) and the decoder MUST drop one longer than 64 characters. The log MUST NOT hold cookies, request or response headers, request bodies or response bodies.
 
 #### Scenario: URL stripped
 - GIVEN a navigation to `https://user:pw@shop.test/cart?token=abc#frag`
@@ -99,17 +99,17 @@ Every URL in `run.json`, in markers and in any message MUST lose its query, its 
 
 ### Requirement: Evidence on failure
 
-When the outcome is `failed` or `blocked`, the script MUST write, for every page open at that moment, a screenshot and the page HTML under `<run folder>/evidence/`, named per page. A `succeeded` run MUST NOT write any evidence, and a `cancelled` run MUST NOT add evidence. Evidence capture MUST be best effort per page (a closed or hung page is skipped), MUST be bounded in time so the failure is still reported promptly, and MUST NOT replace or hide the original error. Capture MUST run no code in the page's main world, MUST NOT enable `Runtime` or `Console`, and MUST NOT add a dependency. Evidence is plaintext local data: it MUST NOT be printed, logged or read by the tool, and only the folder path MAY be shown.
+When the outcome is `failed` (including a block), the script MUST write, for every page open at that moment, a screenshot and the page HTML in the run folder itself, named `page-<tab>.png` and `page-<tab>.html` per page (at most 8 pages). A `succeeded` run MUST NOT write any evidence, and a `cancelled` run MUST NOT add evidence. Evidence capture MUST be best effort per page (a closed or hung page is skipped), MUST be bounded in time so the failure is still reported promptly, and MUST NOT replace or hide the original error. Capture MUST run no code in the page's main world, MUST NOT enable `Runtime` or `Console`, and MUST NOT add a dependency. Evidence is plaintext local data: it MUST NOT be printed, logged or read by the tool, and only the folder path MAY be shown.
 
 #### Scenario: Evidence for each open page
 - GIVEN a failing step while two pages are open
 - WHEN the replay ends
-- THEN `evidence/` holds one screenshot and one HTML file for each of the two pages, and `run.json` lists the evidence file names
+- THEN the run folder holds one screenshot and one HTML file for each of the two pages, and `run.json` lists the evidence file names
 
 #### Scenario: Success has no evidence
 - GIVEN a passing run
 - WHEN it ends
-- THEN the run folder contains `run.json` and no `evidence/` folder
+- THEN the run folder contains `run.json` and no `page-*` file
 
 #### Scenario: Cancel adds no evidence
 - GIVEN the user cancels during step 1
@@ -138,7 +138,7 @@ On every page's main-frame document response the script MUST decide whether the 
 #### Scenario: F5 page with status 200
 - GIVEN a main-frame response with status 200 whose body says "The requested URL was rejected. Please consult with your administrator. Your support ID is: 123456789012345"
 - WHEN the step that triggered it runs
-- THEN the step fails within 2 s, the reason names vendor F5, status 200 and support ID `123456789012345`, and `run.json` has outcome `blocked`
+- THEN the step fails within 2 s, the reason names vendor F5, status 200 and support ID `123456789012345`, and `run.json` has outcome `failed` with a `block` field naming F5 and the ID
 
 #### Scenario: Rate limited by 429
 - GIVEN a main-frame response with HTTP 429 and no signature in the body

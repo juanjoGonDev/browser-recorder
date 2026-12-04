@@ -4,7 +4,7 @@ Mode: Strict TDD. Store: hybrid (openspec files plus Engram `sdd/replay-run-log/
 
 ## Status
 
-See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3, phase 4, phase 5.
+See the checklist in `tasks.md` (the source of truth for ticks). Commits so far: docs plan, phase 1, phase 2, phase 3, phase 4, phase 5, phase 6.
 
 ## Notes and reconciliations
 
@@ -47,6 +47,12 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 - `production-replay-server-trust` compares two runs' stderr; it now masks the run folder, which differs per run.
 - `launchReplay` was split (`spawnSettings`, `replayRequest`) to stay under 40 lines.
 
+### Phase 6 (e2e, docs, spec reconciliation)
+- Specs now follow the design where they disagreed: the CLI prints `Run log: <dir>` (design capitalisation) on stderr only after a failure, a block included; the single-character `press` is recorded without the character through the shared `describeStep`; requests cap at 100 and navigations at 200; support IDs use each vendor's safe charset with the 64-character limit kept as decoder defence; a block is a `failed` run plus a `block` field, not a `blocked` outcome; `steps` has one entry per recorded step including `not-run`; evidence files are `page-<tab>.png` and `.html` in the run folder, not under `evidence/`.
+- Open questions settled by tests 2.6 and 2.9: `DOM.getOuterHTML` on the document node includes the doctype; a background tab is captured headless.
+- Popup gap found in 2.9: a popup's first document has no frame, so its tab is taken from the next `page` event (`tabs.nextTab`, 1 s wait).
+- No version bump: `package.json` stays at 0.3.0.
+
 ## TDD Cycle Evidence
 
 | Task | Test file | Layer | Safety net | RED | GREEN | TRIANGULATE | REFACTOR |
@@ -76,6 +82,9 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | 5.2 | `tests/integration/composition/run-log-wiring.test.ts`, `production-services.test.ts`, `tests/unit/composition/replay-views.test.ts`, `replay-runner.test.ts` | Integration + Unit | 3170/3170 | `runDirectory` undefined, no folder reserved | pass | not spawned discards, write failure warns, null folder | `launchReplay` split |
 | 5.3 | `tests/unit/cli/format-result.test.ts`, `run-replay-command.test.ts` | Unit | 120/120 | `formatRunLog` missing, no line printed | pass | failed prints, succeeded and cancelled silent, no folder silent | clean |
 | 5.4 | `tests/unit/tui/timeline-replay-screens.test.ts` | Unit | all pass | no `Run log` line | pass | three finished outcomes, running and null hidden, long path wraps, height respected | `HEADER_ROWS` accounting |
+| 6.1 | `tests/e2e/cli-replay-run-log.test.ts` | E2E (built CLI, temp package root, headless) | all pass | no run log existed before the change; asserts written against the real build | 4 pass | block with evidence, pass, typing secret, 11 become 10 | clean |
+| 6.2 | docs | n/a | n/a | n/a | n/a | n/a | n/a |
+| 6.3 | specs | n/a | n/a | n/a | n/a | n/a | n/a |
 
 ## Work Unit Evidence
 
@@ -86,3 +95,4 @@ See the checklist in `tasks.md` (the source of truth for ticks). Commits so far:
 | P3 | `pnpm vitest run tests/unit/replay` 121 passed | N/A: pure parsing and folding | revert the phase 3 commit |
 | P4 | `pnpm vitest run tests/unit/replay-run-log tests/integration/replay-run-log` 42 passed | temp-dir store with the library's real `atomicWriteFile` | revert the phase 4 commit |
 | P5 | `pnpm quality` exit 0, 3688 passed | temp-dir library plus fake spawner, real node store | revert the phase 5 commit |
+| P6 | `pnpm vitest run tests/e2e/cli-replay-run-log.test.ts` 4 passed; final gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build` all exit 0 | built CLI on a temp root, loopback block site | revert the phase 6 commit |

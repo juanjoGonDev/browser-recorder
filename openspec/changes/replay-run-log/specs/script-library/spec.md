@@ -4,7 +4,7 @@
 
 ### Requirement: Storage layout
 
-Each recording MUST live at `recordings/<slug>/recording.json` (metadata and events) and `script.mjs`. The `runs/` entry inside the recording directory MUST be reserved for replay run logs (`runs/<timestamp>/run.json` and `evidence/`): the library MUST NOT treat it as part of the recording data, and its presence, absence or content MUST NOT make a recording invalid or change its listing. `recordings/` MUST be gitignored.
+Each recording MUST live at `recordings/<slug>/recording.json` (metadata and events) and `script.mjs`. The `runs/` entry inside the recording directory MUST be reserved for replay run logs (`runs/<timestamp>/run.json` and its `page-<tab>` evidence files): the library MUST NOT treat it as part of the recording data, and its presence, absence or content MUST NOT make a recording invalid or change its listing. `recordings/` MUST be gitignored.
 (Previously: no `runs/` entry)
 
 #### Scenario: Create

@@ -60,7 +60,7 @@ skipped unless `BROWSER_RECORDER_HEADED_TESTS=1` is set.
 
 Screaming and hexagonal. One top-level folder per capability under `src/`
 (`recording-capture`, `script-generation`, `replay`, `script-library`,
-`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `server-trust`, `tui`, `cli`), each split into `domain/` (pure),
+`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `server-trust`, `replay-run-log`, `tui`, `cli`), each split into `domain/` (pure),
 `application/` (use cases and `ports/`) and `adapters/` (Node and Patchright
 IO). `src/shared/domain/` is the shared kernel. Only `src/main.ts` and
 `src/composition/` wire features together; features never import each other.

@@ -54,6 +54,16 @@ vault](#client-certificates-and-the-vault), below.
   Node through Patchright events, so it adds no page code and never enables the
   `Runtime` or `Console` domains. Its warning counts requests and never prints
   their URLs, which may carry tokens.
+- **Run logs hold page evidence in plaintext.** A failed replay saves a
+  screenshot and the HTML of each open tab under
+  `recordings/<slug>/runs/<time>/`, as the page showed them. That can include
+  anything visible on the page, such as account data or values the page echoed
+  back. `run.json` itself holds no typed value (they are blanked from every
+  text) and reduces each address to origin and path, but the evidence files are
+  not scrubbed. They live under the git-ignored `recordings/` folder: do not
+  commit, share or paste them, and note the newest 10 runs are kept. Evidence is
+  captured over the DevTools protocol (`Page.captureScreenshot`, `DOM`), never
+  with `Runtime` or `Console`, and the replay never runs code in the page.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
