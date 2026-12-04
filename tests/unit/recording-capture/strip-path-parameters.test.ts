@@ -28,4 +28,13 @@ describe('src/recording-capture/domain/strip-path-parameters.ts', () => {
       '/start;jsessionid=1',
     );
   });
+
+  it('keeps only the text before the first semicolon, whatever follows it', () => {
+    expect(stripPathParameters('https://files.test/files/a;b.txt')).toBe(
+      'https://files.test/files/a',
+    );
+    expect(stripPathParameters('https://app.test/a;x=1/b;y;z')).toBe(
+      'https://app.test/a/b',
+    );
+  });
 });
