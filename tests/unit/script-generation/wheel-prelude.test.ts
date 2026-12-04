@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { WheelRig } from '../../support/wheel-rig.ts';
 import {
   CHAIN,
   FAR_DEADLINE_MS,
@@ -245,8 +246,17 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
     });
 
     it('reads the position back after the scrollTo and applies it again when a late tick moved it', async () => {
-      const lagMs = constants.WHEEL_SETTLE_RESERVE_MS + 20;
-      const subject = rig({ landingLagMs: lagMs });
+      // The last of the nine ticks is sent nine calls before the end of the
+      // ticks and lands a moment after the deadline, when the settle gave up:
+      // after the exact scrollTo, before the read-back.
+      const lastTick = GOAL[1] / 100 - 1;
+      const lagMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        (lastTick + 1) * constants.WHEEL_CALL_COST_MS +
+        constants.WHEEL_POLL_MS;
+      const subject = rig({
+        landingLagMs: (index) => (index === lastTick ? lagMs : 0),
+      });
 
       await subject.lead(CHAIN, GOAL, deadlineMs);
       await subject.wheeling.finish(subject.page, CHAIN, GOAL);
@@ -294,6 +304,157 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(subject.clock.now()).toBeLessThanOrEqual(
         deadlineMs + constants.WHEEL_POLL_MS * 2,
       );
+    });
+  });
+
+  describe('the cost of each wheel call in a recorded window', () => {
+    const sentOf = (subject: WheelRig): number =>
+      sum(subject.wheels.map((wheel) => wheel.dy));
+
+    it.each([2000, 5000, 20_000])(
+      'sends every tick, the last one too, when each call takes its usual time (window %i ms)',
+      async (deadlineMs) => {
+        const subject = rig({ wheelCostMs: constants.WHEEL_CALL_COST_MS });
+
+        await subject.lead(CHAIN, GOAL, deadlineMs);
+
+        expect(sentOf(subject)).toBe(GOAL[1]);
+      },
+    );
+
+    it('still sends every tick of a compressed plan', async () => {
+      const subject = rig({ wheelCostMs: constants.WHEEL_CALL_COST_MS });
+      const tightMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        constants.MOVE_FLOOR_MS +
+        9 * (constants.WHEEL_CALL_COST_MS + 12);
+
+      await subject.lead(CHAIN, GOAL, tightMs);
+
+      expect(sentOf(subject)).toBe(GOAL[1]);
+    });
+
+    it('ends the last call before the end of the ticks, so the settle starts in time', async () => {
+      const deadlineMs = 5000;
+      const subject = rig({ wheelCostMs: constants.WHEEL_CALL_COST_MS });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      const lastCallEnd =
+        (subject.wheels.at(-1)?.at ?? 0) + constants.WHEEL_CALL_COST_MS;
+      expect(lastCallEnd).toBeLessThanOrEqual(
+        deadlineMs - constants.WHEEL_SETTLE_RESERVE_MS,
+      );
+    });
+  });
+
+  describe('the settle of a window that is already over', () => {
+    const deadlineMs = 5000;
+    const threeNotches: readonly [number, number] = [0, 300];
+    const tickCount = 3;
+
+    // Three ticks; the last is due a call's cost before the end of the ticks and
+    // its call returns afterDeadlineMs past the deadline. It lands
+    // landsAfterMs past the deadline.
+    function lateTick(afterDeadlineMs: number, landsAfterMs: number) {
+      const sentAt =
+        deadlineMs -
+        constants.WHEEL_SETTLE_RESERVE_MS -
+        tickCount * constants.WHEEL_CALL_COST_MS;
+      return rig({
+        wheelCostMs: (index) =>
+          index === tickCount - 1 ? deadlineMs + afterDeadlineMs - sentAt : 0,
+        landingLagMs: landsAfterMs - afterDeadlineMs,
+      });
+    }
+
+    it('reads once and does not poll when the last tick returned past the deadline and the margin', async () => {
+      const subject = lateTick(constants.LEAD_END_MARGIN_MS * 4, 10_000);
+
+      await subject.lead(CHAIN, threeNotches, deadlineMs);
+
+      expect(subject.clock.now()).toBeGreaterThan(deadlineMs);
+      const polls = subject.clock.sleeps.filter(
+        (ms) => ms === constants.WHEEL_POLL_MS,
+      );
+      expect(polls).toStrictEqual([]);
+    });
+
+    it('still reads twice when the last tick returned just past the deadline, inside the margin', async () => {
+      const subject = lateTick(5, 20);
+
+      await subject.lead(CHAIN, threeNotches, deadlineMs);
+
+      expect(subject.position).toStrictEqual(threeNotches);
+    });
+
+    it('does not read twice when it would end past the margin', async () => {
+      const subject = lateTick(5, constants.LEAD_END_MARGIN_MS * 4);
+
+      await subject.lead(CHAIN, threeNotches, deadlineMs);
+
+      expect(subject.clock.now()).toBeLessThanOrEqual(
+        deadlineMs + constants.LEAD_END_MARGIN_MS + constants.WHEEL_POLL_MS,
+      );
+    });
+
+    it('never ends later than the deadline plus the margin when it still had room to poll', async () => {
+      const subject = rig({ landingLagMs: 10_000 });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      expect(subject.clock.now()).toBeLessThanOrEqual(
+        deadlineMs + constants.LEAD_END_MARGIN_MS,
+      );
+    });
+  });
+
+  describe('the settle of a position the element cannot reach', () => {
+    // The last notch is more than the list can scroll, so the position is
+    // stable and short of the one the ticks lead to.
+    const reachablePx = GOAL[1] - 20;
+
+    it('stops once the position has been stable for the stable window, long before the settle bound', async () => {
+      const subject = rig({ maxScroll: reachablePx });
+
+      await subject.lead();
+
+      expect(subject.position).toStrictEqual([0, reachablePx]);
+      const afterTicks = subject.clock.now() - (subject.wheels.at(-1)?.at ?? 0);
+      expect(afterTicks).toBeLessThanOrEqual(
+        constants.WHEEL_STABLE_MS + constants.WHEEL_POLL_MS * 2,
+      );
+      expect(afterTicks).toBeLessThan(constants.WHEEL_SETTLE_MAX_MS);
+    });
+
+    it('still waits for a tick that lands later than one poll', async () => {
+      const lagMs = constants.WHEEL_POLL_MS * 3;
+      const subject = rig({ landingLagMs: lagMs });
+
+      await subject.lead();
+
+      expect(subject.position).toStrictEqual(GOAL);
+    });
+
+    it('does not stop early inside a recorded window, where the deadline is the bound', async () => {
+      const deadlineMs = 5000;
+      const subject = rig({ maxScroll: reachablePx });
+
+      await subject.lead(CHAIN, GOAL, deadlineMs);
+
+      const lastTickAt = subject.wheels.at(-1)?.at ?? 0;
+      expect(subject.clock.now() - lastTickAt).toBeGreaterThan(
+        constants.WHEEL_STABLE_MS + constants.WHEEL_POLL_MS * 2,
+      );
+    });
+
+    it('waits until the position has been stable for the whole window, not for one poll', async () => {
+      const lagMs = constants.WHEEL_STABLE_MS - constants.WHEEL_POLL_MS * 2;
+      const subject = rig({ landingLagMs: lagMs });
+
+      await subject.lead();
+
+      expect(subject.position).toStrictEqual(GOAL);
     });
   });
 

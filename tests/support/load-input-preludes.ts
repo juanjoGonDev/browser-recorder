@@ -83,7 +83,8 @@ type WheelConstant =
   | 'WHEEL_TICK_SLOW_MS'
   | 'WHEEL_BURST_PAUSE_MIN_MS'
   | 'WHEEL_BURST_PAUSE_MAX_MS'
-  | 'WHEEL_TICK_FLOOR_MS';
+  | 'WHEEL_TICK_FLOOR_MS'
+  | 'WHEEL_CALL_COST_MS';
 
 export interface PointerPathModule {
   readonly planPath: (spec: PathSpec, random: Random) => PathPlan | null;
@@ -167,6 +168,7 @@ export interface WheelPlanModule {
     plan: WheelPlan,
     windowMs: number | null,
   ) => WheelPlan | null;
+  readonly wheelSpanMs: (plan: WheelPlan) => number;
   readonly constants: Readonly<Record<WheelConstant, number>>;
 }
 
@@ -199,7 +201,7 @@ export function loadTypingRhythmPrelude(): TypingRhythmModule {
 export function loadWheelPlanPrelude(): WheelPlanModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}`,
-    `{ planWheel, fitWheel, constants: { WHEEL_NOTCH_PX, WHEEL_MAX_TICKS, WHEEL_BURST_TICKS_MIN, WHEEL_BURST_TICKS_MAX, WHEEL_TICK_FAST_MS, WHEEL_TICK_SLOW_MS, WHEEL_BURST_PAUSE_MIN_MS, WHEEL_BURST_PAUSE_MAX_MS, WHEEL_TICK_FLOOR_MS } }`,
+    `{ planWheel, fitWheel, wheelSpanMs, constants: { WHEEL_NOTCH_PX, WHEEL_MAX_TICKS, WHEEL_BURST_TICKS_MIN, WHEEL_BURST_TICKS_MAX, WHEEL_TICK_FAST_MS, WHEEL_TICK_SLOW_MS, WHEEL_BURST_PAUSE_MIN_MS, WHEEL_BURST_PAUSE_MAX_MS, WHEEL_TICK_FLOOR_MS, WHEEL_CALL_COST_MS } }`,
   ) as WheelPlanModule;
 }
 
@@ -496,9 +498,12 @@ export interface WheelModule {
   readonly createWheeling: (settings: WheelSettings) => Wheeling;
   readonly constants: Readonly<
     Record<
+      | 'LEAD_END_MARGIN_MS'
       | 'WHEEL_SETTLE_MAX_MS'
+      | 'WHEEL_STABLE_MS'
       | 'WHEEL_SETTLE_RESERVE_MS'
       | 'WHEEL_READBACK_MS'
+      | 'WHEEL_CALL_COST_MS'
       | 'WHEEL_READBACK_LOOKUP_MS'
       | 'WHEEL_POLL_MS'
       | 'WHEEL_STALL_BURSTS'
@@ -513,7 +518,7 @@ export interface WheelModule {
 export function loadWheelPrelude(): WheelModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}\n${wheelProbePrelude}\n${wheelPrelude}`,
-    '{ createWheeling, constants: { WHEEL_SETTLE_MAX_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, WHEEL_POINT_CANDIDATES, MOVE_FLOOR_MS } }',
+    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, WHEEL_POINT_CANDIDATES, MOVE_FLOOR_MS } }',
   ) as WheelModule;
 }
 

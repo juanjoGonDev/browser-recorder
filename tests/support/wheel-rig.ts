@@ -46,8 +46,10 @@ export interface RigOptions {
   /** The farthest the element can scroll on the vertical axis. */
   readonly maxScroll?: number;
   readonly readBackFailure?: Error;
-  readonly wheelCostMs?: number;
-  readonly landingLagMs?: number;
+  /** How long a wheel call takes, or how long the call with that index takes. */
+  readonly wheelCostMs?: number | ((index: number) => number);
+  /** How long after its call returned a tick lands, or the tick with that index. */
+  readonly landingLagMs?: number | ((index: number) => number);
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -104,12 +106,17 @@ export function rig(options: RigOptions = {}): WheelRig {
     mouse: {
       wheel: (dx, dy) => {
         wheels.push({ dx, dy, at: clock.now() });
-        if (options.wheelCostMs !== undefined) {
-          clock.sleep(options.wheelCostMs).catch(() => undefined);
+        const cost = options.wheelCostMs;
+        if (cost !== undefined) {
+          const costMs =
+            typeof cost === 'number' ? cost : cost(wheels.length - 1);
+          clock.sleep(costMs).catch(() => undefined);
         }
         if (options.isScrolling === false) return Promise.resolve();
-        if (options.landingLagMs === undefined) apply(dx, dy);
-        else pending.push({ dx, dy, at: clock.now() + options.landingLagMs });
+        const lag = options.landingLagMs;
+        const lagMs = typeof lag === 'function' ? lag(wheels.length - 1) : lag;
+        if (lagMs === undefined) apply(dx, dy);
+        else pending.push({ dx, dy, at: clock.now() + lagMs });
         return Promise.resolve();
       },
     },

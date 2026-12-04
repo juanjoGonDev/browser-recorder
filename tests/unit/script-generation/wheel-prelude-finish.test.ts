@@ -37,9 +37,7 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
       const tookMs = await measuredFinish(subject);
 
       expect(tookMs).toBeLessThanOrEqual(GONE_BUDGET_MS);
-      expect(subject.log.filter((entry) => entry === 'scrollTo')).toHaveLength(
-        1,
-      );
+      expect(subject.finishes).toHaveLength(1);
     });
 
     it('rethrows the failure of the replay instead of swallowing it', async () => {
@@ -69,6 +67,19 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
     it('counts the step as done and does not wait for the strict timeout', async () => {
       const subject = rig({ isElementGone: true });
       await subject.lead();
+
+      const tookMs = await measuredFinish(subject);
+
+      expect(tookMs).toBeLessThanOrEqual(GONE_BUDGET_MS);
+      expect(subject.log).not.toContain('scrollTo');
+    });
+
+    it('counts a recorded step as done too, once the ticks all landed', async () => {
+      const subject = rig({
+        isElementGone: true,
+        wheelCostMs: constants.WHEEL_CALL_COST_MS,
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
 
       const tookMs = await measuredFinish(subject);
 

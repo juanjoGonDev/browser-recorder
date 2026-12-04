@@ -6,7 +6,7 @@ import {
 } from '../../support/load-input-preludes.ts';
 import type { WheelPlan } from '../../support/load-input-preludes.ts';
 
-const { planWheel, fitWheel, constants } = loadWheelPlanPrelude();
+const { planWheel, fitWheel, wheelSpanMs, constants } = loadWheelPlanPrelude();
 
 const SEEDS = Array.from({ length: 100 }, (_, seed) => seed + 1);
 const DISTANCES = [1, 7, 99, 100, 101, 250, 950, 2999, 3200, 100_000];
@@ -129,15 +129,33 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
 
   describe('fitting a window', () => {
     const natural = plan(0, 1500);
+    const callsMs = natural.ticks.length * constants.WHEEL_CALL_COST_MS;
+
+    it('counts the call of each tick in the span of a plan', () => {
+      expect(wheelSpanMs(natural)).toBeCloseTo(natural.totalMs + callsMs, 6);
+    });
 
     it('keeps the natural plan without a window or with a long one', () => {
       expect(fitWheel(natural, null)).toStrictEqual(natural);
-      expect(fitWheel(natural, natural.totalMs + 1)).toStrictEqual(natural);
+      expect(fitWheel(natural, wheelSpanMs(natural) + 1)).toStrictEqual(
+        natural,
+      );
     });
 
-    it('compresses every gap in proportion to fit a shorter window', () => {
-      const fitted = fitWheel(natural, natural.totalMs / 2);
-      expect(fitted?.totalMs).toBeCloseTo(natural.totalMs / 2, 6);
+    it('compresses the gaps when the gaps and the calls together do not fit', () => {
+      const tight = natural.totalMs + callsMs - 1;
+
+      const fitted = fitWheel(natural, tight);
+
+      expect(fitted).not.toStrictEqual(natural);
+      expect(wheelSpanMs(fitted ?? natural)).toBeCloseTo(tight, 6);
+    });
+
+    it('compresses every gap in proportion to the room the calls leave', () => {
+      const room = natural.totalMs / 2;
+      const fitted = fitWheel(natural, room + callsMs);
+
+      expect(fitted?.totalMs).toBeCloseTo(room, 6);
       natural.ticks.forEach((tick, index) => {
         expect(fitted?.ticks[index]?.gapMs).toBeCloseTo(tick.gapMs / 2, 6);
         expect(fitted?.ticks[index]?.dy).toBe(tick.dy);
@@ -145,11 +163,13 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
       });
     });
 
-    it('gives nothing when a tick would get less than the floor', () => {
+    it('gives nothing when a tick would get less than the floor besides its call', () => {
       const count = natural.ticks.length;
-      const floor = constants.WHEEL_TICK_FLOOR_MS;
-      expect(fitWheel(natural, count * floor - 1)).toBeNull();
-      expect(fitWheel(natural, count * floor)).not.toBeNull();
+      const perTick =
+        constants.WHEEL_TICK_FLOOR_MS + constants.WHEEL_CALL_COST_MS;
+      expect(fitWheel(natural, count * perTick - 1)).toBeNull();
+      expect(fitWheel(natural, count * perTick)).not.toBeNull();
+      expect(fitWheel(natural, callsMs)).toBeNull();
       expect(fitWheel(natural, 0)).toBeNull();
     });
   });

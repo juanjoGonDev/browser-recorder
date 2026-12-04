@@ -14,11 +14,15 @@ const WHEEL_BURST_PAUSE_MAX_MS = 350;
 const WHEEL_MAX_TICKS = 30;
 const WHEEL_POLL_MS = 30;
 const WHEEL_SETTLE_MAX_MS = 400;
+const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
 const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
+// What one mouse.wheel call takes besides the gap before it: the median of 498
+// calls measured in headless Chromium (p90 54 ms).
+const WHEEL_CALL_COST_MS = 15;
 const WHEEL_STALL_BURSTS = 2;
 const WHEEL_TICK_JITTER = 0.15;
 const WHEEL_TICK_DRAWS = 2;
@@ -69,10 +73,18 @@ function planWheel(distance, random) {
   return { ticks, totalMs: ticks.reduce((sum, tick) => sum + tick.gapMs, 0) };
 }
 
-// A window that is too short shrinks every gap in proportion. One that leaves
-// a tick less than the floor gives nothing, and the scroll jumps at once.
+// How long a plan takes once the call of every tick is counted.
+function wheelSpanMs(plan) {
+  return plan.totalMs + plan.ticks.length * WHEEL_CALL_COST_MS;
+}
+
+// A window that is too short shrinks every gap in proportion, after the call
+// of every tick took its share. One that leaves a tick less than the floor
+// gives nothing, and the scroll jumps at once.
 function fitWheel(plan, windowMs) {
-  const factor = fitFactor(plan.totalMs, windowMs);
+  const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
+  const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
+  const factor = fitFactor(plan.totalMs, gapsWindowMs);
   if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
   if (factor === 1) return plan;
   const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));

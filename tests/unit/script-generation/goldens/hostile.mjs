@@ -936,11 +936,15 @@ const WHEEL_BURST_PAUSE_MAX_MS = 350;
 const WHEEL_MAX_TICKS = 30;
 const WHEEL_POLL_MS = 30;
 const WHEEL_SETTLE_MAX_MS = 400;
+const WHEEL_STABLE_MS = 150;
 const WHEEL_SETTLE_RESERVE_MS = 90;
 const WHEEL_READBACK_MS = 40;
 const WHEEL_READBACK_LOOKUP_MS = 50;
 const WHEEL_POINT_CANDIDATES = 4;
 const WHEEL_TICK_FLOOR_MS = 8;
+// What one mouse.wheel call takes besides the gap before it: the median of 498
+// calls measured in headless Chromium (p90 54 ms).
+const WHEEL_CALL_COST_MS = 15;
 const WHEEL_STALL_BURSTS = 2;
 const WHEEL_TICK_JITTER = 0.15;
 const WHEEL_TICK_DRAWS = 2;
@@ -991,10 +995,18 @@ function planWheel(distance, random) {
   return { ticks, totalMs: ticks.reduce((sum, tick) => sum + tick.gapMs, 0) };
 }
 
-// A window that is too short shrinks every gap in proportion. One that leaves
-// a tick less than the floor gives nothing, and the scroll jumps at once.
+// How long a plan takes once the call of every tick is counted.
+function wheelSpanMs(plan) {
+  return plan.totalMs + plan.ticks.length * WHEEL_CALL_COST_MS;
+}
+
+// A window that is too short shrinks every gap in proportion, after the call
+// of every tick took its share. One that leaves a tick less than the floor
+// gives nothing, and the scroll jumps at once.
 function fitWheel(plan, windowMs) {
-  const factor = fitFactor(plan.totalMs, windowMs);
+  const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
+  const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
+  const factor = fitFactor(plan.totalMs, gapsWindowMs);
   if ((plan.totalMs * factor) / plan.ticks.length < WHEEL_TICK_FLOOR_MS) return null;
   if (factor === 1) return plan;
   const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
@@ -1374,25 +1386,35 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // The latest moment a settle may poll: its own bound, and in a recorded
-  // window the deadline, with room for two reads when the ticks ran late.
+  // window the deadline. Ticks that ran late get room for two reads, but never
+  // more than the lead's end margin past the deadline, so a settle that starts
+  // after the deadline cannot push the step's marker.
   function settleLimit(deadline) {
     const limit = now() + WHEEL_SETTLE_MAX_MS;
     if (deadline === null) return limit;
-    return Math.min(limit, Math.max(deadline, now() + WHEEL_POLL_MS * 2));
+    const room = Math.min(now() + WHEEL_POLL_MS * 2, deadline + LEAD_END_MARGIN_MS);
+    return Math.min(limit, Math.max(deadline, room));
   }
 
   // mouse.wheel returns before Chromium applies the scroll, so the last tick may
   // still be on its way. Waits until the element is where the ticks sent take
-  // it; without that point, until the position stops changing. Answers where
-  // the element was last seen.
+  // it; without that point, until the position stops changing. Without a
+  // deadline, a position that stays put for the stable window short of the
+  // point cannot be reached (a clamped target), so the wait ends there instead
+  // of at its bound. In a recorded window the deadline is the bound: waiting
+  // for it costs nothing and gives a slow tick all the time there is. Answers
+  // where the element was last seen.
   async function settle(session, probe, { deadline, expected }) {
     const limit = settleLimit(deadline);
     let seen = await positionOf(session, probe);
+    let stableSince = now();
+    const isStable = () => deadline === null && expected !== null && now() - stableSince >= WHEEL_STABLE_MS;
     while (expected === null || !isSame(seen, expected)) {
-      if (now() >= limit) return seen;
+      if (now() >= limit || isStable()) return seen;
       await guard(sleep(WHEEL_POLL_MS));
       const next = await positionOf(session, probe);
       if (expected === null && isSame(next, seen)) return next;
+      if (!isSame(next, seen)) stableSince = now();
       seen = next;
     }
     return seen;
@@ -1410,11 +1432,11 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     // The ticks end a settle reserve before the deadline, so the last of them
     // has time to land inside the window.
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
-    const approachDeadline = ticksEnd === null ? null : ticksEnd - plan.totalMs;
+    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(plan);
     const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
     const fitted = landed === null ? null : fitWheel(plan, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
-    if (ticksEnd !== null) await waitUntil(ticksEnd - fitted.totalMs);
+    if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
     const expected = await sendTicks(page, session, probe, fitted, ticksEnd);
     settledAt = await settle(session, probe, { deadline, expected });
   }
