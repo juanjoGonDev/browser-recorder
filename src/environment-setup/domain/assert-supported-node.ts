@@ -1,27 +1,42 @@
-import { MINIMUM_NODE } from './minimum-node-version.ts';
+import { MINIMUM_NODE, MINIMUM_NODE_24 } from './minimum-node-version.ts';
 
 const VERSION = /^v?(\d+)\.(\d+)\.(\d+)/;
+const NODE_22 = 22;
+const NODE_24 = 24;
 
 function parse(version: string): readonly number[] | null {
   const match = VERSION.exec(version);
   return match === null ? null : match.slice(1).map(Number);
 }
 
-function isAtLeastMinimum(parts: readonly number[]): boolean {
-  const required = parse(MINIMUM_NODE) ?? [];
-  for (const [position, minimum] of required.entries()) {
+function isAtLeast(parts: readonly number[], minimum: string): boolean {
+  const required = parse(minimum) ?? [];
+  for (const [position, floor] of required.entries()) {
     const actual = parts[position] ?? 0;
-    if (actual !== minimum) return actual > minimum;
+    if (actual !== floor) return actual > floor;
   }
   return true;
 }
 
-/** Throws a message naming the minimum version when Node is too old. */
+/**
+ * The CA list API reached 22.x as a backport and 24.x at 24.5.0; the 23.x line
+ * never got it, so a plain "newer than" comparison would let those through.
+ */
+function isSupported(parts: readonly number[]): boolean {
+  const [major = 0] = parts;
+  if (major === NODE_22) return isAtLeast(parts, MINIMUM_NODE);
+  if (major === NODE_24) return isAtLeast(parts, MINIMUM_NODE_24);
+  return major > NODE_24;
+}
+
+/** Throws a message naming both supported floors when Node is unsupported. */
 export function assertSupportedNode(version: string): void {
   const parts = parse(version);
-  if (parts === null || !isAtLeastMinimum(parts)) {
+  if (parts === null || !isSupported(parts)) {
     throw new Error(
-      `browser-recorder needs Node.js ${MINIMUM_NODE} or newer; found ${version.replace(/^v/, '')}.`,
+      `browser-recorder needs Node.js ${MINIMUM_NODE} or newer; found ${version.replace(/^v/, '')}. ` +
+        `Supported: ${MINIMUM_NODE} or newer on 22.x, ${MINIMUM_NODE_24} or newer on 24.x and later ` +
+        '(23.x and 24.0 to 24.4 lack the CA list API).',
     );
   }
 }

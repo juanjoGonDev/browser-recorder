@@ -15,7 +15,7 @@ keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
-- Node.js 22.19 or newer.
+- Node.js 22.19 or newer (the 22.x line, or 24.5 and newer; 23.x and 24.0 to 24.4 lack the CA list API and are refused).
 - [pnpm](https://pnpm.io) 10.16 or newer when running from a source checkout.
 - An interactive terminal for the UI (it refuses to start through a pipe). The
   `replay` command line below works without one.
