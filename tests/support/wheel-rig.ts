@@ -60,6 +60,11 @@ export interface RigOptions {
    * page. By default, until the page removed it at its position.
    */
   readonly isTargetConnected?: boolean;
+  /**
+   * The ticks still on their way land, and the page removes the element, in
+   * the gap right before the probe is asked whether a tick can move it on.
+   */
+  readonly isRemovedAtQuestion?: boolean;
   /** What the probe reports as the farthest the element scrolls, per axis. */
   readonly maxReach?: [number, number];
   /** Where each axis starts, when it runs from minus its extent to zero. */
@@ -218,7 +223,8 @@ export function rig(options: RigOptions = {}): WheelRig {
   // The page removes the element once it is at the goal, and an element at
   // the end of its extent cannot move on.
   const canMoveOn = (): boolean => {
-    land();
+    land(options.isRemovedAtQuestion === true);
+    if (options.isRemovedAtQuestion === true) return false;
     const isAtAim = position[0] === aim[0] && position[1] === aim[1];
     const hasRoom = position[1] < (options.maxScroll ?? Infinity);
     const isConnected =
