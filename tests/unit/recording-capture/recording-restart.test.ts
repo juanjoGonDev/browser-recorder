@@ -1,0 +1,346 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
+import {
+  DEBOUNCE_MS,
+  START_MS,
+  begin,
+} from '../../support/recording-run-rig.ts';
+import type { Harness } from '../../support/recording-run-rig.ts';
+import { clickPayload, domSignal } from '../../support/session-signals.ts';
+
+const SECURE = 'https://secure.test';
+const LOCKED = new Error('The profile is locked');
+
+function click(harness: Harness, atMs: number): void {
+  harness.browser.emit(domSignal(atMs, clickPayload()));
+}
+
+function lastSave(harness: Harness) {
+  const save = harness.saves.at(-1);
+  if (save === undefined) throw new Error('Nothing was saved');
+  return save;
+}
+
+async function withFiveEvents(startUrl: string | null = 'https://a.test/') {
+  const harness = await begin(startUrl);
+  for (let index = 1; index <= 5; index += 1) click(harness, START_MS + index);
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+  return harness;
+}
+
+describe('src/recording-capture/application/recording-session.ts (restart)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('a successful restart', () => {
+    it('keeps the identity and hands the new target to the same launch', async () => {
+      const harness = await withFiveEvents();
+      const first = harness.launches[0];
+      await harness.live.restart();
+      expect(harness.launches).toHaveLength(2);
+      expect(harness.launches[1]).toEqual({
+        ...first,
+        target: harness.renewer.targets[0],
+      });
+      const recording = await harness.live.stop();
+      expect(recording).toMatchObject({
+        name: 'Checkout flow',
+        slug: 'checkout-flow',
+        startUrl: 'https://a.test/',
+        browser: BRAVE_CHOICE,
+        createdAt: '2026-03-04T05:06:07.000Z',
+      });
+    });
+
+    it('runs the effects in order: close, empty draft, renew, launch', async () => {
+      const harness = await withFiveEvents();
+      const log: string[] = [];
+      const renew = harness.renewer.renew.bind(harness.renewer);
+      vi.spyOn(harness.renewer, 'renew').mockImplementation(() => {
+        log.push(
+          `renew closed=${String(harness.browser.close.mock.calls.length)} emptyDraft=${String(lastSave(harness).events.length === 0)}`,
+        );
+        return renew();
+      });
+      const launch = harness.fake.launcher.launch.bind(harness.fake.launcher);
+      vi.spyOn(harness.fake.launcher, 'launch').mockImplementation(
+        (options) => {
+          log.push('launch');
+          return launch(options);
+        },
+      );
+      await harness.live.restart();
+      expect(log).toEqual(['renew closed=1 emptyDraft=true', 'launch']);
+    });
+
+    it('writes an empty draft before any new event', async () => {
+      const harness = await withFiveEvents();
+      await harness.live.restart();
+      expect(lastSave(harness)).toMatchObject({
+        status: 'recording',
+        events: [],
+        durationMs: 0,
+      });
+      expect('certificateRequests' in lastSave(harness)).toBe(false);
+    });
+
+    it('resets the events, the pending dialog and the certificate requests', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.emit({ kind: 'certificate-requested', origin: SECURE });
+      harness.browser.emit({
+        kind: 'dialog-opened',
+        receivedAt: START_MS + 9,
+        pageId: 'page1',
+        dialogType: 'alert',
+        message: 'Hi',
+        defaultValue: '',
+      });
+      await harness.live.restart();
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        pendingDialog: null,
+        isPaused: false,
+        hasCrashedPage: false,
+      });
+      expect('certificateRequests' in lastSave(harness)).toBe(false);
+    });
+
+    it('collects and saves the same certificate origin again', async () => {
+      const harness = await begin();
+      harness.browser.emit({ kind: 'certificate-requested', origin: SECURE });
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      await harness.live.restart();
+      const second = harness.fake.browsers.at(1);
+      second?.emit({ kind: 'certificate-requested', origin: SECURE });
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(lastSave(harness).certificateRequests).toEqual([SECURE]);
+    });
+
+    it('restarts the clock when the new browser is launched', async () => {
+      const harness = await withFiveEvents();
+      harness.clock.advance(20_000);
+      await harness.live.restart();
+      harness.clock.advance(2000);
+      harness.fake.browsers[1]?.emit(
+        domSignal(harness.clock.now(), clickPayload()),
+      );
+      expect(harness.updates.at(-1)?.events).toMatchObject([
+        { kind: 'click', offsetMs: 2000 },
+      ]);
+      const recording = await harness.live.stop();
+      expect(recording.durationMs).toBe(2000);
+    });
+
+    it('ends unpaused when restarted while paused', async () => {
+      const harness = await withFiveEvents();
+      harness.live.pause();
+      await harness.live.restart();
+      expect(harness.updates.at(-1)?.isPaused).toBe(false);
+      harness.fake.browsers[1]?.emit(
+        domSignal(harness.clock.now(), clickPayload()),
+      );
+      expect(harness.updates.at(-1)?.events).toHaveLength(1);
+    });
+
+    it('opens a blank page again when there is no start URL', async () => {
+      const harness = await withFiveEvents(null);
+      await harness.live.restart();
+      expect(harness.launches[1]?.startUrl).toBeNull();
+    });
+
+    it('hands the same certificate to the new browser', async () => {
+      const handoff = {
+        label: 'Work',
+        pfxBase64: 'UEZY',
+        passphrase: 'pw',
+        origins: [SECURE],
+        extraCaCertificates: [],
+      };
+      const harness = await begin('https://a.test/', undefined, handoff);
+      await harness.live.restart();
+      expect(harness.launches[1]?.clientCertificate).toBe(handoff);
+      expect(harness.renewer.renewCount()).toBe(1);
+    });
+
+    it('clears the crash notice', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.emit({ kind: 'page-crashed', pageId: 'page1' });
+      await harness.live.restart();
+      expect(harness.updates.at(-1)?.hasCrashedPage).toBe(false);
+    });
+
+    it('ignores everything the old browser says afterwards', async () => {
+      const harness = await withFiveEvents();
+      await harness.live.restart();
+      click(harness, harness.clock.now());
+      harness.browser.emit({
+        kind: 'browser-closed',
+        receivedAt: harness.clock.now(),
+        pageId: 'page1',
+      });
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        isClosed: false,
+      });
+    });
+
+    it('records on the new browser and ends when it closes', async () => {
+      const harness = await withFiveEvents();
+      await harness.live.restart();
+      const second = harness.fake.browsers.at(1);
+      second?.emit({
+        kind: 'browser-closed',
+        receivedAt: harness.clock.now(),
+        pageId: 'page1',
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.updates.at(-1)?.isClosed).toBe(true);
+      expect(lastSave(harness).status).toBe('complete');
+    });
+  });
+
+  describe('concurrency', () => {
+    it('does nothing after the recording ended', async () => {
+      const harness = await begin();
+      await harness.live.stop();
+      await harness.live.restart();
+      expect(harness.launches).toHaveLength(1);
+      expect(harness.renewer.renewCount()).toBe(0);
+    });
+
+    it('reuses a restart that is already running', async () => {
+      const harness = await begin();
+      await Promise.all([harness.live.restart(), harness.live.restart()]);
+      expect(harness.renewer.renewCount()).toBe(1);
+      expect(harness.launches).toHaveLength(2);
+    });
+
+    it('lets stop wait for a restart and then closes the new browser', async () => {
+      const harness = await begin();
+      const restarting = harness.live.restart();
+      const recording = await harness.live.stop();
+      await restarting;
+      expect(recording.status).toBe('complete');
+      expect(harness.fake.browsers[1]?.close).toHaveBeenCalledTimes(1);
+      expect(harness.browser.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets discard wait for a restart and then closes the new browser', async () => {
+      const harness = await begin();
+      const restarting = harness.live.restart();
+      await harness.live.discard();
+      await restarting;
+      expect(harness.fake.browsers[1]?.close).toHaveBeenCalledTimes(1);
+      expect(harness.updates.at(-1)?.isClosed).toBe(true);
+    });
+
+    it('does not pause or resume while restarting', async () => {
+      const harness = await begin();
+      const restarting = harness.live.restart();
+      harness.live.pause();
+      await restarting;
+      expect(harness.updates.some((update) => update.isPaused)).toBe(false);
+    });
+  });
+
+  describe('a failed restart', () => {
+    it('rejects, closes the old browser and leaves an empty draft', async () => {
+      const harness = await withFiveEvents();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      expect(harness.browser.close).toHaveBeenCalledTimes(1);
+      expect(lastSave(harness).events).toEqual([]);
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        isPaused: false,
+        hasCrashedPage: false,
+        isClosed: false,
+      });
+    });
+
+    it('makes no automatic retry', async () => {
+      const harness = await begin();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(harness.launches).toHaveLength(2);
+    });
+
+    it('also fails when the renewer cannot plan a new launch', async () => {
+      const harness = await begin();
+      harness.renewer.failNextRenew(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      expect(harness.launches).toHaveLength(1);
+    });
+
+    it('clears the failure and records again when a retry succeeds', async () => {
+      const harness = await begin();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      await harness.live.restart();
+      harness.fake.browsers[1]?.emit(
+        domSignal(harness.clock.now(), clickPayload()),
+      );
+      expect(harness.updates.at(-1)?.events).toHaveLength(1);
+    });
+
+    it('makes exactly one attempt per call when a retry fails again', async () => {
+      const harness = await begin();
+      const second = new Error('Browser not found');
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      harness.fake.failNextLaunch(second);
+      await expect(harness.live.restart()).rejects.toBe(second);
+      expect(harness.launches).toHaveLength(3);
+    });
+
+    it('attempts the sixth restart after five failures like the first', async () => {
+      const harness = await begin();
+      for (let failure = 0; failure < 5; failure += 1) {
+        harness.fake.failNextLaunch(LOCKED);
+        await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      }
+      await harness.live.restart();
+      expect(harness.launches).toHaveLength(7);
+      expect(harness.fake.browsers).toHaveLength(2);
+    });
+
+    it('does not pause while there is no browser', async () => {
+      const harness = await begin();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      const count = harness.updates.length;
+      harness.live.pause();
+      expect(harness.updates).toHaveLength(count);
+    });
+
+    it('lets discard end the run without relaunching', async () => {
+      const harness = await begin();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      await harness.live.discard();
+      expect(harness.updates.at(-1)?.isClosed).toBe(true);
+      expect(harness.launches).toHaveLength(2);
+    });
+
+    it('lets stop save the empty snapshot and end', async () => {
+      const harness = await withFiveEvents();
+      harness.fake.failNextLaunch(LOCKED);
+      await expect(harness.live.restart()).rejects.toBe(LOCKED);
+      harness.clock.advance(30_000);
+      const recording = await harness.live.stop();
+      expect(recording).toMatchObject({
+        status: 'complete',
+        events: [],
+        durationMs: 0,
+      });
+      expect(lastSave(harness).status).toBe('complete');
+    });
+  });
+});
