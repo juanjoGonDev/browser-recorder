@@ -2554,7 +2554,7 @@ try {
   await input9.perform();
   await rt.at(3500, { page: page2 }); rt.mark(10);
   await page2.close();
-  await rt.at(4000); rt.mark(11);
+  await rt.at(4000, { isPassive: true }); rt.mark(11);
   const page3 = await context.newPage();
   const input12 = rt.scroll(page3, [page3.locator("nav > .menu").nth(2)], [3, 9]);
   await rt.at(4500, { isPassive: true, input: input12 }); rt.mark(12);

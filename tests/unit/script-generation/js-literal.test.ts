@@ -2,6 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import {
+  jsBoolean,
   jsNumber,
   jsString,
   jsStringArray,
@@ -65,6 +66,20 @@ describe('src/script-generation/domain/js-literal.ts', () => {
     'rejects the non-finite number %s',
     (value) => {
       expect(() => jsNumber(value)).toThrow(/finite/);
+    },
+  );
+
+  it.each([
+    [true, 'true'],
+    [false, 'false'],
+  ])('prints the boolean %j as %s', (isOn, text) => {
+    expect(jsBoolean(isOn, 'flag')).toBe(text);
+  });
+
+  it.each(['true', 1, null, undefined])(
+    'refuses %j as a boolean and names the field',
+    (value) => {
+      expect(() => jsBoolean(value as never, 'flag')).toThrow(/flag/u);
     },
   );
 });

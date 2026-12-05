@@ -238,4 +238,27 @@ describe('src/script-generation/domain/render-input.ts', () => {
       expect(() => plan(event)).toThrow(/page/iu);
     },
   );
+
+  it.each(['true), process.exit(7), (true', 1, null, 'false'])(
+    'refuses a checked value that is not a boolean: %j',
+    (checked) => {
+      const event = at({
+        kind: 'check',
+        target: SAVE,
+        checked: checked as never,
+      });
+
+      expect(() => plan(event)).toThrow(/checked/iu);
+    },
+  );
+
+  it('still renders both booleans of a check', () => {
+    const on = plan(at({ kind: 'check', target: SAVE, checked: true }));
+    const off = plan(at({ kind: 'check', target: SAVE, checked: false }));
+
+    expect([on[0], off[0]]).toStrictEqual([
+      `const input0 = rt.check(${SAVE_EXPR}, true);`,
+      `const input0 = rt.check(${SAVE_EXPR}, false);`,
+    ]);
+  });
 });

@@ -265,6 +265,17 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
       expect(text).toContain('Timed out');
     });
 
+    it('keeps a hop that page already made when a tab the person opened comes next', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(100, { isPassive: true });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
     it('arms only the page of an input step, when its action runs', async () => {
       const text = await outcome(`
         const first = fakePage('${SITE}');

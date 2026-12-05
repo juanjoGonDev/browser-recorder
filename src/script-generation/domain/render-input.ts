@@ -5,7 +5,7 @@ import type {
   RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
 import { isFieldFocused, nextOffsetMs } from './input-context.ts';
-import { jsNumber, jsString, jsStringArray } from './js-literal.ts';
+import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
 import {
   assertPageVariable,
   renderTarget,
@@ -113,7 +113,7 @@ const PLAN_RENDERERS: {
   check: (event, context) =>
     declare(
       context,
-      `rt.check(${on(context, event.target)}, ${String(event.checked)})`,
+      `rt.check(${on(context, event.target)}, ${jsBoolean(event.checked, 'checked')})`,
     ),
   fill: renderFill,
   'select-option': (event, context) =>

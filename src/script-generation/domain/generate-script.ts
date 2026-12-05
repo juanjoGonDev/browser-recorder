@@ -83,6 +83,14 @@ function armsItsPage(event: RecordingEvent): boolean {
   return true;
 }
 
+// A tab the person opens acts on no page that exists yet, so its step arms no
+// navigation log either: it is passive for arming, though it keeps its pause.
+function armsNothing(event: RecordingEvent): boolean {
+  return (
+    isPassive(event) || (event.kind === 'page-opened' && !isFollowUp(event))
+  );
+}
+
 function renderWait(
   event: RecordingEvent,
   plan: readonly string[],
@@ -90,7 +98,7 @@ function renderWait(
 ): string {
   const options = [
     ...(isFollowUp(event) ? ['isFollowUp: true'] : []),
-    ...(isPassive(event) ? ['isPassive: true'] : []),
+    ...(armsNothing(event) ? ['isPassive: true'] : []),
     ...(plan.length > 0 ? [`input: ${inputName(index)}`] : []),
     ...(armsItsPage(event) ? [`page: ${event.pageId}`] : []),
   ];
