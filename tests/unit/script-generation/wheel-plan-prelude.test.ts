@@ -163,12 +163,40 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
       });
     });
 
-    it('gives nothing when a gap would get less than the floor, counting the gaps and not the ticks', () => {
-      const gaps = natural.ticks.length - 1;
-      const room = constants.WHEEL_TICK_FLOOR_MS * gaps;
-      expect(fitWheel(natural, callsMs + room - 1)).toBeNull();
-      expect(fitWheel(natural, callsMs + room)).not.toBeNull();
-      expect(fitWheel(natural, callsMs)).toBeNull();
+    it('keeps the first ticks that fit at the floor when the whole plan does not, ending on a burst', () => {
+      const count = natural.ticks.length;
+      const room = constants.WHEEL_TICK_FLOOR_MS * (count - 1);
+
+      const fitted = fitWheel(natural, callsMs + room - 1);
+
+      expect(fitted?.ticks.map((tick) => tick.dy)).toStrictEqual(
+        natural.ticks.slice(0, count - 1).map((tick) => tick.dy),
+      );
+      expect(fitted?.ticks.at(-1)?.isBurstEnd).toBe(true);
+      expect(wheelSpanMs(fitted ?? natural)).toBeLessThanOrEqual(
+        callsMs + room - 1,
+      );
+      expect(fitWheel(natural, callsMs + room)?.ticks).toHaveLength(count);
+    });
+
+    it('keeps as many first ticks as their calls and floor gaps leave room for', () => {
+      const call = constants.WHEEL_CALL_COST_MS;
+      const floor = constants.WHEEL_TICK_FLOOR_MS;
+
+      const three = fitWheel(natural, 3 * call + 2 * floor);
+      const one = fitWheel(natural, call);
+
+      expect(three?.ticks.map((tick) => tick.dy)).toStrictEqual(
+        natural.ticks.slice(0, 3).map((tick) => tick.dy),
+      );
+      expect((three?.totalMs ?? 0) / 2).toBeGreaterThanOrEqual(floor);
+      expect(one?.ticks.map((tick) => tick.dy)).toStrictEqual([
+        natural.ticks[0]?.dy,
+      ]);
+    });
+
+    it('gives nothing only when the call of a single tick does not fit', () => {
+      expect(fitWheel(natural, constants.WHEEL_CALL_COST_MS - 1)).toBeNull();
       expect(fitWheel(natural, 0)).toBeNull();
     });
   });
@@ -196,10 +224,10 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
     });
 
     it('still gives a single tick a window shorter than its call', () => {
-      expect(fitWheel(plan(0, 80), 1)).not.toBeNull();
+      expect(fitWheel(plan(0, 80), 1)).toStrictEqual(plan(0, 80));
     });
 
-    it('compresses two ticks only down to the floor of their one gap', () => {
+    it('compresses two ticks only down to the floor of their one gap, then keeps the first', () => {
       const two = plan(0, 180);
       const gap = two.ticks[1]?.gapMs ?? 0;
       const callsOfTwo = 2 * constants.WHEEL_CALL_COST_MS;
@@ -211,8 +239,10 @@ describe('src/script-generation/domain/wheel-plan-prelude.ts', () => {
       );
 
       expect(gap).toBeGreaterThan(0);
-      expect(tight).not.toBeNull();
-      expect(tooTight).toBeNull();
+      expect(tight?.ticks).toHaveLength(2);
+      expect(tooTight?.ticks.map((tick) => tick.dy)).toStrictEqual([
+        two.ticks[0]?.dy,
+      ]);
     });
   });
 });

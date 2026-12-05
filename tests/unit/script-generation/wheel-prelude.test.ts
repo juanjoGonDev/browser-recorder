@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadWheelPlanPrelude } from '../../support/load-input-preludes.ts';
 import type { WheelRig } from '../../support/wheel-rig.ts';
 import {
   APPROACH_ASIDE_MS,
@@ -16,6 +17,8 @@ import {
   rig,
   sum,
 } from '../../support/wheel-rig.ts';
+
+const { WHEEL_NOTCH_PX } = loadWheelPlanPrelude().constants;
 
 describe('src/script-generation/domain/wheel-prelude.ts', () => {
   describe('lead on an element', () => {
@@ -166,17 +169,33 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       },
     );
 
-    it('does not move the pointer when the window leaves no room for the ticks', async () => {
+    // The shortest window that still holds one tick: the read of the visible
+    // area, a jump with the frame its move waits, and the call of the tick.
+    const oneTickWindowMs =
+      constants.WHEEL_SETTLE_RESERVE_MS +
+      VISIBLE_READ_MS +
+      constants.WHEEL_CALL_COST_MS +
+      constants.WHEEL_APPROACH_LATE_MS +
+      constants.WHEEL_CALL_COST_MS;
+
+    it('does not move the pointer when the window leaves no room for the call of one tick', async () => {
       const subject = rig();
 
-      await subject.lead(
-        CHAIN,
-        GOAL,
-        constants.MOVE_FLOOR_MS + constants.WHEEL_SETTLE_RESERVE_MS + 10,
-      );
+      await subject.lead(CHAIN, GOAL, oneTickWindowMs - 1);
 
       expect(subject.wheels).toStrictEqual([]);
       expect(subject.glides).toStrictEqual([]);
+    });
+
+    it('jumps and sends the first tick when the window holds its call and nothing more', async () => {
+      const subject = rig();
+
+      await subject.lead(CHAIN, GOAL, oneTickWindowMs);
+
+      expect({
+        jumps: subject.jumps.length,
+        ticks: subject.wheels.map((wheel) => wheel.dy),
+      }).toStrictEqual({ jumps: 1, ticks: [WHEEL_NOTCH_PX] });
     });
 
     it('sends nothing when the box of the element cannot be measured', async () => {
@@ -512,7 +531,7 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(sentOf(subject)).toBe(GOAL[1]);
     });
 
-    it('starts no approach and sends no tick when the read leaves not even the ticks at their floor, and the exact scrollTo ends the step', async () => {
+    it('jumps and sends only the first ticks when the read leaves not even every tick at its floor, and the exact scrollTo ends the step', async () => {
       const subject = rig({ glideCostMs: slowReadMs * 5 });
       const tightMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
@@ -523,8 +542,13 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       await subject.lead(CHAIN, GOAL, tightMs);
       await subject.wheeling.finish(subject.page, CHAIN, GOAL);
 
-      expect(subject.glides).toStrictEqual([]);
-      expect(subject.wheels).toStrictEqual([]);
+      const ticksEnd = tightMs - constants.WHEEL_SETTLE_RESERVE_MS;
+      expect(subject.jumps).toHaveLength(1);
+      expect(subject.wheels.length).toBeGreaterThan(0);
+      expect(sentOf(subject)).toBeLessThan(GOAL[1]);
+      expect(
+        subject.wheels.filter((wheel) => wheel.at > ticksEnd),
+      ).toStrictEqual([]);
       expect(subject.settled()).toStrictEqual(GOAL);
     });
 

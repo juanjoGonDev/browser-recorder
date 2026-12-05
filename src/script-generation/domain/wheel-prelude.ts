@@ -152,12 +152,15 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     return { here, plan, around, visible, callMs };
   }
 
-  // The ticks fitted to a window with the approach set aside: the floor of a
-  // motion, its planning and its late end, which is a frame plus the cost of the
-  // move call that ends it, measured on this runner. Null without a window.
+  // Every tick fitted to a window with the approach set aside: the floor of a
+  // motion, its planning and its late end, which is a frame plus the cost of
+  // the move call that ends it, measured on this runner. Null when only some of
+  // the ticks fit: a path is only worth its time with all of them. Without a
+  // window, the natural plan.
   function fitWithApproach(plan, { roomMs, callMs }) {
     if (roomMs === null) return fitWheel(plan, null);
-    return fitWheel(plan, roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_PLAN_MS - WHEEL_APPROACH_LATE_MS - callMs);
+    const fitted = fitWheel(plan, roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_PLAN_MS - WHEEL_APPROACH_LATE_MS - callMs);
+    return fitted !== null && fitted.ticks.length === plan.ticks.length ? fitted : null;
   }
 
   // The pointer goes to the spot, and the ticks are fitted to what is left. They
@@ -165,18 +168,22 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // end kept aside; the approach then gets what the fitted ticks leave, less its
   // late end, so a window that holds both never moves the pointer for nothing.
   // A window that holds the ticks but not that floor still wheels: the pointer
-  // jumps to the spot with one move, kept aside at the cost of a call. The
-  // approach may also jump when it finds its window short at its own clock read,
-  // so no margin of a few milliseconds decides whether a tick is sent. It is
-  // handed the visible area read before the fit, and the fit is done again if
-  // it still ran over. Once the pointer is over the spot, what is left only
-  // decides how tight the ticks are, never whether they go: a move that ended a
-  // frame later than its share keeps the fit it had, and sendTicks drops the
-  // ticks that would start past the end of the window. Null when nothing fits.
+  // jumps to the spot with one move, kept aside at the cost of a call and the
+  // frame the move waits. A window too short for every tick even then sends
+  // the first ticks that fit after the jump, and the exact scrollTo does the
+  // rest; only a window without room for the call of one tick moves nothing.
+  // The approach may also jump when it finds its window short at its own clock
+  // read, so no margin of a few milliseconds decides whether a tick is sent.
+  // It is handed the visible area read before the fit, and the fit is done
+  // again if it still ran over. Once the pointer is over the spot, what is left
+  // only decides how tight and how many the ticks are, never whether they go:
+  // a move that ended later than its share keeps the fit it had when not even
+  // one tick fits any more, and sendTicks drops the ticks that would start past
+  // the end of the window. Null when nothing fits.
   async function approach(page, { around, plan, ticksEnd, random, visible, callMs }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
     const roomed = fitWithApproach(plan, { roomMs, callMs });
-    const jumpMs = Math.max(callMs, WHEEL_CALL_COST_MS);
+    const jumpMs = Math.max(callMs, WHEEL_CALL_COST_MS) + WHEEL_APPROACH_LATE_MS;
     const first = roomed ?? fitWheel(plan, roomMs - jumpMs);
     if (first === null) return null;
     const lateMs = WHEEL_APPROACH_LATE_MS + callMs;
