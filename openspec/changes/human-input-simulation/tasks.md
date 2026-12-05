@@ -140,3 +140,22 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 11.14 B16 (fbe6261). The shared wait and rethrow live in the budget prelude; the dead locator guard is gone. Rejected in part: `stateOf` stays, the tests need it to observe the kept point.
 - [x] 11.15 B15 (8a39e70). Option objects for every function with more than three parameters, named constants in the path geometry, and `prelude-limits.test.ts`; exceptions in decision 17. Goldens regenerated.
 - [x] 11.16 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+
+## Phase 12: remediation round 5 (branch `fix/human-input-r5`, one commit per group)
+
+- [x] 12.1 C6 (1d75b80). RED `human-input-plain-drag.test.ts`: the marker after a plain drag onto a removed drop zone was +743 ms late. GREEN: `rest` measures with `AFTER_ACTION_LOOKUP_MS` (50 ms). Design decision 22.
+- [x] 12.2 C7. The Phase 11 table of apply-progress is reconstructed (honestly, see the note there) and Phase 12 is added.
+- [x] 12.3 W16 (0e9acd8). RED: 10 of 30 clicks after a scroll over +100 ms (up to +104). GREEN: `makePlan` races every recorded lead against its offset and `perform` waits for the rest. Decision 19.
+- [x] 12.4 B2-1 (412e6f5). RED: 0 of 8 compressed wheels sent a tick (the unit rig charged no protocol cost). GREEN: `WHEEL_APPROACH_READ_MS` is set aside and the rig charges `glideCostMs`.
+- [x] 12.5 B2-2 (8a2a237). RED: the generated script had no `isPassive` for a user-opened tab. GREEN: such a step arms nothing.
+- [x] 12.6 B2-4 and S9 and S10 (4fb4456). RED: 0 wheels in a right-to-left scroller. GREEN: the probe reports `min`, the goal clamp is signed, the plan starts from the position read at the start of the lead and `hasTicked` is set before `mouse.wheel`.
+- [x] 12.7 B2-5 (8a2a237). RED: 4 failures. GREEN: `jsBoolean` refuses a non-boolean `checked`.
+- [x] 12.8 B2-6 and S6 (8447520). RED: complexity 13 in `wheelOn`, 13 in `at`, 17 in `parseHandoff`. GREEN: the functions are split; `prelude-limits.test.ts` checks complexity, depth and callbacks on a plain and a certificate script, with an exact exemption list.
+- [x] 12.9 B2-7 and S1 (docs). The spec privacy sentence is scoped; SECURITY.md listener wording.
+- [x] 12.10 S2 and S3 (b5689e5, 0784ec4). RED: 5 failures. GREEN: DEBUG variables are blanked for every replay in any letter case.
+- [x] 12.11 S4 and S7 (e7f8541). RED: Shift+Enter pressed in a single-line input. GREEN: it is pressed only in fields with lines. S7: the arm-before-clear order is pinned and the design agrees.
+- [x] 12.12 S5. Guard test only; it passed already.
+- [x] 12.13 S8 and S11 (94bc4cc). S11: deterministic delay and settle-window checks (0 of 6 failures under 14 busy loops).
+- [x] 12.14 Flaky `human-input-wheel-typing.test.ts` (6938d07). The Shift+Enter test logged the menu `mouseenter` as `enter` (filtered now); the wheel test polls the settled list. Failure rate with a parallel `pnpm test`: 1 of 20 before, 0 of 20 after. The wheel flake was not reproduced (0 of 20 and 0 of 20 under 14 busy loops), so that change is defensive.
+- [x] 12.15 Docs: decisions 2, 11, 13, 17, 19, 22 and the constants of design.md; spec; README.md; SECURITY.md.
+- [x] 12.16 Gate: `pnpm quality`, `pnpm test:coverage`, `pnpm build`.

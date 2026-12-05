@@ -221,6 +221,25 @@ The unit rig of `wheel-prelude.test.ts` moved to `tests/support/wheel-rig.ts` (t
 - `pnpm test:coverage`: exit 0, 98.15% statements, 94.83% branches, 98.37% functions, 98.99% lines.
 - `pnpm build`: exit 0.
 
+## Phase 11: remediation round 4 (reconstructed in round 5, C7)
+
+Honest note: this table was missing after round 4. It is rebuilt from the git history. Test and code of each group share a commit, so a separate RED observation was not captured, except for 11.1 (marker 22 of 30 late) and 11.7 (typed value in the call log).
+
+### TDD Cycle Evidence (Phase 11)
+
+| Task | Test file | Layer | RED | GREEN | Refactor |
+|---|---|---|---|---|---|
+| 11.1 | `wheel-prelude-deadline.test.ts`, `generated-script-busy-wheel.test.ts` | Unit + Integration | lead 150 ms past the deadline; 22 of 30 markers late | at most +4 ms | none |
+| 11.7 | `human-input-strictness.test.ts`, `failure-prelude.test.ts` | Integration + Unit | value printed through the call log | first line only | none |
+| 11.8 | `typing-prelude.test.ts`, `human-input-wheel-typing.test.ts` | Unit + Integration | not captured separately | Shift+Enter | none |
+| 11.9 | `wheel-prelude.test.ts`, `wheel-plan-prelude.test.ts`, `wheel-probe.test.ts` | Unit | not captured separately | pass | none |
+| 11.10 | typing tests | Unit | not captured separately | pass | none |
+| 11.11 | `generate-script.test.ts`, `settle-prelude.test.ts`, `render-step.test.ts` | Unit | not captured separately | pass | none |
+| 11.12 | `pointer-path-prelude.test.ts`, `input-prelude.test.ts`, `pointer-prelude.test.ts` | Unit | not captured separately | pass | none |
+| 11.13 | `render-input.test.ts`, `wheel-prelude.test.ts` | Unit | not captured separately | pass | none |
+| 11.14 | none (dead code removed) | n/a | n/a | n/a | shared wait extracted |
+| 11.15 | `prelude-limits.test.ts`, `input-prelude.test.ts`, `wheel-prelude-failure.test.ts`, `scroll-prelude.test.ts` | Unit | not captured separately | pass | option objects |
+
 ## Remediation round 4
 
 Branch `fix/human-input-r4` from d464903; the commit list and the finding for each commit are in tasks.md, phase 11. Decisions 2, 11, 13, 15, 17 and 21 and the constants table of design.md describe the result.
@@ -231,3 +250,23 @@ Branch `fix/human-input-r4` from d464903; the commit list and the finding for ea
 - B13: the probe arms before the planned distance is known, so hasX/hasY cannot come from it; the dead settings were removed instead.
 - B16: `stateOf` kept on purpose.
 - Known limits, documented in the design: a page listener registered earlier on the same window or shadow root runs before the probe's capture listener (W13); the last tick is still dropped in about 9% of idle runs at 600 ms and the read-back makes the result exact.
+
+## Phase 12: remediation round 5
+
+Branch `fix/human-input-r5` from 9f65d0d; the commit list is in tasks.md, phase 12. Rejected or partial: the wheel flake of `human-input-wheel-typing` was not reproduced (poll hardening is defensive); AGENTS.md is untouched and design decision 17 now matches its limits; a late tick landing after the single read-back remains a documented limit.
+
+### TDD Cycle Evidence (Phase 12)
+
+| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|
+| 12.1 C6 | `human-input-plain-drag.test.ts`, `pointer-prelude.test.ts` | Integration + Unit | marker +743 ms | within window | short lookup, kept point forgotten | none |
+| 12.3 W16 | `input-prelude.test.ts`, `generated-script-busy-click.test.ts` | Unit + Integration | 10 of 30 clicks over +100 (up to +104) | 0 of 30 | failure cancels the pace timer | `waitForLead` |
+| 12.4 B2-1 | `generated-script-wheel-compressed.test.ts`, `wheel-prelude.test.ts` | Integration + Unit | 0 of 8 runs sent ticks | ticks sent | span comparison kills mutant B3c | rig `glideCostMs` |
+| 12.5 B2-2 | `generate-script.test.ts`, `settle-prelude.test.ts` | Unit | no `isPassive` | passive tab | follow-up tab still arms | none |
+| 12.6 B2-4, S9, S10 | `human-input-wheel-rtl.test.ts`, `wheel-prelude*.test.ts`, `scroll-prelude.test.ts` | Integration + Unit | 0 wheels | wheels | `min` for vertical-rl and negative offset | `prepare`, `approach` |
+| 12.7 B2-5 | `render-input.test.ts`, `js-literal.test.ts` | Unit | 4 failures | pass | true, false, string, number | none |
+| 12.8 B2-6 | `prelude-limits.test.ts` | Unit | wheelOn 13, at 13, parseHandoff 17 | within 10 | no stale exemption | splits |
+| 12.10 S2, S3 | `replay-runner-debug.test.ts` | Unit | 5 failures | pass | upper, lower and mixed case | none |
+| 12.11 S4, S7 | `human-input-line-break.test.ts`, `typing-prelude.test.ts` | Integration + Unit | Shift+Enter in a single-line input | no break | textarea, contenteditable, input | `hasLines` |
+| 12.13 S11 | `script-prelude.test.ts`, `settle-prelude.test.ts` | Unit | timer dependent | 0 of 6 failures under load | none | none |
+| 12.14 flake | `human-input-wheel-typing.test.ts` | Integration | 1 of 20 failed | 0 of 20 | n/a | none |
