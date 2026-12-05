@@ -5,7 +5,8 @@ import {
   recordingSleep,
 } from '../../support/load-timing-prelude.ts';
 
-const { createTiming, readDelayRange, readSeed } = loadTimingPrelude();
+const { createTiming, readDelayRange, readSeed, deriveSeed } =
+  loadTimingPrelude();
 const HUMAN = {
   BROWSER_RECORDER_TIMING: 'human',
   BROWSER_RECORDER_HUMAN_DELAY: '250-900',
@@ -94,16 +95,93 @@ describe('src/script-generation/domain/timing-prelude.ts', () => {
     expect(other).not.toStrictEqual(first);
   });
 
-  it('draws key pauses from a tenth of the range', async () => {
+  it('keeps the seed-7 inter-step waits byte-identical to the ones before input simulation', async () => {
+    expect(await stepWaits(HUMAN, 6)).toStrictEqual([257, 290, 885, 705, 589]);
+  });
+
+  it('keeps the waits after a human fill identical by advancing one draw per code point', async () => {
     const { sleep, waits } = recordingSleep();
-    const timing = createTiming(
-      { ...HUMAN, BROWSER_RECORDER_HUMAN_DELAY: '100-400' },
+    const timing = createTiming(HUMAN, sleep);
+    await timing.beforeStep(ACTION);
+    timing.advanceLegacyKeyDraws(4);
+    await timing.beforeStep(ACTION);
+    await timing.beforeStep(ACTION);
+    await timing.beforeStep(ACTION);
+    expect(waits).toStrictEqual([589, 513, 553]);
+  });
+
+  it('advances nothing for an empty fill and nothing in recorded mode', async () => {
+    const { sleep, waits } = recordingSleep();
+    const timing = createTiming(HUMAN, sleep);
+    await timing.beforeStep(ACTION);
+    timing.advanceLegacyKeyDraws(0);
+    await timing.beforeStep(ACTION);
+    await timing.beforeStep(ACTION);
+    expect(waits).toStrictEqual([257, 290]);
+    const recorded = createTiming(
+      { ...HUMAN, BROWSER_RECORDER_TIMING: 'recorded' },
       sleep,
     );
-    for (let key = 0; key < 100; key += 1) await timing.keyPause();
-    expect(waits).toHaveLength(100);
-    expect(Math.min(...waits)).toBeGreaterThanOrEqual(10);
-    expect(Math.max(...waits)).toBeLessThanOrEqual(40);
+    recorded.advanceLegacyKeyDraws(3);
+    expect(recorded.inputRandom(0, 'TYPING')()).toBe(
+      createTiming(
+        { ...HUMAN, BROWSER_RECORDER_TIMING: 'recorded' },
+        sleep,
+      ).inputRandom(0, 'TYPING')(),
+    );
+  });
+
+  describe('input streams', () => {
+    const sequence = (random: () => number, count = 8): number[] =>
+      Array.from({ length: count }, () => random());
+    const timingFor = (seed: string) =>
+      createTiming({ ...HUMAN, BROWSER_RECORDER_SEED: seed }, () =>
+        Promise.resolve(),
+      );
+
+    it('derives a seed with the murmur3 finalizer of seed xor a golden-ratio multiple of the key', () => {
+      expect(deriveSeed(0, 0)).toBe(2_462_723_854);
+      expect(deriveSeed(7, 0)).toBe(1_478_832_577);
+      expect(deriveSeed(7, 1)).toBe(746_935_934);
+      expect(deriveSeed(8, 0)).toBe(301_794_027);
+    });
+
+    it('gives the same values for the same seed, ordinal and purpose', () => {
+      const first = sequence(timingFor('7').inputRandom(3, 'TYPING'));
+      const second = sequence(timingFor('7').inputRandom(3, 'TYPING'));
+      expect(second).toStrictEqual(first);
+      expect(new Set(first).size).toBe(first.length);
+      for (const value of first) {
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThan(1);
+      }
+    });
+
+    it('differs by seed, by ordinal and by purpose', () => {
+      const base = sequence(timingFor('7').inputRandom(0, 'APPROACH'));
+      expect(
+        sequence(timingFor('8').inputRandom(0, 'APPROACH')),
+      ).not.toStrictEqual(base);
+      expect(
+        sequence(timingFor('7').inputRandom(1, 'APPROACH')),
+      ).not.toStrictEqual(base);
+      for (const purpose of ['TYPING', 'WHEEL', 'CARRY']) {
+        expect(
+          sequence(timingFor('7').inputRandom(0, purpose)),
+        ).not.toStrictEqual(base);
+      }
+    });
+
+    it('leaves a stream untouched by draws from another one or from the step stream', async () => {
+      const timing = timingFor('7');
+      const untouched = sequence(timingFor('7').inputRandom(1, 'TYPING'));
+      sequence(timing.inputRandom(0, 'TYPING'), 50);
+      await timing.beforeStep(ACTION);
+      await timing.beforeStep(ACTION);
+      expect(sequence(timing.inputRandom(1, 'TYPING'))).toStrictEqual(
+        untouched,
+      );
+    });
   });
 
   it.each([

@@ -195,10 +195,68 @@ describe('src/recording-capture/domain/coalesce-events.ts', () => {
   });
 
   describe('navigation', () => {
-    it('keeps the last of consecutive wait-for-url on one page', () => {
-      expect(appendAll([waitFor(1, '/a'), waitFor(2, '/b')])).toEqual([
-        waitFor(2, '/b'),
-      ]);
+    it('keeps the last of consecutive wait-for-url on one origin', () => {
+      const events = [
+        waitFor(1, 'https://sede.test/a'),
+        waitFor(2, 'https://sede.test/b'),
+      ];
+      expect(appendAll(events)).toEqual([waitFor(2, 'https://sede.test/b')]);
+    });
+
+    it('does not merge origins that differ only by port', () => {
+      const events = [
+        waitFor(1, 'https://sede.test/a'),
+        waitFor(2, 'https://sede.test:8443/a'),
+      ];
+      expect(appendAll(events)).toEqual(events);
+    });
+
+    it('keeps every origin change of a cross-origin chain', () => {
+      const events = [
+        waitFor(1, 'https://sede.test/icp/acEntrada'),
+        waitFor(2, 'https://pasarela.clave.test/Proxy2/ServiceProvider'),
+        waitFor(
+          3,
+          'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+        ),
+      ];
+      expect(appendAll(events)).toEqual(events);
+    });
+
+    it('keeps the origins of a chain that returns to an earlier one', () => {
+      const events = [
+        waitFor(1, 'https://sede.test/icp/acEntrada'),
+        waitFor(2, 'https://pasarela.clave.test/Proxy2/ServiceProvider'),
+        waitFor(3, 'https://sede.test/icp/acEntrada'),
+      ];
+      expect(appendAll(events)).toEqual(events);
+    });
+
+    it('merges one origin run inside a chain and keeps the other origins', () => {
+      const events = [
+        waitFor(1, 'https://sede.test/a'),
+        waitFor(2, 'https://sede.test/b'),
+        waitFor(3, 'https://pasarela.clave.test/c'),
+      ];
+      expect(appendAll(events)).toEqual([events[1], events[2]]);
+    });
+
+    it.each([
+      ['relative', '/a', '/a'],
+      ['invalid', 'not a url', 'not a url'],
+      ['opaque', 'about:blank', 'about:blank'],
+    ])('never merges %s URLs, not even identical ones', (_label, a, b) => {
+      const events = [waitFor(1, a), waitFor(2, b)];
+      expect(appendAll(events)).toEqual(events);
+    });
+
+    it('does not merge a wait-for-url across pages', () => {
+      const other: RecordingEvent = {
+        ...waitFor(2, 'https://sede.test/b'),
+        pageId: 'page2',
+      };
+      const events = [waitFor(1, 'https://sede.test/a'), other];
+      expect(appendAll(events)).toEqual(events);
     });
 
     it('keeps goto and its redirect wait-for-url', () => {

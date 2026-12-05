@@ -17,6 +17,7 @@ const STARTING_VIEW: ReplayView = {
   steps: [],
   errorMessage: null,
   warnings: [],
+  runDirectory: null,
 };
 
 export function createReplayFlow(deps: ControllerDeps): ReplayFlow {

@@ -7,7 +7,7 @@ const { hoverTimeoutMs, createHovering } = loadHoverPrelude();
 const TIMEOUT_MS = 2000;
 
 function hoveringAt(step: number | null): {
-  hover: (locator: FakeLocator | null) => Promise<void>;
+  hover: ReturnType<typeof createHovering>['hover'];
   lines: string[];
 } {
   const lines: string[] = [];
@@ -80,5 +80,37 @@ describe('src/script-generation/domain/hover-prelude.ts', () => {
     const { hover, lines } = hoveringAt(null);
     await hover(rejecting('boom'));
     expect(lines).toStrictEqual(['::warn "Skipped the hover of step -: boom"']);
+  });
+
+  it('hovers at the given position, and plainly without one', async () => {
+    const seen: (object | undefined)[] = [];
+    const { hover, lines } = hoveringAt(1);
+    const locator: FakeLocator = {
+      hover: (options) => {
+        seen.push(options);
+        return Promise.resolve();
+      },
+    };
+
+    await hover(locator, { x: 12, y: 7 });
+    await hover(locator, null);
+    await hover(locator);
+
+    expect(seen).toStrictEqual([
+      { timeout: TIMEOUT_MS, position: { x: 12, y: 7 } },
+      { timeout: TIMEOUT_MS },
+      { timeout: TIMEOUT_MS },
+    ]);
+    expect(lines).toStrictEqual([]);
+  });
+
+  it('warns for a rejected hover at a position exactly as without one', async () => {
+    const { hover, lines } = hoveringAt(2);
+
+    await hover(rejecting('Timeout 2000ms exceeded.'), { x: 1, y: 1 });
+
+    expect(lines).toStrictEqual([
+      '::warn "Skipped the hover of step 3: Timeout 2000ms exceeded."',
+    ]);
   });
 });

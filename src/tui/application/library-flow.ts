@@ -1,6 +1,10 @@
 import type { ChangeBrowserMode, LibraryScreen } from '../domain/app-state.ts';
 import type { LibraryEntryView } from '../domain/app-views.ts';
 import { isSameChoice } from '../domain/browser-picker.ts';
+import {
+  createCertificateAssignFlow,
+  type CertificateAssignFlow,
+} from './certificate-assign-flow.ts';
 import { chosenBrowser, loadBrowserOptions } from './browser-options.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 
@@ -15,10 +19,14 @@ export interface LibraryFlow {
   submit(): Promise<void>;
   /** Opens the browser picker on the selected recording; detection runs on. */
   beginBrowserChange(): void;
+  /** Opens the certificate picker on the selected recording. */
+  beginCertificateAssign(): Promise<void>;
   answerDelete(isYes: boolean): Promise<void>;
   showTimeline(): Promise<void>;
   /** The highlighted entry when it is a readable recording. */
   selectedEntry(): ValidEntry | null;
+  /** Closes the certificate notice once a frame has drawn it. */
+  dismissNotice(): void;
 }
 
 export function createLibraryFlow(deps: ControllerDeps): LibraryFlow {
@@ -27,9 +35,11 @@ export function createLibraryFlow(deps: ControllerDeps): LibraryFlow {
 
 class StoreLibraryFlow implements LibraryFlow {
   private readonly deps: ControllerDeps;
+  private readonly assign: CertificateAssignFlow;
 
   constructor(deps: ControllerDeps) {
     this.deps = deps;
+    this.assign = createCertificateAssignFlow(deps);
   }
 
   async show(): Promise<void> {
@@ -45,6 +55,23 @@ class StoreLibraryFlow implements LibraryFlow {
     const mode = this.screen()?.mode;
     if (mode?.kind === 'rename') await this.rename();
     else if (mode?.kind === 'change-browser') await this.saveBrowser(mode);
+    else if (mode?.kind === 'assign-certificate') {
+      if (await this.assign.save(mode)) await this.load();
+    }
+  }
+
+  dismissNotice(): void {
+    const screen = this.screen();
+    // A notice no frame has drawn stays: closing it would hide it unseen.
+    if (screen?.certificateNotice == null || screen.isNoticeDrawn !== true) {
+      return;
+    }
+    this.deps.store.dispatch({ type: 'library-notice', message: null });
+  }
+
+  async beginCertificateAssign(): Promise<void> {
+    const entry = this.selectedEntry();
+    if (entry !== null) await this.assign.begin(entry);
   }
 
   beginBrowserChange(): void {
@@ -148,7 +175,10 @@ class StoreLibraryFlow implements LibraryFlow {
       const entries = await this.deps.services.library.list();
       this.deps.store.dispatch({ type: 'library-loaded', entries });
     } catch (error) {
-      this.fail(messageOf(error));
+      this.deps.store.dispatch({
+        type: 'library-listing-failed',
+        message: messageOf(error),
+      });
     }
   }
 }

@@ -16,6 +16,12 @@ import { startPatchrightSession } from './patchright-browser-session.ts';
 /** A browser that hangs on start must not leave the recorder waiting forever. */
 const LAUNCH_TIMEOUT_MS = 30_000;
 
+type ClientCertificateEntry = NonNullable<
+  Parameters<PersistentLauncher>[1]
+>['clientCertificates'] extends (infer Entry)[] | undefined
+  ? Entry
+  : never;
+
 export type PersistentLauncher = BrowserType['launchPersistentContext'];
 
 export interface PatchrightLauncherDeps {
@@ -23,6 +29,21 @@ export interface PatchrightLauncherDeps {
   readonly inPageScriptPath: string;
   /** The engine's launcher; replaced only by tests that inspect the options. */
   readonly launchPersistentContext?: PersistentLauncher;
+}
+
+/** One entry per origin: the engine offers the certificate to those origins only. */
+function certificateOptions(certificate: LaunchOptions['clientCertificate']): {
+  clientCertificates?: ClientCertificateEntry[];
+} {
+  if (certificate === undefined) return {};
+  const pfx = Buffer.from(certificate.pfxBase64, 'base64');
+  return {
+    clientCertificates: certificate.origins.map((origin) => ({
+      origin,
+      pfx,
+      passphrase: certificate.passphrase,
+    })),
+  };
 }
 
 async function openContext(
@@ -42,6 +63,7 @@ async function openContext(
       ...(settings.ignoreDefaultArgs === undefined
         ? {}
         : { ignoreDefaultArgs: [...settings.ignoreDefaultArgs] }),
+      ...certificateOptions(options.clientCertificate),
     });
   } catch (error) {
     throw isProfileInUseError(error)

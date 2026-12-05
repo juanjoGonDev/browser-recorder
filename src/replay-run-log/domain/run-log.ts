@@ -1,0 +1,115 @@
+import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
+import type { Recording } from '../../shared/domain/recording.ts';
+
+export const RUN_LOG_VERSION = 1;
+export const RUN_FILE_NAME = 'run.json';
+
+export type RunOutcome = 'succeeded' | 'failed' | 'cancelled';
+export type RunTiming = 'recorded' | 'human';
+export type RunStepStatus = 'passed' | 'failed' | 'interrupted' | 'not-run';
+
+export interface RunBlock {
+  readonly step: number | null;
+  readonly tab: number;
+  readonly reason: 'status' | 'signature';
+  readonly status: number;
+  readonly vendor: string | null;
+  readonly supportId: string | null;
+  readonly url: string;
+}
+
+export interface RunNavigation {
+  readonly step: number | null;
+  readonly tab: number;
+  readonly status: number;
+  readonly method: string;
+  readonly url: string;
+  readonly atMs: number;
+}
+
+export interface RunRequest {
+  readonly step: number | null;
+  readonly tab: number;
+  readonly status: number | null;
+  readonly failure: string | null;
+  readonly resourceType: string;
+  readonly method: string;
+  readonly url: string;
+  readonly atMs: number;
+}
+
+export interface RunEvidence {
+  readonly tab: number;
+  readonly screenshot: string | null;
+  readonly html: string | null;
+  readonly isHtmlTruncated: boolean;
+}
+
+export interface CappedEntries<T> {
+  readonly entries: readonly T[];
+  readonly droppedCount: number;
+}
+
+export interface RunStep {
+  readonly index: number;
+  readonly kind: string;
+  readonly target: string;
+  readonly status: RunStepStatus;
+  readonly startedAtMs: number | null;
+  readonly driftMs: number | null;
+}
+
+/** What `run.json` holds, schema version 1. No typed value, no raw URL. */
+export interface RunLogV1 {
+  readonly version: typeof RUN_LOG_VERSION;
+  readonly recording: { readonly slug: string; readonly name: string };
+  readonly browser: {
+    readonly id: BrowserChoice['browserId'];
+    readonly profileMode: BrowserChoice['profileMode'];
+  };
+  readonly timing: RunTiming;
+  readonly startedAt: string;
+  readonly durationMs: number;
+  readonly outcome: RunOutcome;
+  readonly exitCode: number | null;
+  readonly error: {
+    readonly step: number | null;
+    readonly message: string;
+  } | null;
+  readonly block: RunBlock | null;
+  readonly steps: readonly RunStep[];
+  readonly warnings: readonly string[];
+  readonly navigations: CappedEntries<RunNavigation>;
+  readonly requests: CappedEntries<RunRequest>;
+  readonly evidence: readonly RunEvidence[];
+  readonly stderrTail: readonly string[];
+}
+
+export type StepProgressStatus = 'pending' | 'running' | 'done';
+
+/**
+ * Everything a log is built from. Plain data, so the feature never imports
+ * the replay feature: composition maps a replay's progress onto it.
+ */
+export interface RunLogInput {
+  readonly recording: Pick<Recording, 'slug' | 'name' | 'browser' | 'events'>;
+  readonly timing: RunTiming;
+  readonly startedAt: Date;
+  readonly durationMs: number;
+  readonly outcome: RunOutcome;
+  readonly exitCode: number | null;
+  readonly errorMessage: string | null;
+  readonly errorStepIndex: number | null;
+  readonly steps: readonly {
+    readonly index: number;
+    readonly status: StepProgressStatus;
+    readonly elapsedMs: number | null;
+    readonly driftMs: number | null;
+  }[];
+  readonly block: RunBlock | null;
+  readonly navigations: CappedEntries<RunNavigation>;
+  readonly requests: CappedEntries<RunRequest>;
+  readonly evidence: readonly RunEvidence[];
+  readonly warnings: readonly string[];
+  readonly stderrTail: readonly string[];
+}

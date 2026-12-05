@@ -16,10 +16,11 @@ function describeSkippedHover(step, error) {
 
 function createHovering({ timeoutMs, print, describeStep }) {
   return {
-    async hover(locator) {
+    // The position only says where in the box to hover, after the approach.
+    async hover(locator, position = null) {
       try {
         if (!locator) throw new Error(MISSING_HOVER_TARGET);
-        await locator.hover({ timeout: timeoutMs });
+        await locator.hover(position === null ? { timeout: timeoutMs } : { timeout: timeoutMs, position });
       } catch (error) {
         print('::warn ' + JSON.stringify(describeSkippedHover(describeStep(), error)));
       }

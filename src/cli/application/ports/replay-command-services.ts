@@ -20,6 +20,8 @@ export interface RunView {
   /** Non-fatal notes the script printed, shown after the run. */
   readonly warnings: readonly string[];
   readonly stderrTail: readonly string[];
+  /** Folder holding this run's log, `null` when none was kept. */
+  readonly runDirectory: string | null;
 }
 
 export interface ReplayRun {

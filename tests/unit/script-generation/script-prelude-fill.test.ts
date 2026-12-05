@@ -15,71 +15,105 @@ const FAKES = String.raw`
 import { EventEmitter } from 'node:events';
 const waits = [];
 const sleep = async (ms) => { waits.push(ms); };
+// A fill is a plan: it is made, led at its step and then performed.
+async function fillStep(box, value, offsetMs) {
+  const plan = rt.fill(box, value);
+  await rt.at(offsetMs, { input: plan });
+  rt.mark(0);
+  await plan.perform();
+}
 const ops = [];
 function field({ dropsEuro = false, failsRead = false } = {}) {
   let text = 'stale';
   return {
     ops,
+    click: async () => { ops.push('click'); },
     fill: async (value) => { ops.push('fill:' + JSON.stringify(value)); text = value; },
     pressSequentially: async (key) => {
       ops.push('type:' + JSON.stringify(key));
       if (!(dropsEuro && key === '€')) text += key;
     },
+    press: async (chord) => {
+      ops.push('press:' + chord);
+      text += '\\n';
+    },
+    // A textarea: the only kind of field that takes a line break key.
+    page: () => ({ locator: (selector) => selector }),
+    and: () => ({ count: async () => 1 }),
+    // The field stays on the page.
+    count: async () => 1,
     inputValue: async () => { if (failsRead) throw new Error('no value'); return text; },
     read: () => text,
   };
 }
 const rt = createRuntime(new EventEmitter(), { sleep });
+rt.start();
 `;
 
 function run(body: string, env: Record<string, string> = HUMAN_ENV) {
   return runNodeModule(`${scriptPrelude}\n${FAKES}\n${body}\n`, { env });
 }
 
+// The step marker comes first; the test's own report is the last line.
+const reported = (stdout: string): unknown =>
+  JSON.parse(stdout.trim().split('\n').at(-1) ?? '');
+
+const typed = (ops: readonly string[]): string[] =>
+  ops.filter((op) => op.startsWith('type:') || op.startsWith('press:'));
+
 describe('src/script-generation/domain/script-prelude.ts fill', () => {
-  it('fills at once in recorded mode', async () => {
+  it('only fills the value when the step has no time to type in', async () => {
     const result = await run(
-      `const box = field(); await rt.fill(box, 'hello');
-       console.log(JSON.stringify({ ops, waits, text: box.read() }));`,
+      `const box = field(); await fillStep(box, 'hello', 0);
+       console.log(JSON.stringify({ ops, text: box.read() }));`,
       { BROWSER_RECORDER_TIMING: 'recorded' },
     );
-    expect(JSON.parse(result.stdout)).toStrictEqual({
+    expect(reported(result.stdout)).toStrictEqual({
       ops: ['fill:"hello"'],
-      waits: [],
       text: 'hello',
     });
   });
 
-  it('types a value with quotes, a newline and a euro sign key by key', async () => {
+  it('types a recorded fill key by key when the step has the time', async () => {
+    const result = await run(
+      `const box = field(); await fillStep(box, 'hi', 3000);
+       console.log(JSON.stringify({ ops, text: box.read() }));`,
+      { BROWSER_RECORDER_TIMING: 'recorded' },
+    );
+    const outcome = reported(result.stdout) as {
+      ops: string[];
+      text: string;
+    };
+    expect(typed(outcome.ops)).toStrictEqual(['type:"h"', 'type:"i"']);
+    expect(outcome.text).toBe('hi');
+  });
+
+  it('types a value with quotes, a newline (as Shift+Enter) and a euro sign key by key', async () => {
     const result = await run(
       `const value = 'a"b\\n€';
-       const box = field(); await rt.fill(box, value);
-       console.log(JSON.stringify({ ops, waits, text: box.read(), isExact: box.read() === value }));`,
+       const box = field(); await fillStep(box, value, 0);
+       console.log(JSON.stringify({ ops, text: box.read(), isExact: box.read() === value }));`,
     );
-    const outcome = JSON.parse(result.stdout) as {
+    const outcome = reported(result.stdout) as {
       ops: string[];
-      waits: number[];
       isExact: boolean;
     };
-    expect(outcome.ops).toStrictEqual([
-      'fill:""',
+    expect(typed(outcome.ops)).toStrictEqual([
       'type:"a"',
       'type:"\\""',
       'type:"b"',
-      'type:"\\n"',
+      'press:Shift+Enter',
       'type:"€"',
     ]);
-    expect(outcome.waits).toStrictEqual([10, 10, 10, 10, 10]);
     expect(outcome.isExact).toBe(true);
   });
 
   it('types an astral character as one key, not two halves', async () => {
     const result = await run(
-      `const box = field(); await rt.fill(box, 'x😀');
+      `const box = field(); await fillStep(box, 'x😀', 0);
        console.log(JSON.stringify(ops));`,
     );
-    expect(JSON.parse(result.stdout)).toStrictEqual([
-      'fill:""',
+    expect(typed(reported(result.stdout) as string[])).toStrictEqual([
       'type:"x"',
       'type:"😀"',
     ]);
@@ -87,10 +121,10 @@ describe('src/script-generation/domain/script-prelude.ts fill', () => {
 
   it('reconciles with fill(value) when the typed text differs', async () => {
     const result = await run(
-      `const box = field({ dropsEuro: true }); await rt.fill(box, 'a€');
+      `const box = field({ dropsEuro: true }); await fillStep(box, 'a€', 0);
        console.log(JSON.stringify({ last: ops.at(-1), text: box.read() }));`,
     );
-    expect(JSON.parse(result.stdout)).toStrictEqual({
+    expect(reported(result.stdout)).toStrictEqual({
       last: 'fill:"a€"',
       text: 'a€',
     });
@@ -98,18 +132,16 @@ describe('src/script-generation/domain/script-prelude.ts fill', () => {
 
   it('reconciles with fill(value) when the value cannot be read back', async () => {
     const result = await run(
-      `const box = field({ failsRead: true }); await rt.fill(box, 'ab');
+      `const box = field({ failsRead: true }); await fillStep(box, 'ab', 0);
        console.log(JSON.stringify(ops.at(-1)));`,
     );
-    expect(JSON.parse(result.stdout)).toBe('fill:"ab"');
+    expect(reported(result.stdout)).toBe('fill:"ab"');
   });
 
   it('prints a sensitive value nowhere', async () => {
     const result = await run(
-      `rt.start();
-       const box = field({ dropsEuro: true });
-       await rt.at(0); rt.mark(0);
-       await rt.fill(box, 'p@ss€word');
+      `const box = field({ dropsEuro: true });
+       await fillStep(box, 'p@ss€word', 0);
        rt.done();`,
     );
     expect(result.stdout + result.stderr).not.toContain('p@ss');

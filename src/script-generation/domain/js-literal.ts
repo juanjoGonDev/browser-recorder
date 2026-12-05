@@ -24,3 +24,11 @@ export function jsNumber(value: number): string {
   }
   return JSON.stringify(value);
 }
+
+/** A recorded flag: anything but a real boolean is refused, never printed. */
+export function jsBoolean(isOn: boolean, name: string): string {
+  if (typeof isOn !== 'boolean') {
+    throw new TypeError(`Expected ${name} to be a boolean`);
+  }
+  return isOn ? 'true' : 'false';
+}

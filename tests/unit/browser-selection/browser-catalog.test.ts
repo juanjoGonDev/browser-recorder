@@ -30,6 +30,13 @@ function catalogOn(platform: string, probe: FileProbe) {
   });
 }
 
+type Catalog = ReturnType<typeof catalogOn>;
+
+/** The detected browsers only: the bundled one is listed apart from them. */
+async function listInstalled(catalog: Catalog) {
+  return (await catalog.list()).filter((b) => b.browserId !== 'bundled');
+}
+
 const braveMac = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const braveMacData =
   '/Users/ana/Library/Application Support/BraveSoftware/Brave-Browser';
@@ -39,16 +46,16 @@ describe('createBrowserCatalog', () => {
     const catalog = catalogOn('darwin', fakeProbe([braveMac], [braveMacData]));
     expect(await catalog.list()).toEqual([
       {
-        browserId: 'brave',
-        label: 'Brave',
-        executablePath: braveMac,
-        userDataDir: braveMacData,
-      },
-      {
         browserId: 'bundled',
         label: 'Chromium (bundled)',
         executablePath: null,
         userDataDir: null,
+      },
+      {
+        browserId: 'brave',
+        label: 'Brave',
+        executablePath: braveMac,
+        userDataDir: braveMacData,
       },
     ]);
   });
@@ -59,19 +66,19 @@ describe('createBrowserCatalog', () => {
     expect(ids).toEqual(['bundled']);
   });
 
-  it('keeps table order and puts the bundled browser last', async () => {
+  it('lists the bundled browser first, then table order', async () => {
     const chrome = '/usr/bin/google-chrome';
     const brave = '/usr/bin/brave';
     const catalog = catalogOn('linux', fakeProbe([chrome, brave]));
     const ids = (await catalog.list()).map((b) => b.browserId);
-    expect(ids).toEqual(['brave', 'chrome', 'bundled']);
+    expect(ids).toEqual(['bundled', 'brave', 'chrome']);
   });
 
   it('picks the first candidate path that exists', async () => {
     const second = '/usr/bin/brave';
     const third = '/opt/brave.com/brave/brave';
     const catalog = catalogOn('linux', fakeProbe([third, second]));
-    const [brave] = await catalog.list();
+    const [brave] = await listInstalled(catalog);
     expect(brave.executablePath).toBe(second);
   });
 
@@ -90,13 +97,13 @@ describe('createBrowserCatalog', () => {
     const inHome =
       '/Users/ana/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
     const catalog = catalogOn('darwin', fakeProbe([inHome]));
-    const [brave] = await catalog.list();
+    const [brave] = await listInstalled(catalog);
     expect(brave.executablePath).toBe(inHome);
   });
 
   it('offers no data folder when the folder is not on disk', async () => {
     const catalog = catalogOn('darwin', fakeProbe([braveMac], []));
-    const [brave] = await catalog.list();
+    const [brave] = await listInstalled(catalog);
     expect(brave.executablePath).toBe(braveMac);
     expect(brave.userDataDir).toBeNull();
   });
@@ -104,7 +111,7 @@ describe('createBrowserCatalog', () => {
   it('lists Opera without a data folder even when its folder exists', async () => {
     const opera = '/Applications/Opera.app/Contents/MacOS/Opera';
     const catalog = catalogOn('darwin', fakeProbe([opera], ['/Users/ana']));
-    const [found] = await catalog.list();
+    const [found] = await listInstalled(catalog);
     expect(found).toEqual({
       browserId: 'opera',
       label: 'Opera',
@@ -117,7 +124,7 @@ describe('createBrowserCatalog', () => {
     const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
     const data = 'C:\\Users\\ana\\AppData\\Local\\Google\\Chrome\\User Data';
     const catalog = catalogOn('win32', fakeProbe([chrome], [data]));
-    const [found] = await catalog.list();
+    const [found] = await listInstalled(catalog);
     expect(found).toEqual({
       browserId: 'chrome',
       label: 'Google Chrome',
@@ -137,9 +144,9 @@ describe('createBrowserCatalog', () => {
       isBundledInstalled: () => Promise.resolve(true),
     });
     expect((await without.list()).map((b) => b.browserId)).toEqual(['bundled']);
-    expect((await catalogOn('win32', probe).list())[0]?.executablePath).toBe(
-      x86,
-    );
+    expect(
+      (await listInstalled(catalogOn('win32', probe)))[0]?.executablePath,
+    ).toBe(x86);
   });
 
   it('lists only the bundled browser on an unknown OS', async () => {

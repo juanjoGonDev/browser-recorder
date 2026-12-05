@@ -21,6 +21,8 @@ export interface ScreenView {
   readonly title: string;
   readonly body: readonly string[];
   readonly hints: readonly KeyHint[];
+  /** True when the body shows the certificate notice; Library only. */
+  readonly isNoticeDrawn?: boolean;
 }
 
 /** Rows a list may use: the body minus the two header rows of a list screen. */

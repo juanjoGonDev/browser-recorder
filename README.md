@@ -8,11 +8,14 @@ Record a real browser session and get a faithful, plain
 (Patchright is a Playwright-compatible engine), managed from a terminal UI. You
 click, type, scroll, drag and answer dialogs in a real Chromium-based browser
 window; the app writes a `script.mjs` that replays it with the same timing, and
-lets you replay, rename and delete recordings from a library.
+lets you replay, rename and delete recordings from a library. Sites that ask
+for a client certificate (for example Spanish government sites that use an FNMT
+certificate) work too: import the `.p12` / `.pfx` once, and browser-recorder
+keeps it encrypted and offers it to the sites you list.
 
 ## Requirements
 
-- Node.js 22.13 or newer.
+- Node.js `^22.19.0 || >=24.5.0`: 22.19 or newer on the 22.x line, or 24.5 and newer. 23.x and 24.0 to 24.4 lack the CA list API and are refused.
 - [pnpm](https://pnpm.io) 10.16 or newer when running from a source checkout.
 - An interactive terminal for the UI (it refuses to start through a pipe). The
   `replay` command line below works without one.
@@ -56,8 +59,9 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
 ## Usage
 
 1. **New recording**: type a name and, optionally, a start URL (http or https),
-   then pick a browser and a profile (see below). A browser window opens; use
-   it as you normally would.
+   then pick a browser and a profile (see below) and, if the site needs one, a
+   certificate (see [Client certificates](#client-certificates)). A browser
+   window opens; use it as you normally would.
 2. The timeline fills in live. Press `s` to stop and save, or `x` to discard.
    Closing the browser window also saves and ends the recording.
 3. **Library**: pick a recording to replay, view its timeline, rename or delete
@@ -78,18 +82,33 @@ open menus, and navigation (goto, redirects, reload, back, forward), including
 iframes and cross-origin iframes. Locators are chosen in this order: test id,
 role and name, label, placeholder, a stable id, exact text, a CSS path.
 
+Navigations are recorded by who started them. A navigation the page itself
+starts (a link, a form, a script, an automatic redirect) is a `wait-for-url`
+step however long after the previous step it happens. A page-initiated reload
+or navigation to the same URL is a `wait-for-url` step only when you acted since
+the page's previous navigation, and is not recorded otherwise. A navigation the
+browser starts (typed URL, `goto`, reload from the browser) stays a `goto` or
+`reload` step. When the page gives no signal about who started a navigation,
+time decides: a navigation within 1 s of an action or 1.5 s of a redirect
+without a new action is a `wait-for-url` step, and any other is a `goto`.
+Consecutive `wait-for-url` steps on one page merge only within one origin, so
+every cross-origin hop of a login chain stays its own step.
+
 ### Keys
 
-| Where             | Keys                                                                                                                              |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere        | `Ctrl+C` saves a live recording and quits                                                                                         |
-| Menus and lists   | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                         |
-| New recording     | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser or profile, `Enter` start, `Esc` back, `Ctrl+U` clear     |
-| Recording         | `s` stop and save, `x` discard (then `y` / `n`)                                                                                   |
-| Recording dialogs | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                     |
-| Library           | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `d` delete (`y` / `n`), `n` new |
-| Timeline          | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                        |
-| Replay            | `c` or `Esc` cancel while running, `Esc` back when finished                                                                       |
+| Where                                   | Keys                                                                                                                                               |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                          |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear         |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                    |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                  |
+| Recording                               | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
 
 `NO_COLOR` turns colors off.
 
@@ -150,9 +169,9 @@ By default a replay waits until each step's recorded offset. In human mode it
 instead waits a random delay in the range after the previous step finished: no
 wait before the first step, and none before a step that only observes a
 consequence (a URL change, a dialog, a file chooser or a tab opened by an
-action). Typing is done key by key with a pause of a tenth of the range between
-keys, and the field always ends with the exact recorded value. Drift is not
-reported in human mode, because the recorded offsets no longer apply.
+action). Pointer, wheel and typing follow the human-like input described below.
+Drift is not reported in human mode, because the recorded offsets no longer
+apply.
 
 The mode is chosen at replay time and is not saved in the recording. The script
 reads it from the environment, so you can also run it by hand:
@@ -163,12 +182,231 @@ reads it from the environment, so you can also run it by hand:
 | `BROWSER_RECORDER_HUMAN_DELAY` | `<min>-<max>` in milliseconds, default `250-900`              |
 | `BROWSER_RECORDER_SEED`        | Optional, up to ten digits: the same seed repeats the pauses  |
 
+### Human-like input
+
+Every replay, in either timing mode, moves the pointer, turns the wheel and
+types the way a person does, instead of jumping to the target:
+
+- **Pointer.** Before a click, double click, check, hover, select or drag the
+  pointer travels along a curved path to an inner point of the element (not
+  always its centre), with an easing speed that depends on distance and size.
+  Long moves may overshoot slightly and come back. The next step starts where
+  the previous one ended.
+- **Wheel.** A recorded scroll is sent as wheel ticks in bursts on the element
+  that was scrolled, and always ends with the exact recorded position. A box
+  that takes no wheel gets only the exact position.
+- **Typing.** A fill clicks into the field (unless a click or Tab just focused
+  it), then types one key at a time with a skewed rhythm, short bursts and
+  longer pauses after spaces and punctuation. The field always ends with the
+  exact recorded value. A field that the page removes, or leaves by navigating,
+  once the last key went in (a one-time code that submits itself) counts as
+  filled, as it does for a plain fill. A line break is pressed as Shift+Enter in a textarea or
+  a contenteditable and left to the closing fill in a single-line input, where
+  the same chord would submit the form.
+
+In recorded mode the approach, the wheel and the typing happen inside the time
+the person had before the step, so the step still lands on its recorded offset;
+only a drag's carry runs after the step starts, bounded by the next step. When
+the gap is too short for a motion the action runs at once, as before, and a
+target that is not on the page yet never delays the step. In human mode the motion is
+part of the step. All of it is best effort: if a motion cannot run, the same
+strict action as always runs, so a replay never fails because of it. The same
+seed repeats the same motion. It works the same headless: it sends real input
+events and opens no window. A replay clears `DEBUG` and `DEBUG_FILE` for the
+script, because the engine's debug log would print every typed key.
+
+The tuning constants live in the generated runtime
+(`src/script-generation/domain/`): `MOVE_MIN_MS` and `MOVE_MAX_MS` (pointer
+duration), `OVERSHOOT_MIN_DISTANCE_PX` (shortest move that may overshoot),
+`WHEEL_NOTCH_PX` and `WHEEL_MAX_TICKS` (minimum wheel tick size, which grows on
+long scrolls, and maximum tick count),
+`KEY_MIN_MS` (shortest key gap before the burst speed-up, so the floor is 30 ms
+for a plan that is not compressed; recorded mode compresses a plan to fit the
+recorded window and can go lower), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
+the motion is skipped) and `LEAD_END_MARGIN_MS` (how long before the offset the
+motion ends).
+
+## Client certificates
+
+Some sites authenticate you with a personal certificate instead of a password.
+browser-recorder stores that certificate once and offers it to the sites you
+choose, when recording and when replaying.
+
+**Quick path**
+
+1. Main menu, **Certificates**, press `i`.
+2. Type or drag the `.p12` / `.pfx` file onto the terminal (the pasted path is
+   cleaned up: quotes, `\ ` escapes and a leading `~` are understood) and type its
+   password. Press `Enter`.
+3. Check the certificate shown, edit the label if you like, press `Enter`.
+4. Pick it when you create a recording, or press `c` on a recording in the
+   library to assign it later.
+
+### Importing
+
+Import has two steps so a wrong password never costs you a label:
+
+| Step | You see                                                                                     | Failures stay here                                                                                |
+| ---- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1    | Path and password (the password is masked and cleared as soon as the file is inspected).    | Wrong password, not a certificate, unsupported encryption, missing or unreadable file, duplicate. |
+| 2    | The common name, the expiry and the status, read-only, and a label suggested from the name. | A label that is empty, too long or already taken.                                                 |
+
+`Esc` at either step throws the pending import away. The suggested label is
+built from the given name and surname when the certificate has them, otherwise
+from the common name or the organization, never from a national identity
+number.
+You can rename a certificate at any time with `r`, whatever its status.
+Deleting one asks first and says how many recordings use it.
+
+Statuses: **valid**, **expiring soon** (30 days or fewer left) and **expired**.
+An expired certificate can be listed, renamed and deleted, but it cannot be
+assigned or used: import the renewed one instead.
+
+### Using a certificate
+
+- **New recording**: the form has an optional certificate field (default "No
+  certificate") and an origins field, prefilled with the start URL's https
+  origin.
+- **Library**: `c` opens the same picker for a saved recording. Choose "No
+  certificate" to remove it. The row shows the certificate label and a warning
+  when it is missing or expired.
+- **Origins**: the certificate is offered only to the https origins you list
+  (`https://sede.example.gob.es`, separated by commas or spaces; paths are
+  dropped). It is offered to every listed origin. When a recording is saved, the
+  origins the session actually visited are added to the list.
+- **Replay**: the TUI and `browser-recorder replay` unlock the certificate before
+  anything opens. If that fails, nothing launches and the message says why. A
+  certificate with 30 days or fewer left only prints a warning (one line on
+  stderr for the command).
+
+> **Shared machines.** While a certificate is in use, the engine runs an
+> unauthenticated SOCKS5 proxy on `127.0.0.1` for as long as the browser is
+> open, and any local process or account can use it to reach the listed sites
+> with your certificate. Do not use certificates on shared or multi-user
+> machines. See [SECURITY.md](SECURITY.md).
+
+A recording stores only the certificate's id and its origins in
+`recording.json`. The label, the subject, the password and the key never leave
+the vault.
+
+### When a site asks for a certificate you did not set
+
+If you record without a certificate and a site requires one, the page simply
+fails to load. browser-recorder watches for that while it records: every failed
+request in the whole browser (pages, popups and subresources) that Chromium
+reports as a missing client certificate adds the site's https origin to a list.
+After the recording is saved, the Library shows a notice naming those origins,
+for example:
+
+> https://secure.example.test asked for a client certificate. Import one under
+> Certificates, then assign it with c in the Library.
+
+Once a frame has drawn the notice, the next key closes it and still does its
+normal job. A notice that no frame has drawn yet (the terminal was too small)
+is kept: any key leaves it in place, even a key that leaves the Library such
+as Esc, and the next time the Library is drawn it shows the notice. On a small
+terminal the notice takes the fullest of these forms that fits: the whole
+notice; the origins cut with `…` and the whole advice; the advice alone; one
+line that points to Certificates, such as
+`Certificate requested: see Certificates.` The other recording rows give way
+first, then the origins, then the column header and the position, and only then
+does the advice shrink to one line. The selected recording always stays
+visible, and so do "No recordings yet." and its hint in an empty Library
+whenever they fit. When listing the recordings failed, the empty Library shows
+the error instead of "No recordings yet." and its hint, and the entries already
+shown are kept. An error stays whole unless the frame cannot hold it beside
+the selected recording; then its first rows stay and the last one ends with
+`…`. When the error and what must stay (the selected recording, or the empty
+Library's message and hint) fill the frame, such as the vault error at 40x10,
+the notice is not drawn yet; it waits until a frame can draw it, and only a
+key pressed after that closes it. Nothing is shown
+after a failed save or a discard.
+
+- **Saved field**: `recording.json` gets an optional `certificateRequests` list
+  of origins only (no labels, credentials or keys). It is left out when empty,
+  so a recording without requests is byte-identical to one saved before. Origins
+  your certificate already covers are not listed, and at most 32 are kept. The
+  field never changes the generated script and the Library rows show no marker.
+- **`c` prefill**: the origins field starts with the requested origins, then the
+  origins the recording visited. A recording that already has a certificate
+  starts with its stored origins, then any requested origin not already there.
+  Nothing is saved until you press `Enter`.
+- **Limits**: only a required client certificate is detected; a site that asks
+  for one optionally stays silent, and so does a server that resets the
+  connection instead of sending the TLS client-certificate alert. Headed mode and Brave may show an OS
+  certificate picker instead of failing, so detection is best effort there.
+  Failures from service workers are assumed to be reported but are not covered
+  by a test.
+- **Incomplete server chains**: when the intermediate cannot be completed (no
+  AIA link, an unreachable or untrusted issuer), Patchright shows a 503 page
+  instead of failing, so the replay still reports success even though the
+  site was not reached. Check the page, or fix the trust (see
+  [SECURITY.md](SECURITY.md)), when a certificate site shows an error page.
+- **Proxies**: the chain probe and the issuer fetcher connect directly and
+  ignore `HTTPS_PROXY` and `NO_PROXY`. Behind a proxy that blocks direct
+  connections a certificate launch waits for the probe timeout and incomplete
+  chains cannot be completed. Proxy support is not implemented.
+
+### Where it is stored
+
+| What                | Where                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Encrypted vault     | `<app-data>/certificates/vault.json` (mode 0600, folder 0700), AES-256-GCM, one file                      |
+| Vault key (macOS)   | The login keychain, through `/usr/bin/security`                                                           |
+| Vault key (Windows) | Wrapped with DPAPI for your user, in `<app-data>/certificates/master-key.dpapi`                           |
+| Vault key (Linux)   | Secret Service, through `secret-tool` (install `libsecret-tools` and run a keyring such as GNOME Keyring) |
+
+`<app-data>` is the folder described in [Browsers and profiles](#browsers-and-profiles).
+The whole vault is encrypted, subjects included, so a Spanish certificate's
+name and national identity number are not readable on disk.
+
+### Old certificates (FNMT) and the legacy provider
+
+Certificates issued years ago, including many FNMT ones, use RC2 or 3DES
+encryption that modern OpenSSL only opens with its legacy provider. The
+terminal UI therefore restarts itself once, with `--openssl-legacy-provider`,
+when it starts; you will not notice. The `replay` command never restarts
+itself: the replay script that opens such a certificate is started with the
+flag. On a Node.js built against an OpenSSL older than 3, which needs no legacy
+provider, the flag is never passed: the terminal UI does not restart, and the
+certificate inspector and the certificate replays run without it. If your
+Node.js build has no legacy provider, importing or using these certificates
+fails with a message asking you to re-export the file with AES-256
+(OpenSSL 3 reads the old file with `-legacy` and exports a new one with its
+defaults).
+
+### Troubleshooting
+
+| Message (shortened)                                                             | What to do                                                                          |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The password does not open this certificate.                                    | Retype the password; it is the one set when the file was exported.                  |
+| This file is not a .p12/.pfx certificate...                                     | Pick the file that contains the private key, not a `.cer` or `.crt`.                |
+| This certificate uses an encryption this Node.js cannot read.                   | Re-export it with AES-256, or use a Node.js build with the legacy provider.         |
+| The macOS keychain could not be unlocked...                                     | Unlock the login keychain and try again.                                            |
+| No Secret Service is available...                                               | Install `libsecret-tools` and run a keyring such as GNOME Keyring.                  |
+| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder shown (`~` is home) and import again.              |
+| The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.               |
+| The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                         |
+| The certificate "..." needs the OpenSSL legacy provider...                      | The label is cut to 28 characters (ending in `…`); re-export the file with AES-256. |
+| Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.                   |
+| Permission denied reading ~/... / No file at ~/...                              | Check the path you typed and that your user can read the file.                      |
+
+Running an assigned `script.mjs` by hand: it waits for the certificate on its
+standard input and refuses to start without it (the message is
+"browser-recorder did not hand over the client certificate."). Replay it through
+the app instead. When a certificate is used, the app also trusts the operating
+system's certificate store and completes a server chain whose intermediate is
+missing (it follows the certificate's AIA link, with limits). `NODE_EXTRA_CA_CERTS`
+is needed only for an authority that is in neither Node's list nor the operating
+system's store (see [SECURITY.md](SECURITY.md)).
+
 ## Browsers and profiles
 
-The browser picker lists what is installed on this machine, in this order:
-Brave, Chrome, Edge, Chromium, Vivaldi and Opera, then the bundled Chromium
-(always available, installed on first start). The first detected browser with
-a managed profile is preselected. Firefox and Safari are not supported: the
+The browser picker lists the bundled Chromium first (it ships with the tool and
+is installed on first start), then the installed browsers in this order: Brave,
+Chrome, Edge, Chromium, Vivaldi and Opera. The bundled Chromium with a managed
+profile is preselected; when its install fails, the first installed browser is
+preselected instead. Firefox and Safari are not supported: the
 recorder drives Chromium-based browsers only.
 
 Each recording remembers its browser and profile mode, and a replay uses the
@@ -177,8 +415,9 @@ shows a warning that names the missing browser.
 
 To move a saved recording to another browser or profile, select it in the
 library and press `b`. The same browser and profile fields as the new recording
-form appear, preselected on the current choice (on the first option when that
-browser is no longer detected); `Left` / `Right` change a field, `Enter` saves
+form appear, preselected on the current choice (when that browser is no longer detected, on
+the first option: the bundled Chromium, or the first installed browser when the
+bundled install failed); `Left` / `Right` change a field, `Enter` saves
 and `Esc` cancels. Only the browser, the profile mode and the profile change:
 the name, the start URL and the steps stay as recorded. The browser is changed in
 the terminal UI only, there is no command line option for it.
@@ -229,9 +468,10 @@ own data.
 ## Where things are stored
 
 ```
-recordings/<slug>/recording.json   the recorded events (source of truth)
+recordings/<slug>/recording.json   the recorded events (source of truth); an assigned certificate adds only its id and origins, and sites that asked for one add an optional `certificateRequests` list of origins
 recordings/<slug>/script.mjs       the generated Patchright script
 recordings/<slug>/files/           files for file inputs, picked by name
+recordings/<slug>/runs/<time>/     the log of one replay (`run.json`, plus `page-<tab>.png` and `.html` when it failed); the newest 10 are kept
 ```
 
 `script.mjs` is plain ESM that imports only `patchright`. The replay passes it
@@ -250,12 +490,105 @@ performed within 2 s (covered by a modal, missing, hidden) prints
 only, and the replay goes on; every other step stays strict. While recording, a
 page change caused by a click or key press in the 400 ms before is not blamed on
 the element under the pointer. A step that follows a click waiting for a
-page change waits for a NEW navigation, even to the same URL. All of it is
+page change waits for a NEW navigation, even to the same URL. Each recorded
+cross-origin hop must recur on replay, or its step fails after 30 s, naming the
+step. All of it is
 tracked from Node through Patchright events, never with code in the page. In the default recorded mode it sleeps until each
 step's recorded offset, so a slow step does not shift the ones after it; see
 Human timing for the other mode. Run one yourself with
 `node recordings/<slug>/script.mjs`; set `BROWSER_RECORDER_HEADLESS=1` to run
 without a window.
+
+## Run log
+
+Every replay, from the UI or the command line, writes a log to
+`recordings/<slug>/runs/<UTC time>/run.json` (schema version 1): the outcome,
+the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
+`interrupted` or `not-run`), the page navigations (at most 200) and the
+requests that failed or answered with status 400 or more (at most 100).
+Addresses are reduced to origin and path: the query, fragment and credentials are
+dropped from the addresses the replay records. An address quoted in free text can keep
+them in a few forms (see Known limitations below).
+A step records what it acts on, never what it types. Typed values of 4 or more
+characters are blanked in every free-text field (the error message, warnings,
+the output tail): each line of a multi-line value on its own, as typed and
+without the whitespace around it, also percent-encoded and in the form a
+browser writes into a path. Shorter ones are not, because blanking them would
+also erase ordinary words and digits, so a short value (a PIN, say) may appear
+if an error message quotes it. Values and text are compared after Unicode
+compatibility normalization (NFKC) and full case folding, so `Straße` matches
+`STRASSE`, `ﬀ` matches `ff`, and `İ`, `I` and `i` are one letter; a backslash
+counts as a slash, as a URL parser reads it.
+
+Every address, in free text or in an address field (a step's address,
+navigations, requests, the block), is rebuilt piece by piece from what a URL
+parser makes of it: the scheme, each host label, the port and each path
+segment. A step's address and an address quoted in a message arrive whole;
+the replay script prints navigations, requests and the block already reduced,
+and the rule does not depend on which. A piece is kept only if it shares no
+run of 4 characters with a typed value, compared as written and as a browser
+shows it (percent escapes and punycode decoded); a run may cross into the next
+piece or into the 3 characters of text around the address. Any other piece is
+`[redacted]`. An address whose scheme shares such a run, that does not parse,
+that is longer than 4,096 characters, or whose run touches no piece at all is
+`[url]`, and so is everything after an address nested in a path. The usual
+rewrites a browser makes to a value (a trimmed space, a dropped default port, a
+lower-cased or punycode host, a resolved `..`) are covered; a few rare ones are
+not (see Known limitations below).
+The price is that more than the value is blanked: a typed e-mail
+`ana@example.com` blanks the `example` label and the `com` of every `.com`
+address in the log, and a search for `red running shoes` blanks a path segment
+`running`. A step on another tab keeps its tag (`[page2] `), read together with
+its address.
+
+A marker can stand next to kept text and spell something a typed value also
+spells: with the values `SECRET` and `]abcd`, `x SECRETabcd` becomes
+`x [redacted]abcd`. The characters next to the marker are not where the value
+was; blanking such matches would also blank ordinary text after every marker.
+
+The work has a budget of 4 million units (each character of a typed value's
+forms and of its indexed runs, each character of the text to clean read twice,
+an address also as percent-encoded, plus a fixed amount per text and per
+address), counted before any of it is done. Past it the log keeps its
+structured fields (outcome, step indexes, kinds and statuses, timings, counts,
+HTTP statuses and methods, request failure codes, the block's vendor and support
+ID, evidence file names) and replaces the free-text and address fields with
+`[withheld]` (a step's page tag, such as `[page2] `, is the exception), so a very
+large paste cannot leak. The budget does not strictly bound the time: typical
+logs build in a fraction of a second, but a few adversarial inputs cost more
+than their units suggest (see Known limitations below).
+
+**Known limitations of the run-log redaction.** The redaction is best effort and
+has open gaps, tracked as follow-ups of the `review4-redaction` change: some
+unusual Unicode in a host (default-ignorable code points, ideographic dots), a
+combining mark next to a value, a `+` read as a space, double percent-encoding,
+free-text URLs written without `//`, and percent-encoded or slashless nested
+URLs can keep part of a typed value; and a very long run of combining marks or a
+punycode label costs more time than the budget implies. Treat `run.json` as
+sensitive, as the evidence files are, and do not share it.
+
+A replay that fails keeps evidence too: a screenshot and the page HTML of each
+open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
+are taken over the DevTools protocol only, so the replay still runs no code in
+the page. After a failure the command line prints `Run log: <folder>` on
+stderr; a successful replay prints nothing about it, and the UI shows the
+folder on every finished replay (on a small terminal it keeps the failure and
+shortens the folder to its end, `…/runs/<UTC time>`, and to the bare
+`…/<UTC time>` below 44 columns). The newest 10 runs of a recording are kept and
+older folders are deleted; moving or deleting a recording takes its runs along.
+Quitting the UI, `SIGINT`, `SIGTERM`, `SIGHUP` (closing the terminal) or a crash
+during a replay cancels it and still writes `run.json` before the process exits;
+the exit code is 0 for quitting the UI, and 130, 143, 129 and 1 for the other
+four respectively. `SIGKILL` cannot be handled
+and leaves no log. If the log cannot be built,
+the replay reports that the run log could not be saved, and old runs are still
+pruned.
+
+When a site refuses the replay, the log has a `block` entry: the status, the
+vendor when the page names one (F5, Cloudflare, Akamai, Imperva) and the
+support ID the page shows, so you can quote it to whoever runs the site. A
+block is reported as a failed replay; it is detected by reading the answer of
+the page, never by working around it.
 
 ## Recordings are plaintext
 
@@ -276,6 +609,10 @@ Every test and probe runs headless: nothing opens a browser window. A test that
 genuinely needs a headed browser is skipped unless
 `BROWSER_RECORDER_HEADED_TESTS=1` is set. The tests never read or write your
 real browser profiles or app-data folders: they run on an isolated home.
+
+Tests that use your operating system's real keystore are opt-in too, and never
+run in CI: `BROWSER_RECORDER_REAL_KEYSTORE_TESTS=1 pnpm test` stores and removes
+one throwaway entry in the macOS keychain, DPAPI or Secret Service.
 
 Tests that launch your installed browser are opt-in, because they depend on
 what is installed on the machine:

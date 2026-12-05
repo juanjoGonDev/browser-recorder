@@ -40,6 +40,23 @@ describe('src/tui/application/browser-options.ts', () => {
       expect(options.map((view) => view.browserId)).toEqual(['brave']);
     });
 
+    it('lands on the first installed browser after a failed install of a bundled-first list', async () => {
+      const { deps: controllerDeps, fake, store } = deps();
+      const [brave, bundled] = BROWSER_VIEWS;
+      fake.browsers = [bundled, brave];
+      store.dispatch({
+        type: 'setup-failed',
+        manualCommand: 'cmd',
+        exitCode: 1,
+        browsers: ['Brave'],
+      });
+      const options = await loadBrowserOptions(controllerDeps);
+      expect(options.map((view) => view.browserId)).toEqual(['brave']);
+      expect(
+        chosenBrowser({ browsers: options, browserIndex: 0, profileIndex: 0 }),
+      ).toEqual(BRAVE_CHOICE);
+    });
+
     it('lets a detection failure reject', async () => {
       const { deps: controllerDeps, fake } = deps();
       fake.browsersError = new Error('no detection');

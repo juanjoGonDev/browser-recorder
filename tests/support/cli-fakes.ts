@@ -81,6 +81,7 @@ export function stepView(
     errorMessage: null,
     warnings: [],
     stderrTail: [],
+    runDirectory: null,
     ...extra,
   };
 }
