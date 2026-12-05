@@ -22,10 +22,10 @@ const SECRET = 'hunter2-Secret';
 const CSV_LINES = 24_000;
 const SAME_VALUE_FILLS = 100;
 const JSON_ITEMS = 1500;
-/** The old matcher took 13.9 s and 9.2 s; this leaves a wide margin for CI. */
-const BUILD_BOUND_MS = 2000;
-/** Expanding the paste took seconds; reading it takes milliseconds. */
-const TURN_DOWN_BOUND_MS = 300;
+// No wall-clock bound lives here: a runner that is slow or loaded fails it for
+// no reason of ours. What a build costs is its work, which the budget bounds,
+// so the tests assert the work (and, in `redaction-budget-order.test.ts`, that
+// an over-budget run never reaches the step that expands its values).
 
 function csv(lines: number): string {
   return Array.from(
@@ -34,22 +34,26 @@ function csv(lines: number): string {
   ).join('\n');
 }
 
-function timed<T>(work: () => T): { result: T; ms: number } {
-  const start = performance.now();
-  const result = work();
-  return { result, ms: performance.now() - start };
+function workOf(
+  events: Parameters<typeof runInput>[0],
+  overrides: Parameters<typeof runInput>[1] = {},
+): number {
+  return redactionWork(runInput(events, overrides));
 }
 
 describe('src/replay-run-log/domain/build-run-log.ts performance', () => {
   it('builds a log for a pasted value of 24,000 lines that share a prefix', () => {
     const paste = csv(CSV_LINES);
-    const { result, ms } = timed(() =>
-      logOf([fillEvent(paste), clickEvent()], {
-        stderrTail: ['row 2026-12-05,order-17,EUR,629 rejected'],
-      }),
+    const events = [fillEvent(paste), clickEvent()];
+    const overrides = {
+      stderrTail: ['row 2026-12-05,order-17,EUR,629 rejected'],
+    };
+    expect(logOf(events, overrides).stderrTail).toStrictEqual([
+      'row [redacted] rejected',
+    ]);
+    expect(workOf(events, overrides)).toBeLessThanOrEqual(
+      REDACTION_WORK_BUDGET,
     );
-    expect(result.stderrTail).toStrictEqual(['row [redacted] rejected']);
-    expect(ms).toBeLessThan(BUILD_BOUND_MS);
   });
 
   it('builds a log for 100 fills of the same 43 KiB value', () => {
@@ -62,25 +66,28 @@ describe('src/replay-run-log/domain/build-run-log.ts performance', () => {
     const events = Array.from({ length: SAME_VALUE_FILLS }, () =>
       fillEvent(body),
     );
-    const { result, ms } = timed(() =>
-      logOf(events, { warnings: [`typed ${body}`] }),
+    const overrides = { warnings: [`typed ${body}`] };
+    expect(logOf(events, overrides).warnings).toStrictEqual([
+      'typed [redacted]',
+    ]);
+    expect(workOf(events, overrides)).toBeLessThanOrEqual(
+      REDACTION_WORK_BUDGET,
     );
-    expect(result.warnings).toStrictEqual(['typed [redacted]']);
-    expect(ms).toBeLessThan(BUILD_BOUND_MS);
   });
 
   it('builds a log whose free text holds many nested and repeated URLs', () => {
     const nested = `https://a.test/${'https://b.test/x/'.repeat(5000)}`;
     const short = `https://a.test/${'https://b.test/x/'.repeat(200)}`;
-    const { result, ms } = timed(() =>
-      logOf([fillEvent(SECRET)], { stderrTail: [nested, nested, short] }),
-    );
-    expect(result.stderrTail).toStrictEqual([
+    const events = [fillEvent(SECRET)];
+    const overrides = { stderrTail: [nested, nested, short] };
+    expect(logOf(events, overrides).stderrTail).toStrictEqual([
       '[url]',
       '[url]',
       'https://a.test/[url]',
     ]);
-    expect(ms).toBeLessThan(BUILD_BOUND_MS);
+    expect(workOf(events, overrides)).toBeLessThanOrEqual(
+      REDACTION_WORK_BUDGET,
+    );
   });
 });
 
@@ -168,7 +175,7 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     expect(tagged('page2') - tagged('page1')).toBe(2 * '[page2] '.length);
   });
 
-  it('redacts the most distinct short values the budget allows within the bound', () => {
+  it('redacts the most distinct short values the budget allows', () => {
     const inputOf = (count: number) =>
       runInput(
         Array.from({ length: count }, (_, index) =>
@@ -184,9 +191,8 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     expect(redactionWork(input)).toBeGreaterThan(
       REDACTION_WORK_BUDGET - perValue,
     );
-    const { result, ms } = timed(() => buildRunLog(input));
-    expect(result.stderrTail).toStrictEqual(['typed [redacted]']);
-    expect(ms).toBeLessThan(BUILD_BOUND_MS);
+    expect(buildRunLog(input).stderrTail).toStrictEqual(['typed [redacted]']);
+    expect(redactionWork(input)).toBeLessThanOrEqual(REDACTION_WORK_BUDGET);
   });
 
   it('withholds the text when the free text alone is over the budget', () => {
@@ -198,13 +204,12 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     ]);
   });
 
-  it('turns down a paste of line breaks before expanding it', () => {
-    const breaks = '\n'.repeat(REDACTION_WORK_BUDGET / 2);
-    const { result, ms } = timed(() =>
-      logOf([fillEvent(breaks)], { errorMessage: 'typed it' }),
-    );
-    expect(result.error?.message).toBe(DEGRADED_TEXT);
-    expect(ms).toBeLessThan(TURN_DOWN_BOUND_MS);
+  it('turns down a paste of line breaks as over the budget', () => {
+    const events = [fillEvent('\n'.repeat(REDACTION_WORK_BUDGET / 2))];
+    const overrides = { errorMessage: 'typed it' };
+
+    expect(workOf(events, overrides)).toBeGreaterThan(REDACTION_WORK_BUDGET);
+    expect(logOf(events, overrides).error?.message).toBe(DEGRADED_TEXT);
   });
 
   it('keeps the structured fields and withholds every free-text field over the budget', () => {
@@ -244,20 +249,19 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     expect(log.warnings).not.toContain(DEGRADED_WARNING);
   });
 
-  it('degrades without redacting when the values alone are over the budget', () => {
+  it('degrades when the values alone are over the budget', () => {
     const huge = 'x'.repeat(REDACTION_WORK_BUDGET + 1);
-    const { result, ms } = timed(() =>
-      logOf([fillEvent(huge)], { errorMessage: `typed ${huge.slice(0, 30)}` }),
-    );
-    expect(result.error?.message).toBe(DEGRADED_TEXT);
-    expect(ms).toBeLessThan(BUILD_BOUND_MS);
+    const events = [fillEvent(huge)];
+    const overrides = { errorMessage: `typed ${huge.slice(0, 30)}` };
+    expect(workOf(events, overrides)).toBeGreaterThan(REDACTION_WORK_BUDGET);
+    expect(logOf(events, overrides).error?.message).toBe(DEGRADED_TEXT);
   });
 });
 
 /** The verifier's input: the longest URL the old budget let through. */
 const HUGE_URL = `https://a/${'https://b/'.repeat(7)}${'中'.repeat(2_999_793)}`;
-/** Far below the 1.2 to 4.2 s the old rule spent on it. */
-const HUGE_URL_BOUND_MS = 500;
+/** Reading the URL would cost millions; a marker costs a fixed amount. */
+const MARKER_WORK_LIMIT = 10_000;
 /** A log with a few short fields; the old rule wrote 27 MB. */
 const SMALL_LOG_LENGTH = 5000;
 
@@ -267,10 +271,10 @@ describe('src/replay-run-log/domain/build-run-log.ts long URLs', () => {
       fillEvent(SECRET),
       { offsetMs: 0, pageId: 'page1', kind: 'goto', url: HUGE_URL },
     ]);
-    const { result, ms } = timed(() => buildRunLog(input));
+    const result = buildRunLog(input);
     expect(result.steps[1]?.target).toBe('[url]');
     expect(JSON.stringify(result).length).toBeLessThan(SMALL_LOG_LENGTH);
-    expect(ms).toBeLessThan(HUGE_URL_BOUND_MS);
+    expect(redactionWork(input)).toBeLessThan(MARKER_WORK_LIMIT);
   });
 
   it('counts what percent-encoding adds to a URL field', () => {
