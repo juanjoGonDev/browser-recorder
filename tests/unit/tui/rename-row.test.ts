@@ -47,6 +47,26 @@ describe('src/tui/render/rename-row.ts', () => {
     expect(cellWidth(shown)).toBeLessThanOrEqual(36);
   });
 
+  it('keeps the character before the cursor, the one Backspace deletes', () => {
+    const shown = row({ value: LONG, cursor: 3 }, 36);
+    expect(shown.startsWith('Rename: …e▏sentaci')).toBe(true);
+    expect(shown.endsWith('…')).toBe(true);
+    expect(cellWidth(shown)).toBeLessThanOrEqual(36);
+  });
+
+  it('needs no leading marker when that character is the first one', () => {
+    const shown = row({ value: LONG, cursor: 1 }, 36);
+    expect(shown.startsWith('Rename: P▏resentaci')).toBe(true);
+    expect(shown.endsWith('…')).toBe(true);
+  });
+
+  it('keeps a double-width character before the cursor inside the row', () => {
+    const value = '請求書の自動化テスト月次締め処理の確認用の証明書です';
+    const shown = row({ value, cursor: 4 }, 36);
+    expect(shown.startsWith('Rename: …の▏自')).toBe(true);
+    expect(cellWidth(shown)).toBeLessThanOrEqual(36);
+  });
+
   it('counts double-width characters as two cells', () => {
     const value = '請求書の自動化テスト月次締め処理の確認用の証明書です';
     const shown = row(emptyField(value), 36);

@@ -116,7 +116,7 @@
 - [x] 36. W4-2 and S-6: the Certificates delete question wraps the whole label
       first and falls back to a label cut to one row (no space before `…`) only
       when the rows run out. `[y/N]` always stays.
-- [ ] 37. S-1: the rename window keeps at least the character before the
+- [x] 37. S-1: the rename window keeps at least the character before the
       cursor in view.
 - [ ] 38. S-2, S-3, S-5: pins. A `run-tui-app` notice case, a probe-against-
       frame test at the 40x10 boundary, a failed listing keeps the entries,

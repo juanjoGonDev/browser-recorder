@@ -52,8 +52,8 @@ function startWithin(
 /**
  * The part of the value shown in `budget` cells, cursor cell included. The
  * end of the value stays visible, behind a leading `…`; when the cursor sits
- * left of that end, the window starts at the cursor and a trailing `…` says
- * that the end was cut.
+ * left of that end, the window starts one character before the cursor and a
+ * trailing `…` says that the end was cut.
  */
 function windowOf(field: TextField, budget: number): Window {
   const characters = Array.from(field.value);
@@ -71,11 +71,17 @@ function windowOf(field: TextField, budget: number): Window {
       cursor: ELLIPSIS.length + before.length,
     };
   }
-  const lead = cursor > 0 ? MARKER_CELLS : 0;
-  const end = startWithin(characters, cursor, room - lead);
-  const kept = characters.slice(cursor, end).join('');
-  const prefix = cursor > 0 ? ELLIPSIS : '';
-  return { text: `${prefix}${kept}${ELLIPSIS}`, cursor: prefix.length };
+  // One character before the cursor stays: it is the one Backspace deletes.
+  const from = Math.max(cursor - 1, 0);
+  const lead = from > 0 ? MARKER_CELLS : 0;
+  const end = startWithin(characters, from, room - lead);
+  const prefix = from > 0 ? ELLIPSIS : '';
+  const before = characters.slice(from, cursor).join('');
+  const kept = characters.slice(from, end).join('');
+  return {
+    text: `${prefix}${kept}${ELLIPSIS}`,
+    cursor: prefix.length + before.length,
+  };
 }
 
 /**
