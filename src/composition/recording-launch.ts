@@ -1,6 +1,5 @@
 import { linuxDepsHint } from '../environment-setup/domain/linux-deps-hint.ts';
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
-import type { LaunchTargetRenewer } from '../recording-capture/application/ports/launch-target-renewer.ts';
 import type { MonotonicClock } from '../recording-capture/application/ports/monotonic-clock.ts';
 import {
   startRecording,
@@ -24,6 +23,7 @@ import {
   trackSavedCertificateRequests,
   type SavedCertificateRequests,
 } from './saved-certificate-requests.ts';
+import { createRenewablePlan, type RenewablePlan } from './renewable-plan.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
 import type { ServerTrust } from './server-trust-wiring.ts';
 
@@ -96,11 +96,14 @@ function trustForLaunch(
   };
 }
 
-/** Puts back the CA list, then gives the profile copy back. */
-function releaser(plan: LaunchPlan, restore: () => void): () => Promise<void> {
+/** Puts back the CA list, then gives the plan the run holds back. */
+function releaser(
+  plans: RenewablePlan,
+  restore: () => void,
+): () => Promise<void> {
   return () => {
     restore();
-    return releaseQuietly(plan);
+    return plans.release();
   };
 }
 
@@ -155,6 +158,8 @@ interface Start {
   readonly deps: RecordingLaunchDeps;
   readonly draft: Recording;
   readonly plan: LaunchPlan;
+  /** Holds the live plan; each restart swaps it for a fresh one. */
+  readonly plans: RenewablePlan;
   readonly certificate: CertificateChoice;
   /** Restores the CA list and releases the plan; safe to call again. */
   readonly release: () => Promise<void>;
@@ -162,13 +167,8 @@ interface Start {
   readonly saved: SavedCertificateRequests;
 }
 
-/** Replaced by the plan holder in the composition work package. */
-const notYetRenewable: LaunchTargetRenewer = {
-  renew: () => Promise.reject(new Error('not implemented')),
-};
-
 function launch(start: Start): Promise<LiveRecording> {
-  const { deps, draft, plan, certificate, saved } = start;
+  const { deps, draft, plan, plans, certificate, saved } = start;
   const { launcher, clock, now, isHeadless } = deps;
   return startRecording(
     {
@@ -176,7 +176,7 @@ function launch(start: Start): Promise<LiveRecording> {
       clock,
       now,
       isHeadless,
-      renewer: notYetRenewable,
+      renewer: plans,
       sink: withCertificateAssignment(saved.sink, certificate.choice),
     },
     sessionRequest(draft, plan, certificate),
@@ -208,6 +208,8 @@ function present(start: Start, live: LiveRecording): LiveRecordingView {
         }
       },
       savedCertificateRequests: () => saved.current(),
+      explainLaunchFailure: (message) =>
+        explainLaunchFailure(deps.platform, message),
     },
     caution === null ? plan.warnings : [...plan.warnings, caution],
   );
@@ -234,8 +236,9 @@ export async function launchRecording(
     const saved = trackSavedCertificateRequests({
       save: (recording) => deps.library.save(recording),
     });
-    const release = releaser(plan, restore);
-    const start = { deps, draft, plan, certificate, saved, release };
+    const plans = createRenewablePlan(deps.planner, plan);
+    const release = releaser(plans, restore);
+    const start = { deps, draft, plan, plans, certificate, saved, release };
     const live = await launch(start);
     return { live, view: present(start, live) };
   } catch (error) {

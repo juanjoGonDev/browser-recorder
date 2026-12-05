@@ -189,7 +189,7 @@ The recording MUST support a restart that discards everything captured and recor
 
 ### Requirement: Restart failure state
 
-When the new browser cannot start (profile locked, timeout, browser missing, any launch failure) the run MUST report the failure and stay alive in a failed state: the old browser is already closed, the timeline and draft stay empty as the restart left them, and the failure message MUST be available to the TUI. No retry is automatic. The owner can restart again, and each request makes exactly one attempt with no limit and no backoff, or discard the recording. A later success leaves the failed state, clears the message and behaves as a restart. The TUI offers no stop key in the failed state, but `stop()` (Ctrl+C) still saves the empty snapshot as a recording and ends. The failed attempt MUST release the profile copy it made.
+When the new browser cannot start (profile locked, timeout, browser missing, any launch failure) the run MUST report the failure and stay alive in a failed state: the old browser is already closed, the timeline and draft stay empty as the restart left them, and the failure message MUST be available to the TUI. No retry is automatic. The owner can restart again, and each request makes exactly one attempt with no limit and no backoff, or discard the recording. A later success leaves the failed state, clears the message and behaves as a restart. The TUI offers no stop key in the failed state, but `stop()` (Ctrl+C) still saves the empty snapshot as a recording and ends. The profile copy a failed attempt made MUST be released no later than the next restart or the end of the run, and exactly once.
 
 #### Scenario: Launch fails
 - GIVEN a restart where the new browser fails with a locked profile
@@ -218,8 +218,8 @@ When the new browser cannot start (profile locked, timeout, browser missing, any
 
 #### Scenario: Failed attempt releases its profile copy
 - GIVEN a restart that made a profile copy and then failed to launch
-- WHEN the failure is reported
-- THEN that copy has been released
+- WHEN the owner restarts again or the run ends
+- THEN that copy is released, exactly once, at the latest then
 
 ### Requirement: Certificate trust and plan release per run
 
