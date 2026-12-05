@@ -41,6 +41,12 @@ export const PROBE_TIMEOUT_MS = 500;
 // What reading the visible area costs: three protocol round trips of a few
 // milliseconds each.
 export const VISIBLE_READ_MS = 12;
+// How long after its call returned a tick lands when it lands after the finish
+// stopped waiting for it, in the pause before the read-back: the finish waits
+// for a tick on its way the bound of a settle without a window, counted from
+// the end of the ticks.
+export const PAST_THE_LANDING_WAIT_MS =
+  constants.WHEEL_SETTLE_MAX_MS + constants.WHEEL_READBACK_MS / 2;
 
 export interface RigOptions {
   readonly fractions?: WheelProbeState['fractions'];

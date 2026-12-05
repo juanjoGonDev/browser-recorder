@@ -8,6 +8,7 @@ import {
   FRACTIONS,
   GOAL,
   LIST_BOX,
+  PAST_THE_LANDING_WAIT_MS,
   PROBE_TIMEOUT_MS,
   VISIBLE,
   VISIBLE_READ_MS,
@@ -412,16 +413,12 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
     });
 
     it('reads the position back after the scrollTo and applies it again when a late tick moved it', async () => {
-      // The last of the nine ticks is sent nine calls before the end of the
-      // ticks and lands one millisecond before the deadline, after the last
-      // read the settle makes: after the exact scrollTo, before the read-back.
+      // The last of the nine ticks lands after the finish stopped waiting
+      // for it: after the exact scrollTo, before the read-back.
       const lastTick = GOAL[1] / 100 - 1;
-      const lagMs =
-        constants.WHEEL_SETTLE_RESERVE_MS +
-        (lastTick + 1) * constants.WHEEL_CALL_COST_MS -
-        1;
       const subject = rig({
-        landingLagMs: (index) => (index === lastTick ? lagMs : 0),
+        landingLagMs: (index) =>
+          index === lastTick ? PAST_THE_LANDING_WAIT_MS : 0,
       });
 
       await subject.lead(CHAIN, GOAL, deadlineMs);

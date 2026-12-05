@@ -1602,10 +1602,10 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent,
-  // where the settle saw the element last, and where a tick still on its way
-  // takes it. A lead that was cut short keeps writing into its own record, so
-  // its late findings reach no other scroll.
-  const freshOutcome = () => ({ hasTicked: false, settledAt: null, landingAt: null });
+  // where the settle saw the element last, where a tick still on its way takes
+  // it and until when it may land. A lead that was cut short keeps writing into
+  // its own record, so its late findings reach no other scroll.
+  const freshOutcome = () => ({ hasTicked: false, settledAt: null, landingAt: null, landingDue: null });
   let outcome = freshOutcome();
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
@@ -1792,7 +1792,9 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // The ticks end a settle reserve before the deadline, so the last of them has
-  // time to land inside the window.
+  // time to land inside the window. A tick still on its way after the settle
+  // may land until the bound a settle without a window has, from the same
+  // moment; the finish waits for it until then.
   async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
     const found = await prepare(target, { goal, random, deadline });
     if (found === null) return;
@@ -1801,8 +1803,11 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
     const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
+    const landingDue = now() + WHEEL_SETTLE_MAX_MS;
     own.settledAt = await settle(target.session, target.probe, { deadline, expected });
-    if (await isLanding(target, { expected, settledAt: own.settledAt })) own.landingAt = expected;
+    if (!(await isLanding(target, { expected, settledAt: own.settledAt }))) return;
+    own.landingAt = expected;
+    own.landingDue = landingDue;
   }
 
   // The probe is released on every path once armed, also when the target has
@@ -1867,14 +1872,32 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     }
   }
 
+  // The ticks the lead left on their way land before the exact scrollTo: one
+  // that lands after it moves the element on past the position, and on a
+  // loaded runner it lands later than any pause of the read-back. Waits until
+  // the element is where they take it, or until they are due. Answers whether
+  // the element could be read: one that cannot was removed by the page.
+  async function awaitLanding(page, chain, { landingAt, landingDue }) {
+    let here = await readBack(page, chain);
+    while (here !== null && !isSame(here, landingAt) && now() < landingDue) {
+      await guard(sleep(Math.min(WHEEL_POLL_MS, landingDue - now())));
+      here = await readBack(page, chain);
+    }
+    return here !== null;
+  }
+
   // Whatever the wheel did, the element ends at exactly the recorded position:
-  // the exact scrollTo, and after a wheel a read-back, since a tick that landed
-  // after the scrollTo moves the element on again; one more scrollTo undoes it,
-  // with the read-back's short bound: the element was there a moment ago.
+  // the exact scrollTo once the ticks on their way landed, and after a wheel a
+  // read-back, since a tick that landed after the scrollTo moves the element on
+  // again; one more scrollTo undoes it, with the read-back's short bound: the
+  // element was there a moment ago. An element the page removed while a tick
+  // was taking it to the position counts as done, as in applyExact.
   async function finish(page, chain, position) {
-    const { hasTicked: didTick, settledAt, landingAt } = outcome;
+    const { hasTicked: didTick, settledAt, landingAt, landingDue } = outcome;
     const wasReached = isSame(settledAt, position) || isSame(landingAt, position);
     outcome = freshOutcome();
+    const isFound = landingAt === null || (await awaitLanding(page, chain, { landingAt, landingDue }));
+    if (wasReached && !isFound) return;
     const isThere = await applyExact(page, chain, { position, wasReached });
     if (!didTick || !isThere) return;
     await guard(sleep(WHEEL_READBACK_MS));
