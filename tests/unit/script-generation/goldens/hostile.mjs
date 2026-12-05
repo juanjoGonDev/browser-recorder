@@ -1415,7 +1415,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   return { lead, finish };
 }
 
-function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
+function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent and
   // where the settle saw the element last. A lead that was cut short keeps
@@ -1562,30 +1562,20 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
     }
   }
 
-  // Waits for work but not past the limit. What is left of it runs on, and its
-  // failure is nobody's any more.
-  function within(work, limit) {
-    work.catch(() => {});
-    if (limit === null) return work;
-    return Promise.race([work, timeout(Math.max(limit - now(), 0))]);
-  }
-
   // The part of a scroll that runs ahead of the step's marker. Every lookup of
   // the element is bounded by what is left before the deadline and raced against
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
-  // In a recorded window the whole lead, the release of the probe and the detach
-  // of the session included, ends by the deadline plus the end margin, which is
-  // the step's own offset: a page with long tasks makes each call wait.
+  // The plan stops waiting for the lead at the step's offset; what is left runs
+  // on, and its late findings are written to its own outcome record.
   async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
     const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
-    const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
-      await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
+      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
     } catch (error) {
       if (isFailed()) throw error;
     }
@@ -1639,7 +1629,7 @@ function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFai
 }
 
 function createInput(settings) {
-  const { pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor } = settings;
+  const { pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor, timeout, now } = settings;
   const guard = failing.guard;
   let nextOrdinal = 0;
 
@@ -1657,14 +1647,21 @@ function createInput(settings) {
         settling.arm(state.page);
       },
     };
+    // What the lead still does after the step stopped waiting for it.
+    let leftover = Promise.resolve();
+    // Waits for the lead, but in a recorded window not past its offset: a page
+    // with long tasks makes every call of a lead wait, and none of them may
+    // hold the marker. What is left runs on, and perform waits for it.
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
-      try {
-        await guard(steps.lead(helpers, deadline));
-      } catch (error) {
+      const work = guard(steps.lead(helpers, deadline)).catch((error) => {
         if (failing.isFailed()) throw error;
-      }
+      });
+      leftover = work.catch(() => {});
+      if (deadline === null) return work;
+      const limit = deadline + LEAD_END_MARGIN_MS;
+      await Promise.race([work, timeout(Math.max(limit - now(), 0))]);
     }
     return {
       setArming(shouldArm, page = null) {
@@ -1675,6 +1672,7 @@ function createInput(settings) {
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
         if (timing.isHuman) await lead(null);
+        await leftover;
         await steps.perform(helpers);
       },
     };
@@ -1795,11 +1793,11 @@ function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });
-  return createInput({ pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor });
+  return createInput({ pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor, timeout: sleep, now: parts.now });
 }
 
 const WEB_PROTOCOLS = ['http:', 'https:'];

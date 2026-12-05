@@ -8,7 +8,7 @@
 // like the rest of the prelude: no backticks and no dollar-brace. Needs the
 // input budget, typing rhythm, pointer, typing and wheel preludes.
 export const inputPrelude = String.raw`function createInput(settings) {
-  const { pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor } = settings;
+  const { pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor, timeout, now } = settings;
   const guard = failing.guard;
   let nextOrdinal = 0;
 
@@ -26,14 +26,21 @@ export const inputPrelude = String.raw`function createInput(settings) {
         settling.arm(state.page);
       },
     };
+    // What the lead still does after the step stopped waiting for it.
+    let leftover = Promise.resolve();
+    // Waits for the lead, but in a recorded window not past its offset: a page
+    // with long tasks makes every call of a lead wait, and none of them may
+    // hold the marker. What is left runs on, and perform waits for it.
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
-      try {
-        await guard(steps.lead(helpers, deadline));
-      } catch (error) {
+      const work = guard(steps.lead(helpers, deadline)).catch((error) => {
         if (failing.isFailed()) throw error;
-      }
+      });
+      leftover = work.catch(() => {});
+      if (deadline === null) return work;
+      const limit = deadline + LEAD_END_MARGIN_MS;
+      await Promise.race([work, timeout(Math.max(limit - now(), 0))]);
     }
     return {
       setArming(shouldArm, page = null) {
@@ -44,6 +51,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
         if (timing.isHuman) await lead(null);
+        await leftover;
         await steps.perform(helpers);
       },
     };
@@ -164,10 +172,10 @@ export const inputPrelude = String.raw`function createInput(settings) {
 // The input runtime with its parts wired: the pointer, the typing and the wheel
 // share the replay's failure signal and clock.
 function composeInput({ context, scrolling, timing, hovering, settling, failing, sleep, deadlineFor }) {
-  const parts = { sleep, timeout: sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
+  const parts = { sleep, now: () => performance.now(), guard: failing.guard, isFailed: failing.isFailed };
   const pointing = createPointing({ context, ...parts });
   const typing = createTyping({ pointing, ...parts });
   const wheeling = createWheeling({ scrolling, pointing, ...parts });
-  return createInput({ pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor });
+  return createInput({ pointing, typing, wheeling, timing, hovering, settling, failing, deadlineFor, timeout: sleep, now: parts.now });
 }
 `;

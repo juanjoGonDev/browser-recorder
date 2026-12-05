@@ -6,7 +6,7 @@
 // but the failure of the replay only means there is no wheel. Plain JavaScript
 // inside a string, like the rest of the prelude: no backticks and no
 // dollar-brace. Needs the input budget, wheel plan and wheel probe preludes.
-export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
+export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent and
   // where the settle saw the element last. A lead that was cut short keeps
@@ -153,30 +153,20 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     }
   }
 
-  // Waits for work but not past the limit. What is left of it runs on, and its
-  // failure is nobody's any more.
-  function within(work, limit) {
-    work.catch(() => {});
-    if (limit === null) return work;
-    return Promise.race([work, timeout(Math.max(limit - now(), 0))]);
-  }
-
   // The part of a scroll that runs ahead of the step's marker. Every lookup of
   // the element is bounded by what is left before the deadline and raced against
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
-  // In a recorded window the whole lead, the release of the probe and the detach
-  // of the session included, ends by the deadline plus the end margin, which is
-  // the step's own offset: a page with long tasks makes each call wait.
+  // The plan stops waiting for the lead at the step's offset; what is left runs
+  // on, and its late findings are written to its own outcome record.
   async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
     const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
-    const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
-      await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
+      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
     } catch (error) {
       if (isFailed()) throw error;
     }

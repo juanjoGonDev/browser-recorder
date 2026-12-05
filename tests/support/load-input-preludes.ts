@@ -479,8 +479,6 @@ export interface WheelSettings {
     ) => Promise<Point | null>;
   };
   readonly sleep: (ms: number) => Promise<void>;
-  /** A timer that runs beside the work it bounds, never in its sequence. */
-  readonly timeout: (ms: number) => Promise<void>;
   readonly now: () => number;
   readonly guard: <T>(promise: Promise<T>) => Promise<T>;
   readonly isFailed: () => boolean;
@@ -557,6 +555,9 @@ export interface InputSettings {
     readonly isFailed: () => boolean;
   };
   readonly deadlineFor: (offsetMs: number) => number;
+  /** A timer that runs beside the work it bounds, never in its sequence. */
+  readonly timeout: (ms: number) => Promise<void>;
+  readonly now: () => number;
 }
 
 export interface Input {
