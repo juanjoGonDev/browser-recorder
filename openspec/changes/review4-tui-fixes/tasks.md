@@ -105,3 +105,23 @@
       for the main import, picker and resize rules; the notice rules agree
       (a key closes a notice only after it was drawn). Round-4 notes in
       apply-progress.
+
+## Round 5: verify round 4 findings W4-1 to W4-3, S-1 to S-7
+
+- [ ] 35. W4-1: a notice no frame has drawn survives every key that leaves the
+      Library. The app state holds it as `pendingCertificateNotice` when the
+      screen leaves the Library, and the next Library screen shows it (not
+      drawn yet). Unit tests cover Esc, `n`, Enter, `p` and `t` plus an
+      integration test (save at 30x8, Esc, resize, reopen).
+- [ ] 36. W4-2 and S-6: the Certificates delete question wraps the whole label
+      first and falls back to a label cut to one row (no space before `…`) only
+      when the rows run out. `[y/N]` always stays.
+- [ ] 37. S-1: the rename window keeps at least the character before the
+      cursor in view.
+- [ ] 38. S-2, S-3, S-5: pins. A `run-tui-app` notice case, a probe-against-
+      frame test at the 40x10 boundary, a failed listing keeps the entries,
+      `certificates-frame` uses the tight `isCut`.
+- [ ] 39. S-4: the property test seeds a double-width Library rename value, a
+      mid-value cursor and a failed listing.
+- [ ] 40. W4-3 and S-7: README, proposal and apply-progress describe round 5.
+
