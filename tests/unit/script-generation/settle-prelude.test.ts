@@ -6,6 +6,7 @@ import { runNodeModule } from '../../support/run-node-module.ts';
 
 const QUIET_WINDOW_MS = 60;
 const SETTLE_CAP_MS = 300;
+const REQUEST_MS = 120;
 const NAVIGATION_TIMEOUT_MS = 200;
 
 const FAKES = String.raw`
@@ -338,9 +339,12 @@ describe('src/script-generation/domain/settle-prelude.ts settle', () => {
     expect(took).toBeLessThan(SETTLE_CAP_MS);
   });
 
-  it('waits for a pending request plus the quiet window', async () => {
+  it('waits for a pending request plus the quiet window, and stops well before its cap', async () => {
     // Measured against the instant the request finished, on the clock the
     // settle itself uses, so the load of the machine cannot move the result.
+    // The cap counts from the start of the settle, and the request finishes
+    // about REQUEST_MS later: a settle that ends past the cap minus that waited
+    // for the cap, not for the quiet window.
     const text = await outcome(`
       rt.start();
       const pending = request('https://site.test/api');
@@ -349,7 +353,7 @@ describe('src/script-generation/domain/settle-prelude.ts settle', () => {
       setTimeout(() => {
         finishedAt = performance.now();
         context.emit('requestfinished', pending);
-      }, 120);
+      }, ${String(REQUEST_MS)});
       const result = await rt.settle();
       console.log(JSON.stringify({ result, finishedAt, afterFinish: performance.now() - finishedAt }));`);
     const { result, finishedAt, afterFinish } = JSON.parse(text) as {
@@ -360,6 +364,7 @@ describe('src/script-generation/domain/settle-prelude.ts settle', () => {
     expect(result).toStrictEqual({ isQuiet: true, pendingCount: 0 });
     expect(finishedAt).toBeGreaterThan(0);
     expect(afterFinish).toBeGreaterThanOrEqual(QUIET_WINDOW_MS);
+    expect(afterFinish).toBeLessThan(SETTLE_CAP_MS - REQUEST_MS);
   });
 
   it('counts a failed request as finished', async () => {
