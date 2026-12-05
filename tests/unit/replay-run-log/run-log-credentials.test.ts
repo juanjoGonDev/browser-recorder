@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildRunLog } from '../../../src/replay-run-log/domain/build-run-log.ts';
 import { collectTypedValues } from '../../../src/replay-run-log/domain/redact-values.ts';
+import { variantsOf } from '../../../src/replay-run-log/domain/value-variants.ts';
 import type { RunLogInput } from '../../../src/replay-run-log/domain/run-log.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 
@@ -105,9 +106,9 @@ const ROWS = CASES.flatMap(([typed, urls]) =>
 describe('src/replay-run-log/domain/build-run-log.ts credential privacy', () => {
   it.each(ROWS)('keeps %j out of the log for %s', (typed, url) => {
     const logged = logFor(typed, url).toLowerCase();
-    const variants = collectTypedValues([fill(typed)]).filter(
-      (variant) => variant.length >= MIN_CHECKED_LENGTH,
-    );
+    const variants = collectTypedValues([fill(typed)])
+      .flatMap(variantsOf)
+      .filter((variant) => variant.length >= MIN_CHECKED_LENGTH);
     for (const variant of variants) {
       expect(logged).not.toContain(variant.toLowerCase());
     }

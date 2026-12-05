@@ -491,7 +491,13 @@ error message, typed values of 4 or more characters are blanked, each line of a 
 value on its own, also inside an address and in the forms a browser encodes it
 in a path (a host label equal to a typed value is blanked on its own); shorter ones
 are not, because blanking them would also erase ordinary words and digits, so a
-short value (a PIN, say) may appear if an error message quotes it.
+short value (a PIN, say) may appear if an error message quotes it. Typed values
+are looked for in the original text, before any address is reduced, so a value
+that looks like an address (`MyPass://word!`) is blanked whole, and an address
+that a typed value overlaps outside its path and host label is shown as `[url]`.
+The work has a budget of 4 million characters (typed values plus free text);
+past it the log keeps its steps, statuses and counts but replaces every free-text
+field with `[withheld]`, so a very large paste never delays the save or leaks.
 
 A replay that fails keeps evidence too: a screenshot and the page HTML of each
 open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
