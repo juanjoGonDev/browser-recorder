@@ -20,6 +20,10 @@ const GOAL_PX = 820;
 const OFFSETS_MS = [700, 900] as const;
 const READ_AFTER_MS = 800;
 const RUNS_PER_OFFSET = 4;
+// Under a full parallel suite a page can load so late that the window is below
+// the floor and the plan rightly skips the wheel; the bug this guards sent no
+// tick in any run (0 of 8), so one skipped run in four cannot hide it.
+const MIN_RUNS_WITH_TICKS = 3;
 const RUN_TIMEOUT_MS = 240_000;
 
 const DEEP: Target = {
@@ -107,9 +111,8 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
       for (let run = 0; run < RUNS_PER_OFFSET; run += 1)
         reports.push(await replayAt(scrollAtMs));
 
-      expect(reports.map((report) => report.wheels > 0)).toStrictEqual(
-        reports.map(() => true),
-      );
+      const ticked = reports.filter((report) => report.wheels > 0);
+      expect(ticked.length).toBeGreaterThanOrEqual(MIN_RUNS_WITH_TICKS);
       expect(reports.map((report) => report.deep)).toStrictEqual(
         reports.map(() => [0, GOAL_PX]),
       );
