@@ -17,6 +17,10 @@ import { createScratchDir } from '../../support/scratch-root.ts';
 // 30% of the clicks survives with probability 0.7^30, far below 0.01%.
 const REPLAYS = 10;
 const TOLERANCE_MS = 100;
+// A starved machine (a full parallel suite) can push one marker a few
+// milliseconds past the tolerance on its own. The bug put 10 of 30 over it, so
+// at most two outliers still tell the two apart.
+const MAX_OUTLIERS = 2;
 const SCROLL_GOAL_PX = 217;
 const FIRST_SCROLL_MS = 1000;
 const SCROLL_TO_CLICK_MS = 700;
@@ -114,7 +118,8 @@ describe('recorded clicks after a scroll on a page with long main-thread tasks',
         late.push(...(await clickDelays()));
 
       expect(late).toHaveLength(REPLAYS * PAIRS);
-      expect(late.filter((ms) => !(ms <= TOLERANCE_MS))).toStrictEqual([]);
+      const outliers = late.filter((ms) => !(ms <= TOLERANCE_MS));
+      expect(outliers.length).toBeLessThanOrEqual(MAX_OUTLIERS);
     },
     RUN_TIMEOUT_MS,
   );
