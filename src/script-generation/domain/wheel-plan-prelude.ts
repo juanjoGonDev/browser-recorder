@@ -24,12 +24,17 @@ const WHEEL_TICK_FLOOR_MS = 8;
 const WHEEL_CALL_COST_MS = 15;
 // How far past its deadline the approach ends: the path fills its window and
 // the call of its last move waits about a frame (0 to 25 ms late in 16 wheel
-// approaches in headless Chromium). The ticks are fitted with it set aside, so
-// the approach never takes the time of the ticks it was fitted beside.
+// approaches in headless Chromium), plus the cost of that call, which is
+// measured on the runner. The ticks are fitted with it set aside, so the
+// approach never takes the time of the ticks it was fitted beside.
 const WHEEL_APPROACH_LATE_MS = 25;
 // What the approach spends between the fit of the ticks and the fit of its own
 // path: planning, and no protocol call, since the visible area is read first.
 const WHEEL_APPROACH_PLAN_MS = 5;
+// How many protocol calls the wheel makes before the ticks are fitted: the
+// position read, the three of the visible area and the box of the target. The
+// time they took over this count is the cost of one call on this runner.
+const WHEEL_PREPARE_CALLS = 5;
 // The side of the small box the pointer is sent to: the wheel only needs the
 // pointer over the spot, and the box is what the pointer path aims at.
 const WHEEL_SPOT_BOX_PX = 2;

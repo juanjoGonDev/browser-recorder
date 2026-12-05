@@ -32,9 +32,27 @@ ends later.
    only a pointer over the spot, and a recorded window that cannot hold both
    gives the ticks priority. Without the option nothing changes for the other
    callers.
-2. The approach reserve is measured. `prepare` times its protocol calls and
-   keeps the cost of one call; the late allowance of the path becomes
-   `WHEEL_APPROACH_LATE_MS` plus that cost (the last move is one such call).
+2. The approach reserve is measured. `prepare` times its protocol calls (the
+   position read, the three of the visible area, the box) and divides by
+   `WHEEL_PREPARE_CALLS`; the late end kept aside becomes
+   `WHEEL_APPROACH_LATE_MS + callMs` (the last move is one such call).
 3. A window that holds the ticks at their floor but not the approach floor no
-   longer sends nothing: the wheel jumps (one call, counted at its measured
-   cost) and sends the ticks, so a tick is sent whenever the plan's floor fits.
+   longer sends nothing: the ticks are fitted with `max(callMs,
+   WHEEL_CALL_COST_MS)` kept aside, the glide gets a deadline of now and
+   jumps, so a tick is sent whenever the plan's floor fits.
+
+### Test assumption
+
+The compressed-window integration test keeps its strongest assertion (a tick
+in every run and an exact end): both are true on every runner now. Nothing was
+loosened. The deterministic coverage is in the unit rig
+(`wheel-prelude-slow-runner.test.ts`): planning that takes 20 and 45 ms, a
+window below the approach floor and slow protocol calls, each of which sent no
+tick (or compressed the ticks) before.
+
+### Limit
+
+Planning time on a cold CPU is not measured. A window that is within that cost
+of the plan's floor can still move the pointer and then drop the ticks; the
+reserve of a call is the best bound without a second clock. The pointer
+moving for nothing is cosmetic, the exact `scrollTo` still ends the step.
