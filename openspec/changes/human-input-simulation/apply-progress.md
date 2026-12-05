@@ -294,7 +294,7 @@ Safety Net: the existing tests of each touched file ran in the same run as the R
 
 ### Notes
 
-- N1: Patchright `keyboard.press` waits out the hold inside the call with `progress.wait`. When the call times out there, it skips the key up. A recorded fill ends its typing at the lead deadline, so the bound of its last key was about its hold, and the key stayed down. `KEY_RELEASE_MS` gives every key call at least its hold plus 50 ms. The last key can therefore end past the lead deadline: by its round trips in practice, and by at most 50 ms. Only the part beyond `LEAD_END_MARGIN_MS` (25 ms) reaches past the offset. The step stops waiting for the lead at its offset anyway, so the marker stays on time, and the rest of the lead runs on before the action (decision 19).
+- N1: Patchright `keyboard.press` waits out the hold inside the call with `progress.wait`. When the call times out there, it skips the key up. A recorded fill ends its typing at the lead deadline, so the bound of its last key was about its hold, and the key stayed down. `KEY_RELEASE_MS` gives every key call at least its hold plus 50 ms. The last key can therefore end past the lead deadline: by its round trips in practice, and at most by its hold plus 50 ms (about 140 ms with the longest hold of 90 ms; corrected in round 7, S21). Only the part beyond `LEAD_END_MARGIN_MS` (25 ms) reaches past the offset. The step stops waiting for the lead at its offset anyway, so the marker stays on time, and the rest of the lead runs on before the action (decision 19).
 - C9: the owner decided. A navigation that starts while the field is read makes the read wait until its own bound (`KEY_TIMEOUT_MS`), so the finish can take about 1 s longer in that race. The second `count()` then counts the fill as done.
 - S12 cause: Chromium takes the writing mode and direction of the viewport from the body, not from the root element. The probe read the root element. In a flex container, `row-reverse` flips the inline axis and `column-reverse` flips the block axis, and each flip cancels an rtl or vertical-rl flip.
 - S19: kept. See tasks.md 13.9.
@@ -302,3 +302,21 @@ Safety Net: the existing tests of each touched file ran in the same run as the R
 - Handed to the CI fixer: the wheel-compressed test title (S14), the 827-line `wheel-prelude.test.ts` (S15) and the poll above (S16).
 - S20 was skipped on instruction: the plain-drag `rest` is in the CI fixer's area.
 - Phase 11 rows 11.8 to 11.15 stay "not captured separately". A RED cannot be observed after the fact, and rebuilding one from history would not be real evidence.
+
+## Phase 14: remediation round 7
+
+Branch `fix/human-input-r7` from 1e1ec95. The commit list is in tasks.md, phase 14. Task 13.12 (Gate) stays open: the orchestrator ticks it when CI is green. Locally, only the touched test files ran, headless, with `BROWSER_RECORDER_SCRATCH_SWEPT=1`.
+
+### TDD Cycle Evidence (Phase 14)
+
+| Task | Test file | Layer | Safety Net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 14.1 W21 | `typing-prelude.test.ts`, `human-input-self-submitting-field.test.ts` | Unit + Integration | `typing-prelude` files: 46 existing tests passed in the RED run | unit: `promise rejected "Error: Target page, context or browser ha..." instead of resolving` (page closed after the last key); integration, popup that closes itself: `failed: locator.fill: Target page, context or browser has been closed`, in both modes. A first GREEN (closed check after `count`) still failed the integration test: the call of the last key itself rejects, which `pressOne` now handles for the last key only | unit 51 of 51 (5 new); integration 6 of 6 | closed after the last key (count and read fail), the last key's own call failing, a count that fails on an open page stays strict, a page closed before the last key stays strict | `pressOne` extracted from `typeKeys` |
+| 14.2 S21 | design.md, apply-progress.md | Docs | n/a | n/a | wording only | n/a | none |
+| 14.3 S22 | `input-prelude.test.ts` split into `input-prelude-drag.test.ts` and `input-prelude-lead.test.ts`; rig in `tests/support/input-prelude-rig.ts` | Unit | 45 tests before | n/a (move only) | 45 tests after, over three files (283, 138 and 192 lines) | n/a | split |
+| 14.4 S23 | `human-input-self-submitting-field.test.ts` | Integration | file green before | n/a (assertion added; the navigate variant now has a next step, which is on its offset +0..+100 ms in recorded mode) | 6 of 6 | remove and navigate variants share `expectOnOffset` | helper |
+
+### Notes
+
+- W21 decision (owner autonomy): a page or popup that closes after the last key counts as a done fill, like a removed field or a navigation. A plain Patchright `fill` passes on such a page. The check is `page.isClosed()` after a failing count, not a blanket catch.
+- Generated goldens were regenerated for the typing change and for the wheel change of `ci-portability-fixes` (task 15).
