@@ -63,7 +63,8 @@ function windowOf(field: TextField, budget: number): Window {
   }
   const room = budget - CURSOR_CELLS - MARKER_CELLS;
   const start = endWithin(characters, room);
-  if (cursor >= start) {
+  // A cursor on the first kept character would hide the one Backspace deletes.
+  if (cursor > start) {
     const before = characters.slice(start, cursor).join('');
     const kept = characters.slice(start).join('');
     return {

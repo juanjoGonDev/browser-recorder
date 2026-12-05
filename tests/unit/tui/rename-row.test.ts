@@ -67,6 +67,16 @@ describe('src/tui/render/rename-row.ts', () => {
     expect(cellWidth(shown)).toBeLessThanOrEqual(36);
   });
 
+  it('keeps the character before a cursor that sits on the edge of the end window', () => {
+    const value = 'a'.repeat(10) + 'b'.repeat(40);
+    for (let cursor = 0; cursor <= value.length; cursor += 1) {
+      const shown = row({ value, cursor }, 36);
+      const before = value.slice(Math.max(cursor - 1, 0), cursor);
+      expect(shown, `cursor ${String(cursor)}`).toContain(`${before}▏`);
+      expect(cellWidth(shown)).toBeLessThanOrEqual(36);
+    }
+  });
+
   it('counts double-width characters as two cells', () => {
     const value = '請求書の自動化テスト月次締め処理の確認用の証明書です';
     const shown = row(emptyField(value), 36);
