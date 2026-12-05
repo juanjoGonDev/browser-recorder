@@ -86,6 +86,16 @@ function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   );
 }
 
+function renderCheck(event: EventOf<'check'>, context: PlanContext): string {
+  // A bad flag names its event, as an unsupported event type does.
+  const flag = `checked of the event at index ${String(context.index)}`;
+  const checkedLiteral = jsBoolean(event.checked, flag);
+  return declare(
+    context,
+    `rt.check(${on(context, event.target)}, ${checkedLiteral})`,
+  );
+}
+
 function renderDrag(
   event: EventOf<'drag-and-drop'>,
   context: PlanContext,
@@ -110,11 +120,7 @@ const PLAN_RENDERERS: {
     ),
   hover: (event, context) =>
     declare(context, `rt.hover(${on(context, event.target)})`),
-  check: (event, context) =>
-    declare(
-      context,
-      `rt.check(${on(context, event.target)}, ${jsBoolean(event.checked, 'checked')})`,
-    ),
+  check: renderCheck,
   fill: renderFill,
   'select-option': (event, context) =>
     declare(
