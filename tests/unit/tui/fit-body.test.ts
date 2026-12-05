@@ -1,8 +1,57 @@
 import { describe, expect, it } from 'vitest';
 
-import { REQUIRED, fitBody } from '../../../src/tui/render/fit-body.ts';
+import {
+  REQUIRED,
+  chooseForms,
+  cuttableBlock,
+  fitBody,
+  type BodyBlock,
+} from '../../../src/tui/render/fit-body.ts';
+import {
+  randomFrom,
+  rungsOf,
+  wastedRowsBlock,
+  type Random,
+} from '../../support/fit-body-checks.ts';
 
 const FIELD_RANK = 4;
+const ORIGINS_RANK = 2;
+const HEADER_RANK = 3;
+const ADVICE_RANK = 6;
+const rowsOf = (count: number, name: string): string[] =>
+  Array.from({ length: count }, (_, index) => `${name}${String(index)}`);
+
+const PROPERTY_SEED = 7;
+const PROPERTY_CASES = 4000;
+const MAX_BLOCKS = 9;
+const MAX_HEIGHT = 30;
+
+function randomBlock(random: Random, index: number): BodyBlock {
+  const size = 1 + Math.floor(random() * 5);
+  const lines = rowsOf(size, `b${String(index)}-`);
+  const roll = random();
+  if (roll < 0.15) return { lines: [''], rank: 0 };
+  if (roll < 0.3) return cuttableBlock(lines, 20);
+  if (roll < 0.4) return { lines: lines.slice(0, 1), rank: REQUIRED };
+  const rank = 1 + Math.floor(random() * 6);
+  if (roll < 0.7 || size === 1) return { lines, rank };
+  const forms = Array.from({ length: size - 1 }, (_, form) => ({
+    lines: lines.slice(0, size - 1 - form),
+    rank: Math.min(rank, 1 + Math.floor(random() * 6)),
+  }));
+  return { lines, rank, forms };
+}
+
+/** A notice with forms of 6, 4, 3 and 1 rows, like the certificate one. */
+const NOTICE: BodyBlock = {
+  lines: rowsOf(6, 'full'),
+  rank: ADVICE_RANK,
+  forms: [
+    { lines: rowsOf(4, 'short'), rank: ORIGINS_RANK },
+    { lines: rowsOf(3, 'advice'), rank: ORIGINS_RANK },
+    { lines: ['minimal'], rank: ADVICE_RANK },
+  ],
+};
 
 describe('src/tui/render/fit-body.ts', () => {
   it('drops a label together with its field, never one of them', () => {
@@ -148,5 +197,109 @@ describe('src/tui/render/fit-body.ts', () => {
       3,
     );
     expect(lines).toEqual(['header', 'e']);
+  });
+
+  it('takes the fullest form that fits the rows left', () => {
+    expect(fitBody([NOTICE], 6)).toEqual(rowsOf(6, 'full'));
+    expect(fitBody([NOTICE], 5)).toEqual(rowsOf(4, 'short'));
+    expect(fitBody([NOTICE], 3)).toEqual(rowsOf(3, 'advice'));
+    expect(fitBody([NOTICE], 2)).toEqual(['minimal']);
+  });
+
+  it('gives each form up at its own rank', () => {
+    const header = { lines: ['header'], rank: HEADER_RANK };
+    expect(fitBody([header, NOTICE], 5)).toEqual([
+      'header',
+      ...rowsOf(4, 'short'),
+    ]);
+    expect(fitBody([header, NOTICE], 3)).toEqual(rowsOf(3, 'advice'));
+  });
+
+  it('drops a block with forms only after its smallest form', () => {
+    const error = { lines: ['e1', 'e2'], rank: REQUIRED };
+    expect(fitBody([NOTICE, error], 3)).toEqual(['minimal', 'e1', 'e2']);
+    expect(fitBody([NOTICE, error], 2)).toEqual(['e1', 'e2']);
+  });
+
+  it('gives a shortened block its fuller form back when a drop leaves room', () => {
+    const tall = { lines: rowsOf(5, 'tall'), rank: HEADER_RANK };
+    expect(fitBody([NOTICE, tall], 6)).toEqual(rowsOf(6, 'full'));
+    expect(fitBody([NOTICE, tall], 9)).toEqual([
+      ...rowsOf(4, 'short'),
+      ...rowsOf(5, 'tall'),
+    ]);
+  });
+
+  it('cuts required text to its first rows with a marker when it alone overflows', () => {
+    const target = { lines: ['❯ selected'], rank: REQUIRED };
+    const error = cuttableBlock(['✖ one', '  two', '  three', '  four'], 20);
+    expect(fitBody([error, target], 3)).toEqual([
+      '✖ one',
+      '  two…',
+      '❯ selected',
+    ]);
+    expect(fitBody([error, target], 5)).toEqual([
+      '✖ one',
+      '  two',
+      '  three',
+      '  four',
+      '❯ selected',
+    ]);
+  });
+
+  it('keeps the first row of a cut text and never cuts a target', () => {
+    const target = { lines: ['t1', 't2'], rank: REQUIRED };
+    const error = cuttableBlock(['e1', 'e2', 'e3'], 20);
+    expect(fitBody([error, target], 1)).toEqual(['e1…', 't1', 't2']);
+  });
+
+  it('puts the marker inside the width when the cut row is full', () => {
+    const error = cuttableBlock(['abcdef', 'ghijkl'], 6);
+    expect(fitBody([error], 1)).toEqual(['abcde…']);
+  });
+
+  it('drops the label of a required field before it cuts an error', () => {
+    const field = {
+      lines: ['Label', 'field'],
+      rank: REQUIRED,
+      compact: ['field'],
+    };
+    const error = cuttableBlock(['e1', 'e2', 'e3'], 20);
+    expect(fitBody([field, error], 4)).toEqual(['field', 'e1', 'e2', 'e3']);
+    expect(fitBody([field, error], 3)).toEqual(['field', 'e1', 'e2…']);
+  });
+
+  it('reports the form each block keeps, or null for a dropped block', () => {
+    const header = { lines: ['header'], rank: HEADER_RANK };
+    const row = { lines: ['row'], rank: 1 };
+    expect(chooseForms([header, NOTICE, row], 5)).toEqual([0, 1, null]);
+    expect(chooseForms([header, NOTICE, row], 8)).toEqual([0, 0, 0]);
+  });
+
+  it('never overflows while the required blocks fit, and never wastes a row', () => {
+    const random = randomFrom(PROPERTY_SEED);
+    const failures: string[] = [];
+    for (let run = 0; run < PROPERTY_CASES; run += 1) {
+      const count = 1 + Math.floor(random() * MAX_BLOCKS);
+      const blocks = Array.from({ length: count }, (_, index) =>
+        randomBlock(random, index),
+      );
+      const height = Math.floor(random() * MAX_HEIGHT);
+      const lines = fitBody(blocks, height);
+      const leastRequired = blocks
+        .filter((block) => block.rank === REQUIRED)
+        .reduce(
+          (total, block) => total + (rungsOf(block).at(-1)?.length ?? 0),
+          0,
+        );
+      if (leastRequired <= height && lines.length > height) {
+        failures.push(`run ${String(run)}: overflow`);
+      }
+      const wasted = wastedRowsBlock(blocks, height);
+      if (wasted !== null) {
+        failures.push(`run ${String(run)}: block ${String(wasted)} could grow`);
+      }
+    }
+    expect(failures.slice(0, 3)).toEqual([]);
   });
 });

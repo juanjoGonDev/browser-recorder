@@ -20,6 +20,11 @@ const KEY_MISSING = describeVaultFailure(
   },
 );
 const RECOVERY = 'import the certificates again.';
+const EPERM =
+  "EPERM: operation not permitted, open '/Users/ana/Library/Application Support/browser-recorder/certificates/vault.json' while saving the label of the certificate";
+/** A body row whose text, before the right border, ends with the cut mark. */
+const isCut = (shown: readonly string[]): boolean =>
+  shown.some((line) => line.slice(0, -1).trimEnd().endsWith('…'));
 const MINIMUM = { columns: 40, rows: 10 };
 const ENTRIES = [
   certificateView('a', 'FNMT personal'),
@@ -31,6 +36,17 @@ function frame(
   mode: CertificatesMode,
   error: string | null,
 ): string {
+  return lines(entries, mode, error)
+    .join(' ')
+    .replace(/[│╭╮╰╯─]/gu, ' ')
+    .replace(/\s+/gu, ' ');
+}
+
+function lines(
+  entries: typeof ENTRIES,
+  mode: CertificatesMode,
+  error: string | null,
+): string[] {
   const state: AppState = {
     ...initialState(),
     screen: {
@@ -41,10 +57,7 @@ function frame(
       error,
     },
   };
-  return renderApp(state, MINIMUM, false)
-    .join(' ')
-    .replace(/[│╭╮╰╯─]/gu, ' ')
-    .replace(/\s+/gu, ' ');
+  return renderApp(state, MINIMUM, false);
 }
 
 describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
@@ -84,5 +97,36 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
       null,
     );
     expect(text).toContain('assigned. [y/N]');
+  });
+
+  it('keeps the selected row that r and d act on beside an error taller than the body', () => {
+    const error = `${EPERM} ${EPERM}`;
+    const text = frame(ENTRIES, { kind: 'browse' }, error);
+    expect(text).toContain('❯ Represen');
+    expect(text).toContain('✖ EPERM: operation not permitted,');
+    expect(isCut(lines(ENTRIES, { kind: 'browse' }, error))).toBe(true);
+  });
+
+  it('keeps the whole delete prompt and cuts the error beside it, inside the body', () => {
+    const label =
+      'RepresentanteLegalDeLaSociedadMercantilEjemploSLUnipersonal1';
+    const shown = lines(
+      ENTRIES,
+      { kind: 'confirm-delete', id: 'b', label, assignedCount: 3 },
+      EPERM,
+    );
+    const text = shown.join(' ').replace(/\s+/gu, ' ');
+    expect(text).toContain('assigned. [y/N]');
+    expect(text).toContain('✖ EPERM');
+    expect(isCut(shown)).toBe(true);
+    expect(shown.at(-2)?.startsWith('╰')).toBe(true);
+  });
+
+  it('cuts a long error on the empty list with a marker instead of overflowing', () => {
+    const error = `${EPERM} ${EPERM}`;
+    expect(frame([], { kind: 'browse' }, error)).toContain(
+      '✖ EPERM: operation not',
+    );
+    expect(isCut(lines([], { kind: 'browse' }, error))).toBe(true);
   });
 });

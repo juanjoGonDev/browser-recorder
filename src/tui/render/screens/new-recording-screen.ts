@@ -2,7 +2,13 @@ import type { NewRecordingScreen } from '../../domain/app-state.ts';
 import { renderField } from '../field-view.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
-import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
+import {
+  REQUIRED,
+  SPACER,
+  cuttableBlock,
+  fitBody,
+  type BodyBlock,
+} from '../fit-body.ts';
 import { pickerBlocks } from './browser-pickers.ts';
 import {
   certificatePickerBlocks,
@@ -75,7 +81,7 @@ function messageBlock(
     wrapped.length > 0
       ? indentedErrorLines(screen.error, 2, context)
       : [`  ${style.danger('✖')} ${style.danger(screen.error)}`];
-  return { lines, rank: REQUIRED };
+  return cuttableBlock(lines, context.width);
 }
 
 export function renderNewRecordingScreen(

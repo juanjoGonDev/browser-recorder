@@ -1,103 +1,196 @@
-import { stripAnsi } from './layout.ts';
+import { clip, stripAnsi } from './layout.ts';
 
-/** Rank of a block that is never dropped: the focused field and the error. */
+/** Rank of a block that is never dropped: the target of a key and the error. */
 export const REQUIRED = Number.POSITIVE_INFINITY;
 /** Rank of a blank spacer line: always the first thing to go. */
 export const SPACER = 0;
+/** A required field loses its label before any required text is cut. */
+const LABEL_FORM_RANK = 1;
+const CUT_FORM_RANK = 2;
+const CUT_MARKER = '…';
+
+/** A smaller rendering of a block, taken when its rank gives way. */
+export interface BlockForm {
+  readonly lines: readonly string[];
+  readonly rank: number;
+}
 
 /**
- * Consecutive lines that stay or go together. A lower rank is dropped before a
- * higher one, but a dropped block that fits again is put back (see `fitBody`).
- * `compact` is the block without its label: a required block uses it only when
- * the frame is still too short once every droppable block is gone.
+ * Consecutive lines that stay or go together. A lower rank gives way before a
+ * higher one, and anything given up that fits again is put back (see
+ * `chooseForms`). `forms` are smaller renderings, fullest first: the block
+ * steps down to a form at that form's rank, and a droppable block is dropped
+ * at its own rank only after its smallest form. A required block never goes;
+ * its forms (the label-less `compact` first, then cuts) are used only when the
+ * required blocks alone are taller than the body.
  */
 export interface BodyBlock {
   readonly lines: readonly string[];
   readonly rank: number;
   readonly compact?: readonly string[];
+  readonly forms?: readonly BlockForm[];
 }
 
-interface Entry extends BodyBlock {
-  readonly order: number;
+interface Ladder {
+  /** The fullest lines, then each form, then nothing for a droppable block. */
+  readonly rungs: readonly (readonly string[])[];
+  /** The rank at which each rung gives way to the next one. */
+  readonly ranks: readonly number[];
+  readonly isRequired: boolean;
+  readonly isSpacer: boolean;
+}
+
+interface Step {
+  readonly block: number;
+  readonly rung: number;
+  readonly rank: number;
+  readonly isRequired: boolean;
+}
+
+interface Fit {
+  readonly ladders: readonly Ladder[];
+  readonly levels: number[];
 }
 
 function isBlank(text: string): boolean {
   return stripAnsi(text).trim() === '';
 }
 
-function entriesOf(blocks: readonly BodyBlock[]): Entry[] {
-  return blocks.map((block, order) => ({
-    ...block,
-    rank:
-      block.lines.length > 0 && block.lines.every(isBlank)
-        ? SPACER
-        : block.rank,
-    order,
-  }));
+function formsOf(block: BodyBlock): BlockForm[] {
+  const compact =
+    block.compact === undefined
+      ? []
+      : [{ lines: block.compact, rank: LABEL_FORM_RANK }];
+  return [...compact, ...(block.forms ?? [])];
 }
 
-/** Lowest rank first, and the later of two equal ranks first. */
-function dropOrder(a: Entry, b: Entry): number {
-  return a.rank - b.rank || b.order - a.order;
+function ladderOf(block: BodyBlock): Ladder {
+  const forms = formsOf(block);
+  const isRequired = block.rank === REQUIRED;
+  const isSpacer = block.lines.length > 0 && block.lines.every(isBlank);
+  const ranks = forms.map((form) => form.rank);
+  if (!isRequired) ranks.push(isSpacer ? SPACER : block.rank);
+  let floor = Number.NEGATIVE_INFINITY;
+  return {
+    rungs: [block.lines, ...forms.map((form) => form.lines)].concat(
+      isRequired ? [] : [[]],
+    ),
+    // A smaller form never gives way before a fuller one.
+    ranks: ranks.map((rank) => (floor = Math.max(floor, rank))),
+    isRequired,
+    isSpacer,
+  };
 }
 
-const rowsOf = (entries: readonly Entry[]): number =>
-  entries.reduce((total, entry) => total + entry.lines.length, 0);
+/** Droppable steps before required ones, lowest rank, then latest block. */
+function stepOrder(a: Step, b: Step): number {
+  return (
+    Number(a.isRequired) - Number(b.isRequired) ||
+    a.rank - b.rank ||
+    b.block - a.block ||
+    a.rung - b.rung
+  );
+}
 
-/** Puts back, highest rank first, the dropped blocks that fit the room left. */
-function restoreFitting(
-  dropped: readonly Entry[],
-  kept: Set<Entry>,
-  room: number,
-): void {
+function stepsOf(ladders: readonly Ladder[]): Step[] {
+  return ladders
+    .flatMap((ladder, block) =>
+      ladder.ranks.map((rank, rung) => ({
+        block,
+        rung,
+        rank,
+        isRequired: ladder.isRequired,
+      })),
+    )
+    .sort(stepOrder);
+}
+
+function gainOf(ladders: readonly Ladder[], step: Step): number {
+  const rungs = ladders[step.block]?.rungs ?? [];
+  const before = rungs[step.rung]?.length ?? 0;
+  return before - (rungs[step.rung + 1]?.length ?? 0);
+}
+
+/** Puts back, highest rank first, what fits the rows left; never a spacer. */
+function restore(fit: Fit, applied: readonly Step[], room: number): void {
   let left = room;
-  for (const entry of [...dropped].reverse()) {
-    if (entry.rank === SPACER || entry.lines.length > left) continue;
-    kept.add(entry);
-    left -= entry.lines.length;
+  for (const step of [...applied].reverse()) {
+    const gain = gainOf(fit.ladders, step);
+    const isAtStep = fit.levels[step.block] === step.rung + 1;
+    if (fit.ladders[step.block]?.isSpacer || !isAtStep || gain > left) continue;
+    fit.levels[step.block] = step.rung;
+    left -= gain;
   }
 }
 
-function dropUntilFits(entries: readonly Entry[], height: number): Entry[] {
-  const kept = new Set(entries);
-  let rows = rowsOf(entries);
-  const dropped: Entry[] = [];
-  const droppable = entries
-    .filter((entry) => entry.rank !== REQUIRED)
-    .sort(dropOrder);
-  for (const entry of droppable) {
-    if (rows <= height) break;
-    kept.delete(entry);
-    dropped.push(entry);
-    rows -= entry.lines.length;
-  }
-  restoreFitting(dropped, kept, height - rows);
-  return entries.filter((entry) => kept.has(entry));
-}
-
-function compactUntilFits(entries: readonly Entry[], height: number): Entry[] {
-  let rows = rowsOf(entries);
-  const swapped = new Map<Entry, Entry>();
-  for (const entry of [...entries].reverse()) {
-    if (rows <= height || entry.compact === undefined) continue;
-    rows -= entry.lines.length - entry.compact.length;
-    swapped.set(entry, { ...entry, lines: entry.compact });
-  }
-  return entries.map((entry) => swapped.get(entry) ?? entry);
+function isDropped(ladder: Ladder | undefined, level: number): boolean {
+  return (
+    ladder !== undefined && !ladder.isRequired && level === ladder.ranks.length
+  );
 }
 
 /**
- * The block lines that fit `height` rows. Blank spacers go first, then the
- * lowest-ranked blocks whole, latest first, so a label never outlives its
- * field. A block dropped on the way is put back, highest rank first, when a
- * taller block leaves room for it, so one big block never empties the body.
- * Required blocks are never dropped; the ones that offer a compact form switch
- * to it, latest first, only when that is the last way to keep an error.
+ * The form each block keeps in `height` rows, as an index into its fullest
+ * lines followed by its forms; null when the block is dropped. Lower ranks
+ * give way first (blank spacers before anything), the later of two equal
+ * ranks first, so a label never outlives its field. Whatever was given up is
+ * then put back, highest rank first, when a larger drop leaves room for it,
+ * so the body is never emptier than it has to be.
  */
+export function chooseForms(
+  blocks: readonly BodyBlock[],
+  height: number,
+): (number | null)[] {
+  const fit: Fit = {
+    ladders: blocks.map(ladderOf),
+    levels: blocks.map(() => 0),
+  };
+  let rows = blocks.reduce((total, block) => total + block.lines.length, 0);
+  const applied: Step[] = [];
+  for (const step of stepsOf(fit.ladders)) {
+    if (rows <= height) break;
+    rows -= gainOf(fit.ladders, step);
+    fit.levels[step.block] = step.rung + 1;
+    applied.push(step);
+  }
+  restore(fit, applied, height - rows);
+  return fit.levels.map((level, block) =>
+    isDropped(fit.ladders[block], level) ? null : level,
+  );
+}
+
+/** The lines of the blocks that fit `height` rows (see `chooseForms`). */
 export function fitBody(
   blocks: readonly BodyBlock[],
   height: number,
 ): string[] {
-  const entries = dropUntilFits(entriesOf(blocks), height);
-  return compactUntilFits(entries, height).flatMap((entry) => entry.lines);
+  const levels = chooseForms(blocks, height);
+  return blocks.flatMap((block, index) => {
+    const level = levels[index] ?? null;
+    if (level === null) return [];
+    const forms = formsOf(block).map((form) => form.lines);
+    return [block.lines, ...forms][level] ?? [];
+  });
+}
+
+/**
+ * Required text that may be cut, such as an error: when the required blocks
+ * alone overflow, it keeps its first rows, at least one, and its last kept row
+ * ends with a visible `…` inside `width` cells.
+ */
+export function cuttableBlock(
+  lines: readonly string[],
+  width: number,
+): BodyBlock {
+  const forms = lines.slice(1).map((_, index) => {
+    const kept = lines.slice(0, lines.length - 1 - index);
+    const last = kept.length - 1;
+    return {
+      lines: kept.map((line, row) =>
+        row === last ? clip(`${line}${CUT_MARKER}`, width) : line,
+      ),
+      rank: CUT_FORM_RANK,
+    };
+  });
+  return { lines, rank: REQUIRED, forms };
 }

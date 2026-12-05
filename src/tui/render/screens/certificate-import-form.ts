@@ -10,7 +10,13 @@ import {
   hideIdentifier,
 } from '../certificate-status-label.ts';
 import { renderField } from '../field-view.ts';
-import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
+import {
+  REQUIRED,
+  SPACER,
+  cuttableBlock,
+  fitBody,
+  type BodyBlock,
+} from '../fit-body.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { indentedErrorLines } from './wrapped-error.ts';
@@ -63,7 +69,8 @@ const SPACE: BodyBlock = { lines: [''], rank: SPACER };
 
 /**
  * The error is wrapped to the width and every row it needs is reserved: the
- * form drops its spacers, then its other fields, before it cuts the error.
+ * form drops its spacers, then its other fields, before it cuts the error
+ * after its first rows with a visible `…`.
  */
 function messageBlock(
   error: string | null,
@@ -73,7 +80,7 @@ function messageBlock(
   if (error === null) {
     return { lines: [`  ${context.style.muted(help)}`], rank: OPTIONAL_RANK };
   }
-  return { lines: indentedErrorLines(error, 2, context), rank: REQUIRED };
+  return cuttableBlock(indentedErrorLines(error, 2, context), context.width);
 }
 
 function fieldBlock(spec: FieldLine, context: RenderContext): BodyBlock {

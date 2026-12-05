@@ -34,13 +34,17 @@ export function warningLines(
   );
 }
 
+/** The cells a wrapped caution's text may use on each row. */
+export function warningRoom(context: RenderContext): number {
+  return context.width - CONTINUATION_INDENT.length;
+}
+
 /** One caution wrapped to the screen width, continuation lines indented. */
 export function wrappedWarningLines(
   message: string,
   context: RenderContext,
 ): string[] {
-  const room = context.width - CONTINUATION_INDENT.length;
-  return wrapText(sanitize(message), room).map((line, index) =>
+  return wrapText(sanitize(message), warningRoom(context)).map((line, index) =>
     context.style.warning(
       index === 0 ? `${MARK} ${line}` : `${CONTINUATION_INDENT}${line}`,
     ),

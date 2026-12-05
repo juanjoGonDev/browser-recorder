@@ -11,7 +11,13 @@ import {
   formatExpiry,
   hideIdentifier,
 } from '../certificate-status-label.ts';
-import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
+import {
+  REQUIRED,
+  SPACER,
+  cuttableBlock,
+  fitBody,
+  type BodyBlock,
+} from '../fit-body.ts';
 import { fitLabel } from '../fit-label.ts';
 import { renderField } from '../field-view.ts';
 import { padEnd, spread } from '../layout.ts';
@@ -30,7 +36,11 @@ const MIN_WIDTH_FOR_COMMON_NAME = 70;
 const MIN_WIDTH_FOR_EXPIRY = 50;
 const RENAME_LABEL = 'Rename: ';
 const PROMPT_INDENT = 2;
-/** The error and the delete prompt are required; the rest gives way in this order. */
+/**
+ * The error and what the next key acts on are required: the selected row in
+ * browse mode, the rename field, the delete prompt. The rest gives way in
+ * this order; outside browse mode the selected row goes last.
+ */
 const ROWS_RANK = 1;
 const TITLE_RANK = 2;
 const HEADER_RANK = 2;
@@ -180,7 +190,7 @@ function emptyBody(
         rank: PRESS_RANK,
       },
       { lines: hasFailed ? [''] : [], rank: SPACER },
-      { lines: error, rank: REQUIRED },
+      cuttableBlock(error, context.width),
     ],
     context.height,
   );
@@ -195,11 +205,12 @@ function rowBlocks(
     count: screen.entries.length,
     rows: Math.max(1, listRowsOf(context) - blockHeight),
   });
+  const selectedRank = screen.mode.kind === 'browse' ? REQUIRED : SELECTED_RANK;
   return screen.entries.slice(range.start, range.end).map((entry, offset) => {
     const isSelected = range.start + offset === screen.cursor.selected;
     return {
       lines: [entryRow(entry, isSelected, context)],
-      rank: isSelected ? SELECTED_RANK : ROWS_RANK,
+      rank: isSelected ? selectedRank : ROWS_RANK,
     };
   });
 }
@@ -210,10 +221,9 @@ function listBody(
 ): string[] {
   const { mode } = screen;
   const prompt = mode.kind === 'rename' ? renamePrompt(mode, context) : '';
-  const block = [
-    ...(mode.kind === 'confirm-delete' ? deleteLines(mode, context) : []),
-    ...wrappedErrorLines(screen.error, 0, context),
-  ];
+  const question =
+    mode.kind === 'confirm-delete' ? deleteLines(mode, context) : [];
+  const error = wrappedErrorLines(screen.error, 0, context);
   const position = spread(
     prompt,
     positionText(screen, context.style),
@@ -226,8 +236,9 @@ function listBody(
         lines: [position],
         rank: mode.kind === 'rename' ? REQUIRED : POSITION_RANK,
       },
-      { lines: block, rank: REQUIRED },
-      ...rowBlocks(screen, context, block.length),
+      { lines: question, rank: REQUIRED },
+      cuttableBlock(error, context.width),
+      ...rowBlocks(screen, context, question.length + error.length),
     ],
     context.height,
   );
