@@ -120,6 +120,18 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
     });
   });
 
+  describe('a page probe whose first read throws', () => {
+    it('is released at once, in the world it was armed in', async () => {
+      const subject = rig({ throwsAt: 'readWheelProbe' });
+
+      await subject.lead([], [0, 700]);
+
+      expect(
+        subject.log.filter((entry) => entry.startsWith('releaseWheelProbe')),
+      ).toStrictEqual(['releaseWheelProbe@7']);
+    });
+  });
+
   describe('when the wheel cannot help', () => {
     it('sends nothing and does not move the pointer when no point is clear', async () => {
       const subject = rig({ fractions: [] });
@@ -200,6 +212,42 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
 
         expect(sum(subject.wheels.map((wheel) => wheel.dy))).toBe(-200);
         expect(sum(subject.wheels.map((wheel) => wheel.dx))).toBe(-150);
+      });
+
+      it('aims at a negative goal inside a range that runs from minus its extent to zero', async () => {
+        const subject = rig({
+          start: [-200, 0],
+          maxReach: [800, 0],
+          minReach: [-800, 0],
+        });
+
+        await subject.lead(CHAIN, [-500, 0]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dx))).toBe(-300);
+      });
+
+      it('clamps a goal past the far end of a negative range to that end', async () => {
+        const subject = rig({
+          start: [-200, 0],
+          maxReach: [800, 0],
+          minReach: [-800, 0],
+        });
+
+        await subject.lead(CHAIN, [-1200, 0]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dx))).toBe(-600);
+      });
+
+      it('clamps a positive goal of a negative range to its zero end', async () => {
+        const subject = rig({
+          start: [-200, 0],
+          maxReach: [800, 0],
+          minReach: [-800, 0],
+        });
+
+        await subject.lead(CHAIN, [300, 0]);
+
+        expect(sum(subject.wheels.map((wheel) => wheel.dx))).toBe(200);
       });
 
       it('sends nothing when the element is already at its end', async () => {

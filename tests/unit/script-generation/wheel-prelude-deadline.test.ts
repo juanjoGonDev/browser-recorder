@@ -112,6 +112,37 @@ describe('src/script-generation/domain/wheel-prelude.ts bounded by the deadline'
     });
   });
 
+  describe('the single tick of a short scroll on a busy page', () => {
+    // The window holds one call of the approach and one tick, nothing more.
+    const tightMs =
+      constants.MOVE_FLOOR_MS +
+      constants.WHEEL_SETTLE_RESERVE_MS +
+      constants.WHEEL_APPROACH_READ_MS +
+      20;
+    const shortScroll: readonly [number, number] = [0, 80];
+
+    it('is sent although a read of the position would wait for a long task', async () => {
+      // The position was read when the lead started; reading it again on a
+      // busy page would use up the time the tick is due in.
+      const subject = rig({
+        isConcurrent: true,
+        readCostMs: (index) => (index === 1 ? LONG_TASK_MS : 0),
+      });
+
+      await subject.lead(CHAIN, shortScroll, tightMs);
+
+      expect(subject.wheels).toHaveLength(1);
+    });
+
+    it('is sent when no read waits', async () => {
+      const subject = rig({ isConcurrent: true });
+
+      await subject.lead(CHAIN, shortScroll, tightMs);
+
+      expect(subject.wheels).toHaveLength(1);
+    });
+  });
+
   describe('a lead that is not bounded', () => {
     it('waits for the release and the detach in human mode', async () => {
       const subject = rig({
@@ -143,6 +174,20 @@ describe('src/script-generation/domain/wheel-prelude.ts bounded by the deadline'
       expect(
         subject.log.filter((entry) => entry === 'scrollWithin'),
       ).toStrictEqual([]);
+    });
+
+    it('reads the position back when the lead was cut while its first tick was still in flight', async () => {
+      // A tick that was sent may land at any moment, so the finish cannot
+      // assume that nothing moved the element after the exact scrollTo.
+      const subject = rig({
+        isConcurrent: true,
+        wheelCostMs: (index) => (index === 0 ? DEADLINE_MS * 2 : 0),
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.run(subject.wheeling.finish(subject.page, CHAIN, GOAL));
+
+      expect(subject.reads).toHaveLength(1);
     });
 
     it('swallows the failure of work nobody waits for any more', async () => {

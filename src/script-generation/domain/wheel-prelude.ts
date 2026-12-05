@@ -26,9 +26,15 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
       await call({ session, world }, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
+      const probe = { type, worlds: [world], world };
+      try {
+        return { ...probe, state: await call({ session, world }, readWheelProbe, [type]) };
+      } catch (error) {
+        await release(session, probe);
+        throw error;
+      }
     }
-    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, release: releaseWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
     return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
   }
@@ -51,9 +57,11 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
+  // The position the plan starts from is the one the lead read when it began:
+  // reading it again would make a busy page spend the time the first tick is
+  // due in, and the single tick of a short scroll would be dropped.
+  async function sendTicks({ page, session, probe }, { plan, deadline, own, start }) {
     let due = now();
-    const start = await positionOf(session, probe);
     let seen = start;
     let sent = [0, 0];
     let stalls = 0;
@@ -62,8 +70,11 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
       await waitUntil(due);
       // The last tick is due at the deadline itself, so only later is late.
       if (deadline !== null && now() > deadline) break;
-      await guard(page.mouse.wheel(tick.dx, tick.dy));
+      // Set before the call returns: a tick in flight may land after the exact
+      // scrollTo, and then the read-back has to run. Costs one read-back when
+      // the call fails before it sends anything.
       own.hasTicked = true;
+      await guard(page.mouse.wheel(tick.dx, tick.dy));
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
@@ -107,17 +118,20 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   }
 
   // The wheel aims at the goal within what the target can scroll: a tick past
-  // its end would chain into the scroller behind it. The exact scrollTo that
-  // closes the step clamps by itself and does the rest.
-  function reachableGoal(goal, max) {
+  // its end would chain into the scroller behind it. An axis runs from its
+  // start to the start plus the extent; the start is zero, or minus the extent
+  // for a right-to-left scroller. The exact scrollTo that closes the step
+  // clamps by itself and does the rest.
+  function reachableGoal(goal, { min, max }) {
     if (!max) return goal;
-    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+    const low = min ?? [0, 0];
+    return [clamp(goal[0], low[0], low[0] + max[0]), clamp(goal[1], low[1], low[1] + max[1])];
   }
 
   async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
-    const reach = reachableGoal(goal, probe.state.max);
+    const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     const area = plan === null ? null : await areaOf(page, chain, deadline);
     if (area === null) return;
@@ -138,7 +152,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
+    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own, start: here });
     own.settledAt = await settle(session, probe, { deadline, expected });
   }
 

@@ -320,6 +320,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   // Arms a probe in every world, has Patchright dispatch one composed event at
   // the last element of the chain, then reads every world. The probe's own
   // functions decide what the world does with the event and what it reports.
+  // An optional release undoes the arming when a read fails.
   async function probeElement(session, chain, probe) {
     const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
@@ -335,9 +336,21 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
+    try {
+      for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
+    } catch (error) {
+      await releaseAll(session, { type, worlds, release: probe.release });
+      throw error;
+    }
     if (dispatchError) throw dispatchError;
     return { type, worlds, states };
+  }
+
+  // A probe that keeps something in the page (a listener) is released in every
+  // world when its read fails, since the caller never learns its type.
+  async function releaseAll(session, { type, worlds, release }) {
+    if (!release) return;
+    for (const world of worlds) await call({ session, world }, release, [type]).catch(() => {});
   }
 
   async function scrollElement(session, chain, { position: [left, top], lookupMs }) {
@@ -1083,11 +1096,13 @@ function fitWheel(plan, windowMs) {
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
-// It also answers how far the target can scroll on each axis, so a wheel never
-// aims past it and chains into the scroller behind.
+// It also answers how far the target can scroll on each axis and where each
+// axis starts (zero, or minus the extent for a right-to-left or vertical-rl
+// scroller), so a wheel never aims past either end and chains into the scroller
+// behind.
 function armWheelProbe(type, settings) {
   const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75]];
-  const state = { isFound: false, fractions: [], error: '', max: null };
+  const state = { isFound: false, fractions: [], error: '', max: null, min: null };
   const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
@@ -1151,11 +1166,26 @@ function armWheelProbe(type, settings) {
     };
     record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
+  // An axis runs from minus its extent to zero when the layout flows against
+  // it: right to left, a vertical-rl block flow, a bottom-to-top inline flow
+  // in a vertical mode. An offset below zero says so as well, whatever the
+  // style.
+  const startsBelowZero = (target) => {
+    const style = getComputedStyle(target === document.scrollingElement ? document.documentElement : target);
+    const mode = style.writingMode;
+    const isVertical = mode.startsWith('vertical') || mode.startsWith('sideways');
+    const isRtl = style.direction === 'rtl';
+    const isRightToLeftBlocks = mode === 'vertical-rl' || mode === 'sideways-rl';
+    return [(isRtl && !isVertical) || isRightToLeftBlocks || target.scrollLeft < 0, (isRtl && isVertical) || target.scrollTop < 0];
+  };
   const accept = (target) => {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
-    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
+    const extent = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
+    const isBelow = startsBelowZero(target);
+    state.max = extent;
+    state.min = extent.map((size, axis) => (isBelow[axis] ? -size : 0));
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;
@@ -1440,9 +1470,15 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
       await call({ session, world }, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
+      const probe = { type, worlds: [world], world };
+      try {
+        return { ...probe, state: await call({ session, world }, readWheelProbe, [type]) };
+      } catch (error) {
+        await release(session, probe);
+        throw error;
+      }
     }
-    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, release: releaseWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
     return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
   }
@@ -1465,9 +1501,11 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
+  // The position the plan starts from is the one the lead read when it began:
+  // reading it again would make a busy page spend the time the first tick is
+  // due in, and the single tick of a short scroll would be dropped.
+  async function sendTicks({ page, session, probe }, { plan, deadline, own, start }) {
     let due = now();
-    const start = await positionOf(session, probe);
     let seen = start;
     let sent = [0, 0];
     let stalls = 0;
@@ -1476,8 +1514,11 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       await waitUntil(due);
       // The last tick is due at the deadline itself, so only later is late.
       if (deadline !== null && now() > deadline) break;
-      await guard(page.mouse.wheel(tick.dx, tick.dy));
+      // Set before the call returns: a tick in flight may land after the exact
+      // scrollTo, and then the read-back has to run. Costs one read-back when
+      // the call fails before it sends anything.
       own.hasTicked = true;
+      await guard(page.mouse.wheel(tick.dx, tick.dy));
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
@@ -1521,17 +1562,20 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // The wheel aims at the goal within what the target can scroll: a tick past
-  // its end would chain into the scroller behind it. The exact scrollTo that
-  // closes the step clamps by itself and does the rest.
-  function reachableGoal(goal, max) {
+  // its end would chain into the scroller behind it. An axis runs from its
+  // start to the start plus the extent; the start is zero, or minus the extent
+  // for a right-to-left scroller. The exact scrollTo that closes the step
+  // clamps by itself and does the rest.
+  function reachableGoal(goal, { min, max }) {
     if (!max) return goal;
-    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+    const low = min ?? [0, 0];
+    return [clamp(goal[0], low[0], low[0] + max[0]), clamp(goal[1], low[1], low[1] + max[1])];
   }
 
   async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
     const here = await positionOf(session, probe);
     if (here === null) return;
-    const reach = reachableGoal(goal, probe.state.max);
+    const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     const area = plan === null ? null : await areaOf(page, chain, deadline);
     if (area === null) return;
@@ -1552,7 +1596,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
+    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own, start: here });
     own.settledAt = await settle(session, probe, { deadline, expected });
   }
 
@@ -1639,6 +1683,14 @@ function createInput(settings) {
   const guard = failing.guard;
   let nextOrdinal = 0;
 
+  // Waits for a lead, but in a recorded window not past its offset: a page with
+  // long tasks makes every call of a lead wait, and none of them may hold the
+  // marker. What is left runs on, and perform waits for it.
+  async function waitForLead(work, deadline) {
+    if (deadline === null) return work;
+    await Promise.race([work, timeout(Math.max(deadline + LEAD_END_MARGIN_MS - now(), 0))]);
+  }
+
   // Plans are numbered in the order they are made, and every plan draws from
   // streams of its own, so a plan that is skipped never shifts another.
   function makePlan(steps) {
@@ -1655,9 +1707,6 @@ function createInput(settings) {
     };
     // What the lead still does after the step stopped waiting for it.
     let leftover = Promise.resolve();
-    // Waits for the lead, but in a recorded window not past its offset: a page
-    // with long tasks makes every call of a lead wait, and none of them may
-    // hold the marker. What is left runs on, and perform waits for it.
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
@@ -1665,9 +1714,7 @@ function createInput(settings) {
         if (failing.isFailed()) throw error;
       });
       leftover = work.catch(() => {});
-      if (deadline === null) return work;
-      const limit = deadline + LEAD_END_MARGIN_MS;
-      await Promise.race([work, timeout(Math.max(limit - now(), 0))]);
+      await waitForLead(work, deadline);
     }
     return {
       setArming(shouldArm, page = null) {

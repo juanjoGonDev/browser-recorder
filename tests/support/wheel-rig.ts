@@ -50,6 +50,8 @@ export interface RigOptions {
   readonly isReadBackGone?: boolean;
   /** What the probe reports as the farthest the element scrolls, per axis. */
   readonly maxReach?: [number, number];
+  /** Where each axis starts, when it runs from minus its extent to zero. */
+  readonly minReach?: [number, number];
   /** The farthest the element can scroll on the vertical axis. */
   readonly maxScroll?: number;
   readonly readBackFailure?: Error;
@@ -169,6 +171,7 @@ export function rig(options: RigOptions = {}): WheelRig {
     fractions,
     error: '',
     max: options.maxReach ?? null,
+    min: options.minReach ?? null,
   });
   const applyScroll = (
     chain: readonly unknown[],

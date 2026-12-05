@@ -12,6 +12,14 @@ export const inputPrelude = String.raw`function createInput(settings) {
   const guard = failing.guard;
   let nextOrdinal = 0;
 
+  // Waits for a lead, but in a recorded window not past its offset: a page with
+  // long tasks makes every call of a lead wait, and none of them may hold the
+  // marker. What is left runs on, and perform waits for it.
+  async function waitForLead(work, deadline) {
+    if (deadline === null) return work;
+    await Promise.race([work, timeout(Math.max(deadline + LEAD_END_MARGIN_MS - now(), 0))]);
+  }
+
   // Plans are numbered in the order they are made, and every plan draws from
   // streams of its own, so a plan that is skipped never shifts another.
   function makePlan(steps) {
@@ -28,9 +36,6 @@ export const inputPrelude = String.raw`function createInput(settings) {
     };
     // What the lead still does after the step stopped waiting for it.
     let leftover = Promise.resolve();
-    // Waits for the lead, but in a recorded window not past its offset: a page
-    // with long tasks makes every call of a lead wait, and none of them may
-    // hold the marker. What is left runs on, and perform waits for it.
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
@@ -38,9 +43,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
         if (failing.isFailed()) throw error;
       });
       leftover = work.catch(() => {});
-      if (deadline === null) return work;
-      const limit = deadline + LEAD_END_MARGIN_MS;
-      await Promise.race([work, timeout(Math.max(limit - now(), 0))]);
+      await waitForLead(work, deadline);
     }
     return {
       setArming(shouldArm, page = null) {

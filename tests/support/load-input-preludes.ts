@@ -215,6 +215,8 @@ export interface WheelProbeState {
   readonly error: string;
   /** How far the target scrolls on each axis; null when unknown. */
   readonly max?: readonly [number, number] | null;
+  /** Where the range of each axis starts: zero, or minus the extent when it runs from negative to zero. */
+  readonly min?: readonly [number, number] | null;
 }
 
 /** The isolated-world functions of the wheel probe, to run in a real page. */
