@@ -79,3 +79,29 @@
 - [x] 27. N4: README notice paragraph states the forms, the order and the
       hidden-notice case exactly.
 - [x] 28. S-b: TDD evidence rows for 0f3a8c8 and every round-3 commit.
+
+
+## Round 4: verify round 3 findings W-A to W-E, S5, S7
+
+- [ ] 29. W-A (listing): a failed listing never claims the library is empty.
+      `library-listing-failed` sets the error and `isListingFailed`;
+      `library-loaded` clears it; the empty body then leaves out "No
+      recordings yet." and its hint. RED: reducer, flow and frame cases.
+- [ ] 30. W-A (notice): a notice stays until a frame has drawn it. The
+      Library view reports `isNoticeDrawn`; the session dispatches
+      `library-notice-drawn` after the draw; a key closes the notice only
+      then. RED: fit-body tags, library view, session and controller cases.
+- [ ] 31. W-B: the Certificates delete question cuts the label by display
+      width with `…` so `[y/N]` stays at 40x10 and 41x10, with and without
+      an error. The seeded layout property test gets double-width labels.
+- [ ] 32. W-C: the rename field keeps its edited end and cursor in the
+      Library and in Certificates; the position gives way first, then the
+      value start is cut with a leading `…`. Tests check end and cursor.
+- [ ] 33. W-E, S5, S7: a Certificates test pins the selected row over the
+      header outside browse mode (kills `SELECTED_RANK = 1`); a Library test
+      pins the picker note against the question; `isCut` checks the error's
+      own last row.
+- [ ] 34. W-D and the W-A spec contradiction: MODIFIED blocks in the delta
+      for the main import, picker and resize rules; the notice rules agree
+      (a key closes a notice only after it was drawn). Round-4 notes in
+      apply-progress.
