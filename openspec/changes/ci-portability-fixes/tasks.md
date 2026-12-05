@@ -29,7 +29,9 @@
       (since 96de4b4 the test requires every run to tick, as its title says).
 - [ ] 12. S15: `wheel-prelude.test.ts` is split so that each file's outermost
       `describe` names its module.
-- [ ] 13. S16: the 1500 ms settled-list poll is justified or tightened.
+- [x] 13. S16: the 1500 ms settled-list poll is justified or tightened (a
+      single read after the late-tick wait; the settle test's upper bound came
+      back in round 6, 7866718).
 - [x] 14. S20: the plain-drag `rest` is bounded by the next step's offset
       (covered by task 4; checked against round 6).
 
