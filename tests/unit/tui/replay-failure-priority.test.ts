@@ -80,6 +80,28 @@ describe('src/tui/render/screens/replay-screen.ts failed replay priorities', () 
     expect(text).toContain(PNPM_GLOBAL);
   });
 
+  it('keeps the run folder and drops the warnings when the rows run short', () => {
+    const text = flat(
+      frame(SIZES[1], NVM_GLOBAL, [
+        'First launch note.',
+        'Second launch note.',
+        'Third launch note.',
+      ]),
+    );
+    expect(text).toContain('Run log:');
+    expect(text).toContain('2026-12-05T10-11-12-345Z');
+    expect(text).toContain(FAILURE_END);
+    expect(text).not.toContain('launch note');
+  });
+
+  it('shows the warnings when there is room for them and the folder', () => {
+    const text = flat(
+      frame({ columns: 80, rows: 24 }, NVM_GLOBAL, ['First launch note.']),
+    );
+    expect(text).toContain('First launch note.');
+    expect(text).toContain('Run log:');
+  });
+
   it('still prints no run log line when the replay made no folder', () => {
     const text = flat(frame(SIZES[1], null, []));
     expect(text).not.toContain('Run log');

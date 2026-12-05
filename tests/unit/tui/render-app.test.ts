@@ -224,6 +224,32 @@ describe('src/tui/render/render-app.ts', () => {
     expect(renderApp(state, SIZE, true)).toEqual(renderApp(state, SIZE, true));
   });
 
+  it('renders a replay with a run folder as a pure function of state and size', () => {
+    const replay: Screen = {
+      kind: 'replay',
+      browser: BRAVE_CHOICE,
+      warnings: [],
+      name: 'Checkout flow',
+      events: clicks(2),
+      startedAtMs: 0,
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'succeeded',
+        errorMessage: null,
+        warnings: [],
+        runDirectory: '/library/checkout/runs/2026-03-05T14-07-09-123Z',
+        steps: [
+          { index: 0, status: 'done', driftMs: 0 },
+          { index: 1, status: 'done', driftMs: 0 },
+        ],
+      },
+    };
+    const state = on(replay, 123);
+    const first = renderApp(state, SIZE, true);
+    expect(first).toEqual(renderApp(state, SIZE, true));
+    expect(first.join('\n')).toContain('2026-03-05T14-07-09-123Z');
+  });
+
   it('fills exactly the terminal: one line per row, every line one terminal wide', () => {
     for (const screen of everyScreen) {
       for (const size of [
