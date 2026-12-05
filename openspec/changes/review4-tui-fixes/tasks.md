@@ -5,10 +5,10 @@
       Library notice is shortened to the room left and keeps the list visible.
       RED: unit case for `fitBody`; frames with 3 AEAT origins at 40x10 and 12
       short origins at 80x10.
-- [ ] 2. D4-1: the Certificates list uses `fitBody` with the error required; no
+- [x] 2. D4-1: the Certificates list uses `fitBody` with the error required; no
       empty-state line when listing failed. RED: 40x10 frames for `key-missing`
       on open, browse and rename.
-- [ ] 3. D4-2: replay header uses `fitBody`; failure rows required; run log
+- [x] 3. D4-2: replay header uses `fitBody`; failure rows required; run log
       shortened then dropped. RED: 40x10 and 80x10 with global-install and nvm
       paths, a warning and a two-row failure.
 - [ ] 4. D4-4: a wide caution keeps its tail. RED: 80x24 and 40x10 replay frames

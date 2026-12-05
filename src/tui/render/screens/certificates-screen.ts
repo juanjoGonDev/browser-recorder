@@ -11,6 +11,7 @@ import {
   formatExpiry,
   hideIdentifier,
 } from '../certificate-status-label.ts';
+import { REQUIRED, SPACER, fitBody, type BodyBlock } from '../fit-body.ts';
 import { fitLabel } from '../fit-label.ts';
 import { renderField } from '../field-view.ts';
 import { padEnd, spread } from '../layout.ts';
@@ -29,6 +30,13 @@ const MIN_WIDTH_FOR_COMMON_NAME = 70;
 const MIN_WIDTH_FOR_EXPIRY = 50;
 const RENAME_LABEL = 'Rename: ';
 const PROMPT_INDENT = 2;
+/** The error and the delete prompt are required; the rest gives way in this order. */
+const ROWS_RANK = 1;
+const TITLE_RANK = 2;
+const HEADER_RANK = 2;
+const PRESS_RANK = 3;
+const POSITION_RANK = 3;
+const SELECTED_RANK = 4;
 
 interface Columns {
   readonly label: number;
@@ -153,50 +161,88 @@ function hintsFor(mode: CertificatesMode): KeyHint[] {
   ];
 }
 
-function emptyBody(screen: CertificatesScreen, context: RenderContext) {
+function emptyBody(
+  screen: CertificatesScreen,
+  context: RenderContext,
+): string[] {
   const { style } = context;
   const error = indentedErrorLines(screen.error, 2, context);
-  return [
-    '',
-    `  ${style.bold('No certificates yet.')}`,
-    `  Press ${style.accent('i')} to import a .p12 or .pfx file.`,
-    ...(error.length === 0 ? [] : ['', ...error]),
+  const hasFailed = error.length > 0;
+  return fitBody(
+    [
+      { lines: [''], rank: SPACER },
+      {
+        lines: hasFailed ? [] : [`  ${style.bold('No certificates yet.')}`],
+        rank: TITLE_RANK,
+      },
+      {
+        lines: [`  Press ${style.accent('i')} to import a .p12 or .pfx file.`],
+        rank: PRESS_RANK,
+      },
+      { lines: hasFailed ? [''] : [], rank: SPACER },
+      { lines: error, rank: REQUIRED },
+    ],
+    context.height,
+  );
+}
+
+function rowBlocks(
+  screen: CertificatesScreen,
+  context: RenderContext,
+  blockHeight: number,
+): BodyBlock[] {
+  const range = visibleRange(screen.cursor, {
+    count: screen.entries.length,
+    rows: Math.max(1, listRowsOf(context) - blockHeight),
+  });
+  return screen.entries.slice(range.start, range.end).map((entry, offset) => {
+    const isSelected = range.start + offset === screen.cursor.selected;
+    return {
+      lines: [entryRow(entry, isSelected, context)],
+      rank: isSelected ? SELECTED_RANK : ROWS_RANK,
+    };
+  });
+}
+
+function listBody(
+  screen: CertificatesScreen,
+  context: RenderContext,
+): string[] {
+  const { mode } = screen;
+  const prompt = mode.kind === 'rename' ? renamePrompt(mode, context) : '';
+  const block = [
+    ...(mode.kind === 'confirm-delete' ? deleteLines(mode, context) : []),
+    ...wrappedErrorLines(screen.error, 0, context),
   ];
+  const position = spread(
+    prompt,
+    positionText(screen, context.style),
+    context.width,
+  );
+  return fitBody(
+    [
+      { lines: [columnHeader(context)], rank: HEADER_RANK },
+      {
+        lines: [position],
+        rank: mode.kind === 'rename' ? REQUIRED : POSITION_RANK,
+      },
+      { lines: block, rank: REQUIRED },
+      ...rowBlocks(screen, context, block.length),
+    ],
+    context.height,
+  );
 }
 
 function listView(
   screen: CertificatesScreen,
   context: RenderContext,
 ): ScreenView {
-  const { mode } = screen;
-  const hints = hintsFor(mode);
-  if (screen.entries.length === 0) {
-    return { title: 'Certificates', body: emptyBody(screen, context), hints };
-  }
-  const prompt = mode.kind === 'rename' ? renamePrompt(mode, context) : '';
-  const block = [
-    ...(mode.kind === 'confirm-delete' ? deleteLines(mode, context) : []),
-    ...wrappedErrorLines(screen.error, 0, context),
-  ];
-  const range = visibleRange(screen.cursor, {
-    count: screen.entries.length,
-    rows: Math.max(1, listRowsOf(context) - block.length),
-  });
-  const rows = screen.entries
-    .slice(range.start, range.end)
-    .map((entry, offset) =>
-      entryRow(entry, range.start + offset === screen.cursor.selected, context),
-    );
-  return {
-    title: 'Certificates',
-    body: [
-      columnHeader(context),
-      spread(prompt, positionText(screen, context.style), context.width),
-      ...block,
-      ...rows,
-    ],
-    hints,
-  };
+  const hints = hintsFor(screen.mode);
+  const body =
+    screen.entries.length === 0
+      ? emptyBody(screen, context)
+      : listBody(screen, context);
+  return { title: 'Certificates', body, hints };
 }
 
 export function renderCertificatesScreen(
