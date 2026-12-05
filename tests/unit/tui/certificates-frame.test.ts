@@ -195,4 +195,17 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
     const short: CertificatesMode = { ...mode, field: emptyField('Legal SL') };
     expect(frame(ENTRIES, short, null)).toContain('Rename: Legal SL▏');
   });
+
+  it('keeps the selected row ahead of the column header outside browse mode', () => {
+    const error =
+      'The certificate vault could not be written because another process keeps it open. Close every program that uses it, wait a moment and try again.';
+    const mode: CertificatesMode = {
+      kind: 'rename',
+      id: 'b',
+      field: emptyField('Representante legal'),
+    };
+    const text = frame(ENTRIES, mode, error);
+    expect(text).toContain('❯ Represen');
+    expect(text).not.toContain('Label');
+  });
 });

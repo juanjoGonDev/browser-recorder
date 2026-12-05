@@ -97,7 +97,7 @@
 - [x] 32. W-C: the rename field keeps its edited end and cursor in the
       Library and in Certificates; the position gives way first, then the
       value start is cut with a leading `…`. Tests check end and cursor.
-- [ ] 33. W-E, S5, S7: a Certificates test pins the selected row over the
+- [x] 33. W-E, S5, S7: a Certificates test pins the selected row over the
       header outside browse mode (kills `SELECTED_RANK = 1`); a Library test
       pins the picker note against the question; `isCut` checks the error's
       own last row.
