@@ -59,10 +59,18 @@ class StoreScreenRouter implements ScreenRouter {
 
   async answerConfirm(isYes: boolean): Promise<void> {
     const { kind } = this.store.getState().screen;
-    if (kind === 'recording') await this.flows.recording.answerDiscard(isYes);
+    if (kind === 'recording') await this.answerRecording(isYes);
     else if (kind === 'certificates') {
       await this.flows.certificates.answerDelete(isYes);
     } else await this.flows.library.answerDelete(isYes);
+  }
+
+  private answerRecording(isYes: boolean): Promise<void> {
+    const { screen } = this.store.getState();
+    const isRestart = screen.kind === 'recording' && screen.isConfirmingRestart;
+    return isRestart
+      ? this.flows.recording.answerRestart(isYes)
+      : this.flows.recording.answerDiscard(isYes);
   }
 
   report(message: string): void {

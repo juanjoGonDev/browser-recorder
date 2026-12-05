@@ -48,8 +48,21 @@ const LIBRARY_KEYS: KeyTable = {
   q: QUIT,
 };
 
-const RECORDING_KEYS: KeyTable = {
+const STOP_KEYS: KeyTable = {
   s: { kind: 'stop-recording' },
+  x: { kind: 'request-discard' },
+};
+const RECORDING_KEYS: KeyTable = {
+  ...STOP_KEYS,
+  p: { kind: 'toggle-pause' },
+};
+const PAUSED_KEYS: KeyTable = {
+  ...RECORDING_KEYS,
+  r: { kind: 'request-restart' },
+};
+// Nothing is left to stop after a failed restart, so only retry or discard.
+const FAILED_RESTART_KEYS: KeyTable = {
+  r: { kind: 'request-restart' },
   x: { kind: 'request-discard' },
 };
 
@@ -81,9 +94,17 @@ function forForm(screen: NewRecordingScreen, key: KeyInput): Intent | null {
 }
 
 function forRecording(screen: RecordingScreen, key: KeyInput): Intent | null {
-  if (screen.isStopping) return null;
-  if (screen.isConfirmingDiscard) return lookup(CONFIRM_KEYS, key);
-  if (screen.pendingDialog === null) return lookup(RECORDING_KEYS, key);
+  if (screen.isStopping || screen.isRestarting) return null;
+  if (screen.isConfirmingDiscard || screen.isConfirmingRestart) {
+    return lookup(CONFIRM_KEYS, key);
+  }
+  if (screen.restartError !== null) return lookup(FAILED_RESTART_KEYS, key);
+  if (screen.pendingDialog === null) {
+    return lookup(
+      screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS,
+      key,
+    );
+  }
   if (screen.pendingDialog.dialogType === 'prompt') {
     return textOr(PROMPT_KEYS, key);
   }

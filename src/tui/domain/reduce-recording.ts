@@ -30,8 +30,28 @@ export function recordingStarted(
       promptText: emptyField(),
       isConfirmingDiscard: false,
       isStopping: false,
+      pausedAtMs: null,
+      isConfirmingRestart: false,
+      isRestarting: false,
+      restartError: null,
+      hasCrashedPage: false,
     },
   };
+}
+
+/**
+ * Follows the pause the run reports: the clock freezes at the first paused
+ * update and resume moves the start forward by the time spent paused.
+ */
+function pauseClock(
+  screen: RecordingScreen,
+  isPaused: boolean,
+  nowMs: number,
+): Pick<RecordingScreen, 'pausedAtMs' | 'startedAtMs'> {
+  const { pausedAtMs, startedAtMs } = screen;
+  if (isPaused) return { pausedAtMs: pausedAtMs ?? nowMs, startedAtMs };
+  if (pausedAtMs === null) return { pausedAtMs, startedAtMs };
+  return { pausedAtMs: null, startedAtMs: startedAtMs + (nowMs - pausedAtMs) };
 }
 
 export function recordingUpdated(
@@ -43,6 +63,8 @@ export function recordingUpdated(
     const isNewDialog = dialog !== null && dialog !== screen.pendingDialog;
     return {
       ...screen,
+      ...pauseClock(screen, update.isPaused, state.nowMs),
+      hasCrashedPage: update.hasCrashedPage,
       events: update.events,
       pendingDialog: dialog,
       promptText: isNewDialog
@@ -61,4 +83,47 @@ export function setConfirmingDiscard(
   isConfirmingDiscard: boolean,
 ): AppState {
   return onRecording(state, (screen) => ({ ...screen, isConfirmingDiscard }));
+}
+
+export function setConfirmingRestart(
+  state: AppState,
+  isConfirmingRestart: boolean,
+): AppState {
+  return onRecording(state, (screen) => ({ ...screen, isConfirmingRestart }));
+}
+
+/** A restart starts from an empty draft, so the clock and timeline reset. */
+export function recordingRestarting(state: AppState): AppState {
+  return onRecording(state, (screen) => ({
+    ...screen,
+    isRestarting: true,
+    isConfirmingRestart: false,
+    restartError: null,
+    events: [],
+    startedAtMs: state.nowMs,
+  }));
+}
+
+export function recordingRestarted(state: AppState): AppState {
+  return onRecording(state, (screen) => ({
+    ...screen,
+    isRestarting: false,
+    restartError: null,
+    hasCrashedPage: false,
+    pausedAtMs: null,
+    pendingDialog: null,
+    events: [],
+    startedAtMs: state.nowMs,
+  }));
+}
+
+export function recordingRestartFailed(
+  state: AppState,
+  message: string,
+): AppState {
+  return onRecording(state, (screen) => ({
+    ...screen,
+    isRestarting: false,
+    restartError: message,
+  }));
 }

@@ -8,7 +8,11 @@ import {
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeTerminal } from '../../support/fake-terminal.ts';
-import { clickAt, validEntry } from '../../support/tui-fixtures.ts';
+import {
+  clickAt,
+  validEntry,
+  recordingUpdateView,
+} from '../../support/tui-fixtures.ts';
 
 // Any SGR sequence: the colors, bold and reverse video.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`);
@@ -83,12 +87,13 @@ describe('src/tui (session over a fake terminal)', () => {
     app.terminal.press('return');
     await app.settle();
     expect(app.lastFrame()).toContain('REC');
-    app.fake.live.emit({
-      events: [clickAt(1250, 'Button "Save"')],
-      pendingDialog: null,
-      isClosed: false,
-      certificateRequests: [],
-    });
+    app.fake.live.emit(
+      recordingUpdateView({
+        events: [clickAt(1250, 'Button "Save"')],
+        pendingDialog: null,
+        isClosed: false,
+      }),
+    );
     app.clock.advance(250);
     await app.settle();
     expect(app.lastFrame()).toContain('+00:01.250');

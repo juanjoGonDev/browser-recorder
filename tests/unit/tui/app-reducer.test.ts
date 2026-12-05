@@ -33,6 +33,7 @@ import {
 import {
   BROWSER_VIEWS,
   newRecordingScreen,
+  recordingUpdateView,
 } from '../../support/tui-fixtures.ts';
 
 const target = {
@@ -466,12 +467,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
       });
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: {
+        update: recordingUpdateView({
           events: [click(10)],
           pendingDialog: null,
           isClosed: false,
-          certificateRequests: [],
-        },
+        }),
       });
       expect((updated.screen as RecordingScreen).events).toHaveLength(1);
     });
@@ -484,12 +484,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
       } as const;
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: {
+        update: recordingUpdateView({
           events: [],
           pendingDialog: dialog,
           isClosed: false,
-          certificateRequests: [],
-        },
+        }),
       });
       const screen = updated.screen as RecordingScreen;
       expect(screen.pendingDialog).toEqual(dialog);

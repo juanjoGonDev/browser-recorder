@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import { reconcilePages } from '../../../src/recording-capture/domain/reconcile-pages.ts';
+import type {
+  PageState,
+  PageStates,
+} from '../../../src/recording-capture/domain/reconcile-pages.ts';
+import type { PageId } from '../../../src/shared/domain/recording-event.ts';
+
+const OFFSET = 4200;
+
+function open(
+  url: string | null,
+  openerPageId: PageId | null = null,
+): PageState {
+  return { url, isOpen: true, openerPageId };
+}
+
+function closed(url: string | null): PageState {
+  return { url, isOpen: false, openerPageId: null };
+}
+
+function states(entries: readonly [PageId, PageState][]): PageStates {
+  return new Map(entries);
+}
+
+describe('src/recording-capture/domain/reconcile-pages.ts', () => {
+  describe('navigations', () => {
+    it('adds one goto to the last URL of a page whose URL changed', () => {
+      const recorded = states([['page1', open('https://a.test/')]]);
+      const current = states([['page1', open('https://a.test/final')]]);
+      expect(reconcilePages(recorded, current, OFFSET)).toEqual([
+        {
+          kind: 'goto',
+          pageId: 'page1',
+          url: 'https://a.test/final',
+          offsetMs: OFFSET,
+        },
+      ]);
+    });
+
+    it('adds one goto per changed page and none for an unchanged one', () => {
+      const recorded = states([
+        ['page1', open('https://a.test/')],
+        ['page2', open('https://b.test/')],
+        ['page3', open('https://c.test/')],
+      ]);
+      const current = states([
+        ['page1', open('https://a.test/next')],
+        ['page2', open('https://b.test/')],
+        ['page3', open('https://c.test/other')],
+      ]);
+      const events = reconcilePages(recorded, current, OFFSET);
+      expect(events).toMatchObject([
+        { kind: 'goto', pageId: 'page1', url: 'https://a.test/next' },
+        { kind: 'goto', pageId: 'page3', url: 'https://c.test/other' },
+      ]);
+    });
+
+    it('goes to the first real URL of a page that had none recorded', () => {
+      const recorded = states([['page1', open(null)]]);
+      const current = states([['page1', open('https://a.test/')]]);
+      expect(reconcilePages(recorded, current, OFFSET)).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/' },
+      ]);
+    });
+
+    it('adds nothing for a page still blank', () => {
+      const recorded = states([['page1', open(null)]]);
+      const current = states([['page1', open('about:blank')]]);
+      expect(reconcilePages(recorded, current, OFFSET)).toEqual([]);
+    });
+
+    it('adds nothing for a page that did not change', () => {
+      const same = states([['page1', open('https://a.test/')]]);
+      expect(reconcilePages(same, same, OFFSET)).toEqual([]);
+    });
+  });
+
+  describe('opened pages', () => {
+    it('adds page-opened by the user and a goto for a page with a URL', () => {
+      const recorded = states([['page1', open('https://a.test/')]]);
+      const current = states([
+        ['page1', open('https://a.test/')],
+        ['page2', open('https://b.test/', 'page1')],
+      ]);
+      expect(reconcilePages(recorded, current, OFFSET)).toEqual([
+        {
+          kind: 'page-opened',
+          pageId: 'page2',
+          openerPageId: 'page1',
+          cause: 'user',
+          url: 'about:blank',
+          offsetMs: OFFSET,
+        },
+        {
+          kind: 'goto',
+          pageId: 'page2',
+          url: 'https://b.test/',
+          offsetMs: OFFSET,
+        },
+      ]);
+    });
+
+    it('adds only page-opened for a page that is still blank', () => {
+      const recorded = states([['page1', open('https://a.test/')]]);
+      const current = states([
+        ['page1', open('https://a.test/')],
+        ['page2', open('about:blank', 'page1')],
+      ]);
+      expect(reconcilePages(recorded, current, OFFSET)).toMatchObject([
+        { kind: 'page-opened', pageId: 'page2' },
+      ]);
+    });
+  });
+
+  describe('closed pages', () => {
+    it('adds page-closed for a recorded page that closed', () => {
+      const recorded = states([
+        ['page1', open('https://a.test/')],
+        ['page2', open('https://b.test/')],
+      ]);
+      const current = states([
+        ['page1', open('https://a.test/')],
+        ['page2', closed('https://b.test/')],
+      ]);
+      expect(reconcilePages(recorded, current, OFFSET)).toEqual([
+        { kind: 'page-closed', pageId: 'page2', offsetMs: OFFSET },
+      ]);
+    });
+
+    it('adds nothing for a page that opened and closed while paused', () => {
+      const recorded = states([['page1', open('https://a.test/')]]);
+      const current = states([
+        ['page1', open('https://a.test/')],
+        ['page2', closed('https://b.test/')],
+      ]);
+      expect(reconcilePages(recorded, current, OFFSET)).toEqual([]);
+    });
+
+    it('adds nothing for a page that was already closed', () => {
+      const same = states([
+        ['page1', open('https://a.test/')],
+        ['page2', closed('https://b.test/')],
+      ]);
+      expect(reconcilePages(same, same, OFFSET)).toEqual([]);
+    });
+
+    it('puts every closing after the openings and navigations', () => {
+      const recorded = states([
+        ['page1', open('https://a.test/')],
+        ['page2', open('https://b.test/')],
+      ]);
+      const current = states([
+        ['page1', closed('https://a.test/')],
+        ['page2', open('https://b.test/next')],
+        ['page3', open('about:blank', 'page2')],
+      ]);
+      const kinds = reconcilePages(recorded, current, OFFSET).map(
+        (event) => `${event.kind}:${event.pageId}`,
+      );
+      expect(kinds).toEqual([
+        'goto:page2',
+        'page-opened:page3',
+        'page-closed:page1',
+      ]);
+    });
+  });
+});

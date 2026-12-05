@@ -11,16 +11,39 @@ import { rule } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { NO_DECORATION, timelineRow } from '../timeline-list.ts';
 import { warningLines } from '../warning-lines.ts';
+import {
+  crashNoticeLines,
+  failedRestartHints,
+  isRestartIdle,
+  pausedHints,
+  recordingHints,
+  restartConfirmHints,
+  restartConfirmLines,
+  restartFailureLines,
+} from './recording-banners.ts';
 
 /** Title row, browser row and the closing rule; warnings come on top. */
 const HEADER_ROWS = 3;
 const ANSWER_LABEL = 'Answer: ';
 
+/** Zero while the draft is empty, frozen while paused, running otherwise. */
+function elapsedMs(screen: RecordingScreen, nowMs: number): number {
+  if (!isRestartIdle(screen)) return 0;
+  return (screen.pausedAtMs ?? nowMs) - screen.startedAtMs;
+}
+
+function status(screen: RecordingScreen, context: RenderContext): string {
+  const { style } = context;
+  return screen.pausedAtMs === null
+    ? `${style.danger('●')} ${style.bold('REC')}`
+    : style.warning(style.bold('PAUSED'));
+}
+
 function header(screen: RecordingScreen, context: RenderContext): string[] {
   const { style, width, nowMs } = context;
   const count = pluralize(screen.events.length, 'event');
-  const elapsed = formatOffset(nowMs - screen.startedAtMs);
-  const left = `${style.danger('●')} ${style.bold('REC')}  ${sanitize(screen.name)}`;
+  const elapsed = formatOffset(elapsedMs(screen, nowMs));
+  const left = `${status(screen, context)}  ${sanitize(screen.name)}`;
   const masked = screen.events.filter(
     (event) => event.kind === 'fill' && event.isSensitive,
   ).length;
@@ -37,12 +60,21 @@ function header(screen: RecordingScreen, context: RenderContext): string[] {
   ];
 }
 
-function banner(screen: RecordingScreen, context: RenderContext): string[] {
+function stateBanner(
+  screen: RecordingScreen,
+  context: RenderContext,
+  maxRows: number,
+): string[] {
   const { style, width } = context;
   const dialog = screen.pendingDialog;
   if (screen.isStopping) return [style.muted('Saving the recording…')];
+  if (screen.isRestarting) return [style.muted('Starting over…')];
+  if (screen.isConfirmingRestart) return restartConfirmLines(context);
   if (screen.isConfirmingDiscard) {
     return [style.warning(style.bold('Discard this recording? [y/N]'))];
+  }
+  if (screen.restartError !== null) {
+    return restartFailureLines(screen.restartError, context, maxRows);
   }
   if (dialog === null) return [];
   const title = `${style.warning('!')} ${dialog.dialogType} dialog: "${sanitize(dialog.message)}"`;
@@ -59,8 +91,34 @@ function banner(screen: RecordingScreen, context: RenderContext): string[] {
   return [title, `${ANSWER_LABEL}${field}`];
 }
 
+/** The crash notice only fits next to a state banner when rows are left. */
+function banner(
+  screen: RecordingScreen,
+  context: RenderContext,
+  maxRows: number,
+): string[] {
+  const lines = stateBanner(screen, context, maxRows);
+  if (!screen.hasCrashedPage || screen.isStopping || screen.isRestarting) {
+    return lines;
+  }
+  const notice = crashNoticeLines(context);
+  return lines.length + notice.length <= maxRows
+    ? [...notice, ...lines]
+    : lines;
+}
+
+function restartHints(screen: RecordingScreen): KeyHint[] | null {
+  if (screen.isRestarting) return [];
+  if (screen.isConfirmingRestart) return restartConfirmHints();
+  const isFailedAndIdle =
+    screen.restartError !== null && !screen.isConfirmingDiscard;
+  return isFailedAndIdle ? failedRestartHints() : null;
+}
+
 function hintsFor(screen: RecordingScreen): KeyHint[] {
   if (screen.isStopping) return [];
+  const restart = restartHints(screen);
+  if (restart !== null) return restart;
   if (screen.isConfirmingDiscard) {
     return [
       { key: 'y', label: 'discard' },
@@ -79,10 +137,7 @@ function hintsFor(screen: RecordingScreen): KeyHint[] {
       { key: 'd', label: 'dismiss' },
     ];
   }
-  return [
-    { key: 's', label: 'stop and save' },
-    { key: 'x', label: 'discard' },
-  ];
+  return screen.pausedAtMs === null ? recordingHints() : pausedHints();
 }
 
 function eventRows(
@@ -110,8 +165,9 @@ export function renderRecordingScreen(
   screen: RecordingScreen,
   context: RenderContext,
 ): ScreenView {
-  const bannerLines = banner(screen, context);
   const headerRows = HEADER_ROWS + screen.warnings.length;
+  const maxBanner = Math.max(1, context.height - headerRows - 1);
+  const bannerLines = banner(screen, context, maxBanner);
   const rows = Math.max(1, context.height - headerRows - bannerLines.length);
   return {
     title: 'Recording',

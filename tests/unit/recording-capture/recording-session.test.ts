@@ -1,20 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  BrowserSession,
-  LaunchOptions,
-  SessionSignal,
-} from '../../../src/recording-capture/application/ports/browser-launcher.ts';
-import type {
-  LiveRecording,
-  RecordingUpdate,
-} from '../../../src/recording-capture/application/recording-session.ts';
+import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { RecordingUpdate } from '../../../src/recording-capture/application/recording-session.ts';
 import { startRecording } from '../../../src/recording-capture/application/recording-session.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
-import type { ClientCertificateHandoff } from '../../../src/shared/domain/client-certificate.ts';
 import { ProfileLockedAtLaunchError } from '../../../src/recording-capture/domain/is-profile-in-use-error.ts';
 import { BRAVE_CHOICE, BRAVE_TARGET } from '../../support/browser-fixtures.ts';
 import { createFakeClock } from '../../support/fake-clock.ts';
-import type { FakeClock } from '../../support/fake-clock.ts';
+import {
+  DEBOUNCE_MS,
+  START_MS,
+  begin,
+  createFakeBrowser,
+  createFakeRenewer,
+} from '../../support/recording-run-rig.ts';
+import type { Harness } from '../../support/recording-run-rig.ts';
 import {
   clickPayload,
   domSignal,
@@ -22,89 +21,6 @@ import {
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
-
-const START_MS = 5000;
-const DEBOUNCE_MS = 250;
-
-interface FakeBrowser extends BrowserSession {
-  emit(signal: SessionSignal): void;
-  readonly respond: ReturnType<typeof vi.fn<BrowserSession['respondToDialog']>>;
-  readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
-}
-
-function createFakeBrowser(): FakeBrowser {
-  let listener: (signal: SessionSignal) => void = () => undefined;
-  const respond = vi.fn<BrowserSession['respondToDialog']>(() =>
-    Promise.resolve(),
-  );
-  return {
-    onSignal: (next) => {
-      listener = next;
-    },
-    emit: (signal) => {
-      listener(signal);
-    },
-    respond,
-    respondToDialog: respond,
-    close: vi.fn(() => Promise.resolve()),
-  };
-}
-
-interface Harness {
-  readonly browser: FakeBrowser;
-  readonly clock: FakeClock;
-  readonly saves: Recording[];
-  readonly launches: LaunchOptions[];
-  readonly failures: { didFailNext: boolean };
-  readonly updates: RecordingUpdate[];
-  readonly live: LiveRecording;
-}
-
-async function begin(
-  startUrl: string | null = null,
-  isHeadless?: boolean,
-  clientCertificate?: ClientCertificateHandoff,
-): Promise<Harness> {
-  const browser = createFakeBrowser();
-  const clock = createFakeClock(START_MS);
-  const saves: Recording[] = [];
-  const launches: LaunchOptions[] = [];
-  const failures = { didFailNext: false };
-  const live = await startRecording(
-    {
-      launcher: {
-        launch: (options) => {
-          launches.push(options);
-          return Promise.resolve(browser);
-        },
-      },
-      clock,
-      sink: {
-        save: (recording) => {
-          if (failures.didFailNext) {
-            failures.didFailNext = false;
-            return Promise.reject(new Error('disk full'));
-          }
-          saves.push(recording);
-          return Promise.resolve();
-        },
-      },
-      now: () => new Date('2026-03-04T05:06:07.000Z'),
-      ...(isHeadless === undefined ? {} : { isHeadless }),
-    },
-    {
-      name: 'Checkout flow',
-      slug: 'checkout-flow',
-      startUrl,
-      browser: BRAVE_CHOICE,
-      target: BRAVE_TARGET,
-      ...(clientCertificate === undefined ? {} : { clientCertificate }),
-    },
-  );
-  const updates: RecordingUpdate[] = [];
-  live.subscribe((update) => updates.push(update));
-  return { browser, clock, saves, launches, failures, updates, live };
-}
 
 function click(harness: Harness, afterMs: number): void {
   harness.browser.emit(domSignal(START_MS + afterMs, clickPayload()));
@@ -173,6 +89,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         {
           launcher: { launch: () => Promise.reject(lockError) },
           clock: createFakeClock(START_MS),
+          renewer: createFakeRenewer(),
           sink: {
             save: (recording) => {
               saves.push(recording);
@@ -212,6 +129,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         {
           launcher: { launch: () => Promise.resolve(createFakeBrowser()) },
           clock: createFakeClock(START_MS),
+          renewer: createFakeRenewer(),
           sink: {
             save: (recording) => {
               saves.push(recording);

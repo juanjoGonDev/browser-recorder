@@ -4,21 +4,18 @@ import type { RecordingScreen } from '../../../src/tui/domain/app-state.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { renderRecordingScreen } from '../../../src/tui/render/screens/recording-screen.ts';
 import { plainContext } from '../../support/render-context.ts';
-import { clickAt, clicks, passwordFill } from '../../support/tui-fixtures.ts';
+import {
+  clickAt,
+  clicks,
+  passwordFill,
+  recordingScreen,
+} from '../../support/tui-fixtures.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 
-const idle: RecordingScreen = {
-  kind: 'recording',
+const idle: RecordingScreen = recordingScreen({
   browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
   startedAtMs: 1000,
-  events: [],
-  pendingDialog: null,
-  promptText: emptyField(),
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+});
 
 function text(screen: RecordingScreen, nowMs = 1000, height = 21): string {
   return renderRecordingScreen(

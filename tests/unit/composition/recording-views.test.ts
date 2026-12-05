@@ -13,10 +13,21 @@ const open: RecordingUpdate = {
   events: [],
   pendingDialog: null,
   isClosed: false,
+  isPaused: false,
+  hasCrashedPage: false,
 };
 const closed: RecordingUpdate = { ...open, isClosed: true };
 
-function fakeLive(): {
+interface Calls {
+  restarts: number;
+  pauses: number;
+  resumes: number;
+}
+
+function fakeLive(
+  calls: Calls = { restarts: 0, pauses: 0, resumes: 0 },
+  restart: () => Promise<void> = () => Promise.resolve(),
+): {
   readonly live: LiveRecording;
   emit(update: RecordingUpdate): void;
 } {
@@ -33,7 +44,25 @@ function fakeLive(): {
       respondToDialog: () => Promise.resolve(),
       stop: () => Promise.reject(new Error('not used')),
       discard: () => Promise.resolve(),
+      restart: () => {
+        calls.restarts += 1;
+        return restart();
+      },
+      pause: () => {
+        calls.pauses += 1;
+      },
+      resume: () => {
+        calls.resumes += 1;
+      },
     },
+  };
+}
+
+function hooksFor(saved: () => readonly string[]) {
+  return {
+    stop: () => Promise.resolve(),
+    discard: () => Promise.resolve(),
+    savedCertificateRequests: saved,
   };
 }
 
@@ -67,8 +96,18 @@ describe('src/composition/recording-views.ts', () => {
         events: [],
         pendingDialog: null,
         isClosed: false,
+        isPaused: false,
+        hasCrashedPage: false,
         certificateRequests: [],
       });
+    });
+
+    it('maps the pause and crash flags', () => {
+      const view = toRecordingUpdateView(
+        { ...open, isPaused: true, hasCrashedPage: true },
+        [],
+      );
+      expect([view.isPaused, view.hasCrashedPage]).toEqual([true, true]);
     });
   });
 
@@ -108,6 +147,50 @@ describe('src/composition/recording-views.ts', () => {
         [],
         ['https://c.test'],
       ]);
+    });
+
+    it('passes pause, resume and restart to the live recording', async () => {
+      const calls: Calls = { restarts: 0, pauses: 0, resumes: 0 };
+      const { live } = fakeLive(calls);
+      const view = toLiveRecordingView(
+        live,
+        hooksFor(() => []),
+        [],
+      );
+      view.pause();
+      view.pause();
+      view.resume();
+      await view.restart();
+      expect(calls).toEqual({ restarts: 1, pauses: 2, resumes: 1 });
+    });
+
+    it('words a failed restart with the launch hint and keeps the cause', async () => {
+      const { live } = fakeLive(undefined, () =>
+        Promise.reject(new Error('profile is locked')),
+      );
+      const view = toLiveRecordingView(
+        live,
+        {
+          ...hooksFor(() => []),
+          explainLaunchFailure: (message) => `${message}\nclose the browser`,
+        },
+        [],
+      );
+      await expect(view.restart()).rejects.toThrow(
+        'profile is locked\nclose the browser',
+      );
+    });
+
+    it('rejects a failed restart with the plain cause by default', async () => {
+      const { live } = fakeLive(undefined, () =>
+        Promise.reject(new Error('profile is locked')),
+      );
+      const view = toLiveRecordingView(
+        live,
+        hooksFor(() => []),
+        [],
+      );
+      await expect(view.restart()).rejects.toThrow(/^profile is locked$/);
     });
 
     it('closes with no origins when the final save failed', () => {

@@ -4,6 +4,7 @@ import type { BrowserSession } from '../application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../application/ports/monotonic-clock.ts';
 import { certificateRequestOrigin } from '../domain/certificate-requests.ts';
 import { createDialogRegistry } from './dialog-registry.ts';
+import { watchCrash } from './page-crash-watch.ts';
 import { createPageIds } from './page-ids.ts';
 import type { PageIds } from './page-ids.ts';
 import { wirePage } from './page-wiring.ts';
@@ -48,6 +49,7 @@ function watchNewPages(
   life.context.on('page', (page) => {
     const receivedAt = life.clock.now();
     watchClosing(page, life, end);
+    watchCrash(page, life);
     life.queue.enqueue(async () => {
       const opener = await page.opener();
       life.emit({
@@ -127,6 +129,7 @@ export async function startPatchrightSession(
   // leave a stray blank tab in the user's window.
   const first = deps.context.pages()[0] ?? (await deps.context.newPage());
   watchClosing(first, life, end);
+  watchCrash(first, life);
   const wired = await wirePage(first, wiring);
   watchNewPages(life, wiring, end);
   deps.context.on('close', () => {

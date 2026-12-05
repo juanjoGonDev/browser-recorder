@@ -11,6 +11,7 @@ import {
   registerPage,
 } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
+import type { PageStates } from '../domain/reconcile-pages.ts';
 import { stampOffset } from '../domain/stamp-offset.ts';
 import {
   dialogToEvent,
@@ -36,6 +37,12 @@ interface PageNavigation {
   readonly openedUrl: string | null;
 }
 
+/** A pause in progress: when it began and what the timeline recorded then. */
+export interface PauseState {
+  readonly pausedAtMs: number;
+  readonly recordedPages: PageStates;
+}
+
 /** Everything the session derives from the signals received so far. */
 export interface Timeline {
   readonly t0: number;
@@ -47,6 +54,10 @@ export interface Timeline {
   readonly navigation: ReadonlyMap<PageId, PageNavigation>;
   /** The last page closed: nothing more can be recorded. */
   readonly hasEnded: boolean;
+  /** Set while paused; signals are gated until the resume. */
+  readonly pause: PauseState | null;
+  /** When the last pause ended; hovers traced before it are stale. */
+  readonly resumedAtMs: number | null;
 }
 
 export interface DialogAnswerInput {
@@ -79,10 +90,12 @@ export function createTimeline(t0: number): Timeline {
     pages: createPageRegistry(),
     navigation: new Map(),
     hasEnded: false,
+    pause: null,
+    resumedAtMs: null,
   };
 }
 
-function offsetFor(
+export function offsetFor(
   timeline: Timeline,
   receivedAt: number,
   ageMs: number,
@@ -95,7 +108,7 @@ function offsetFor(
   });
 }
 
-function withEvents(
+export function withEvents(
   timeline: Timeline,
   events: readonly RecordingEvent[],
 ): Timeline {

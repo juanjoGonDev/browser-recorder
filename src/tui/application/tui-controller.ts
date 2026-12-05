@@ -18,6 +18,7 @@ import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
+import { recordingHandlers } from './recording-intents.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
@@ -261,16 +262,13 @@ class IntentController implements TuiController {
         certificates: this.certificates,
         library: this.library,
       }),
-      'stop-recording': () => this.recording.stop(),
+      ...recordingHandlers(store, {
+        recording: this.recording,
+        router: this.router,
+      }),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },
-      'request-discard': () => {
-        store.dispatch({ type: 'request-discard' });
-      },
-      'answer-confirm': (intent) => this.router.answerConfirm(intent.isYes),
-      'respond-dialog': (intent) =>
-        this.recording.respondToDialog(intent.action),
       'replay-selected': () => this.replaySelected(),
       'toggle-timing': () => {
         store.dispatch({ type: 'toggle-timing' });

@@ -40,6 +40,11 @@ export class FakeLiveRecording implements LiveRecordingView {
   /** When set, `stop()` rejects with it. */
   stopError: Error | null = null;
   discardCount = 0;
+  restartCount = 0;
+  pauseCount = 0;
+  resumeCount = 0;
+  /** When set, `restart()` rejects with it. */
+  restartError: Error | null = null;
   unsubscribeCount = 0;
   private readonly listeners: ((update: RecordingUpdateView) => void)[] = [];
 
@@ -73,6 +78,20 @@ export class FakeLiveRecording implements LiveRecordingView {
   discard(): Promise<void> {
     this.discardCount += 1;
     return Promise.resolve();
+  }
+
+  restart(): Promise<void> {
+    this.restartCount += 1;
+    if (this.restartError !== null) return Promise.reject(this.restartError);
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.pauseCount += 1;
+  }
+
+  resume(): void {
+    this.resumeCount += 1;
   }
 }
 

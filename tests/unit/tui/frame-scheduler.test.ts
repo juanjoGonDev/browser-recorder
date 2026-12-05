@@ -7,6 +7,7 @@ import type { Screen } from '../../../src/tui/domain/app-state.ts';
 import { initialState } from '../../../src/tui/domain/app-reducer.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
+import { recordingScreen } from '../../support/tui-fixtures.ts';
 
 function setup(screen: Screen) {
   const clock = createFakeClock(1000);
@@ -23,18 +24,10 @@ function setup(screen: Screen) {
   return { clock, timers, store, draw, refreshLibrary, scheduler };
 }
 
-const recording: Screen = {
-  kind: 'recording',
+const recording: Screen = recordingScreen({
   browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
   startedAtMs: 1000,
-  events: [],
-  pendingDialog: null,
-  promptText: { value: '', cursor: 0 },
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+});
 const menu: Screen = { kind: 'main-menu', selected: 0 };
 const library: Screen = {
   kind: 'library',

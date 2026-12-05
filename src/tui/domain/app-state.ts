@@ -75,6 +75,13 @@ export interface RecordingScreen {
   readonly promptText: TextField;
   readonly isConfirmingDiscard: boolean;
   readonly isStopping: boolean;
+  /** When the pause began, in `nowMs` ticks; `null` while recording. */
+  readonly pausedAtMs: number | null;
+  readonly isConfirmingRestart: boolean;
+  readonly isRestarting: boolean;
+  /** The failure of the last restart; `null` when none is pending. */
+  readonly restartError: string | null;
+  readonly hasCrashedPage: boolean;
 }
 
 export type LibraryMode =
