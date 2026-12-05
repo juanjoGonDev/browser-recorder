@@ -26,6 +26,8 @@ const EACCES =
 const EPERM =
   "EPERM: operation not permitted, rename '/Users/ana/.nvm/versions/node/v22.19.0/lib/node_modules/browser-recorder/recordings/checkout-aeat' -> '/Users/ana/.nvm/versions/node/v22.19.0/lib/node_modules/browser-recorder/recordings/presentacion-del-modelo-303'";
 const COLLISION = 'A recording named "Invoices" already exists.';
+const FOLDER_BUSY =
+  'The recording folder could not be removed because another process keeps it open. Close every program that uses the folder, wait a moment and try again.';
 const AEAT = [
   'https://www1.agenciatributaria.gob.es',
   'https://www2.agenciatributaria.gob.es',
@@ -141,6 +143,18 @@ describe('src/tui/render/screens/library-screen.ts action targets', () => {
     expect(text(lines)).toContain('Browser for "Checkout AEAT"');
     expect(text(lines)).not.toContain('❯ Checkout AEAT');
   });
+
+  for (const mode of [
+    { kind: 'confirm-delete' },
+    { kind: 'rename', field: emptyField('Checkout') },
+  ] as const) {
+    it(`keeps the row that ${mode.kind} acts on ahead of the column header`, () => {
+      const lines = frame({ mode, error: FOLDER_BUSY });
+      expect(text(lines)).toContain('wait a moment and try again.');
+      expect(text(lines)).toContain('❯ Checkout AEAT');
+      expect(text(lines)).not.toContain('Name Duration Steps');
+    });
+  }
 
   it('keeps [y/N] in the delete prompt and cuts a long name instead', () => {
     const entries: LibraryEntryView[] = [validEntry('long', LONG_NAME)];
