@@ -88,7 +88,7 @@ When the recording resumes, the run MUST compare, for every page, what the timel
 
 ### Requirement: Stale hovers are dropped after a resume
 
-Hovers that the page traced before the resume MUST NOT be stored after it. The first action after a resume MUST emit `hover` only for elements entered after the resume, under the rules of "Deterministic hover".
+Hovers that the page traced before the resume MUST NOT be stored after it. Only `hover` events are dropped by age (a hover whose trace began before the resume instant); other event kinds are never dropped by age and keep their late reports. The first action after a resume MUST emit `hover` only for elements entered after the resume, under the rules of "Deterministic hover".
 
 #### Scenario: Hover traced before the pause
 - GIVEN the pointer entered menu M before the pause and the user clicks an item of M right after the resume without leaving it
@@ -102,7 +102,7 @@ Hovers that the page traced before the resume MUST NOT be stored after it. The f
 
 ### Requirement: Dialogs while paused
 
-A JavaScript dialog that opens while paused MUST still be answerable from the TUI and the page MUST NOT stay blocked. Answering it MUST NOT append any event while paused. The dialog event that would have been recorded is lost, not deferred to the resume.
+A JavaScript dialog that opens while paused MUST still be answerable from the TUI and the page MUST NOT stay blocked. Answering it MUST NOT append any event while paused. The dialog event that would have been recorded is lost, not deferred to the resume. Whether a dialog is recorded is decided when it is answered, not when it opened: a dialog opened while paused and answered after the resume IS recorded.
 
 #### Scenario: Answer while paused
 - GIVEN a paused recording and a page that opens a confirm dialog
@@ -113,6 +113,11 @@ A JavaScript dialog that opens while paused MUST still be answerable from the TU
 - GIVEN a dialog answered while paused
 - WHEN the recording resumes
 - THEN no dialog event appears in the timeline
+
+#### Scenario: Opened while paused, answered after the resume
+- GIVEN a dialog that opened while paused and is still pending
+- WHEN the recording resumes and the user answers it
+- THEN the dialog event is stored
 
 ### Requirement: Certificate requests while paused
 
@@ -125,7 +130,7 @@ Client certificate requests detected while paused MUST still be collected under 
 
 ### Requirement: Restart the recording
 
-The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset the timeline, the pending dialog, the collected certificate requests and their save tracker; overwrite the draft at once with an empty snapshot (no events, no `certificateRequests`) so the old events are not on disk; restart the elapsed clock at zero; and start unpaused. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress.
+The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset the timeline, the pending dialog, the collected certificate requests and their save tracker; overwrite the draft at once with an empty snapshot (no events, no `certificateRequests`) so the old events are not on disk; restart the elapsed clock at zero; and start unpaused. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress. The run does not require a pause to restart; the TUI offers the restart key only while the recording is paused or after a failed restart.
 
 #### Scenario: Restart keeps the identity
 - GIVEN a recording `demo` with 5 events, URL `https://a.test/`, browser chrome and a certificate
@@ -184,7 +189,7 @@ The recording MUST support a restart that discards everything captured and recor
 
 ### Requirement: Restart failure state
 
-When the new browser cannot start (profile locked, timeout, browser missing, any launch failure) the run MUST report the failure and stay alive in a failed state: the old browser is already closed, the timeline and draft stay empty as the restart left them, and the failure message MUST be available to the TUI. No retry is automatic. The owner can restart again, and each request makes exactly one attempt with no limit and no backoff, or discard the recording. A later success leaves the failed state, clears the message and behaves as a restart. A stop in the failed state saves the empty snapshot as a recording and ends. The failed attempt MUST release the profile copy it made.
+When the new browser cannot start (profile locked, timeout, browser missing, any launch failure) the run MUST report the failure and stay alive in a failed state: the old browser is already closed, the timeline and draft stay empty as the restart left them, and the failure message MUST be available to the TUI. No retry is automatic. The owner can restart again, and each request makes exactly one attempt with no limit and no backoff, or discard the recording. A later success leaves the failed state, clears the message and behaves as a restart. The TUI offers no stop key in the failed state, but `stop()` (Ctrl+C) still saves the empty snapshot as a recording and ends. The failed attempt MUST release the profile copy it made.
 
 #### Scenario: Launch fails
 - GIVEN a restart where the new browser fails with a locked profile
@@ -239,6 +244,11 @@ Across restarts, the trust the run set up for the certificate (the CA restore of
 - GIVEN a recording restarted once
 - WHEN the new browser closes by itself
 - THEN the session ends and the last plan is released once and the CA restore ran once
+
+#### Scenario: Stop or discard from the failed state
+- GIVEN a certificate recording whose restart failed
+- WHEN the run ends by `stop()` (Ctrl+C) or discard
+- THEN the CA restore ran exactly once and the last plan was released exactly once
 
 #### Scenario: Server trust unchanged
 - GIVEN a certificate recording that is never restarted

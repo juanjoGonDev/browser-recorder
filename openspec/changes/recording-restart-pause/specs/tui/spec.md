@@ -4,22 +4,27 @@
 
 ### Requirement: Recording keys and hints
 
-The recording screen MUST offer these keys: `p` toggles pause and resume, `r` asks to restart, `s` stops and saves, `x` asks to discard. Their meaning is unchanged for `s` and `x`. The key hints line MUST list `p`, `r`, `s` and `x` with the label of `p` reading `pause` while recording and `resume` while paused, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused) with the label of `p` reading `pause` while recording and `continue` while paused, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
 
-#### Scenario: Hints
+#### Scenario: Hints while recording
 - GIVEN a recording that is running
 - WHEN the screen renders at 80x24 and at 40x10
-- THEN the hints show `p`, `r`, `s` and `x`, and `p` reads `pause`
+- THEN the hints show `p`, `s` and `x` (no `r`), and `p` reads `pause`
 
-#### Scenario: Hint while paused
+#### Scenario: Hints while paused
 - GIVEN a paused recording
 - WHEN the screen renders
-- THEN `p` reads `resume`
+- THEN the hints show `p` reading `continue`, `r` reading `start over`, `s` and `x`
 
-#### Scenario: Keys map
-- GIVEN the recording screen
+#### Scenario: Keys map while recording
+- GIVEN a running recording
 - WHEN `p`, `r`, `s` and `x` are pressed in turn
-- THEN they request pause toggle, restart confirm, stop and discard confirm in that order
+- THEN they request pause, nothing (`r` is not available), stop and discard confirm
+
+#### Scenario: Keys map while paused
+- GIVEN a paused recording
+- WHEN `p`, `r`, `s` and `x` are pressed in turn
+- THEN they request resume, restart confirm, stop and discard confirm
 
 #### Scenario: Keys disabled while stopping
 - GIVEN a stop in progress
@@ -57,10 +62,10 @@ While the recording is paused the screen MUST show a `PAUSED` banner, and the el
 
 ### Requirement: Restart confirm
 
-`r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Escape or any other key MUST cancel with nothing changed: events, clock and pause state stay as they were. The confirm MUST fit 40x10 whole with its `[y/N]`.
+While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Escape or any other key MUST cancel with nothing changed: events, clock and pause state stay as they were. The confirm MUST fit 40x10 whole with its `[y/N]`.
 
 #### Scenario: Confirm shown
-- GIVEN a running recording
+- GIVEN a paused recording
 - WHEN `r` is pressed
 - THEN the confirm line is shown with `[y/N]` and nothing is relaunched
 
@@ -84,9 +89,14 @@ While the recording is paused the screen MUST show a `PAUSED` banner, and the el
 - WHEN `r` is pressed and then `n`
 - THEN the recording is still paused and the clock is still frozen
 
+#### Scenario: Restart is not offered while recording
+- GIVEN a running recording that is not paused
+- WHEN `r` is pressed
+- THEN no confirm opens and nothing is requested
+
 ### Requirement: Restart progress and failure on screen
 
-While a restart relaunches the browser the screen MUST say so and show an empty timeline. On success the screen stays, with an empty timeline, the clock restarted and no banner or crash message. On failure the screen MUST stay on the recording view and MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart and `x` discards. `s` saves the empty snapshot. Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. On success the screen stays, with an empty timeline, the clock restarted, the recording running unpaused and no banner or crash message. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view and MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
 
 #### Scenario: Restart in progress
 - GIVEN the restart confirmed
@@ -105,8 +115,8 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 
 #### Scenario: Retry from the failure
 - GIVEN the failure screen
-- WHEN `r` and then `y` are pressed
-- THEN one new restart is requested
+- WHEN `r` is pressed
+- THEN one new restart is requested without a confirm
 
 #### Scenario: Discard from the failure
 - GIVEN the failure screen
@@ -120,12 +130,12 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 
 ### Requirement: Page crash message
 
-When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and suggests restarting (`r`) or stopping and saving (`s`). The message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and suggests pausing to start over (`p`, then `r`) or stopping and saving (`s`). The message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
 
 #### Scenario: Crash message
 - GIVEN a recording with a crash notice
 - WHEN the frame renders
-- THEN the message names the crash and suggests `r` and `s`
+- THEN the message names the crash and suggests pausing to start over or stopping and saving (`s`)
 
 #### Scenario: Message stays
 - GIVEN a crash message on screen

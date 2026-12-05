@@ -22,6 +22,7 @@ Restart, pause and the crash notice all live in `recording-capture/application`.
 | D12 | Stale hovers | Drop a `hover` when `receivedAt - ageMs < resumedAtMs`. Only hovers carry an unbounded age | Applying it to every DOM kind (would drop real late reports) |
 | D13 | Dialogs | A dialog answered while paused clears the prompt and records nothing. This is decided at answer time, like every gated signal | Deciding at open time (needs extra state) |
 | D14 | Crash | `PageCrashSignal { kind: 'page-crashed', pageId }` joins `SessionSignal`. Like `certificate-requested`, it never reaches the timeline. `hasCrashedPage` stays set until a restart, stop or discard, and other pages keep capturing | A `PageSignal` variant (would need a timeline case) |
+| D17 | TUI keys | While recording `p` pauses, `s` stops, `x` discards and `r` is NOT mapped; the owner pauses first to start over or continue. While paused `p` resumes (label `continue`), `r` asks to restart, `s`, `x`. The run itself still accepts `restart()` in any state (UI gating only) | Offering `r` while recording (owner decision: pause first) |
 | D15 | TUI confirm | `isConfirmingRestart` sits next to `isConfirmingDiscard`, and the router picks the flow method | A `confirming` union (16 call sites to change) |
 | D16 | TUI clock | `RecordingScreen.pausedAtMs` follows the `update.isPaused` transitions, and resume moves `startedAtMs` forward. The flow syncs the clock before pause, resume and `recording-restarted`. Elapsed shows 0 while restarting or after a failure | Pause tracked only in the TUI (could drift from the run) |
 
@@ -53,10 +54,10 @@ class SaveQueue { schedule(take); cancel(); idle(); saveNow(recording) }
 
 TUI changes:
 
-- New intents: `toggle-pause` (`p`) and `request-restart` (`r`).
+- New intents: `toggle-pause` (`p`) and `request-restart` (`r`, mapped only while paused or after a failure).
 - New actions: `request-restart`, `cancel-restart`, `recording-restarting`, `recording-restarted` and `recording-restart-failed{message}`.
 - New `RecordingScreen` fields: `pausedAtMs`, `isConfirmingRestart`, `isRestarting`, `restartError` and `hasCrashedPage`.
-- Keys by state: normal `s p r x`; confirm `y`/`n`; after a failure `r x`; nothing while restarting.
+- Keys by state: recording `p s x`; paused `p r s x`; confirm `y`/`n`; after a failure `r x` (`r` retries without a confirm); nothing while restarting. After a successful restart the recording runs unpaused.
 - Render: the header shows `PAUSED` instead of `● REC`. Notice lines show the crash and the paused state. Banners cover restarting, the restart confirm and the wrapped restart error. Hints match each state.
 - `AppServices` keeps its signature; only `LiveRecordingView` grows.
 

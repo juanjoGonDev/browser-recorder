@@ -10,12 +10,12 @@ The recording screen only offers discard (`x`). When the page breaks (for exampl
 
 | # | Behavior |
 |---|----------|
-| 1 | `r` restarts after a y/n confirm: same slug, name, start URL, browser and in-memory certificate (no second unlock), fresh profile copy. Timeline, pending dialog, certificate requests and their save tracker reset; the draft is overwritten at once with an empty snapshot; the screen stays, its clock restarts. |
-| 2 | Restart failure (locked profile, timeout, missing browser): old browser already closed; error on screen; retry `r` or discard. No automatic retry. |
+| 1 | While paused, `r` starts over after a y/n confirm (while recording, the owner first pauses with `p`; `r` is not available then; keys: recording `p s x`, paused `p`=continue `r s x`): same slug, name, start URL, browser and in-memory certificate (no second unlock), fresh profile copy. Timeline, pending dialog, certificate requests and their save tracker reset; the draft is overwritten at once with an empty snapshot; the screen stays, its clock restarts. |
+| 2 | Restart failure (locked profile, timeout, missing browser): old browser already closed; error on screen; retry `r` (no confirm) or discard `x`. No automatic retry. |
 | 3 | `p` toggles pause (PAUSED banner). Node-side gate: no events; page and navigation state still tracked; clock stops (t0 shifts on resume; `durationMs` frozen while paused, also on stop or close). |
 | 4 | Resume reconciles per page: URL changed -> `goto`; tab opened -> `page-opened`; tab closed -> `page-closed`. `schemaVersion` stays 2. |
 | 5 | Hovers traced before the resume are dropped. Dialogs while paused stay answerable, unrecorded. |
-| 6 | A crashed page shows a message suggesting restart or stop and save. |
+| 6 | A crashed page shows a message suggesting to pause and start over, or to stop and save. |
 | 7 | `s` and `x` unchanged; hints, README and specs updated. |
 
 ### Out of Scope
@@ -69,8 +69,8 @@ Revert the commit group. No schema or storage change.
 
 ## Success Criteria
 
-- [ ] `r`, `y` relaunches with the same setup, an empty draft and no second unlock.
+- [ ] Pause, `r`, `y` relaunches with the same setup, an empty draft and no second unlock.
 - [ ] A 30 s pause adds no events and no 30 s gap.
 - [ ] Navigating while paused adds one `goto` on resume.
-- [ ] A page crash shows the restart hint.
+- [ ] A page crash shows the pause-and-start-over hint.
 - [ ] `pnpm quality`, `pnpm test:coverage`, `pnpm build` pass.
