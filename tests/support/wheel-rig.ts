@@ -55,6 +55,11 @@ export interface RigOptions {
   readonly isElementGone?: boolean;
   /** The page removed it only after the exact scrollTo, so only the read-back misses it. */
   readonly isReadBackGone?: boolean;
+  /**
+   * What the probe answers when asked whether the element is still in the
+   * page. By default, until the page removed it at its position.
+   */
+  readonly isTargetConnected?: boolean;
   /** What the probe reports as the farthest the element scrolls, per axis. */
   readonly maxReach?: [number, number];
   /** Where each axis starts, when it runs from minus its extent to zero. */
@@ -145,6 +150,8 @@ export function rig(options: RigOptions = {}): WheelRig {
   const lookups: { call: string; ms: number }[] = [];
   const reads: number[] = [];
   const position: [number, number] = options.start ?? [0, 0];
+  // The goal of the lead in progress: the position the page removes it at.
+  let aim: readonly [number, number] = GOAL;
   // Chromium applies a wheel tick after the call returned: a tick with a lag is
   // pending until the clock passes its landing time.
   const pending: { dx: number; dy: number; at: number }[] = [];
@@ -198,6 +205,26 @@ export function rig(options: RigOptions = {}): WheelRig {
     position[1] = target[1];
     return Promise.resolve();
   };
+  const readPosition = async (): Promise<[number, number]> => {
+    const cost = options.readCostMs;
+    const index = positionReads;
+    positionReads += 1;
+    await costOf(typeof cost === 'function' ? cost(index, clock.now()) : cost);
+    if (options.readFailure !== undefined) throw options.readFailure;
+    land();
+    if (options.isAlwaysMoving === true) position[1] += 1;
+    return [...position];
+  };
+  // The page removes the element once it is at the goal, and an element at
+  // the end of its extent cannot move on.
+  const canMoveOn = (): boolean => {
+    land();
+    const isAtAim = position[0] === aim[0] && position[1] === aim[1];
+    const hasRoom = position[1] < (options.maxScroll ?? Infinity);
+    const isConnected =
+      options.isTargetConnected ?? !(options.isElementGone === true && isAtAim);
+    return isConnected && hasRoom;
+  };
   const settings: WheelSettings = {
     scrolling: {
       withSession: async (...call) => {
@@ -236,18 +263,8 @@ export function rig(options: RigOptions = {}): WheelRig {
         if (fn.name === 'readWheelProbe') {
           return state(options.fractions ?? FRACTIONS);
         }
-        if (fn.name === 'readWheelPosition') {
-          const cost = options.readCostMs;
-          const index = positionReads;
-          positionReads += 1;
-          await costOf(
-            typeof cost === 'function' ? cost(index, clock.now()) : cost,
-          );
-          if (options.readFailure !== undefined) throw options.readFailure;
-          land();
-          if (options.isAlwaysMoving === true) position[1] += 1;
-          return [...position];
-        }
+        if (fn.name === 'readWheelPosition') return readPosition();
+        if (fn.name === 'canWheelTargetMoveOn') return canMoveOn();
         if (fn.name === 'releaseWheelProbe')
           await costOf(options.releaseCostMs);
         return null;
@@ -359,6 +376,7 @@ export function rig(options: RigOptions = {}): WheelRig {
       goal: readonly [number, number] = GOAL,
       deadline: number | null = null,
     ) => {
+      aim = goal;
       const led = input.scroll(page, chain, goal).lead(deadline);
       return concurrent === null ? led : concurrent.run(led);
     },

@@ -1232,6 +1232,24 @@ function readWheelPosition(type) {
   return [target.scrollLeft, target.scrollTop];
 }
 
+// Whether a tick still on its way can move the target on toward where the
+// ticks take it: the target is still in the page, and an axis short of that
+// point has room left in the target's extent as it is now. A target the page
+// removed, or one that stopped at the end of its extent, is not moving on.
+function canWheelTargetMoveOn(type, toward) {
+  const record = window[Symbol.for(type)];
+  const target = record?.target;
+  if (!target?.isConnected) return false;
+  const isPage = target === document.scrollingElement;
+  const here = isPage ? [window.scrollX, window.scrollY] : [target.scrollLeft, target.scrollTop];
+  const extent = [target.scrollWidth - target.clientWidth, target.scrollHeight - target.clientHeight];
+  const hasRoom = (axis) => {
+    const low = (record.state.min?.[axis] ?? 0) < 0 ? -extent[axis] : 0;
+    return toward[axis] > here[axis] ? here[axis] < low + extent[axis] : here[axis] > low;
+  };
+  return [0, 1].some((axis) => toward[axis] !== here[axis] && hasRoom(axis));
+}
+
 function releaseWheelProbe(type) {
   const record = window[Symbol.for(type)];
   if (record?.handler) window.removeEventListener(type, record.handler, true);
@@ -1527,10 +1545,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
 function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
-  // What the lead of the scroll in progress found: whether a tick was sent and
-  // where the settle saw the element last. A lead that was cut short keeps
-  // writing into its own record, so its late findings reach no other scroll.
-  const freshOutcome = () => ({ hasTicked: false, settledAt: null });
+  // What the lead of the scroll in progress found: whether a tick was sent,
+  // where the settle saw the element last, and where a tick still on its way
+  // takes it. A lead that was cut short keeps writing into its own record, so
+  // its late findings reach no other scroll.
+  const freshOutcome = () => ({ hasTicked: false, settledAt: null, landingAt: null });
   let outcome = freshOutcome();
   const readBackLookupMs = () => WHEEL_READBACK_LOOKUP_MS;
   const isSame = (first, second) => first !== null && second !== null && first[0] === second[0] && first[1] === second[1];
@@ -1682,6 +1701,14 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
   }
 
+  // Every tick was sent, the settle ended short of where they take the element,
+  // and the element can still move on there: a tick is still on its way, and a
+  // page that removes the element once it gets there does so after the settle.
+  async function isLanding({ session, probe }, { expected, settledAt }) {
+    if (expected === null || isSame(settledAt, expected)) return false;
+    return await guard(call({ session, world: probe.world }, canWheelTargetMoveOn, [probe.type, expected]));
+  }
+
   // The ticks end a settle reserve before the deadline, so the last of them has
   // time to land inside the window.
   async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
@@ -1693,6 +1720,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
     const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
     own.settledAt = await settle(target.session, target.probe, { deadline, expected });
+    if (await isLanding(target, { expected, settledAt: own.settledAt })) own.landingAt = expected;
   }
 
   // The probe is released on every path once armed, also when the target has
@@ -1738,9 +1766,11 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // The exact scrollTo. When the settle saw the wheel bring the element to the
-  // position, it is redundant, and an element the page removed in response to
-  // the scroll counts as done: answers false then. An element that was not
-  // there yet keeps the strict failure of the plain scrollTo.
+  // position, or saw it still in the page with a tick on its way there, it is
+  // redundant, and an element the page removed in response to the scroll
+  // counts as done: answers false then. An element that was not there yet, or
+  // that the page removed short of the position, keeps the strict failure of
+  // the plain scrollTo.
   async function applyExact(page, chain, { position, wasReached }) {
     if (!wasReached) {
       await guard(scrolling.scrollTo(page, chain, position));
@@ -1760,8 +1790,8 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // after the scrollTo moves the element on again; one more scrollTo undoes it,
   // with the read-back's short bound: the element was there a moment ago.
   async function finish(page, chain, position) {
-    const { hasTicked: didTick, settledAt } = outcome;
-    const wasReached = isSame(settledAt, position);
+    const { hasTicked: didTick, settledAt, landingAt } = outcome;
+    const wasReached = isSame(settledAt, position) || isSame(landingAt, position);
     outcome = freshOutcome();
     const isThere = await applyExact(page, chain, { position, wasReached });
     if (!didTick || !isThere) return;

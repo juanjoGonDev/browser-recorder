@@ -10,15 +10,27 @@
 - [x] 2. F2: the spawner test waits for the killed grandchild to be gone and
       removes its folder with retries. RED: `stopProcess` must not return
       while the killed process is still in the process table.
-- [ ] 3. F3 and F4: a recorded wheel still ticks on a slow host whenever its
+- [x] 3. F3 and F4: a recorded wheel still ticks on a slow host whenever its
       window holds the approach floor and the ticks. RED: a local reproduction
       with the Windows-like condition injected.
-- [ ] 4. F5: the marker after a plain drag stays within the spec tolerance,
+- [x] 4. F5: the marker after a plain drag stays within the spec tolerance,
       with the drop zone removed or kept.
-- [ ] 5. F6: a recorded wheel that reached the position counts as done when
+- [x] 5. F6: a recorded wheel that reached the position counts as done when
       the page removes the list.
 - [ ] 6. F7: a block while typing in human mode is checked after a key was
       really typed.
+
+## Phase 1b: handed over by remediation round 6
+
+- [ ] 10. D11: the human-input design's decision 11 and its task wording name
+      the approach reserve as it is now (`WHEEL_APPROACH_PLAN_MS` and
+      `WHEEL_APPROACH_LATE_MS`).
+- [ ] 11. S14: the wheel-compressed test title says what it asserts.
+- [ ] 12. S15: `wheel-prelude.test.ts` is split so that each file's outermost
+      `describe` names its module.
+- [ ] 13. S16: the 1500 ms settled-list poll is justified or tightened.
+- [ ] 14. S20: the plain-drag `rest` is bounded by the next step's offset
+      (covered by task 4; checked against round 6).
 
 ## Phase 2: review pass 5
 
