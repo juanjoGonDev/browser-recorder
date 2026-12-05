@@ -307,9 +307,10 @@ line that points to Certificates, such as
 first, then the origins, then the column header and the position, and only then
 does the advice shrink to one line. The selected recording always stays
 visible, and so do "No recordings yet." and its hint in an empty Library
-whenever they fit. An error stays whole unless it alone is taller than the
-frame; then its first rows stay and the last one ends with `…`. When an error
-and the selected recording fill the frame, such as the vault error at 40x10,
+whenever they fit. An error stays whole unless the frame cannot hold it beside
+the selected recording; then its first rows stay and the last one ends with
+`…`. When the error and what must stay (the selected recording, or the empty
+Library's message and hint) fill the frame, such as the vault error at 40x10,
 the notice is not drawn, and the next key still closes it. Nothing is shown
 after a failed save or a discard.
 
