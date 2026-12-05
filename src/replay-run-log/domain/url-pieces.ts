@@ -51,11 +51,24 @@ function hostTokens(hostname: string): UrlToken[] {
     ]);
 }
 
+/** A `//` that opens an authority with credentials: a URL nested without its scheme. */
+const NESTED_AUTHORITY = /\/\/[^/]*@/u;
+
+/** Where the path stops being kept: before a nested URL, or -1 for nowhere. */
+function nestedCut(pathname: string): number {
+  const scheme = findSchemeStart(pathname, 0);
+  const authority = pathname.search(NESTED_AUTHORITY);
+  const cuts = [
+    scheme === -1 ? -1 : pathname.lastIndexOf('/', scheme) + 1,
+    authority === -1 ? -1 : authority + 1,
+  ].filter((cut) => cut !== -1);
+  return cuts.length === 0 ? -1 : Math.min(...cuts);
+}
+
 /** The path up to the segment where a nested URL starts, if one does. */
 function keptPath(pathname: string): { path: string; hasNested: boolean } {
-  const nested = findSchemeStart(pathname, 0);
-  if (nested === -1) return { path: pathname, hasNested: false };
-  const cut = pathname.lastIndexOf('/', nested) + 1;
+  const cut = nestedCut(pathname);
+  if (cut === -1) return { path: pathname, hasNested: false };
   return { path: pathname.slice(0, cut), hasNested: true };
 }
 
