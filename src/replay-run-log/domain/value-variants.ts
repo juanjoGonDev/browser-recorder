@@ -33,17 +33,27 @@ export function encodePath(text: string, component: string): string {
 }
 
 /**
+ * Whitespace around a text is not part of the secret, as a page or a URL
+ * parser drops it, unless the text is too short to be one without it.
+ */
+function secretOf(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length >= MIN_REDACTED_LENGTH ? trimmed : text;
+}
+
+/**
  * Free text is matched one line at a time, so each line of a multi-line value
  * is a secret of its own. The whole value only adds a secret when a line is
- * too short to be one: otherwise its lines already cover it. Whitespace around
- * a value or a line is not part of the secret: a page or a URL parser drops it.
+ * too short to be one: otherwise its lines already cover it.
  */
 function textsOf(value: string): readonly string[] {
-  const text = value.trim();
-  if (!text.includes('\n')) return [text];
-  const lines = text.split(LINE_BREAK).map((line) => line.trim());
-  const isCovered = lines.every((line) => line.length >= MIN_REDACTED_LENGTH);
-  return lines.length > 1 && isCovered ? lines : [text, ...lines];
+  if (!value.includes('\n')) return [secretOf(value)];
+  const lines = value.split(LINE_BREAK);
+  const isCovered = lines.every(
+    (line) => line.trim().length >= MIN_REDACTED_LENGTH,
+  );
+  const secrets = lines.map(secretOf);
+  return isCovered ? secrets : [secretOf(value), ...secrets];
 }
 
 /**
@@ -65,12 +75,12 @@ export function variantsOf(value: string): readonly string[] {
 }
 
 /**
- * The texts whose runs no piece of a URL may share: the value without the
- * whitespace around it, and the text its percent escapes stand for.
+ * The texts whose runs no piece of a URL may share: the value as typed, whose
+ * runs include those of any part of it, and the text its percent escapes
+ * stand for.
  */
 export function gramTextsOf(value: string): readonly string[] {
-  const text = value.trim();
-  if (text.length < MIN_REDACTED_LENGTH) return [];
-  const decoded = percentDecode(text);
-  return decoded === text ? [text] : [text, decoded];
+  if (value.length < MIN_REDACTED_LENGTH) return [];
+  const decoded = percentDecode(value);
+  return decoded === value ? [value] : [value, decoded];
 }

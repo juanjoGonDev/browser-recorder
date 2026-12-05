@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanLogText } from '../../../src/replay-run-log/domain/clean-log-text.ts';
+import {
+  cleanLogText,
+  cleanLogUrl,
+} from '../../../src/replay-run-log/domain/clean-log-text.ts';
 import { fillEvent, logOf, typed } from '../../support/redaction-rig.ts';
 
 const HOOK = 'https://hooks.test/services/T000/B000/XXXXSECRETXXXX';
@@ -101,6 +104,18 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     ).toBe("at https://shop.test/p/[redacted]'! end");
     expect(cleanLogText('x ab!https://a.test/ y', typed('ab!https-more'))).toBe(
       'x ab![url] y',
+    );
+  });
+
+  it('keeps the whitespace of a value that is too short without it', () => {
+    expect(cleanLogUrl('https://shop.test/p/%20J~K', typed(' J~K'))).toBe(
+      'https://shop.test/p/[redacted]',
+    );
+    expect(
+      cleanLogText('GET https://shop.test/p/QJ) 500', typed('QJ) \n')),
+    ).toBe('GET https://shop.test/p/[redacted]500');
+    expect(cleanLogText('error: J~K end', typed(' J~K'))).toBe(
+      'error:[redacted] end',
     );
   });
 

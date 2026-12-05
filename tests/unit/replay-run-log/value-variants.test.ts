@@ -57,6 +57,18 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     ]);
   });
 
+  it('keeps the whitespace of a value or a line too short without it', () => {
+    expect(variantsOf(' J~K')).toStrictEqual([' J~K', '%20J~K']);
+    expect(variantsOf('long-line\n ab ')).toStrictEqual([
+      'long-line\n ab',
+      'long-line%0A%20ab',
+      'long-line%20ab',
+      'long-line',
+      ' ab ',
+      '%20ab%20',
+    ]);
+  });
+
   it('keeps the whole value when a line is too short to be a secret itself', () => {
     expect(variantsOf('ab\ncdef')).toContain('ab\ncdef');
   });
@@ -77,13 +89,14 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     ]);
   });
 
-  it('indexes the trimmed value and the text its percent escapes stand for', () => {
-    expect(gramTextsOf(' nW22eemW3W ')).toStrictEqual(['nW22eemW3W']);
+  it('indexes the value as typed and the text its percent escapes stand for', () => {
+    expect(gramTextsOf(' nW22eemW3W ')).toStrictEqual([' nW22eemW3W ']);
     expect(gramTextsOf('%51VZJ.test')).toStrictEqual([
       '%51VZJ.test',
       'QVZJ.test',
     ]);
-    expect(gramTextsOf(' abc ')).toStrictEqual([]);
+    expect(gramTextsOf(' abc ')).toStrictEqual([' abc ']);
+    expect(gramTextsOf('abc')).toStrictEqual([]);
   });
 
   it('writes the path form of every character as the URL parser does', () => {
