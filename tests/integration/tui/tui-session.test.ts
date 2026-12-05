@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { runTui } from '../../../src/tui/application/tui-session.ts';
-import { createFrameRenderer } from '../../../src/tui/render/render-frame.ts';
+import {
+  createFrameRenderer,
+  createNoticeProbe,
+} from '../../../src/tui/render/render-frame.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeTerminal } from '../../support/fake-terminal.ts';
@@ -26,6 +29,7 @@ function start(
     terminal,
     timers,
     renderFrame: createFrameRenderer(options.hasColor ?? false),
+    isNoticeDrawn: createNoticeProbe(options.hasColor ?? false),
   });
   async function settle(): Promise<void> {
     for (let turn = 0; turn < 6; turn += 1) {

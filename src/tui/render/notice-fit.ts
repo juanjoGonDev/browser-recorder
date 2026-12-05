@@ -8,6 +8,8 @@ import { WRAP_START, rowsAt, wrapWord, type WrapPoint } from './wrap-text.ts';
 
 const ELLIPSIS = '…';
 const MARK = '!';
+/** Tag of the notice block, for `drawnTags`. */
+export const NOTICE_TAG = 'notice';
 /** The smallest notice, longest wording first: the widest that fits wins. */
 const ONE_LINE_NOTICES = [
   'A site asked for a client certificate: see Certificates.',
@@ -158,6 +160,11 @@ export function noticeBlock(
     { lines: [oneLineNotice(context)], rank: ranks.advice },
   ];
   return [
-    { lines: full, rank: ranks.advice, forms: shrinking(forms, full.length) },
+    {
+      lines: full,
+      rank: ranks.advice,
+      forms: shrinking(forms, full.length),
+      tag: NOTICE_TAG,
+    },
   ];
 }

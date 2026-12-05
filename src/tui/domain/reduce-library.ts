@@ -56,7 +56,21 @@ export function libraryNotice(
   if (screen.kind !== 'library' || screen.certificateNotice === message) {
     return state;
   }
-  return { ...state, screen: { ...screen, certificateNotice: message } };
+  return {
+    ...state,
+    screen: { ...screen, certificateNotice: message, isNoticeDrawn: false },
+  };
+}
+
+/** A frame drew the notice: from now on a key may close it. */
+export function libraryNoticeDrawn(state: AppState): AppState {
+  const { screen } = state;
+  const isPending =
+    screen.kind === 'library' &&
+    screen.certificateNotice !== null &&
+    screen.isNoticeDrawn !== true;
+  if (!isPending) return state;
+  return { ...state, screen: { ...screen, isNoticeDrawn: true } };
 }
 
 export function toggleReplayTiming(state: AppState): AppState {

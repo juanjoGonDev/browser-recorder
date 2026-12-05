@@ -29,6 +29,8 @@ export interface BodyBlock {
   readonly rank: number;
   readonly compact?: readonly string[];
   readonly forms?: readonly BlockForm[];
+  /** Names the block so a caller can ask whether a frame kept it. */
+  readonly tag?: string;
 }
 
 interface Ladder {
@@ -157,6 +159,19 @@ export function chooseForms(
   return fit.levels.map((level, block) =>
     isDropped(fit.ladders[block], level) ? null : level,
   );
+}
+
+/** The tags of the blocks that the body fitted in `height` rows keeps. */
+export function drawnTags(
+  blocks: readonly BodyBlock[],
+  height: number,
+): ReadonlySet<string> {
+  const levels = chooseForms(blocks, height);
+  const tags = new Set<string>();
+  blocks.forEach((block, index) => {
+    if (block.tag !== undefined && levels[index] !== null) tags.add(block.tag);
+  });
+  return tags;
 }
 
 /** The lines of the blocks that fit `height` rows (see `chooseForms`). */

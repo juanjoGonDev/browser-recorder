@@ -25,7 +25,7 @@ export interface LibraryFlow {
   showTimeline(): Promise<void>;
   /** The highlighted entry when it is a readable recording. */
   selectedEntry(): ValidEntry | null;
-  /** Closes the certificate notice, if one is showing. */
+  /** Closes the certificate notice once a frame has drawn it. */
   dismissNotice(): void;
 }
 
@@ -61,7 +61,11 @@ class StoreLibraryFlow implements LibraryFlow {
   }
 
   dismissNotice(): void {
-    if ((this.screen()?.certificateNotice ?? null) === null) return;
+    const screen = this.screen();
+    // A notice no frame has drawn stays: closing it would hide it unseen.
+    if (screen?.certificateNotice == null || screen.isNoticeDrawn !== true) {
+      return;
+    }
     this.deps.store.dispatch({ type: 'library-notice', message: null });
   }
 

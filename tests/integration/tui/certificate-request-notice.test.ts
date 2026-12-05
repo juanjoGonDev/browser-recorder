@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { runTui } from '../../../src/tui/application/tui-session.ts';
-import { createFrameRenderer } from '../../../src/tui/render/render-frame.ts';
+import {
+  createFrameRenderer,
+  createNoticeProbe,
+} from '../../../src/tui/render/render-frame.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { createFakeTerminal } from '../../support/fake-terminal.ts';
@@ -18,6 +21,7 @@ function start() {
     terminal,
     timers,
     renderFrame: createFrameRenderer(false),
+    isNoticeDrawn: createNoticeProbe(false),
   });
   async function settle(): Promise<void> {
     for (let turn = 0; turn < 8; turn += 1) {
@@ -84,6 +88,29 @@ describe('src/tui certificate request notice (session over a fake terminal)', ()
     app.fake.live.stopError = new Error('disk full');
     await recordAndStop(app, ['https://secure.test']);
     expect(app.lastFrame()).toContain('disk full');
+    expect(app.lastFrame()).not.toContain('asked for a client certificate');
+  });
+
+  it('keeps a notice that was never drawn until a frame shows it', async () => {
+    const app = start();
+    app.fake.entries = [validEntry('demo', 'Demo')];
+    app.fake.live.savedCertificateRequests = ['https://secure.test'];
+    await app.settle();
+    app.terminal.press('return');
+    await app.settle();
+    app.terminal.type('Demo');
+    app.terminal.press('return');
+    await app.settle();
+    app.terminal.resize({ columns: 30, rows: 8 });
+    app.terminal.press('s');
+    await app.settle();
+    app.terminal.press('z');
+    await app.settle();
+    app.terminal.resize({ columns: 80, rows: 24 });
+    await app.settle();
+    expect(app.lastFrame()).toContain('asked for a client certificate');
+    app.terminal.press('z');
+    await app.settle();
     expect(app.lastFrame()).not.toContain('asked for a client certificate');
   });
 });
