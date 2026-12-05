@@ -37,4 +37,9 @@
 - [x] R4-S (warning 6): the long-paste signal test sends a real SIGTERM to a child process (skipped on Windows).
 - [x] R4-T (suggestion): decide the marker-adjacency case and write it down in the design.
 - [x] R4-U (warnings 4 and 5): README "Run log", SECURITY.md run-log paragraph, the privacy text of the delta spec, and a MODIFIED cli block for the exit codes (129, 143).
-- [ ] R4-V: TDD evidence for round 1 and round 2 in `apply-progress.md`; run the verifier's and the reviewer's probes, `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+- [x] R4-V: TDD evidence for round 1 and round 2 in `apply-progress.md`; run the verifier's and the reviewer's probes, `pnpm quality`, `pnpm test:coverage`, `pnpm build`.
+
+R4-V note: on the owner's instruction the full suite (`pnpm quality`,
+`pnpm test:coverage`) is left to CI; touched test files, the probes and the
+pre-commit hook (eslint, typecheck, build) ran. Evidence is in
+`apply-progress.md`.
