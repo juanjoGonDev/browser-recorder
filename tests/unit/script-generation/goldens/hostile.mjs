@@ -2441,6 +2441,8 @@ const BLOCKING_STATUSES = [403, 429];
 const REDIRECT_STATUS_MIN = 300;
 const REDIRECT_STATUS_MAX = 399;
 const BODY_TIMEOUT_MS = 3000;
+// A 403 or 429 fails whatever its body says; the body only names the vendor.
+const STATUS_BODY_TIMEOUT_MS = 500;
 const POPUP_WAIT_MS = 1000;
 const MAX_SCANNED_BYTES = 64 * 1024;
 const MAX_BODY_LENGTH = 1024 * 1024;
@@ -2504,6 +2506,7 @@ function decideBlock(response, signature) {
 function createBlockDetection(context, settings) {
   const { tabs, print, fail, isFailed, describeStep, elapsed } = settings;
   const bodyTimeoutMs = settings.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
+  const statusBodyTimeoutMs = settings.statusBodyTimeoutMs ?? STATUS_BODY_TIMEOUT_MS;
   const popupWaitMs = settings.popupWaitMs ?? POPUP_WAIT_MS;
   const pending = new Set();
 
@@ -2523,8 +2526,10 @@ function createBlockDetection(context, settings) {
 
   async function inspect(response, url, tab) {
     const canRead = isBodyReadable(response);
-    if (!canRead && !BLOCKING_STATUSES.includes(response.status())) return;
-    const text = canRead ? await readBodyText(response, bodyTimeoutMs) : '';
+    const isStatusBlock = BLOCKING_STATUSES.includes(response.status());
+    if (!canRead && !isStatusBlock) return;
+    const timeoutMs = isStatusBlock ? statusBodyTimeoutMs : bodyTimeoutMs;
+    const text = canRead ? await readBodyText(response, timeoutMs) : '';
     const block = decideBlock(response, text === '' ? null : findBlockSignature(text));
     if (block === null || isFailed()) return;
     await fail(new BlockError({ tab, ...block, url })).catch(() => {});

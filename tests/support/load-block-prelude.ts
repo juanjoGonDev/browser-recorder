@@ -43,6 +43,7 @@ export interface DetectionSettings {
   readonly describeStep: () => number | null;
   readonly elapsed: () => number;
   readonly bodyTimeoutMs?: number;
+  readonly statusBodyTimeoutMs?: number;
   readonly popupWaitMs?: number;
 }
 
