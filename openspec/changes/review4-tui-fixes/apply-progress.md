@@ -190,3 +190,38 @@ are now kept in more frames.
   cells, `…`, last `floor((w - 1) / 2)` cells), so two cut labels render
   differently exactly when they differ within the kept cells; a seeded test
   checks both directions.
+
+## Round 4 (verify round 3: W-A to W-E, S5, S7)
+
+Tasks 29 to 34, one commit each, strict TDD (RED first, then GREEN, then the
+gates `deps:check`, `deadcode`, and the hook: eslint, typecheck, build).
+
+| Task | RED | GREEN | Triangulate | Refactor |
+| --- | --- | --- | --- | --- |
+| 29 failed listing | `library-listing-failed.test.ts`: 3 of 6 fail (no action, no flag, empty text shown) | `library-listing-failed` action, `isListingFailed`, empty body leaves out message and hint | still empty without the flag; unrelated error keeps the text | `emptyLibraryBody` removed (unused) |
+| 30 notice drawn | `notice-drawn.test.ts` (15 fail: no `drawnTags`, `isNoticeDrawn`, action), controller and session cases | `tag` on blocks, `drawnTags`, `ScreenView.isNoticeDrawn`, `library-notice-drawn`, session probe, controller guard | dropped, smaller form, too small, empty Library, no notice | `contextOf` split out of `renderApp` |
+| 31 delete label | 5 `certificates-frame` cases and the seeded property test fail with the CJK label | the label is cut with `clip` so the question starts on one row | 40 and 41 columns, with and without error, and a short CJK label stays whole | none |
+| 32 rename field | `rename-row.test.ts` and 4 frame cases fail; the property test reports `rename end or cursor lost` | `renameRow` shared by Library and Certificates: position first, then a leading `…` | cursor far from the end, double-width value, color on | `renamePrompt` and `RENAME_LABEL` removed from the screens |
+| 33 pins | pins pass on the fixed code; mutants `SELECTED_RANK = 1` and `PICKER_NOTE_RANK = 9` each fail one test | tests only | the error cut check now reads the error's own rows | `isCut` rewritten |
+| 34 docs | n/a | MODIFIED blocks, notice rules agree | n/a | n/a |
+
+Decisions:
+- A notice is closed by a key only after a frame drew it. The render layer
+  answers "was it drawn" (the Library view tags the notice block and reads
+  the blocks `fitBody` kept); the composition injects that probe into the
+  session next to `renderFrame`; the session dispatches
+  `library-notice-drawn` after the write. A new notice resets the flag.
+- A failed listing keeps the entries and sets `isListingFailed`; the empty
+  Library then shows the error and the notice only. The next successful
+  listing (the 2 second refresh) clears it.
+- The Certificates delete label is cut to one row of the question so `[y/N]`
+  stays; the usage sentence still wraps after it.
+- Rename row: the position gives way first; then the start of the value is
+  cut with `…`; with the cursor left of that window the window starts at the
+  cursor and ends with `…`. Widths are counted in cells.
+- Spec: MODIFIED blocks for "Self-refresh and live timeline", "Import
+  certificate flow" and "Certificate picker" copy the main text with only the
+  contradicting sentences changed; the notice rules say a notice stays until
+  drawn.
+- Not changed (out of scope): S1, S2, S3, S4, S6, S8. The new recording form
+  is still not in the seeded test.

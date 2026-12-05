@@ -101,7 +101,7 @@
       header outside browse mode (kills `SELECTED_RANK = 1`); a Library test
       pins the picker note against the question; `isCut` checks the error's
       own last row.
-- [ ] 34. W-D and the W-A spec contradiction: MODIFIED blocks in the delta
+- [x] 34. W-D and the W-A spec contradiction: MODIFIED blocks in the delta
       for the main import, picker and resize rules; the notice rules agree
       (a key closes a notice only after it was drawn). Round-4 notes in
       apply-progress.

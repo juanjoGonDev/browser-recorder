@@ -431,9 +431,9 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - THEN `Browser for "Checkout AEAT"` is visible ahead of the selected row
 
 #### Scenario: Picker note against the question
-- GIVEN the change-browser picker at 40x12 with a profile note, so that one of the two must go
+- GIVEN the assign-certificate picker with its note (`The assigned certificate is no longer in the vault.`) at 60x10, with no error and then beside a twelve-sentence error
 - WHEN the Library renders
-- THEN the question naming the recording is visible and the note is not
+- THEN without the error both are visible; beside it the question naming the recording is visible and the note is not
 
 #### Scenario: Row that rename and delete act on
 - GIVEN the Library at 40x10 in rename and in delete mode with a five-row error
@@ -441,7 +441,7 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - THEN the selected row is visible and the column header is not
 
 #### Scenario: Rename field keeps its end and cursor
-- GIVEN the Library and the Certificates list at 40x10 and 100 columns in rename mode with a value longer than the row
+- GIVEN the Library and the Certificates list in rename mode at 40x10 and, for the Library, at 100x10, with a value that does not fit beside the position text
 - WHEN the frame renders
 - THEN the cursor and the last characters of the value are visible, the position text is not beside them when it would clip them, and a cut start begins with `…`
 
@@ -456,6 +456,6 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - THEN the focused field line is visible and the last body row of the error ends with `…`
 
 #### Scenario: Seeded frames
-- GIVEN 2000 Library and 800 Certificates frames from a fixed seed, 40 to 200 columns by 10 to 40 rows, with errors of one to nine rows, zero to twelve notice origins, an empty list, rename, delete and each picker focus
+- GIVEN 2000 Library and 800 Certificates frames from a fixed seed, 40 to 200 columns by 10 to 40 rows, with errors of one to nine rows, zero to twelve notice origins, an empty list, rename with short, long and double-width values, delete with short, long and double-width labels, and each picker focus
 - WHEN each frame renders
 - THEN every rule of this requirement holds, and the empty Library keeps its message and hint whenever they fit
