@@ -19,6 +19,7 @@ import {
   beginRename,
   cancelMode,
   libraryError,
+  libraryListingFailed,
   libraryLoaded,
   libraryNotice,
   moveListSelection,
@@ -216,6 +217,8 @@ const handlers: ReducerHandlers = {
   'begin-browser-change': beginBrowserChange,
   'cancel-mode': (state) => cancelCertificatesMode(cancelMode(state)),
   'library-error': (state, action) => libraryError(state, action.message),
+  'library-listing-failed': (state, action) =>
+    libraryListingFailed(state, action.message),
   'library-notice': (state, action) => libraryNotice(state, action.message),
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),

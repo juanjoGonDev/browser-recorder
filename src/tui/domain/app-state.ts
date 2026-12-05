@@ -115,8 +115,12 @@ export interface LibraryScreen {
   readonly cursor: ListCursor;
   readonly mode: LibraryMode;
   readonly error: string | null;
-  /** A dismissible heads-up that is not an error; any key clears it. */
+  /** A dismissible heads-up that is not an error; a key clears it once drawn. */
   readonly certificateNotice: string | null;
+  /** True once a frame has drawn the notice; only then can a key close it. */
+  readonly isNoticeDrawn?: boolean;
+  /** True while the last listing failed, so an empty list proves nothing. */
+  readonly isListingFailed?: boolean;
   /** How the next replay is paced; always recorded when the screen opens. */
   readonly timing: ReplayTiming;
 }

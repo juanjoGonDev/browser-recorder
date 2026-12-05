@@ -83,7 +83,7 @@
 
 ## Round 4: verify round 3 findings W-A to W-E, S5, S7
 
-- [ ] 29. W-A (listing): a failed listing never claims the library is empty.
+- [x] 29. W-A (listing): a failed listing never claims the library is empty.
       `library-listing-failed` sets the error and `isListingFailed`;
       `library-loaded` clears it; the empty body then leaves out "No
       recordings yet." and its hint. RED: reducer, flow and frame cases.
