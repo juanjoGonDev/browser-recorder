@@ -1762,7 +1762,10 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // approach may also jump when it finds its window short at its own clock read,
   // so no margin of a few milliseconds decides whether a tick is sent. It is
   // handed the visible area read before the fit, and the fit is done again if
-  // it still ran over. Null when nothing fits.
+  // it still ran over. Once the pointer is over the spot, what is left only
+  // decides how tight the ticks are, never whether they go: a move that ended a
+  // frame later than its share keeps the fit it had, and sendTicks drops the
+  // ticks that would start past the end of the window. Null when nothing fits.
   async function approach(page, { around, plan, ticksEnd, random, visible, callMs }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
     const roomed = fitWithApproach(plan, { roomMs, callMs });
@@ -1772,7 +1775,8 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const lateMs = WHEEL_APPROACH_LATE_MS + callMs;
     const approachDeadline = ticksEnd === null ? null : roomed === null ? now() : ticksEnd - wheelSpanMs(first) - lateMs;
     const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1, visible, canJump: true });
-    return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+    if (landed === null) return null;
+    return ticksEnd === null ? first : (fitWheel(first, ticksEnd - now()) ?? first);
   }
 
   // Every tick was sent, the settle ended short of where they take the element,

@@ -125,6 +125,45 @@ describe('src/script-generation/domain/wheel-prelude.ts on a slow runner', () =>
     });
   });
 
+  describe('when the move to the spot ends later than what was kept aside for it', () => {
+    // The move call of a loaded runner waits a frame or two more than its
+    // share: a jump took 55 ms where 29 ms were kept aside (headless Chromium
+    // probe on a loaded host).
+    const overrunsMs = [20, 40];
+
+    function lateMover(overrunMs: number): WheelRig {
+      return rig({
+        wheelCostMs: plan.WHEEL_CALL_COST_MS,
+        glideCostMs: QUICK_READ_MS,
+        glideLateMs: LAST_MOVE_LATE_MS + overrunMs,
+        jumpCostMs: plan.WHEEL_CALL_COST_MS + overrunMs,
+      });
+    }
+
+    it.each(overrunsMs)(
+      'still sends a tick in every window where the pointer moved, and none past the end of the ticks (%i ms over)',
+      async (overrunMs) => {
+        const futile: number[] = [];
+        const late: number[] = [];
+        for (
+          let windowMs = SWEEP_FROM_MS;
+          windowMs <= SWEEP_TO_MS;
+          windowMs += SWEEP_STEP_MS
+        ) {
+          const subject = lateMover(overrunMs);
+          await subject.lead(CHAIN, GOAL, windowMs);
+          const hasMoved = subject.glides.length + subject.jumps.length > 0;
+          if (hasMoved && subject.wheels.length === 0) futile.push(windowMs);
+          const ticksEnd = windowMs - constants.WHEEL_SETTLE_RESERVE_MS;
+          if (subject.wheels.some((wheel) => wheel.at > ticksEnd))
+            late.push(windowMs);
+        }
+
+        expect({ futile, late }).toStrictEqual({ futile: [], late: [] });
+      },
+    );
+  });
+
   describe('when the protocol calls are slow', () => {
     const readMs = 40;
     const callMs = readMs / constants.WHEEL_PREPARE_CALLS;
