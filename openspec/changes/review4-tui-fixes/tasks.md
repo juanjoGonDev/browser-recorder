@@ -123,5 +123,5 @@
       `certificates-frame` uses the tight `isCut`.
 - [x] 39. S-4: the property test seeds a double-width Library rename value, a
       mid-value cursor and a failed listing.
-- [ ] 40. W4-3 and S-7: README, proposal and apply-progress describe round 5.
+- [x] 40. W4-3 and S-7: README, proposal and apply-progress describe round 5.
 

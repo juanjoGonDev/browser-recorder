@@ -1,8 +1,10 @@
 # Apply progress: review4-tui-fixes
 
-All tasks are done (0 to 28). Work ran in three rounds: round 1 (D4-1 to D4-6),
-round 2 (the verify findings W1 to W6 and S1 to S9) and round 3 (the round-2
-verify findings N1 to N7 and S-a to S-d, closed through layout invariants).
+All tasks are done (0 to 40). Work ran in five rounds: round 1 (D4-1 to
+D4-6), round 2 (the verify findings W1 to W6 and S1 to S9), round 3 (the
+round-2 verify findings N1 to N7 and S-a to S-d, closed through layout
+invariants), round 4 (W-A to W-E, S5, S7) and round 5 (W4-1 to W4-3 and S-1 to
+S-7).
 
 ## TDD evidence
 
@@ -225,3 +227,37 @@ Decisions:
   drawn.
 - Not changed (out of scope): S1, S2, S3, S4, S6, S8. The new recording form
   is still not in the seeded test.
+
+## Round 5 (verify round 4: W4-1 to W4-3, S-1 to S-7)
+
+Tasks 35 to 40, strict TDD, the gates `deps:check`, `deadcode` and the hook
+before every commit.
+
+| Task | RED | GREEN | Triangulate | Refactor |
+| --- | --- | --- | --- | --- |
+| 35 pending notice | `tui-controller-notice.test.ts`: 5 leaving keys plus the reopen cases fail; the integration case (save at 30x8, Esc, resize, reopen) fails on the parent | `pending-notice.ts` (`carryNotice`) wrapped around `appReducer`; `AppState.pendingCertificateNotice` | Esc, `n`, Enter, `p`, `t`; a drawn notice is not brought back; several screens in between; `navigate` to the Library itself | none |
+| 36 delete label | the 4 new `certificates-frame` cases fail (whole label, `(2)` marker, 27 to 60 characters, space before `…`) | the question is one block with two forms: whole label wrapped, then one-row cut; form rank 1, before any error cut | 40x10 pair of labels, 60 columns, double-width label with an ASCII space at the cut, an error beside a cut question | `deleteBlock` replaces `deleteLines` |
+| 37 rename window | 3 `rename-row.test.ts` cases fail; the seeded property reports one frame | the window starts one character before the cursor; the end window needs the cursor past its first character | cursor 1 (no leading `…`), double-width character, every cursor position of a 50-character value | none |
+| 38 pins | the `run-tui-app` case, the kept-entries case and the tight `isCut` pass on the fixed code; mutants `() => false`, `() => true`, an off-by-one row probe and a listing that clears the entries each fail one test | tests only | probe against frame at rows 8 to 24 and 40 columns, with a 194-character error | `isCut` copied from `library-targets-frame` |
+| 39 seeds | the mid-value cursor frame found the edge-of-window case above | tests only | double-width and 13-character values, cursor at the end or inside, failed listing in 40% of empty Libraries with an error | `emptyViolation` split out |
+| 40 docs | n/a | README, proposal, spec, design, this file | n/a | n/a |
+
+Decisions:
+- A notice no frame drew is parked in the app state when the screen leaves the
+  Library and seeds the next Library screen, still undrawn. Only a key after a
+  frame drew it closes the notice.
+- The delete question has two forms: the whole label wrapped, then a one-row
+  cut with no space before `…`. The cut comes before any error cut, so an error
+  that fits beside the one-row question stays whole.
+- The rename window keeps the character before the cursor, so the character
+  Backspace deletes is visible; the end of the value may then give way to a
+  trailing `…`.
+- Round-5 probes at the last commit (215,000 frames, seed 77): height
+  overflow, error lost, target lost, wasted rows, inversions, needless cuts
+  and cuts without a marker all 0; delete label cut although the whole
+  question fits 0 (was 2,777); character before the cursor hidden 0 (was
+  1,689); failed listing saying "No recordings yet." 0; the notice probe
+  disagreeing with the frame 0. The real-session probe shows the notice again
+  after Esc, resize and reopen (S1 and S4 were lost before).
+- Not changed (out of scope): S1 (origin cut to a scheme stub), S2, S3, S4,
+  S6 and S8 of round 4 stay as recorded.
