@@ -73,8 +73,7 @@ function parseHandoff(line) {
 // The vault already checked the password, so a load failure means this Node.js
 // cannot read the file's encryption (the legacy provider is not available).
 function legacyProviderMessage(label) {
-  return 'The certificate "' + label + '" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. '
-    + 'Re-export it with AES-256 or use a Node.js build that includes the legacy provider.';
+  return 'The certificate "' + label + '" needs the OpenSSL legacy provider, which this Node.js lacks. Re-export it with AES-256.';
 }
 
 // Node never sets OpenSSL's partial-chain flag, so an added intermediate is not

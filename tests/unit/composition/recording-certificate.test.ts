@@ -235,7 +235,7 @@ describe('src/composition/recording-certificate.ts', () => {
       expect(failure.message).toContain('/data/certificates');
     });
 
-    it('fails with the legacy provider text and the relaunch notice', async () => {
+    it('fails with the relaunch notice alone', async () => {
       const rig = rigOf(() => Promise.resolve(unlocked('valid')), {
         loadFailure: { kind: 'legacy-provider-unavailable' },
         hasSpawnFailed: true,
@@ -246,8 +246,7 @@ describe('src/composition/recording-certificate.ts', () => {
       );
 
       expect(failure.failure).toEqual({ kind: 'legacy-provider-unavailable' });
-      expect(failure.message).toContain('FNMT personal');
-      expect(failure.message).toContain(NOTICE);
+      expect(failure.message).toBe(NOTICE);
     });
 
     it('omits the relaunch notice when the relaunch did not fail', async () => {
@@ -260,6 +259,7 @@ describe('src/composition/recording-certificate.ts', () => {
       );
 
       expect(failure.message).not.toContain(NOTICE);
+      expect(failure.message).toContain('"FNMT personal" needs the OpenSSL');
     });
 
     it('rethrows an error that is not a vault failure', async () => {

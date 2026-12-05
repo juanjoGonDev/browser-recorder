@@ -54,12 +54,11 @@ function fieldBlock(
   const isName = which === 'name';
   const title = isName ? 'Name' : 'Start URL (optional)';
   const isFocused = screen.focus === which;
+  const field = fieldLine(screen, which, context);
   return {
-    lines: [
-      label(title, isFocused, context),
-      fieldLine(screen, which, context),
-    ],
+    lines: [label(title, isFocused, context), field],
     rank: isFocused ? REQUIRED : FIELD_RANK,
+    ...(isFocused ? { compact: [field] } : {}),
   };
 }
 

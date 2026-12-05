@@ -7,8 +7,10 @@ import {
 import {
   describeVaultFailure,
   expiringSoonMessage,
+  legacyProviderMessage,
   type MessageContext,
 } from '../../../src/composition/certificate-messages.ts';
+import { certificatePrelude } from '../../../src/script-generation/domain/certificate-prelude.ts';
 
 const PASSWORD = 'hunter2-known-password';
 const KEY = 'S0VZLUJZVEVTLUtOT1dOLUtFWS1CWVRFUw==';
@@ -152,22 +154,55 @@ describe('src/composition/certificate-messages.ts', () => {
       'The certificate "FNMT personal" expired on 2026-11-30. Import the renewed one and assign it with c in the library.',
     );
     expect(text({ kind: 'legacy-provider-unavailable' })).toContain(
-      '"FNMT personal" uses legacy encryption',
+      'needs the OpenSSL legacy provider',
     );
     expect(text({ kind: 'debug-logging-enabled' })).toContain('DEBUG');
   });
 
-  it('appends the relaunch notice to the legacy-provider message only when given', () => {
-    const plain = describeVaultFailure(
-      { kind: 'legacy-provider-unavailable' },
-      context,
-    );
+  it('replaces the legacy-provider message with the relaunch notice when given', () => {
     const withNotice = describeVaultFailure(
       { kind: 'legacy-provider-unavailable' },
       { ...context, relaunchNotice: 'The relaunch failed.' },
     );
 
-    expect(withNotice).toBe(`${plain} The relaunch failed.`);
+    expect(withNotice).toBe('The relaunch failed.');
+  });
+
+  it('shows the home folder as ~ in the vault messages', () => {
+    const home = { ...context, homeFolder: '/Users/ana' };
+    const missing = describeVaultFailure(
+      { kind: 'key-missing' },
+      { ...home, vaultFolder: '/Users/ana/Library/Application Support/x' },
+    );
+    const outside = describeVaultFailure(
+      { kind: 'vault-unreadable' },
+      { ...home, vaultFolder: '/Users/anabel/vault' },
+    );
+
+    expect(missing).toContain('Delete ~/Library/Application Support/x ');
+    expect(outside).toContain('Delete /Users/anabel/vault ');
+  });
+
+  it('shortens a Windows home folder with its own separator', () => {
+    const message = describeVaultFailure(
+      { kind: 'key-missing' },
+      {
+        ...context,
+        platform: 'win32',
+        homeFolder: 'C:\\Users\\ana',
+        vaultFolder: 'C:\\Users\\ana\\AppData\\vault',
+      },
+    );
+
+    expect(message).toContain('Delete ~\\AppData\\vault ');
+  });
+
+  it('prints the same legacy-provider text as the generated script', () => {
+    const message = legacyProviderMessage('FNMT personal');
+
+    expect(certificatePrelude).toContain(
+      `'The certificate "' + label + '" ${message.slice(message.indexOf('needs'))}'`,
+    );
   });
 
   it('falls back to neutral wording when the context lacks a label', () => {

@@ -1,9 +1,13 @@
+import { homedir } from 'node:os';
+
 import type { VaultFailureDetail } from '../certificate-vault/domain/vault-errors.ts';
 
 /** What a message may name; every field is optional text the caller trusts. */
 export interface MessageContext {
   readonly platform: string;
   readonly vaultFolder: string;
+  /** Shown as `~` in vault messages; defaults to the current user's home. */
+  readonly homeFolder?: string;
   /** The path the user typed: only the two file failures may print it. */
   readonly typedPath?: string;
   readonly label?: string;
@@ -56,14 +60,31 @@ function invalidLabel(failure: VaultFailureDetail): string {
   return 'Enter a label of 1 to 60 printable characters.';
 }
 
+/**
+ * Kept in step with `legacyProviderMessage` in the script prelude, which the
+ * generated script prints for the same failure; a test compares the two.
+ */
+export function legacyProviderMessage(label: string): string {
+  return `The certificate "${label}" needs the OpenSSL legacy provider, which this Node.js lacks. Re-export it with AES-256.`;
+}
+
+/** The relaunch notice already says why and what to do, so it stands alone. */
 function legacyProvider(
   _failure: VaultFailureDetail,
   context: MessageContext,
 ): string {
-  const text = `The certificate "${labelOf(context)}" uses legacy encryption and this Node.js cannot load the OpenSSL legacy provider. Re-export it with AES-256 or use a Node.js build that includes the legacy provider.`;
-  return context.relaunchNotice === undefined
-    ? text
-    : `${text} ${context.relaunchNotice}`;
+  return context.relaunchNotice ?? legacyProviderMessage(labelOf(context));
+}
+
+/** The vault folder with the home folder shortened, so the width stays bounded. */
+function folderOf(context: MessageContext): string {
+  const home = context.homeFolder ?? homedir();
+  const rest = context.vaultFolder.slice(home.length);
+  const isUnderHome =
+    home.length > 0 &&
+    context.vaultFolder.startsWith(home) &&
+    (rest.startsWith('/') || rest.startsWith('\\'));
+  return isUnderHome ? `~${rest}` : context.vaultFolder;
 }
 
 const RECOVERY = 'and import the certificates again.';
@@ -84,9 +105,9 @@ const DESCRIBERS: Readonly<Record<VaultFailureDetail['kind'], Describe>> = {
   'invalid-label': invalidLabel,
   'keystore-unavailable': keystoreUnavailable,
   'key-missing': (_failure, context) =>
-    `The vault key is gone from the ${keystoreName(context.platform)}. Delete ${context.vaultFolder} ${RECOVERY}`,
+    `The vault key is gone from the ${keystoreName(context.platform)}. Delete ${folderOf(context)} ${RECOVERY}`,
   'vault-unreadable': (_failure, context) =>
-    `The certificate vault cannot be decrypted. Delete ${context.vaultFolder} ${RECOVERY}`,
+    `The certificate vault cannot be decrypted. Delete ${folderOf(context)} ${RECOVERY}`,
   'certificate-missing': (_failure, context) =>
     `The certificate assigned to "${context.recording ?? 'this recording'}" is no longer in the vault. Assign one with c in the library.`,
   'certificate-expired': (_failure, context) =>

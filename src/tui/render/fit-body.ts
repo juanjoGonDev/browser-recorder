@@ -5,15 +5,18 @@ export const REQUIRED = Number.POSITIVE_INFINITY;
 /** Rank of a blank spacer line: always the first thing to go. */
 export const SPACER = 0;
 
-/** Consecutive lines that stay or go together; a higher rank outlives a lower one. */
+/**
+ * Consecutive lines that stay or go together; a higher rank outlives a lower
+ * one. `compact` is the block without its label: a required block uses it only
+ * when the frame is still too short once every droppable block is gone.
+ */
 export interface BodyBlock {
   readonly lines: readonly string[];
   readonly rank: number;
+  readonly compact?: readonly string[];
 }
 
-interface Entry {
-  readonly text: string;
-  readonly rank: number;
+interface Entry extends BodyBlock {
   readonly order: number;
 }
 
@@ -22,14 +25,14 @@ function isBlank(text: string): boolean {
 }
 
 function entriesOf(blocks: readonly BodyBlock[]): Entry[] {
-  return blocks
-    .flatMap((block) =>
-      block.lines.map((text) => ({
-        text,
-        rank: isBlank(text) ? SPACER : block.rank,
-      })),
-    )
-    .map((entry, order) => ({ ...entry, order }));
+  return blocks.map((block, order) => ({
+    ...block,
+    rank:
+      block.lines.length > 0 && block.lines.every(isBlank)
+        ? SPACER
+        : block.rank,
+    order,
+  }));
 }
 
 /** Lowest rank first, and the later of two equal ranks first. */
@@ -37,23 +40,44 @@ function dropOrder(a: Entry, b: Entry): number {
   return a.rank - b.rank || b.order - a.order;
 }
 
+const rowsOf = (entries: readonly Entry[]): number =>
+  entries.reduce((total, entry) => total + entry.lines.length, 0);
+
+function dropUntilFits(entries: readonly Entry[], height: number): Entry[] {
+  const kept = new Set(entries);
+  let rows = rowsOf(entries);
+  const droppable = entries
+    .filter((entry) => entry.rank !== REQUIRED)
+    .sort(dropOrder);
+  for (const entry of droppable) {
+    if (rows <= height) break;
+    kept.delete(entry);
+    rows -= entry.lines.length;
+  }
+  return entries.filter((entry) => kept.has(entry));
+}
+
+function compactUntilFits(entries: readonly Entry[], height: number): Entry[] {
+  let rows = rowsOf(entries);
+  const swapped = new Map<Entry, Entry>();
+  for (const entry of [...entries].reverse()) {
+    if (rows <= height || entry.compact === undefined) continue;
+    rows -= entry.lines.length - entry.compact.length;
+    swapped.set(entry, { ...entry, lines: entry.compact });
+  }
+  return entries.map((entry) => swapped.get(entry) ?? entry);
+}
+
 /**
  * The block lines that fit `height` rows. Blank spacers go first, then the
- * lowest-ranked lines, latest first; required lines are never dropped, so a
- * form at the minimum size keeps its focused field and its error.
+ * lowest-ranked blocks whole, latest first, so a label never outlives its
+ * field. Required blocks are never dropped; the ones that offer a compact form
+ * switch to it, latest first, only when that is the last way to keep an error.
  */
 export function fitBody(
   blocks: readonly BodyBlock[],
   height: number,
 ): string[] {
-  const entries = entriesOf(blocks);
-  const excess = Math.max(0, entries.length - height);
-  const droppable = entries
-    .filter((entry) => entry.rank !== REQUIRED)
-    .sort(dropOrder)
-    .slice(0, excess);
-  const dropped = new Set(droppable.map((entry) => entry.order));
-  return entries
-    .filter((entry) => !dropped.has(entry.order))
-    .map((entry) => entry.text);
+  const entries = dropUntilFits(entriesOf(blocks), height);
+  return compactUntilFits(entries, height).flatMap((entry) => entry.lines);
 }
