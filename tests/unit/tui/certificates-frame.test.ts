@@ -182,4 +182,17 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
       expect(text).toContain('Delete "請求書の証明書"?');
     });
   });
+
+  it('keeps the end and the cursor of the rename field at 40x10', () => {
+    const label =
+      'RepresentanteLegalDeLaSociedadMercantilEjemploSLUnipersonal1';
+    const mode: CertificatesMode = {
+      kind: 'rename',
+      id: 'b',
+      field: emptyField(label),
+    };
+    expect(frame(ENTRIES, mode, null)).toMatch(/Rename: …\S*Unipersonal1▏/u);
+    const short: CertificatesMode = { ...mode, field: emptyField('Legal SL') };
+    expect(frame(ENTRIES, short, null)).toContain('Rename: Legal SL▏');
+  });
 });

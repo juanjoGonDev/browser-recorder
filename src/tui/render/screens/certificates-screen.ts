@@ -19,7 +19,7 @@ import {
   type BodyBlock,
 } from '../fit-body.ts';
 import { fitLabel } from '../fit-label.ts';
-import { renderField } from '../field-view.ts';
+import { renameRow } from '../rename-row.ts';
 import { cellWidth, clip, padEnd, spread } from '../layout.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import { listRowsOf } from '../screen-view.ts';
@@ -34,7 +34,6 @@ const STATUS_WIDTH = 24;
 const COMMON_NAME_WIDTH = 20;
 const MIN_WIDTH_FOR_COMMON_NAME = 70;
 const MIN_WIDTH_FOR_EXPIRY = 50;
-const RENAME_LABEL = 'Rename: ';
 const PROMPT_INDENT = 2;
 const DELETE_FRAME_CELLS = cellWidth('Delete ""?');
 /**
@@ -140,22 +139,6 @@ function positionText(screen: CertificatesScreen, style: Style): string {
   );
 }
 
-function renamePrompt(
-  mode: Extract<CertificatesMode, { kind: 'rename' }>,
-  context: RenderContext,
-): string {
-  const field = renderField(
-    {
-      field: mode.field,
-      width: context.width - RENAME_LABEL.length,
-      isFocused: true,
-      placeholder: '',
-    },
-    context.style,
-  );
-  return `${context.style.bold(RENAME_LABEL)}${field}`;
-}
-
 function hintsFor(mode: CertificatesMode): KeyHint[] {
   if (mode.kind === 'rename') {
     return [
@@ -222,20 +205,28 @@ function rowBlocks(
   });
 }
 
+function positionLine(
+  screen: CertificatesScreen,
+  context: RenderContext,
+): string {
+  const { mode } = screen;
+  const position = positionText(screen, context.style);
+  if (mode.kind !== 'rename') return spread('', position, context.width);
+  return renameRow(
+    { field: mode.field, position, width: context.width },
+    context.style,
+  );
+}
+
 function listBody(
   screen: CertificatesScreen,
   context: RenderContext,
 ): string[] {
   const { mode } = screen;
-  const prompt = mode.kind === 'rename' ? renamePrompt(mode, context) : '';
   const question =
     mode.kind === 'confirm-delete' ? deleteLines(mode, context) : [];
   const error = wrappedErrorLines(screen.error, 0, context);
-  const position = spread(
-    prompt,
-    positionText(screen, context.style),
-    context.width,
-  );
+  const position = positionLine(screen, context);
   return fitBody(
     [
       { lines: [columnHeader(context)], rank: HEADER_RANK },

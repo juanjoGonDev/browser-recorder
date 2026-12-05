@@ -117,6 +117,28 @@ describe('src/tui/render/screens/library-screen.ts action targets', () => {
     expect(isCut(lines)).toBe(true);
   });
 
+  it('keeps the end and the cursor of the rename field at 40x10', () => {
+    const lines = frame({
+      mode: { kind: 'rename', field: emptyField('Checkout AEAT') },
+    });
+    expect(text(lines)).toContain('Rename: Checkout AEAT▏');
+  });
+
+  it('keeps the end and the cursor of a long rename value, cutting its start', () => {
+    const lines = frame({
+      mode: { kind: 'rename', field: emptyField(LONG_NAME) },
+    });
+    expect(text(lines)).toMatch(/Rename: …[^…]*Ejemplo SL 2026▏/u);
+  });
+
+  it('keeps the end of a long rename value on a wide terminal too', () => {
+    const lines = frame(
+      { mode: { kind: 'rename', field: emptyField(LONG_NAME) } },
+      { columns: 100, rows: 10 },
+    );
+    expect(text(lines)).toContain('Ejemplo SL 2026▏');
+  });
+
   it('keeps the unfocused profile that Enter saves', () => {
     const lines = frame({ mode: changeBrowser('browser'), error: COLLISION });
     expect(text(lines)).toContain('Browser ◂ Brave ▸ 1/2');

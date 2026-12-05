@@ -1,6 +1,5 @@
 import type { LibraryMode, LibraryScreen } from '../../domain/app-state.ts';
 import { visibleRange } from '../../domain/list-window.ts';
-import { renderField } from '../field-view.ts';
 import {
   REQUIRED,
   cuttableBlock,
@@ -29,12 +28,12 @@ import {
   certificateAssignBlocks,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
+import { renameRow } from '../rename-row.ts';
 import { NOTICE_TAG, noticeBlock } from '../notice-fit.ts';
 import { NOTE_RANK, UNFOCUSED_RANK } from './picker-layout.ts';
 import { inlineErrorText, wrappedErrorLines } from './wrapped-error.ts';
 import { emptyLibraryBlocks } from './library-empty-body.ts';
 
-const RENAME_LABEL = 'Rename: ';
 /**
  * What the next key acts on is required: the selected row in browse mode,
  * the rename field, the delete prompt and every picker field. The rest gives
@@ -119,7 +118,18 @@ function statusLine(
   context: RenderContext,
   hasLongError: boolean,
 ): string {
-  if (screen.mode.kind === 'confirm-delete') return deleteLine(screen, context);
+  const { mode } = screen;
+  if (mode.kind === 'confirm-delete') return deleteLine(screen, context);
+  if (mode.kind === 'rename') {
+    return renameRow(
+      {
+        field: mode.field,
+        position: positionText(screen, context),
+        width: context.width,
+      },
+      context.style,
+    );
+  }
   const prompt = hasLongError ? '' : promptOf(screen.mode, screen, context);
   return spread(prompt, positionText(screen, context), context.width);
 }
@@ -136,18 +146,6 @@ function promptOf(
   context: RenderContext,
 ): string {
   const { style } = context;
-  if (mode.kind === 'rename') {
-    const field = renderField(
-      {
-        field: mode.field,
-        width: context.width - RENAME_LABEL.length,
-        isFocused: true,
-        placeholder: '',
-      },
-      style,
-    );
-    return `${style.bold(RENAME_LABEL)}${field}`;
-  }
   if (mode.kind === 'change-browser') {
     return changeBrowserPrompt(selectedName(screen), context);
   }
