@@ -73,10 +73,11 @@ describe('src/tui/render/screens/library-screen.ts notice beside an error', () =
     expect(text).toContain('❯ Checkout AEAT');
   });
 
-  it('keeps the whole vault error and the selected row when they fill 40x10', () => {
+  it('keeps the whole vault error and the selected row, and no notice, when they fill 40x10', () => {
     const text = frameWith(KEY_MISSING, { columns: 40, rows: 10 });
     expect(text).toContain('import the certificates again.');
     expect(text).toContain('❯ Checkout AEAT');
+    expect(text).not.toContain('see Certificates');
   });
 
   for (const size of [
