@@ -95,6 +95,15 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     ).toBe('go https://shop.test/a/[redacted]/z');
   });
 
+  it('blanks a value that ends inside a longer value whose match then breaks', () => {
+    expect(
+      cleanLogText(
+        'login failed for Xs3cr3t-Value-mo!',
+        typed('Xs3cr3t-Value-more', 's3cr3t-Value'),
+      ),
+    ).toBe('login failed for X[redacted]-mo!');
+  });
+
   it('keeps the host label case', () => {
     expect(cleanLogText('https://mail.example.test/inbox', typed('mail'))).toBe(
       'https://[redacted].example.test/inbox',

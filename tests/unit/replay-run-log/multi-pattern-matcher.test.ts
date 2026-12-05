@@ -66,7 +66,39 @@ describe('src/replay-run-log/domain/multi-pattern-matcher.ts', () => {
     expect(rangesIn(`a${pattern}b`, pattern)).toStrictEqual([[1, 5]]);
   });
 
-  it('keeps working when its table has to grow', () => {
+  it('finds a pattern that ends inside a longer partial match that then breaks', () => {
+    expect(
+      rangesIn(
+        'login failed for xs3cr3t-value-mo!',
+        'xs3cr3t-value-more',
+        's3cr3t-value',
+      ),
+    ).toStrictEqual([[18, 30]]);
+    expect(rangesIn('abcdx', 'abcdef', 'bcd')).toStrictEqual([[1, 4]]);
+  });
+
+  it('finds a pattern reached only through a chain of failure links', () => {
+    expect(rangesIn('xabcdz', 'abcdef', 'bcdeg', 'cd')).toStrictEqual([[3, 5]]);
+  });
+
+  it.each([48, 49, 4096])(
+    'holds a transition for each of %i units when no two patterns share a prefix',
+    (total) => {
+      const patterns = Array.from({ length: total / 4 }, (_, id) =>
+        String.fromCharCode(
+          0x4e00 + id * 4,
+          0x4e01 + id * 4,
+          0x4e02 + id * 4,
+          0x4e03 + id * 4,
+        ),
+      );
+      if (total % 4 !== 0) patterns.push('\u0001');
+      const text = patterns.join(' ');
+      expect(rangesIn(text, ...patterns)).toHaveLength(patterns.length);
+    },
+  );
+
+  it('matches thousands of patterns that share a prefix and a suffix', () => {
     const patterns = Array.from({ length: 3000 }, (_, id) => `key-${id}-end`);
     const text = patterns.slice(2990).join(' ');
     expect(rangesIn(text, ...patterns)).toHaveLength(10);

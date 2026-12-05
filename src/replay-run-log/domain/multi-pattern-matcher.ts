@@ -24,13 +24,15 @@ const HASH_SHIFT = 15;
  * collection of its own, so a million nodes stay cheap.
  */
 class TransitionTable {
-  private capacity: number;
-  private nodes: Int32Array;
-  private units: Uint16Array;
-  private targets: Int32Array;
-  private count = 0;
+  private readonly capacity: number;
+  private readonly nodes: Int32Array;
+  private readonly units: Uint16Array;
+  private readonly targets: Int32Array;
 
-  /** `expected` nodes fit without growing; patterns that share prefixes need fewer. */
+  /**
+   * Sized for `expected` transitions, one per node a trie of that many units
+   * can have, so it never fills up; patterns that share prefixes need fewer.
+   */
   constructor(expected: number) {
     this.capacity = capacityFor(expected);
     this.nodes = new Int32Array(this.capacity);
@@ -52,17 +54,6 @@ class TransitionTable {
   }
 
   set(node: number, unit: number, target: number): void {
-    if (
-      (this.count + 1) * MAX_LOAD_DENOMINATOR >
-      this.capacity * MAX_LOAD_NUMERATOR
-    ) {
-      this.grow();
-    }
-    this.place(node, unit, target);
-    this.count += 1;
-  }
-
-  private place(node: number, unit: number, target: number): void {
     const mask = this.capacity - 1;
     let slot = slotOf(node, unit, mask);
     while (this.targets[slot] !== NO_NODE) slot = (slot + 1) & mask;
@@ -70,22 +61,9 @@ class TransitionTable {
     this.units[slot] = unit;
     this.targets[slot] = target;
   }
-
-  private grow(): void {
-    const { nodes, units, targets } = this;
-    this.capacity *= 2;
-    this.nodes = new Int32Array(this.capacity);
-    this.units = new Uint16Array(this.capacity);
-    this.targets = new Int32Array(this.capacity);
-    for (let slot = 0; slot < targets.length; slot += 1) {
-      const target = targets[slot] ?? NO_NODE;
-      if (target !== NO_NODE) {
-        this.place(nodes[slot] ?? ROOT, units[slot] ?? 0, target);
-      }
-    }
-  }
 }
 
+/** Room for `expected` transitions at most three quarters full. */
 function capacityFor(expected: number): number {
   let capacity = INITIAL_TABLE_SIZE;
   while (capacity * MAX_LOAD_NUMERATOR < expected * MAX_LOAD_DENOMINATOR) {
