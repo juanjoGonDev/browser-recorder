@@ -163,6 +163,39 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(last).toContain('drop');
   });
 
+  it('shows PAUSED in the 40x10 frame', () => {
+    expect(frame(PAUSED).join('\n')).toContain('PAUSED');
+  });
+
+  it('lists the recording hints in the 40x10 frame', () => {
+    const last = frame(recordingScreen()).at(-1) ?? '';
+    expect(last).toContain('p pause');
+    expect(last).toContain('s ');
+    expect(last).toContain('x ');
+    expect(last).not.toContain(' r ');
+  });
+
+  it('shows the start of the failure and the r and x hints in the 40x10 frame', () => {
+    const failed = recordingScreen({
+      restartError: 'launch failed '.repeat(40),
+    });
+    const lines = frame(failed);
+    expect(lines.join('\n')).toContain('launch failed');
+    expect(lines.at(-1)).toContain('r try again');
+    expect(lines.at(-1)).toContain('x discard');
+  });
+
+  it('shows the crash message and the key hints in the 40x10 frame', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      events: clicks(1),
+    });
+    const lines = frame(crashed);
+    expect(lines.join('\n')).toContain('crashed');
+    expect(lines.at(-1)).toContain('p pause');
+    expect(lines.at(-1)).toContain('s stop and save');
+  });
+
   it('renders the same frame twice for the same state', () => {
     const view = recordingScreen({
       restartError: 'boom',
