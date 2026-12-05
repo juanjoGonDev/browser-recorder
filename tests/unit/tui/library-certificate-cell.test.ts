@@ -86,4 +86,19 @@ describe('src/tui/render/screens/library-rows.ts certificate cell', () => {
     expect(first).toContain('ACME');
     expect(first).toContain('FNMT');
   });
+
+  for (const columns of [60, 70, 80, 100, 120]) {
+    it(`tells two duplicates that differ at their end apart at ${String(columns)} columns`, () => {
+      const [first = '', second = ''] = rows(columns, [
+        ['alpha', certificate(`${BASE} (2)`, 'expired')],
+        [
+          'bravo',
+          certificate('JUAN JOSE GARCIA LOPEZ - EMPRESA (2)', 'expired'),
+        ],
+      ]);
+      expect(cellOf(first)).not.toBe(cellOf(second));
+      expect(cellOf(first)).toContain('(2)');
+      expect(cellOf(second)).toContain('(2)');
+    });
+  }
 });

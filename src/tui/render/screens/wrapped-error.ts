@@ -1,4 +1,5 @@
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
+import type { Style } from '../ansi.ts';
 import { cellWidth } from '../layout.ts';
 import type { RenderContext } from '../screen-view.ts';
 import { wrapText } from '../wrap-text.ts';
@@ -40,4 +41,9 @@ export function indentedErrorLines(
   return wrappedErrorLines(message, 0, narrowed).map(
     (line) => `${' '.repeat(indent)}${line}`,
   );
+}
+
+/** An error on one line, led by its mark; the caller makes sure it fits. */
+export function inlineErrorText(message: string, style: Style): string {
+  return `${style.danger(MARK)} ${style.danger(sanitize(message))}`;
 }

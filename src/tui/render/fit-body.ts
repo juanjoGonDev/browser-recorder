@@ -6,9 +6,10 @@ export const REQUIRED = Number.POSITIVE_INFINITY;
 export const SPACER = 0;
 
 /**
- * Consecutive lines that stay or go together; a higher rank outlives a lower
- * one. `compact` is the block without its label: a required block uses it only
- * when the frame is still too short once every droppable block is gone.
+ * Consecutive lines that stay or go together. A lower rank is dropped before a
+ * higher one, but a dropped block that fits again is put back (see `fitBody`).
+ * `compact` is the block without its label: a required block uses it only when
+ * the frame is still too short once every droppable block is gone.
  */
 export interface BodyBlock {
   readonly lines: readonly string[];
@@ -88,9 +89,10 @@ function compactUntilFits(entries: readonly Entry[], height: number): Entry[] {
 /**
  * The block lines that fit `height` rows. Blank spacers go first, then the
  * lowest-ranked blocks whole, latest first, so a label never outlives its
- * field; a smaller block dropped on the way is put back when a taller one
- * leaves room for it, so one big block never empties the body. Required blocks are never dropped; the ones that offer a compact form
- * switch to it, latest first, only when that is the last way to keep an error.
+ * field. A block dropped on the way is put back, highest rank first, when a
+ * taller block leaves room for it, so one big block never empties the body.
+ * Required blocks are never dropped; the ones that offer a compact form switch
+ * to it, latest first, only when that is the last way to keep an error.
  */
 export function fitBody(
   blocks: readonly BodyBlock[],

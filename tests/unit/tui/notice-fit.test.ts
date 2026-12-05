@@ -33,10 +33,17 @@ describe('src/tui/render/notice-fit.ts', () => {
     expect(six.length).toBeGreaterThan(four.length);
   });
 
-  it('cuts the rows themselves when even the advice does not fit', () => {
+  it('keeps the whole advice even when the rows are fewer than it needs', () => {
     const lines = fitNotice(NOTICE, 2, NARROW);
-    expect(lines).toHaveLength(2);
-    expect(lines.at(-1)).toContain('…');
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.join(' ').replace(/\s+/gu, ' ')).toContain(
+      'Import one under Certificates, then assign it with c in the Library.',
+    );
+  });
+
+  it('cuts every origin when only the advice fits', () => {
+    const lines = fitNotice(NOTICE, 2, NARROW);
+    expect(lines.join(' ')).not.toContain('https://');
   });
 
   it('shows nothing without rows', () => {

@@ -9,6 +9,7 @@ import {
   padEnd,
   spread,
   stripAnsi,
+  takeEnd,
 } from '../../../src/tui/render/layout.ts';
 
 const red = createStyle(true).danger;
@@ -77,5 +78,11 @@ describe('src/tui/render/layout.ts', () => {
     expect(lines).toHaveLength(4);
     expect(lines[1]).toBe('│ this li… │');
     expect(lines.map(cellWidth)).toEqual([12, 12, 12, 12]);
+  });
+
+  it('takes the last characters that fit the cells', () => {
+    expect(takeEnd('hello world', 5)).toBe('world');
+    expect(takeEnd('hi', 5)).toBe('hi');
+    expect(takeEnd('abc', 0)).toBe('');
   });
 });

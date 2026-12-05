@@ -42,8 +42,10 @@ function clipRows(lines: readonly string[], rows: number, width: number) {
 
 /**
  * The notice in at most `rows` rows. When it is too long the origins are cut
- * first, because the advice is what the user has to act on; only when even the
- * advice does not fit are the rows themselves cut.
+ * first, because the advice is what the user has to act on. The advice is never
+ * cut: when it needs more than `rows`, the notice keeps its whole advice and
+ * the caller decides what else gives way. A message that does not end with the
+ * advice is clipped to `rows` instead.
  */
 export function fitNotice(
   message: string,
@@ -56,7 +58,6 @@ export function fitNotice(
   const suffix = ` ${NOTICE_ADVICE}`;
   if (!message.endsWith(suffix)) return clipRows(full, rows, context.width);
   const origins = message.slice(0, message.length - suffix.length);
-  const length = longestFitting(origins, rows, context);
-  if (length < 0) return clipRows(full, rows, context.width);
+  const length = Math.max(0, longestFitting(origins, rows, context));
   return wrappedWarningLines(withOrigins(origins, length), context);
 }
