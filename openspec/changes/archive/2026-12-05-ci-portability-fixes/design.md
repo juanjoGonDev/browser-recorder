@@ -56,3 +56,31 @@ Planning time on a cold CPU is not measured. A window that is within that cost
 of the plan's floor can still move the pointer and then drop the ticks; the
 reserve of a call is the best bound without a second clock. The pointer
 moving for nothing is cosmetic, the exact `scrollTo` still ends the step.
+
+## Round 4: a partial wheel instead of none
+
+### Root cause
+
+The fit was all or nothing: `fitWheel` answered null when every tick did not
+fit with its call and gaps at the floor, and the scroll then sent no tick. On
+a starved runner the probe and the reads eat the window, the room left drops
+below the floor of the whole plan, and one run of six sends nothing
+(`[true, true, false, true, true, true]` on Windows CI, reproduced locally
+under a load average of 23 with the previous code). The failing runs come
+from the fit: with the fit below, the same load gives a tick in every run.
+
+### Decision
+
+Degrade instead of going silent (owner decision). When the window cannot hold
+every tick, `fitWheel` keeps the first ticks whose calls and floor gaps fit,
+compressed into the time left, and the last one kept ends a burst. Nothing is
+sent only when not even the call of one tick fits. The rest of the distance is
+the exact `scrollTo`'s, which still ends the step on the goal.
+
+A path is only worth its time with every tick: the glide is fitted with the
+whole plan or not at all, and a partial wheel always jumps. The jump keeps
+aside its call and the frame its move waits (`WHEEL_APPROACH_LATE_MS`), so a
+move that runs a frame or two long still leaves the first tick inside the
+window. After the move the ticks are fitted again to what is left; ticks never
+start past the end of the ticks window. No sleep, retry or tolerance was added,
+and the integration test still asserts a tick in every run and an exact end.

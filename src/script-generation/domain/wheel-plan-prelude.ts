@@ -93,18 +93,34 @@ function wheelSpanMs(plan) {
   return plan.totalMs + plan.ticks.length * WHEEL_CALL_COST_MS;
 }
 
+// The first ticks of a plan whose calls, and gaps at the floor between them,
+// fit a window; the last one kept ends a burst, as the last tick of a plan
+// does. A natural plan, a plan without a window and a single tick are kept
+// whole. Null when not even the call of one tick fits.
+function fittingTicks(plan, windowMs) {
+  if (windowMs === null || windowMs === undefined || plan.ticks.length === 1 || wheelSpanMs(plan) <= windowMs) return plan;
+  const count = Math.min(plan.ticks.length, Math.floor((windowMs + WHEEL_TICK_FLOOR_MS) / (WHEEL_CALL_COST_MS + WHEEL_TICK_FLOOR_MS)));
+  if (count < 1) return null;
+  if (count === plan.ticks.length) return plan;
+  const ticks = plan.ticks.slice(0, count);
+  ticks[count - 1] = { ...ticks[count - 1], isBurstEnd: true };
+  return { ticks, totalMs: ticks.reduce((sum, tick) => sum + tick.gapMs, 0) };
+}
+
 // A window that is too short shrinks every gap in proportion, after the call
-// of every tick took its share. One that leaves a gap less than the floor
-// gives nothing, and the scroll jumps at once. The floor is for compressed
-// gaps only and counts the gaps between ticks: a natural plan is always kept,
-// and a single tick has no gap to compress.
+// of every tick took its share. One that would leave a gap less than the floor
+// keeps the first ticks that fit instead: a short window still wheels part of
+// the way, and the exact scrollTo that closes the step does the rest. The
+// floor is for compressed gaps only and counts the gaps between ticks: a
+// natural plan is always kept, and a single tick has no gap to compress.
 function fitWheel(plan, windowMs) {
-  const callsMs = plan.ticks.length * WHEEL_CALL_COST_MS;
+  const kept = fittingTicks(plan, windowMs);
+  if (kept === null) return null;
+  const callsMs = kept.ticks.length * WHEEL_CALL_COST_MS;
   const gapsWindowMs = windowMs === null || windowMs === undefined ? null : windowMs - callsMs;
-  const factor = fitFactor(plan.totalMs, gapsWindowMs);
-  if (factor === 1 || plan.ticks.length === 1) return plan;
-  if ((plan.totalMs * factor) / (plan.ticks.length - 1) < WHEEL_TICK_FLOOR_MS) return null;
-  const ticks = plan.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
-  return { ticks, totalMs: plan.totalMs * factor };
+  const factor = fitFactor(kept.totalMs, gapsWindowMs);
+  if (factor === 1 || kept.ticks.length === 1) return kept;
+  const ticks = kept.ticks.map((tick) => ({ ...tick, gapMs: tick.gapMs * factor }));
+  return { ticks, totalMs: kept.totalMs * factor };
 }
 `;

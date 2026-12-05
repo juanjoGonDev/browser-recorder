@@ -93,10 +93,13 @@ describe('src/script-generation/domain/wheel-prelude.ts on a slow runner', () =>
 
   describe('when the window holds the ticks but not the floor of the approach', () => {
     const jumpCostMs = plan.WHEEL_CALL_COST_MS;
+    // The jump keeps aside its call and the frame its move waits, like the
+    // late end of a path.
+    const jumpAsideMs = jumpCostMs + constants.WHEEL_APPROACH_LATE_MS;
     const tightWindowMs =
       constants.WHEEL_SETTLE_RESERVE_MS +
       QUICK_READ_MS +
-      jumpCostMs +
+      jumpAsideMs +
       TICKS_FLOOR_MS +
       SPARE_MS;
 
@@ -108,20 +111,66 @@ describe('src/script-generation/domain/wheel-prelude.ts on a slow runner', () =>
       expect(subject.jumps).toHaveLength(1);
       expect(sentOf(subject)).toBe(GOAL[1]);
     });
+  });
 
-    it('sends nothing, and moves nothing, when the ticks do not fit either', async () => {
+  describe('when the window holds only some of the ticks', () => {
+    const jumpAsideMs =
+      plan.WHEEL_CALL_COST_MS + constants.WHEEL_APPROACH_LATE_MS;
+    const ticksFloorMs = (count: number): number =>
+      count * plan.WHEEL_CALL_COST_MS + (count - 1) * plan.WHEEL_TICK_FLOOR_MS;
+    const windowFor = (count: number): number =>
+      constants.WHEEL_SETTLE_RESERVE_MS +
+      QUICK_READ_MS +
+      jumpAsideMs +
+      ticksFloorMs(count) +
+      SPARE_MS;
+
+    async function freeTicks(): Promise<number[]> {
+      const free = rig({ wheelCostMs: plan.WHEEL_CALL_COST_MS });
+      await free.lead(CHAIN, GOAL, null);
+      return free.wheels.map((wheel) => wheel.dy);
+    }
+
+    it.each([3, 6])(
+      'jumps and sends the first %i ticks of the plan, none past the end of the ticks',
+      async (count) => {
+        const windowMs = windowFor(count);
+        const subject = coldHost(0);
+
+        await subject.lead(CHAIN, GOAL, windowMs);
+
+        const ticksEnd = windowMs - constants.WHEEL_SETTLE_RESERVE_MS;
+        expect({
+          jumps: subject.jumps.length,
+          ticks: subject.wheels.map((wheel) => wheel.dy),
+          late: subject.wheels.filter((wheel) => wheel.at > ticksEnd),
+        }).toStrictEqual({
+          jumps: 1,
+          ticks: (await freeTicks()).slice(0, count),
+          late: [],
+        });
+      },
+    );
+
+    it('still ends exactly on the goal once the scroll is finished', async () => {
       const subject = coldHost(0);
 
-      await subject.lead(
-        CHAIN,
-        GOAL,
-        tightWindowMs - 3 * SPARE_MS - jumpCostMs,
-      );
+      await subject.lead(CHAIN, GOAL, windowFor(3));
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.position).toStrictEqual(GOAL);
+    });
+
+    it('sends nothing, and moves nothing, when not even one tick fits', async () => {
+      const subject = coldHost(0);
+
+      await subject.lead(CHAIN, GOAL, windowFor(1) - 2 * SPARE_MS);
 
       expect({
         wheels: subject.wheels.length,
         glides: subject.glides.length,
-      }).toStrictEqual({ wheels: 0, glides: 0 });
+        jumps: subject.jumps.length,
+      }).toStrictEqual({ wheels: 0, glides: 0, jumps: 0 });
     });
   });
 
