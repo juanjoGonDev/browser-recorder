@@ -64,6 +64,14 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     expect(variantsOf('plain-Value')).toStrictEqual(['plain-Value']);
   });
 
+  it('adds the IDNA form of a short non-ASCII value, as a browser writes a host', () => {
+    expect(variantsOf('Café-Secret')).toContain('xn--caf-secret-d7a');
+    expect(variantsOf('bücher.test')).toContain('xn--bcher-kva.test');
+    expect(variantsOf(`ü${'a'.repeat(300)}`)).not.toContain(
+      expect.stringMatching(/^xn--/u),
+    );
+  });
+
   it('is total on a lone surrogate', () => {
     expect(variantsOf('abc\uD83D')).toContain('abc\uD83D');
   });

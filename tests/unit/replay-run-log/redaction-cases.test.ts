@@ -110,3 +110,27 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     );
   });
 });
+
+describe('src/replay-run-log/domain/clean-log-text.ts typed values in a host', () => {
+  it.each([
+    [
+      'a hex IPv4 host a parser rewrites',
+      'see https://0xDEADBEEF/x end',
+      'deadbeef',
+    ],
+    ['a dotted host a parser rewrites', 'see https://1.0x7f/x end', '0x7f'],
+    ['an upper-case host', 'see https://MAIL.example.test/inbox end', 'mail'],
+    ['a non-ASCII host', 'see https://café-secret.test/x end', 'Café-Secret'],
+  ])('turns %s that a value touches into a marker', (_host, text, value) => {
+    expect(cleanLogText(text, typed(value))).toBe('see [url] end');
+  });
+
+  it('blanks the IDNA form of a typed value that a browser shows in a host', () => {
+    expect(
+      cleanLogText(
+        'see https://xn--caf-secret-d7a.test/x end',
+        typed('Café-Secret'),
+      ),
+    ).toBe('see https://[redacted].test/x end');
+  });
+});

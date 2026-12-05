@@ -8,7 +8,10 @@ import type { UrlSpan } from './url-spans.ts';
 export interface WebRegions {
   /** The credentials, `@` included; empty when the URL has none. */
   readonly userinfo: Region;
-  /** A host of letters, digits, dots and hyphens; `null` for any other. */
+  /**
+   * A host of lower-case letters, digits, dots and hyphens that a URL parser
+   * keeps exactly as it is; `null` for any other.
+   */
   readonly host: Region | null;
   readonly path: Region;
   /** Query and fragment. */
@@ -24,8 +27,8 @@ const SCHEME_SEPARATOR = '://';
 const WEB_SCHEMES = new Set(['http', 'https']);
 const AUTHORITY_END = new Set(['/', '\\', '?', '#']);
 const PATH_END = new Set(['?', '#']);
-const PLAIN_HOST = /^([a-z0-9.-]+)(?::[0-9]*)?$/iu;
-const LETTER = /[a-z]/iu;
+const PLAIN_HOST = /^([a-z0-9.-]+)(?::[0-9]*)?$/u;
+const LETTER = /[a-z]/u;
 
 /** The index of the first of `stops` in `text`, or its length. */
 function firstOf(text: string, stops: ReadonlySet<string>): number {
@@ -35,12 +38,26 @@ function firstOf(text: string, stops: ReadonlySet<string>): number {
   return text.length;
 }
 
-/** Plain hosts only: anything else may be rewritten by a URL parser. */
+/** The host a URL parser makes of `host`, or '' when it makes none. */
+function parsedHost(host: string): string {
+  try {
+    return new URL(`http://${host}/`).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Plain hosts only, as typed: an upper-case, non-ASCII or numeric host (hex
+ * IPv4 included) comes out of a parser rewritten, so blanking a typed value
+ * in the reduced host would not blank it where it came from.
+ */
 function plainHost(authority: string, start: number): Region | null {
   const match = PLAIN_HOST.exec(authority);
   const host = match?.[1] ?? '';
   const lastLabel = host.slice(host.lastIndexOf('.') + 1);
   if (match === null || !LETTER.test(lastLabel)) return null;
+  if (parsedHost(host) !== host) return null;
   return { start, end: start + host.length };
 }
 

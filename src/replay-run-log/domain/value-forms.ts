@@ -44,11 +44,30 @@ function urlForms(text: string): readonly string[] {
   });
 }
 
+/** A host is at most this long, so a longer text has no host form. */
+const MAX_HOST_LENGTH = 253;
+const NON_ASCII = /[^\u0000-\u007f]/u;
+/** One URL whose host is set again and again. */
+const HOST_WRITER = new URL('http://host.invalid/');
+
+/**
+ * How a browser writes a non-ASCII text that is a host or a label of one:
+ * its IDNA form (`xn--…`); nothing for any other text.
+ */
+function hostForm(text: string): string {
+  if (text.length > MAX_HOST_LENGTH || !NON_ASCII.test(text)) return '';
+  HOST_WRITER.hostname = 'host.invalid';
+  HOST_WRITER.hostname = text;
+  const host = HOST_WRITER.hostname;
+  return host === 'host.invalid' ? '' : host;
+}
+
 /**
  * The texts a typed text can reach a log as before any encoding: itself, what
  * a URL reduction leaves of it when it sits in a URL that arrives already
- * reduced, and every URL inside it with its reduced forms. Some may be empty.
+ * reduced, every URL inside it with its reduced forms, and its IDNA form.
+ * Some may be empty.
  */
 export function formsOf(text: string): readonly string[] {
-  return [text, ...keptParts(text), ...urlForms(text)];
+  return [text, ...keptParts(text), ...urlForms(text), hostForm(text)];
 }
