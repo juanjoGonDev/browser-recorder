@@ -38,8 +38,7 @@ Round 1 evidence comes from the verify report's RED replay.
 ## Decisions
 
 - W1: `fitDistinct` now cuts the middle of the label before a ` (n)` marker
-  (`fitLabel` stays for the Certificates list, which has no near-duplicate
-  problem because it shows the whole label column). The delta requirement no
+  (`fitLabel` stays for the Certificates list and the certificate picker). The delta requirement no
   longer promises that every pair of different labels differs: labels that
   differ only in the middle can still collide on a narrow cell.
 - W2: `fitNotice` never cuts the advice. When the rows left are fewer than the
