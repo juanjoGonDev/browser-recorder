@@ -1462,6 +1462,18 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // never sends it up, and the page would see the key held for good.
   const keyTimeoutMs = (item, deadline) => Math.max(boundedMs(KEY_TIMEOUT_MS, deadline, now), item.holdMs + KEY_RELEASE_MS);
 
+  // The key that completes a code may close the page that holds the field: its
+  // call then fails, although the key went in. That is the last key only; a
+  // page that closed on an earlier key leaves the value short.
+  async function pressOne(locator, item, { deadline, isLast }) {
+    try {
+      await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
+    } catch (error) {
+      if (isLast && !isFailed() && locator.page().isClosed()) return;
+      throw error;
+    }
+  }
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
   // the rest is left to the closing fill. Answers whether every key went in.
@@ -1476,7 +1488,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
         canBreakLines ??= await hasLines(locator);
         if (!canBreakLines) return false;
       }
-      await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
+      const isLast = item === plan.keys.at(-1);
+      await pressOne(locator, item, { deadline, isLast });
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
     return true;
@@ -1517,12 +1530,18 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
   // A field that every key reached and that the page then removed, or left by
   // navigating, holds the whole value as far as the person could tell: a code
-  // field that submits itself does that. A plain fill, which sets the value at
-  // once, passes there too. The locator matches nothing then; a count that
-  // fails says nothing.
+  // field that submits itself does that. A page or popup that closed itself on
+  // the last key is the same. A plain fill, which sets the value at once,
+  // passes there too. The locator matches nothing then, or its page is closed;
+  // a count that fails on a page that is still open says nothing.
   async function isGoneAfterTyping(locator, hasTypedAll) {
     if (!hasTypedAll) return false;
-    return (await guard(locator.count().catch(() => 1))) === 0;
+    try {
+      return (await guard(locator.count())) === 0;
+    } catch (error) {
+      rethrowIfFailed(error, isFailed);
+      return locator.page().isClosed();
+    }
   }
 
   // The field ends with the exact value: masked, date and contenteditable
@@ -1704,9 +1723,13 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // Every tick was sent, the settle ended short of where they take the element,
   // and the element can still move on there: a tick is still on its way, and a
   // page that removes the element once it gets there does so after the settle.
+  // An element that is gone by now counts too when the last place it was seen
+  // is that point: the tick landed between the settle and this question, and
+  // the page removed the element in response.
   async function isLanding({ session, probe }, { expected, settledAt }) {
     if (expected === null || isSame(settledAt, expected)) return false;
-    return await guard(call({ session, world: probe.world }, canWheelTargetMoveOn, [probe.type, expected]));
+    if (await guard(call({ session, world: probe.world }, canWheelTargetMoveOn, [probe.type, expected]))) return true;
+    return isSame(await positionOf(session, probe), expected);
   }
 
   // The ticks end a settle reserve before the deadline, so the last of them has

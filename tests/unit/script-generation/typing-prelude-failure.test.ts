@@ -43,7 +43,7 @@ function typingWith(
     fill: () => Promise.resolve(),
     pressSequentially: hanging.keyCall ?? (() => Promise.resolve()),
     press: hanging.keyCall ?? (() => Promise.resolve()),
-    page: () => ({ locator: (selector) => selector }),
+    page: () => ({ locator: (selector) => selector, isClosed: () => false }),
     and: () => ({ count: () => Promise.resolve(1) }),
   };
   const run = typing.lead(field, {
