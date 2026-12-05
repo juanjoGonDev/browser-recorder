@@ -65,6 +65,21 @@ describe('src/tui/domain/reduce-library.ts failed listing', () => {
     expect(libraryOf(listed).isListingFailed).toBe(false);
   });
 
+  it('keeps the entries and the cursor when a listing fails', () => {
+    const entries = [validEntry('a', 'Alpha'), validEntry('b', 'Beta')];
+    const state = libraryOn({
+      entries,
+      cursor: { selected: 1, top: 0 },
+    });
+    const failed = appReducer(state, {
+      type: 'library-listing-failed',
+      message: EACCES,
+    });
+    expect(libraryOf(failed).entries).toBe(entries);
+    expect(libraryOf(failed).cursor).toEqual({ selected: 1, top: 0 });
+    expect(frameText(failed, { columns: 80, rows: 24 })).toContain('Beta');
+  });
+
   it('keeps a plain error from claiming that the listing failed', () => {
     const state = appReducer(libraryOn({}), {
       type: 'library-error',

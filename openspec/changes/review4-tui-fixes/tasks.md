@@ -118,7 +118,7 @@
       when the rows run out. `[y/N]` always stays.
 - [x] 37. S-1: the rename window keeps at least the character before the
       cursor in view.
-- [ ] 38. S-2, S-3, S-5: pins. A `run-tui-app` notice case, a probe-against-
+- [x] 38. S-2, S-3, S-5: pins. A `run-tui-app` notice case, a probe-against-
       frame test at the 40x10 boundary, a failed listing keeps the entries,
       `certificates-frame` uses the tight `isCut`.
 - [ ] 39. S-4: the property test seeds a double-width Library rename value, a
