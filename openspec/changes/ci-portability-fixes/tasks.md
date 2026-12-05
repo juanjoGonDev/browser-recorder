@@ -75,5 +75,15 @@ warned that `WHEEL_APPROACH_LATE_MS` was tuned on one machine.
 - [x] 22. R3-3: stability evidence: the integration test and the unit files
       pass 10 of 10 under a simulated slow runner (CPU contention and a
       skewed clock); goldens regenerated if the generated code changes.
-- [ ] 23. R3-4: docs: decision 11 and the constants table of
+- [x] 23. R3-4: docs: decision 11 and the constants table of
       `human-input-simulation`, this change's design and apply-progress.
+- [x] 24. R3-5 (CI run at head 49438c2, macOS): `human-input-self-submitting-field`
+      "page navigates away" failed with `locator.fill: Timeout 3000ms`.
+      Find the cause under a loaded runner and fix the real one.
+- [x] 25. R3-6 (CI run at head 49438c2, win): `redaction-budget.test.ts`
+      "turns down a paste of line breaks before expanding it" measured 345 ms
+      against a 300 ms bound. Replace the wall-clock bounds of that file with
+      work-unit proofs (the work is within the budget, an over-budget run never
+      calls `prepareValues` or `createRedactor`), keep the degraded-result
+      assertions. `multi-pattern-matcher`, `url-spans` and `gram-index` keep
+      their 1000 ms linear-time guards: see the apply-progress notes.
