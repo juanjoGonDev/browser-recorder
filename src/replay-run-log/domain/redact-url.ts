@@ -11,8 +11,10 @@ export type UrlPart =
  * can make a URL nine times longer, and a log only needs where a page was.
  */
 export const MAX_URL_LENGTH = 4096;
-/** The scheme is the first token of every URL. */
-const SCHEME_TOKEN = 0;
+/** The scheme is the first token of every URL, after the text before it. */
+const SCHEME_TOKEN = 1;
+/** As much free text on each side as a run can share with a piece. */
+export const CONTEXT_LENGTH = GRAM_LENGTH - 1;
 const REDACTED_PART: UrlPart = { marker: 'redacted' };
 const URL_PART: UrlPart = { marker: 'url' };
 
@@ -57,6 +59,18 @@ function blankRuns(
   return true;
 }
 
+/** The free text a URL is written between, `CONTEXT_LENGTH` characters at most. */
+export interface UrlContext {
+  readonly before: string;
+  readonly after: string;
+}
+
+const NO_CONTEXT: UrlContext = { before: '', after: '' };
+
+function contextToken(text: string): UrlToken {
+  return { emitted: text, decoded: text, isPiece: false };
+}
+
 /** The pieces to blank, checked as written and as shown; `null` for none safe. */
 function blankedPieces(
   tokens: readonly UrlToken[],
@@ -76,18 +90,28 @@ function blankedPieces(
  * it is written and as a browser shows it. Every character written was
  * checked in the form it is written in, so no parser rewrite (a trimmed
  * space, a dropped port, a lower-cased or IDNA host, a resolved dot segment)
- * can hide a value. `null` when the URL does not parse or its scheme shares
+ * can hide a value; a run may also reach into the free text the URL is
+ * written between. `null` when the URL does not parse or its scheme shares
  * a run, or the URL is longer than `MAX_URL_LENGTH`: the caller writes a
  * marker for all of it.
  */
-export function redactUrl(text: string, grams: GramIndex): UrlPart[] | null {
+export function redactUrl(
+  text: string,
+  grams: GramIndex,
+  context: UrlContext = NO_CONTEXT,
+): UrlPart[] | null {
   if (text.length > MAX_URL_LENGTH) return null;
   const parsed = urlTokensOf(text);
   if (parsed === null) return null;
-  const blanked = blankedPieces(parsed.tokens, grams);
+  const checked = [
+    contextToken(context.before),
+    ...parsed.tokens,
+    contextToken(parsed.hasNested ? '' : context.after),
+  ];
+  const blanked = blankedPieces(checked, grams);
   if (blanked === null) return null;
   const parts = parsed.tokens.map((token, index): UrlPart =>
-    blanked.has(index) ? REDACTED_PART : { text: token.emitted },
+    blanked.has(index + SCHEME_TOKEN) ? REDACTED_PART : { text: token.emitted },
   );
   return parsed.hasNested ? [...parts, URL_PART] : parts;
 }

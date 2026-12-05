@@ -86,6 +86,24 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     expect(cleaned).not.toMatch(/pw@|SECRET|user/u);
   });
 
+  it('checks the runs a URL forms with the free text around it', () => {
+    expect(
+      cleanLogText(
+        'Blocked by the site at https://shop.test/p/KZ@!',
+        typed('KZ@!#m\u03a9Vn#\u03c2'),
+      ),
+    ).toBe('Blocked by the site at https://shop.test/p/[redacted]!');
+    expect(
+      cleanLogText(
+        "at https://shop.test/p/.%F0%9D%92%B3~'! end",
+        typed(".\u{1d4b3}~'!?,?Y"),
+      ),
+    ).toBe("at https://shop.test/p/[redacted]'! end");
+    expect(cleanLogText('x ab!https://a.test/ y', typed('ab!https-more'))).toBe(
+      'x ab![url] y',
+    );
+  });
+
   it('blanks a path segment and keeps the rest of the URL', () => {
     expect(
       cleanLogText(
