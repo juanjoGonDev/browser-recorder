@@ -44,3 +44,12 @@
 - [x] 9. A5-3: the AIA test server waits for its fixed port while another run
       holds it, then fails naming the cause (the committed leaf names the port,
       so it cannot be an ephemeral one).
+
+## Phase 3: review pass 7 (verify round 2, branch `fix/human-input-r7`)
+
+- [ ] 15. W1: a wheel target that is detached when the late-tick question is asked, and whose last seen position equals the expected point, counts as landed (deterministic unit test through a rig seam, no timing luck).
+- [ ] 16. W2: `apply-progress.md` exists, with a TDD table that has Safety Net and Triangulate columns for tasks 0-14 and these ones.
+- [ ] 17. S1: the certificate inspector accepts PEM with text outside the BEGIN/END blocks and a leading UTF-8 BOM, and still requires exactly one certificate.
+- [ ] 18. S2: the TUI says that wildcard hosts are not allowed for a wildcard origin, not "not a valid URL".
+- [ ] 19. S3: design decision 22 of human-input-simulation records the next-offset bound on the plain-drag rest.
+- S4 (`WHEEL_APPROACH_LATE_MS` tuned for CI) stays as it is: out of scope.
