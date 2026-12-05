@@ -60,6 +60,9 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
   it('keeps the whitespace of a value or a line too short without it', () => {
     expect(variantsOf(' J~K')).toStrictEqual([' J~K', '%20J~K']);
     expect(variantsOf('long-line\n ab ')).toStrictEqual([
+      'long-line\n ab ',
+      'long-line%0A%20ab%20',
+      'long-line%20ab%20',
       'long-line\n ab',
       'long-line%0A%20ab',
       'long-line%20ab',
@@ -81,10 +84,20 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     expect(variantsOf('admin:Sup3rPw@intranet')).not.toContain('intranet');
   });
 
-  it('drops the whitespace around a value and around each line', () => {
-    expect(variantsOf('  hunter2 \t')).toStrictEqual(['hunter2']);
+  it('adds each value and line without the whitespace around it', () => {
+    expect(variantsOf('  hunter2 \t')).toStrictEqual([
+      '  hunter2 \t',
+      '%20%20hunter2%20%09',
+      '%20%20hunter2%20',
+      'hunter2',
+    ]);
     expect(variantsOf(' first-secret \n\tsecond-secret ')).toStrictEqual([
+      ' first-secret ',
+      '%20first-secret%20',
       'first-secret',
+      '\tsecond-secret ',
+      '%09second-secret%20',
+      'second-secret%20',
       'second-secret',
     ]);
   });

@@ -49,6 +49,11 @@ export const URL_WORK = 128;
  */
 const READS = 2;
 const SCHEME_SEPARATOR = '://';
+/**
+ * Whitespace around the value or one of its lines (before a `\n` or a
+ * `\r\n`, or after a `\n`): those texts are matched trimmed too.
+ */
+const EDGE_SPACE = /^\s|\s$|[^\S\r\n]\n|\s\r\n|\n(?!\r\n)[^\S\n]/u;
 
 const UNRESERVED = /[A-Za-z0-9\-_.!~*'()]/u;
 const PATH_ESCAPED = /[\u0000-\u0008\u000b\u000c\u000e-\u001f "#<>?`{}\u007f]/u;
@@ -234,12 +239,14 @@ function wholeCost(tally: ValueTally): number {
 /**
  * The variants of each text (the lines, and the whole value too when a line
  * is too short to be a secret; the lines together cost no more than one text
- * of all of them), plus the whole value indexed for URL pieces.
+ * of all of them), each text twice when it is also matched trimmed, plus the
+ * whole value indexed for URL pieces.
  */
-function boundOf(tally: ValueTally): number {
+function boundOf(tally: ValueTally, copies: number): number {
   const hasWhole = tally.lineBreaks > 0 && tally.hasShortLine;
-  const textCount = tally.lineBreaks + 1 + Number(hasWhole);
-  const variants = formCost(tally) + (hasWhole ? wholeCost(tally) : 0);
+  const textCount = copies * (tally.lineBreaks + 1 + Number(hasWhole));
+  const variants =
+    copies * (formCost(tally) + (hasWhole ? wholeCost(tally) : 0));
   const gramFactor = tally.hasPercent ? DECODED_GRAM_FACTOR : 1;
   const grams = gramFactor * (tally.canonical + tally.breakUnits);
   return variants + grams + TEXT_WORK * textCount;
@@ -257,7 +264,8 @@ export function variantWorkBound(
   let total = 0;
   for (const value of new Set(values)) {
     const tally = tallyOf(value, limit - total);
-    total += tally === null ? limit - total + 1 : boundOf(tally);
+    const copies = EDGE_SPACE.test(value) ? 2 : 1;
+    total += tally === null ? limit - total + 1 : boundOf(tally, copies);
     if (total > limit) return total;
   }
   return total;

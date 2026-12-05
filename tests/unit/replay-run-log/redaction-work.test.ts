@@ -96,6 +96,17 @@ describe('src/replay-run-log/domain/redaction-work.ts', () => {
     );
   });
 
+  it('counts twice a value that is matched trimmed too', () => {
+    const padded = ` ${'a'.repeat(1000)} `;
+    // As typed (1002) and percent-encoded (1006), twice; its runs; two texts.
+    expect(variantWorkBound([padded], NO_LIMIT)).toBe(
+      2 * (1002 + 1006) + 1002 + 2 * TEXT_WORK,
+    );
+    expect(variantWorkBound([padded], NO_LIMIT)).toBeGreaterThan(
+      prepareValues([padded]).length,
+    );
+  });
+
   it('counts each line of a multi-line value as a text of its own', () => {
     // The lines, the whole value with its breaks indexed, a fixed work per line.
     expect(variantWorkBound(['abcd\nefgh'], NO_LIMIT)).toBe(8 + 9 + 96);
