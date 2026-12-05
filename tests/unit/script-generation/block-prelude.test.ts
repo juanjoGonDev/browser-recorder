@@ -19,7 +19,7 @@ const KIB = 1024;
 const SCAN_LIMIT = 64 * KIB;
 const LOGIN = 'https://h.test/login';
 
-function rig(bodyTimeoutMs = 50, popupWaitMs = 80) {
+function rig(bodyTimeoutMs = 50, popupWaitMs = 80, statusBodyTimeoutMs = 50) {
   const context = fakeContext();
   const failures: BlockError[] = [];
   const printed: string[] = [];
@@ -37,6 +37,7 @@ function rig(bodyTimeoutMs = 50, popupWaitMs = 80) {
     elapsed: () => 15,
     bodyTimeoutMs,
     popupWaitMs,
+    statusBodyTimeoutMs,
   });
   detection.start();
   const receive = async (options: FakeResponseOptions): Promise<void> => {
@@ -191,6 +192,27 @@ describe('src/script-generation/domain/block-prelude.ts', () => {
       reason: 'status',
       vendor: null,
     });
+  });
+
+  it('fails a 403 after the short status wait when its body hangs', async () => {
+    const { receive, failures } = rig(60_000, 80, 30);
+    const startedAt = performance.now();
+    await receive({ status: 403, body: () => new Promise<Buffer>(() => {}) });
+    expect(failures[0]?.block).toMatchObject({ status: 403, vendor: null });
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+
+  it('still waits the full body time for a status 200 page', async () => {
+    const { context, failures, detection } = rig(60_000, 80, 10);
+    const late = (): Promise<Buffer> =>
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(Buffer.from(F5_PAGE));
+        }, 40);
+      });
+    context.emit('response', fakeResponse({ body: late }));
+    await detection.idle();
+    expect(failures[0]?.block).toMatchObject({ status: 200, vendor: 'F5' });
   });
 
   it('ignores later documents once a failure started', async () => {
