@@ -11,10 +11,10 @@
 - [x] 3. D4-2: replay header uses `fitBody`; failure rows required; run log
       shortened then dropped. RED: 40x10 and 80x10 with global-install and nvm
       paths, a warning and a two-row failure.
-- [ ] 4. D4-4: a wide caution keeps its tail. RED: 80x24 and 40x10 replay frames
+- [x] 4. D4-4: a wide caution keeps its tail. RED: 80x24 and 40x10 replay frames
       with a 55-character label.
-- [ ] 5. D4-5: `~` and reason first in the two file failures. RED: 40x10 import
+- [x] 5. D4-5: `~` and reason first in the two file failures. RED: 40x10 import
       form with a 126-character iCloud path.
-- [ ] 6. D4-6: the Library certificate cell grows and keeps the distinguishing
+- [x] 6. D4-6: the Library certificate cell grows and keeps the distinguishing
       part. RED: two near-identical labels at 80 and 200 columns.
-- [ ] 7. Docs: README paragraphs that quote the changed behaviour.
+- [x] 7. Docs: README paragraphs that quote the changed behaviour.

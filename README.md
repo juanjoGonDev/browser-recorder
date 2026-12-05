@@ -296,8 +296,10 @@ for example:
 > https://secure.example.test asked for a client certificate. Import one under
 > Certificates, then assign it with c in the Library.
 
-Press any key to close it; the key still does its normal job. Nothing is shown
-after a failed save or a discard.
+Press any key to close it; the key still does its normal job. On a small
+terminal a long list of origins is cut with `…` so the Library list stays
+visible; the advice is always kept. Nothing is shown after a failed save or a
+discard.
 
 - **Saved field**: `recording.json` gets an optional `certificateRequests` list
   of origins only (no labels, credentials or keys). It is left out when empty,
@@ -366,6 +368,7 @@ defaults).
 | The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                         |
 | The certificate "..." needs the OpenSSL legacy provider...                      | The label is cut to 28 characters (ending in `…`); re-export the file with AES-256. |
 | Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.                   |
+| Permission denied reading ~/... / No file at ~/...                              | Check the path you typed and that your user can read the file.                      |
 
 Running an assigned `script.mjs` by hand: it waits for the certificate on its
 standard input and refuses to start without it (the message is
@@ -495,7 +498,8 @@ open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
 are taken over the DevTools protocol only, so the replay still runs no code in
 the page. After a failure the command line prints `Run log: <folder>` on
 stderr; a successful replay prints nothing about it, and the UI shows the
-folder on every finished replay. The newest 10 runs of a recording are kept and
+folder on every finished replay (on a small terminal it keeps the failure and
+shortens the folder to its end, `…/runs/<UTC time>`). The newest 10 runs of a recording are kept and
 older folders are deleted; moving or deleting a recording takes its runs along.
 Quitting the UI, `SIGINT`, `SIGTERM`, `SIGHUP` (closing the terminal) or a crash
 during a replay cancels it and still writes `run.json` before the process exits;
