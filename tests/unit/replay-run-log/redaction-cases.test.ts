@@ -137,6 +137,15 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     );
   });
 
+  it('keeps the whitespace of a value that folds too short without it', () => {
+    expect(cleanLogText('x K\u{1d4b3}% y', typed(' K\u{1d4b3}%'))).toBe(
+      'x[redacted] y',
+    );
+    expect(
+      cleanLogText('at h#\u{1d4b3}m ttps: end', typed('#\u{1d4b3}m ')),
+    ).toBe('at h[redacted]ttps: end');
+  });
+
   it('blanks a path segment and keeps the rest of the URL', () => {
     expect(
       cleanLogText(

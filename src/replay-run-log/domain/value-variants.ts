@@ -33,12 +33,13 @@ export function encodePath(text: string, component: string): string {
 }
 
 /**
- * Whitespace around a text is not part of the secret, as a page or a URL
- * parser drops it, unless the text is too short to be one without it.
+ * A text as typed, and without the whitespace around it when that differs: a
+ * page or a URL parser may drop it. Both are kept, as either may be the one
+ * long enough to be a secret once folded.
  */
-function secretOf(text: string): string {
+function withTrimmed(text: string): string[] {
   const trimmed = text.trim();
-  return trimmed.length >= MIN_REDACTED_LENGTH ? trimmed : text;
+  return trimmed === text ? [text] : [text, trimmed];
 }
 
 /**
@@ -47,13 +48,13 @@ function secretOf(text: string): string {
  * too short to be one: otherwise its lines already cover it.
  */
 function textsOf(value: string): readonly string[] {
-  if (!value.includes('\n')) return [secretOf(value)];
+  if (!value.includes('\n')) return withTrimmed(value);
   const lines = value.split(LINE_BREAK);
   const isCovered = lines.every(
     (line) => line.trim().length >= MIN_REDACTED_LENGTH,
   );
-  const secrets = lines.map(secretOf);
-  return isCovered ? secrets : [secretOf(value), ...secrets];
+  const texts = lines.flatMap(withTrimmed);
+  return isCovered ? texts : [...withTrimmed(value), ...texts];
 }
 
 /**
