@@ -19,8 +19,14 @@ const TWO_BYTE_ESCAPES = 2 * ESCAPE;
 const THREE_BYTE_ESCAPES = 3 * ESCAPE;
 /** A surrogate pair is four bytes, two of them per code unit. */
 const PAIR_UNIT_ESCAPES = 2 * ESCAPE;
-/** Each URL inside a value adds itself and two reduced forms, each at most twice its cost. */
-const URL_FORMS = 5;
+/**
+ * A text with a URL adds each URL inside it and two reduced forms of each,
+ * and two reduced forms of the whole text; a reduced form costs at most twice
+ * what it reduces.
+ */
+const URL_FORMS = 9;
+/** The two reduced forms of a multi-line value read as one URL. */
+const WHOLE_URL_FORMS = 4;
 /**
  * What one text costs beyond its characters: its variants are built, folded
  * and added to the matcher one by one, which a short text pays many times
@@ -236,7 +242,11 @@ function boundOf(tally: ValueTally): number {
     tally.lineBreaks === 0 &&
     tally.length <= MAX_HOST_FORM_UNITS;
   const host = hasHostForm ? HOST_FORM_UNIT_COST * tally.length : 0;
-  return forms * texts + host;
+  const hasWholeUrl = tally.hasUrl && tally.lineBreaks > 0;
+  const wholeUrl = hasWholeUrl
+    ? WHOLE_URL_FORMS * (wholeCost(tally) + TEXT_WORK)
+    : 0;
+  return forms * texts + wholeUrl + host;
 }
 
 /**

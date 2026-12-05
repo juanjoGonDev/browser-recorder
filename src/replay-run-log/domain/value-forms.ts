@@ -32,20 +32,23 @@ function keptParts(text: string): readonly string[] {
   return at === -1 ? [head] : [head, head.slice(at + 1)];
 }
 
+/** A URL reduced as a script prints it and as the run log does; web URLs only. */
+export function parsedUrlForms(url: string): readonly string[] {
+  return [reducedWebForm(reduceUrl(url)), reducedWebForm(reduceUrlText(url))];
+}
+
 /**
- * Each URL inside the text, whole, reduced as a script prints it and reduced
- * with its nested URLs as the run log does.
+ * Each URL inside the text, whole and reduced, and the whole text reduced: a
+ * browser keeps the punctuation a URL span leaves out (`https://grüße)` has
+ * the host `xn--gre)-wna7o`).
  */
 function urlForms(text: string): readonly string[] {
   if (!text.includes('://')) return [];
-  return findUrlSpans(text).flatMap(({ start, end }) => {
+  const inside = findUrlSpans(text).flatMap(({ start, end }) => {
     const url = text.slice(start, end);
-    return [
-      url,
-      reducedWebForm(reduceUrl(url)),
-      reducedWebForm(reduceUrlText(url)),
-    ];
+    return [url, ...parsedUrlForms(url)];
   });
+  return [...inside, ...parsedUrlForms(text)];
 }
 
 /** A host is at most this long, so a longer value has no host form. */

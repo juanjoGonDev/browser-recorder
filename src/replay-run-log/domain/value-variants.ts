@@ -1,4 +1,4 @@
-import { formsOf, hostFormOf } from './value-forms.ts';
+import { formsOf, hostFormOf, parsedUrlForms } from './value-forms.ts';
 
 /** Shorter values would also blank ordinary words in a message. */
 export const MIN_REDACTED_LENGTH = 4;
@@ -45,6 +45,16 @@ function textsOf(value: string): readonly string[] {
 }
 
 /**
+ * A browser drops the line breaks of a URL, so a multi-line value that holds
+ * one also reaches a log as one URL.
+ */
+function wholeUrlForms(value: string): readonly string[] {
+  return value.includes('\n') && value.includes('://')
+    ? parsedUrlForms(value)
+    : [];
+}
+
+/**
  * What a recording typed can reach a log as: the text and each of its lines,
  * what a URL reduction leaves of them and every URL inside them reduced, each
  * also percent-encoded and browser path-encoded, and the IDNA form of a short
@@ -52,13 +62,12 @@ function textsOf(value: string): readonly string[] {
  */
 export function variantsOf(value: string): readonly string[] {
   const variants = new Set<string>();
-  for (const text of textsOf(value)) {
-    for (const form of new Set(formsOf(text))) {
-      const component = encodeComponent(form);
-      variants.add(form);
-      variants.add(component);
-      variants.add(encodePath(form, component));
-    }
+  const forms = textsOf(value).flatMap(formsOf);
+  for (const form of new Set([...forms, ...wholeUrlForms(value)])) {
+    const component = encodeComponent(form);
+    variants.add(form);
+    variants.add(component);
+    variants.add(encodePath(form, component));
   }
   if (!value.includes('\n')) variants.add(hostFormOf(value));
   return [...variants].filter(

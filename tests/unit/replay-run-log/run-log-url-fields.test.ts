@@ -155,6 +155,21 @@ describe('src/replay-run-log/domain/build-run-log.ts URL fields already shortene
     }
   });
 
+  it.each([
+    ['ends in wrapper punctuation', 'https://grüße)', 'gre)'],
+    [
+      'breaks a line inside its host',
+      'https://intra\nnetabcdü',
+      'intranetabcd',
+    ],
+  ])(
+    'keeps no part of a typed URL that %s, as a browser parses it',
+    (_shape, value, piece) => {
+      const url = new URL(value).href;
+      expect(fieldsFor(value, url).join(' ')).not.toContain(piece);
+    },
+  );
+
   it('blanks what a reduction left of a value in a message the script printed', () => {
     const log = logOf([fillEvent('MyPass#2024')], {
       errorMessage:
