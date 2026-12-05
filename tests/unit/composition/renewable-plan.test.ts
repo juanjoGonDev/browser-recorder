@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  LaunchPlan,
+  LaunchPlanner,
+} from '../../../src/composition/browser-launch-plan.ts';
+import { createRenewablePlan } from '../../../src/composition/renewable-plan.ts';
+import type { BrowserChoice } from '../../../src/shared/domain/browser-choice.ts';
+
+const chosen: BrowserChoice = {
+  browserId: 'chrome',
+  profileMode: 'copy-of-real',
+  sourceProfile: 'Default',
+};
+
+interface Rig {
+  readonly planner: LaunchPlanner;
+  readonly plans: { readonly plan: LaunchPlan; releases: number }[];
+  readonly requested: BrowserChoice[];
+  failNextPlan(): void;
+}
+
+function createRig(releaseError: Error | null = null): Rig {
+  const plans: Rig['plans'] = [];
+  const requested: BrowserChoice[] = [];
+  let shouldFail = false;
+  const planner: LaunchPlanner = {
+    forRecording: (choice) => {
+      requested.push(choice);
+      if (shouldFail) {
+        shouldFail = false;
+        return Promise.reject(new Error('profile locked'));
+      }
+      const entry = { releases: 0 };
+      const plan: LaunchPlan = {
+        choice,
+        target: {
+          executablePath: '/x',
+          userDataDir: `/copy-${String(plans.length)}`,
+          browserArgs: [],
+          shouldUseRealKeychain: false,
+        },
+        warnings: [],
+        release: () => {
+          entry.releases += 1;
+          return releaseError === null
+            ? Promise.resolve()
+            : Promise.reject(releaseError);
+        },
+      };
+      plans.push(Object.assign(entry, { plan }));
+      return Promise.resolve(plan);
+    },
+    forReplay: () => Promise.reject(new Error('not used')),
+  };
+  return {
+    planner,
+    plans,
+    requested,
+    failNextPlan: () => {
+      shouldFail = true;
+    },
+  };
+}
+
+function releasesOf(rig: Rig): number[] {
+  return rig.plans.map((entry) => entry.releases);
+}
+
+describe('src/composition/renewable-plan.ts', () => {
+  it('releases the current plan and plans again for the same choice', async () => {
+    const rig = createRig();
+    const first = await rig.planner.forRecording(chosen);
+    rig.requested.length = 0;
+    const holder = createRenewablePlan(rig.planner, first);
+    const target = await holder.renew();
+    expect(rig.requested).toEqual([chosen]);
+    expect(target.userDataDir).toBe('/copy-1');
+    expect(releasesOf(rig)).toEqual([1, 0]);
+  });
+
+  it('releases every plan exactly once across renews and release', async () => {
+    const rig = createRig();
+    const holder = createRenewablePlan(
+      rig.planner,
+      await rig.planner.forRecording(chosen),
+    );
+    await holder.renew();
+    await holder.renew();
+    await holder.release();
+    await holder.release();
+    expect(releasesOf(rig)).toEqual([1, 1, 1]);
+  });
+
+  it('rejects a renew after release', async () => {
+    const rig = createRig();
+    const holder = createRenewablePlan(
+      rig.planner,
+      await rig.planner.forRecording(chosen),
+    );
+    await holder.release();
+    await expect(holder.renew()).rejects.toThrow('released');
+    expect(rig.plans).toHaveLength(1);
+  });
+
+  it('holds nothing after a failed plan and renews again later', async () => {
+    const rig = createRig();
+    const holder = createRenewablePlan(
+      rig.planner,
+      await rig.planner.forRecording(chosen),
+    );
+    rig.failNextPlan();
+    await expect(holder.renew()).rejects.toThrow('profile locked');
+    await holder.renew();
+    await holder.release();
+    expect(releasesOf(rig)).toEqual([1, 1]);
+  });
+
+  it('releases once when the failed attempt is followed by release', async () => {
+    const rig = createRig();
+    const holder = createRenewablePlan(
+      rig.planner,
+      await rig.planner.forRecording(chosen),
+    );
+    rig.failNextPlan();
+    await expect(holder.renew()).rejects.toThrow('profile locked');
+    await holder.release();
+    expect(releasesOf(rig)).toEqual([1]);
+  });
+
+  it('ignores a failing release while renewing', async () => {
+    const rig = createRig(new Error('busy'));
+    const holder = createRenewablePlan(
+      rig.planner,
+      await rig.planner.forRecording(chosen),
+    );
+    await expect(holder.renew()).resolves.toMatchObject({
+      userDataDir: '/copy-1',
+    });
+    await expect(holder.release()).resolves.toBeUndefined();
+  });
+});
