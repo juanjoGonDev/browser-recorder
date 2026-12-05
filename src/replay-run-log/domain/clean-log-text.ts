@@ -1,5 +1,5 @@
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-import { MAX_URL_LENGTH, redactUrl } from './redact-url.ts';
+import { CONTEXT_LENGTH, MAX_URL_LENGTH, redactUrl } from './redact-url.ts';
 import {
   REDACTED,
   blankRanges,
@@ -112,6 +112,10 @@ function copySpan(context: Rebuild, span: UrlSpan): void {
   const parts = redactUrl(
     text.slice(span.start, span.end),
     context.redactor.grams,
+    {
+      before: text.slice(Math.max(0, span.start - CONTEXT_LENGTH), span.start),
+      after: text.slice(span.end, span.end + CONTEXT_LENGTH),
+    },
   );
   if (parts === null) {
     builder.urlMarker();
