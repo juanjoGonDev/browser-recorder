@@ -1,7 +1,5 @@
 import type { LibraryMode, LibraryScreen } from '../../domain/app-state.ts';
-import { BROWSER_REQUIRED_REASON } from '../../domain/browser-required.ts';
 import { visibleRange } from '../../domain/list-window.ts';
-import type { Style } from '../ansi.ts';
 import { renderField } from '../field-view.ts';
 import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { formatTiming } from '../format.ts';
@@ -27,7 +25,8 @@ import {
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
 import { fitNotice } from '../notice-fit.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { inlineErrorText, wrappedErrorLines } from './wrapped-error.ts';
+import { emptyLibraryBody } from './library-empty-body.ts';
 
 const RENAME_LABEL = 'Rename: ';
 const ROWS_RANK = 1;
@@ -36,6 +35,8 @@ const STATUS_RANK = 4;
 const NOTICE_RANK = 5;
 /** Column header, status line and one recording row stay beside a notice. */
 const KEPT_ROWS = 3;
+/** A notice asks for at least one row, so its advice is never left out. */
+const MIN_NOTICE_ROWS = 1;
 
 function positionText(screen: LibraryScreen, context: RenderContext): string {
   return context.style.muted(
@@ -50,7 +51,7 @@ function positionText(screen: LibraryScreen, context: RenderContext): string {
  */
 function longErrorOf(screen: LibraryScreen, context: RenderContext): string[] {
   const { mode } = screen;
-  if (mode.kind === 'rename' || mode.kind === 'confirm-delete') return [];
+  if (mode.kind === 'confirm-delete') return [];
   const room =
     mode.kind !== 'browse'
       ? 0
@@ -122,11 +123,7 @@ function promptOf(
   if (mode.kind === 'assign-certificate') {
     return certificateAssignPrompt(selectedName(screen), context);
   }
-  return screen.error === null ? '' : errorText(screen.error, style);
-}
-
-function errorText(message: string, style: Style): string {
-  return `${style.danger('✖')} ${style.danger(sanitize(message))}`;
+  return screen.error === null ? '' : inlineErrorText(screen.error, style);
 }
 
 function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
@@ -160,19 +157,6 @@ function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
     ...(isBrowserAvailable ? [{ key: 'n', label: 'new' }] : []),
     { key: 'esc', label: 'back' },
   ];
-}
-
-function emptyBody(screen: LibraryScreen, context: RenderContext): string[] {
-  const { style } = context;
-  const create = context.isBrowserAvailable
-    ? [`  Press ${style.accent('n')} to create your first recording.`]
-    : [`  ${style.muted(BROWSER_REQUIRED_REASON)}`];
-  const lines = ['', `  ${style.bold('No recordings yet.')}`, ...create];
-  const withError =
-    screen.error === null
-      ? lines
-      : [...lines, '', `  ${errorText(screen.error, style)}`];
-  return [...withError, ...noticeLinesOf(screen, context)];
 }
 
 function heightOf(blocks: readonly BodyBlock[]): number {
@@ -209,7 +193,7 @@ function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
   const noticeLines = noticeLinesOf(
     screen,
     context,
-    context.height - KEPT_ROWS - errorLines.length,
+    Math.max(MIN_NOTICE_ROWS, context.height - KEPT_ROWS - errorLines.length),
   );
   const blocks: BodyBlock[] = [
     { lines: errorLines, rank: REQUIRED },
@@ -239,7 +223,7 @@ export function renderLibraryScreen(
   const hints = hintsFor(screen.mode, context.isBrowserAvailable);
   const body =
     screen.entries.length === 0
-      ? emptyBody(screen, context)
+      ? emptyLibraryBody(screen, context)
       : libraryBody(screen, context);
   return { title: 'Library', body, hints };
 }
