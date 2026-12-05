@@ -82,6 +82,16 @@ describe('src/replay-run-log/domain/redact-url.ts', () => {
     );
   });
 
+  it('turns an authority with credentials nested in the path into a marker', () => {
+    expect(written('https://a.test/p//user:pw@b.test/x')).toBe(
+      'https://a.test/p/[url]',
+    );
+    expect(written('https:pw@z://user@[::1]/x')).toBe('https://z/[url]');
+    expect(written('https://a.test/p//b/users/a@corp')).toBe(
+      'https://a.test/p//b/users/a@corp',
+    );
+  });
+
   it('keeps only the scheme of a URL that is not a web or about URL', () => {
     expect(written('data:text/html,<p>x</p>')).toBe('data:');
     expect(written('blob:https://shop.test/0b1c')).toBe('blob:');
