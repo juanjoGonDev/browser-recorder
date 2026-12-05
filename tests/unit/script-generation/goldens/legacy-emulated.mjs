@@ -1740,6 +1740,14 @@ function createInput(settings) {
     await Promise.race([work, timeout(Math.max(deadline + LEAD_END_MARGIN_MS - now(), 0))]);
   }
 
+  // The lead rethrows only the failure of the replay, and nothing may act once
+  // the replay failed: a failure that the rest of a cut lead met ends the step
+  // here, before it arms or sends anything.
+  async function rethrowLeftover(leftover) {
+    const failure = await leftover;
+    if (failure !== null) throw failure;
+  }
+
   // Plans are numbered in the order they are made, and every plan draws from
   // streams of its own, so a plan that is skipped never shifts another.
   function makePlan(steps) {
@@ -1754,15 +1762,16 @@ function createInput(settings) {
         settling.arm(state.page);
       },
     };
-    // What the lead still does after the step stopped waiting for it.
-    let leftover = Promise.resolve();
+    // What the lead still does after the step stopped waiting for it: it ends
+    // with the failure it met, or with null.
+    let leftover = Promise.resolve(null);
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
       const work = guard(steps.lead(helpers, deadline)).catch((error) => {
         if (failing.isFailed()) throw error;
       });
-      leftover = work.catch(() => {});
+      leftover = work.then(() => null, (error) => error);
       await waitForLead(work, deadline);
     }
     return {
@@ -1774,7 +1783,7 @@ function createInput(settings) {
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
         if (timing.isHuman) await lead(null);
-        await leftover;
+        await rethrowLeftover(leftover);
         await steps.perform(helpers);
       },
     };
