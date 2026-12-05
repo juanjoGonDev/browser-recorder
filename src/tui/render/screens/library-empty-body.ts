@@ -19,6 +19,7 @@ const INDENT = 2;
 interface EmptyLibrary {
   readonly error: string | null;
   readonly certificateNotice: string | null;
+  readonly isListingFailed?: boolean;
 }
 
 /**
@@ -35,11 +36,20 @@ export function emptyLibraryBlocks(
     ? `  Press ${style.accent('n')} to create your first recording.`
     : `  ${style.muted(BROWSER_REQUIRED_REASON)}`;
   const errorLines = indentedErrorLines(screen.error, INDENT, context);
+  // A listing that failed proves nothing about the folder, so the empty-state
+  // text is left out instead of claiming there are no recordings.
+  const isUnknown = screen.isListingFailed === true;
   return [
-    { lines: SPACER_LINE, rank: MESSAGE_RANK },
-    { lines: [`  ${style.bold('No recordings yet.')}`], rank: MESSAGE_RANK },
-    { lines: [create], rank: HINT_RANK },
-    { lines: errorLines.length > 0 ? SPACER_LINE : [], rank: MESSAGE_RANK },
+    { lines: isUnknown ? [] : SPACER_LINE, rank: MESSAGE_RANK },
+    {
+      lines: isUnknown ? [] : [`  ${style.bold('No recordings yet.')}`],
+      rank: MESSAGE_RANK,
+    },
+    { lines: isUnknown ? [] : [create], rank: HINT_RANK },
+    {
+      lines: errorLines.length > 0 && !isUnknown ? SPACER_LINE : [],
+      rank: MESSAGE_RANK,
+    },
     cuttableBlock(errorLines, context.width),
     ...noticeBlock(screen.certificateNotice, context, {
       origins: NOTICE_ORIGINS_RANK,

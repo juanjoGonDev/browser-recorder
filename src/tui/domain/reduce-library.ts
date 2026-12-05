@@ -20,10 +20,23 @@ export function libraryLoaded(
   return onLibrary(state, (screen) => ({
     ...screen,
     entries,
+    isListingFailed: false,
     cursor: refitCursor(screen.cursor, {
       count: entries.length,
       rows: state.listRows,
     }),
+  }));
+}
+
+/** The entries stay as they were: a failed listing is not an empty one. */
+export function libraryListingFailed(
+  state: AppState,
+  message: string,
+): AppState {
+  return onLibrary(state, (screen) => ({
+    ...screen,
+    error: message,
+    isListingFailed: true,
   }));
 }
 

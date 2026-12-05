@@ -171,7 +171,10 @@ class StoreLibraryFlow implements LibraryFlow {
       const entries = await this.deps.services.library.list();
       this.deps.store.dispatch({ type: 'library-loaded', entries });
     } catch (error) {
-      this.fail(messageOf(error));
+      this.deps.store.dispatch({
+        type: 'library-listing-failed',
+        message: messageOf(error),
+      });
     }
   }
 }
