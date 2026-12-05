@@ -453,6 +453,21 @@ describe('src/cli/application/run-replay-command.ts', () => {
     expect(await done).toBe(143);
   });
 
+  it('exits 129 on SIGHUP and prints the cancel notice', async () => {
+    const { run, output, signals, execute } = rig();
+    const done = execute();
+    await tick();
+    signals.emit('SIGHUP');
+    expect(run.cancelCount()).toBe(1);
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'cancelled',
+    });
+    run.release();
+    expect(await done).toBe(129);
+    expect(output.stderr()).toBe('■ Demo cancelled\n');
+  });
+
   it('cancels at once when the signal arrived while the replay was starting', async () => {
     const run = createFakeRun(EVENTS);
     const signals = createFakeSignals();
