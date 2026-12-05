@@ -528,6 +528,28 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(subject.settled()).toStrictEqual(GOAL);
     });
 
+    it('fits the ticks again to what an approach that ran long left, and still sends them all', async () => {
+      const tightMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        constants.MOVE_FLOOR_MS +
+        constants.WHEEL_APPROACH_READ_MS +
+        9 * (constants.WHEEL_CALL_COST_MS + 12) +
+        60;
+      const spanOf = (subject: WheelRig): number =>
+        (subject.wheels.at(-1)?.at ?? 0) - (subject.wheels[0]?.at ?? 0);
+      const onTime = rig({ wheelCostMs: constants.WHEEL_CALL_COST_MS });
+      const slowApproach = rig({
+        wheelCostMs: constants.WHEEL_CALL_COST_MS,
+        glideRunMs: 140,
+      });
+
+      await onTime.lead(CHAIN, GOAL, tightMs);
+      await slowApproach.lead(CHAIN, GOAL, tightMs);
+
+      expect(sentOf(slowApproach)).toBe(GOAL[1]);
+      expect(spanOf(slowApproach)).toBeLessThan(spanOf(onTime));
+    });
+
     it('ends the last call before the end of the ticks, so the settle starts in time', async () => {
       const deadlineMs = 5000;
       const subject = rig({ wheelCostMs: constants.WHEEL_CALL_COST_MS });

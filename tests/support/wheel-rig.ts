@@ -80,6 +80,8 @@ export interface RigOptions {
    * window is long enough (a session, the layout metrics and the detach).
    */
   readonly glideCostMs?: number;
+  /** How long the pointer motion itself takes once the approach started. */
+  readonly glideRunMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -281,6 +283,7 @@ export function rig(options: RigOptions = {}): WheelRig {
           deadline - clock.now() < constants.MOVE_FLOOR_MS
         )
           return null;
+        await clock.sleep(options.glideRunMs ?? 0);
         return { x: box.x + 1, y: box.y + 1 };
       },
     },

@@ -85,6 +85,10 @@
   <body>
     <input id="field" type="text" aria-label="Field" />
     <textarea id="notes" aria-label="Notes"></textarea>
+    <form id="login" action="javascript:void(0)">
+      <input id="single" type="text" aria-label="Single" />
+    </form>
+    <div id="rich" contenteditable="true" aria-label="Rich"></div>
     <input id="secret" type="password" aria-label="Secret" />
     <div id="menu" role="presentation">Menu</div>
     <select id="choice" aria-label="Choice">
@@ -137,6 +141,10 @@
         if (e.target.id === 'field' || e.target.id === 'notes') {
           report('input', e.target.value);
         }
+      });
+      document.getElementById('login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        report('submit', e.target.id);
       });
       document.getElementById('menu').addEventListener('mouseenter', () => {
         report('enter', 'menu');

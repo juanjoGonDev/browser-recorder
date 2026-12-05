@@ -41,6 +41,8 @@ function typingWith(
     fill: () => Promise.resolve(),
     pressSequentially: hanging.keyCall ?? (() => Promise.resolve()),
     press: hanging.keyCall ?? (() => Promise.resolve()),
+    page: () => ({ locator: (selector) => selector }),
+    and: () => ({ count: () => Promise.resolve(1) }),
   };
   const run = typing.lead(field, {
     rhythm: planTyping('abc', seededRandom(3)),

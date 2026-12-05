@@ -42,6 +42,9 @@ interface FieldOptions {
   readonly isMismatching?: boolean;
   readonly shouldFailClick?: boolean;
   readonly isMissing?: boolean;
+  /** An input of one line: a line break would submit its form. */
+  readonly isSingleLine?: boolean;
+  readonly isCountFailing?: boolean;
   /** A key call takes its hold, as the real one does. */
   readonly isPressTimed?: boolean;
 }
@@ -93,6 +96,15 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
       let typed = 0;
       return {
         text: () => text,
+        page: () => ({ locator: (selector) => selector }),
+        and: () => ({
+          count: () => {
+            log.push('lines');
+            if (options.isCountFailing === true)
+              return Promise.reject(new Error('detached'));
+            return Promise.resolve(options.isSingleLine === true ? 0 : 1);
+          },
+        }),
         click: (clickOptions) => {
           log.push(clickOptions['trial'] === true ? 'trial' : 'click');
           clicks.push(clickOptions);
@@ -182,10 +194,54 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
         'click',
         'read',
         'type',
+        'lines',
         'press:Shift+Enter',
         'type',
       ]);
       expect(field.text()).toBe('a\nb');
+    });
+
+    it('asks once, and only when there is a line break, whether the field has lines', async () => {
+      const plain = rig();
+      await plain.lead(plain.field(), 'ab');
+      const twice = rig();
+      await twice.lead(twice.field(), 'a\nb\nc');
+
+      expect(plain.log).not.toContain('lines');
+      expect(twice.log.filter((entry) => entry === 'lines')).toHaveLength(1);
+    });
+
+    it.each([
+      ['a single-line input', { isSingleLine: true }],
+      ['a field that cannot be asked', { isCountFailing: true }],
+    ])(
+      'stops before a line break in %s and leaves the rest to the closing fill',
+      async (_name, options) => {
+        const subject = rig();
+        const field = subject.field(options);
+
+        await subject.lead(field, 'a\nb');
+        await subject.typing.finish(field, 'a\nb');
+
+        expect(subject.log).not.toContain('press:Shift+Enter');
+        expect(subject.log.filter((entry) => entry === 'type')).toHaveLength(1);
+        expect(subject.log.at(-1)).toBe('fill:value');
+      },
+    );
+
+    it('arms a focused field before the clear that precedes its first key', async () => {
+      const subject = rig();
+      const field = subject.field({ text: 'old' });
+
+      await subject.lead(field, 'ab', { isFocused: true });
+
+      expect(subject.log).toStrictEqual([
+        'arm',
+        'read',
+        'fill:empty',
+        'type',
+        'type',
+      ]);
     });
 
     it('plans a CRLF and a lone CR as one line break', () => {

@@ -1369,6 +1369,9 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   return { lead, carry, rest, glide, measure, visibleOf: readVisible, stateOf: (page) => positions.get(page) };
 }
 
+// Fields that hold more than one line: textarea and any contenteditable host.
+const MULTI_LINE_SELECTOR = 'textarea, [contenteditable]:not([contenteditable="false"])';
+
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
   const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
 
@@ -1403,37 +1406,65 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     return locator.pressSequentially(item.key, { delay: item.holdMs, timeout });
   }
 
+  // Only a field with lines takes that chord: in a single-line input of a form
+  // it submits the form. A field that cannot be asked counts as single-line.
+  async function hasLines(locator) {
+    try {
+      const lines = locator.page().locator(MULTI_LINE_SELECTOR);
+      return (await guard(locator.and(lines).count())) > 0;
+    } catch (error) {
+      rethrowIfFailed(error, isFailed);
+      return false;
+    }
+  }
+
   // Each key is due at its planned time, so a slow call does not stretch the
-  // rhythm. Late past the deadline, the rest is left to the closing fill.
+  // rhythm. Late past the deadline, or at a line break the field cannot take,
+  // the rest is left to the closing fill.
   async function typeKeys(locator, plan, deadline) {
     let due = now();
+    let canBreakLines = null;
     for (const item of plan.keys) {
       due += item.gapMs;
       await waitUntil(due);
       if (deadline !== null && now() >= deadline) return;
-      const timeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
-      await guard(pressKey(locator, item, timeout));
+      if (item.key === LINE_BREAK_KEY) {
+        canBreakLines ??= await hasLines(locator);
+        if (!canBreakLines) return;
+      }
+      await guard(pressKey(locator, item, boundedMs(KEY_TIMEOUT_MS, deadline, now)));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
   }
 
+  // The click-in, when the field has no focus yet, and the rhythm that fits
+  // what is left of the window; null when nothing fits.
+  async function approach(locator, { rhythm, deadline, isFocused, random, arm }) {
+    if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return null;
+    if (!isFocused) {
+      const approachDeadline = deadline === null ? null : deadline - rhythm.totalMs;
+      await clickIn(locator, { random, approachDeadline, deadline, arm });
+    }
+    return fitTyping(rhythm, deadline === null ? null : deadline - now());
+  }
+
   // The part of a fill that runs ahead of the step's marker. With a deadline
   // the typing ends at it: the approach ends where the rhythm has to start,
-  // and the rhythm is compressed when even that does not leave enough time.
-  async function lead(locator, { rhythm, deadline, isFocused, random, arm }) {
+  // and the rhythm is compressed when even that does not leave enough time. A
+  // focused field arms its wait right before the clear that precedes the first
+  // key: the clear is the first event that acts on it.
+  async function lead(locator, options) {
+    const { rhythm, deadline, isFocused, arm } = options;
     if (rhythm.keys.length === 0) return;
     try {
-      if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return;
-      if (!isFocused) await clickIn(locator, { random, approachDeadline: deadline === null ? null : deadline - rhythm.totalMs, deadline, arm });
-      const remaining = deadline === null ? null : deadline - now();
-      const fitted = fitTyping(rhythm, remaining);
+      const fitted = await approach(locator, options);
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
       if (isFocused) arm();
       await clearField(locator, deadline);
       await typeKeys(locator, fitted, deadline);
     } catch (error) {
-      if (isFailed()) throw error;
+      rethrowIfFailed(error, isFailed);
     }
   }
 

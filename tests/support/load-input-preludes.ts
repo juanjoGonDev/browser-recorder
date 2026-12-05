@@ -357,6 +357,11 @@ export interface TypingLocator {
     chord: string,
     options: { readonly delay: number; readonly timeout: number },
   ) => Promise<void>;
+  /** The elements of this locator that the other one also matches. */
+  readonly and: (other: unknown) => { readonly count: () => Promise<number> };
+  readonly page: () => {
+    readonly locator: (selector: string) => unknown;
+  };
 }
 
 export interface TypingSettings {
