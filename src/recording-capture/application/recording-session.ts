@@ -13,6 +13,8 @@ import { addCertificateRequest } from '../domain/certificate-requests.ts';
 import type { LaunchTargetRenewer } from './ports/launch-target-renewer.ts';
 import type { MonotonicClock } from './ports/monotonic-clock.ts';
 import type { RecordingSink } from './ports/recording-sink.ts';
+import { createSaveQueue } from './save-queue.ts';
+import type { SaveQueue } from './save-queue.ts';
 import {
   applyDialogAnswer,
   applySignal,
@@ -76,8 +78,7 @@ class RecordingRun implements LiveRecording {
   private certificateRequests: readonly string[] = [];
   private isClosed = false;
   private readonly listeners = new Set<Listener>();
-  private saves: Promise<void> = Promise.resolve();
-  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly saves: SaveQueue;
   private outcome: Promise<Recording | null> | null = null;
   private readonly createdAt: string;
   private readonly deps: StartRecordingDeps;
@@ -92,6 +93,7 @@ class RecordingRun implements LiveRecording {
     this.deps = deps;
     this.request = request;
     this.browser = browser;
+    this.saves = createSaveQueue(deps.sink, SAVE_DEBOUNCE_MS);
     this.timeline = createTimeline(deps.clock.now());
     this.createdAt = deps.now().toISOString();
     browser.onSignal((signal) => {
@@ -197,11 +199,11 @@ class RecordingRun implements LiveRecording {
   }
 
   private async finish(): Promise<Recording> {
-    this.cancelSave();
+    this.saves.cancel();
     try {
-      await this.saves;
+      await this.saves.idle();
       const recording = this.snapshot('complete');
-      await this.deps.sink.save(recording);
+      await this.saves.saveNow(recording);
       return recording;
     } finally {
       await this.closeBrowser();
@@ -210,8 +212,8 @@ class RecordingRun implements LiveRecording {
   }
 
   private async abandon(): Promise<null> {
-    this.cancelSave();
-    await this.saves;
+    this.saves.cancel();
+    await this.saves.idle();
     await this.closeBrowser();
     this.markClosed();
     return null;
@@ -249,25 +251,7 @@ class RecordingRun implements LiveRecording {
   }
 
   private scheduleSave(): void {
-    this.cancelSave();
-    this.saveTimer = setTimeout(() => {
-      this.saveTimer = null;
-      this.enqueueSave();
-    }, SAVE_DEBOUNCE_MS);
-  }
-
-  /** Saves run one at a time; a failed one leaves the previous file intact. */
-  private enqueueSave(): void {
-    const recording = this.snapshot('recording');
-    this.saves = this.saves
-      .then(() => this.deps.sink.save(recording))
-      .catch(() => undefined);
-  }
-
-  private cancelSave(): void {
-    if (this.saveTimer === null) return;
-    clearTimeout(this.saveTimer);
-    this.saveTimer = null;
+    this.saves.schedule(() => this.snapshot('recording'));
   }
 
   private publish(): void {
