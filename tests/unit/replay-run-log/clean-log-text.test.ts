@@ -33,14 +33,12 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
   it('reduces a URL whose scheme and host a typed value covers', () => {
     const text = 'callback https://site.test/cb?code=SECRET#frag';
     const cleaned = cleanLogText(text, typed('https://site.test'));
-    expect(cleaned).toBe('callback [redacted]/cb');
+    expect(cleaned).toBe('callback [url]');
   });
 
   it('drops credentials when a typed value equals the scheme', () => {
     const text = 'x https://user:pw@site.test/cb?code=SECRET';
-    expect(cleanLogText(text, typed('https'))).toBe(
-      'x [redacted]://site.test/cb',
-    );
+    expect(cleanLogText(text, typed('https'))).toBe('x [url]');
   });
 
   it('keeps blanking a typed value that holds a scheme separator', () => {

@@ -5,7 +5,9 @@
     "src/recording-capture/in-page/capture-script.ts",
     "scripts/*.ts",
     "tests/**/*.test.ts",
-    "tests/support/hangup-tui-child.ts"
+    "tests/support/hangup-tui-child.ts",
+    "tests/support/hangup-cli-child.ts",
+    "tests/support/long-paste-signal-child.ts"
   ],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
   "ignore": ["tests/fixtures/**"],

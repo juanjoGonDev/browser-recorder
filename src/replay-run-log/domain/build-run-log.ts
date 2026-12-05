@@ -2,9 +2,16 @@ import { describeStep } from '../../shared/domain/describe-step.ts';
 import { cleanLogText } from './clean-log-text.ts';
 import {
   collectTypedValues,
-  createValueRedactor,
+  createRedactor,
+  distinctLength,
+  prepareValues,
   type ValueRedactor,
 } from './redact-values.ts';
+import {
+  DEGRADED_TEXT,
+  DEGRADED_WARNING,
+  REDACTION_WORK_BUDGET,
+} from './redaction-budget.ts';
 import {
   RUN_LOG_VERSION,
   type CappedEntries,
@@ -30,7 +37,9 @@ function stepStatus(
   return outcome === 'failed' ? 'failed' : 'passed';
 }
 
-function buildSteps(input: RunLogInput, redact: ValueRedactor): RunStep[] {
+type Clean = (text: string) => string;
+
+function buildSteps(input: RunLogInput, clean: Clean): RunStep[] {
   const { events } = input.recording;
   return input.steps.flatMap((step) => {
     const event = events[step.index];
@@ -40,7 +49,7 @@ function buildSteps(input: RunLogInput, redact: ValueRedactor): RunStep[] {
       {
         index: step.index,
         kind: description.kind,
-        target: cleanLogText(description.target, redact),
+        target: clean(description.target),
         status: stepStatus(step.status, input.outcome),
         startedAtMs: step.elapsedMs,
         driftMs: step.driftMs,
@@ -54,19 +63,14 @@ function firstLine(text: string): string {
   return text.split('\n')[0] ?? '';
 }
 
-function buildError(
-  input: RunLogInput,
-  redact: ValueRedactor,
-): RunLogV1['error'] {
+function buildError(input: RunLogInput, clean: Clean): RunLogV1['error'] {
   if (input.errorMessage === null && input.outcome !== 'failed') return null;
   const message =
     input.errorMessage === null
       ? GENERIC_FAILURE
-      : cleanLogText(firstLine(input.errorMessage), redact);
+      : clean(firstLine(input.errorMessage));
   return { step: input.errorStepIndex, message };
 }
-
-type Clean = (text: string) => string;
 
 function cleanBlock(block: RunBlock | null, clean: Clean): RunBlock | null {
   return block === null ? null : { ...block, url: clean(block.url) };
@@ -85,12 +89,8 @@ function cleanUrls<T extends { readonly url: string }>(
   };
 }
 
-/** The run log of one finished replay. Pure: no clock and no IO. */
-export function buildRunLog(input: RunLogInput): RunLogV1 {
-  const redact = createValueRedactor(
-    collectTypedValues(input.recording.events),
-  );
-  const clean = (text: string): string => cleanLogText(text, redact);
+/** The log with every free-text field passed through `clean`. */
+function assemble(input: RunLogInput, clean: Clean): RunLogV1 {
   return {
     version: RUN_LOG_VERSION,
     recording: {
@@ -106,13 +106,67 @@ export function buildRunLog(input: RunLogInput): RunLogV1 {
     durationMs: input.durationMs,
     outcome: input.outcome,
     exitCode: input.exitCode,
-    error: buildError(input, redact),
+    error: buildError(input, clean),
     block: cleanBlock(input.block, clean),
-    steps: buildSteps(input, redact),
+    steps: buildSteps(input, clean),
     warnings: input.warnings.map(clean),
     navigations: cleanUrls(input.navigations, clean),
     requests: cleanUrls(input.requests, clean),
     evidence: input.evidence,
     stderrTail: input.stderrTail.map(clean),
   };
+}
+
+/** The characters of free text the log would hold: the scanning work. */
+function freeTextLength(input: RunLogInput): number {
+  let length = 0;
+  assemble(input, (text) => {
+    length += text.length;
+    return text;
+  });
+  return length;
+}
+
+/**
+ * The structured fields and a placeholder for each free-text field: what a
+ * run too large to redact in time is logged as. No text of the run is in it.
+ */
+function degrade(input: RunLogInput): RunLogV1 {
+  const log = assemble(input, () => DEGRADED_TEXT);
+  return { ...log, warnings: [DEGRADED_WARNING, ...log.warnings] };
+}
+
+export interface BuildOptions {
+  /** Characters of typed values plus free text that may be redacted. */
+  readonly workBudget?: number;
+}
+
+function redactorWithin(
+  input: RunLogInput,
+  workBudget: number,
+): ValueRedactor | null {
+  const typed = collectTypedValues(input.recording.events);
+  const textLength = freeTextLength(input);
+  if (distinctLength(typed) + textLength > workBudget) return null;
+  const prepared = prepareValues(typed);
+  if (prepared.length + textLength > workBudget) return null;
+  return createRedactor(prepared);
+}
+
+/**
+ * The run log of one finished replay. Pure: no clock and no IO. Redaction is
+ * linear in the work it is given, and the work has a budget: over it, the
+ * log keeps its structure and withholds its text, so a save never misses its
+ * deadline and never writes text that was not redacted.
+ */
+export function buildRunLog(
+  input: RunLogInput,
+  options: BuildOptions = {},
+): RunLogV1 {
+  const redactor = redactorWithin(
+    input,
+    options.workBudget ?? REDACTION_WORK_BUDGET,
+  );
+  if (redactor === null) return degrade(input);
+  return assemble(input, (text) => cleanLogText(text, redactor));
 }

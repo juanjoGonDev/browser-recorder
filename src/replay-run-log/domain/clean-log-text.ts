@@ -1,83 +1,147 @@
-import { reduceUrl } from '../../shared/domain/reduce-url.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-import { REDACTED, type ValueRedactor } from './redact-values.ts';
+import { reduceSpan, UNREADABLE_URL } from './reduce-url-span.ts';
+import {
+  REDACTED,
+  blankRanges,
+  type Range,
+  type ValueRedactor,
+} from './redact-values.ts';
+import { findUrlSpans, type UrlSpan } from './url-spans.ts';
 
 /**
- * A serialized URL can hold `'` and a backtick raw (path, userinfo, query,
- * fragment), so the span runs up to what it cannot hold; the punctuation that
- * only wraps it in prose is trimmed afterwards.
+ * Markers stand in the text being built as single private-use characters, so
+ * the final scan never reads a marker as part of a typed value.
  */
-const URL_IN_TEXT = /[a-z][a-z0-9+.-]*:\/\/[^\s"<>]+/giu;
-const SCHEME_START = /[a-z][a-z0-9+.-]*:\/\//giu;
-const TRAILING_WRAPPER = /['`,.;:!?\]}]+$/u;
-const UNREADABLE_URL = '[url]';
-const WEB_SCHEME = /^https?:/iu;
+const REDACTED_MARK = String.fromCharCode(0xe000);
+const URL_MARK = String.fromCharCode(0xe001);
+const MARK_CHARACTERS = new RegExp(`[${REDACTED_MARK}${URL_MARK}]`, 'gu');
+const REPLACEMENT_CHARACTER = String.fromCharCode(0xfffd);
+/** The characters `sanitize` replaces; testing first spares most texts a copy. */
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/u;
 
-function countOf(text: string, character: string): number {
-  return text.split(character).length - 1;
-}
+/** The text being built from pieces of the original and markers. */
+class TextBuilder {
+  private text = '';
+  private blankedUntil = -1;
 
-/**
- * A `)` only wraps the URL when it ends the span and nothing opened it; any
- * other character is part of the URL, so the reduction still sees its query,
- * fragment and credentials and drops them.
- */
-function isUnbalancedClose(url: string): boolean {
-  return url.endsWith(')') && countOf(url, ')') > countOf(url, '(');
-}
-
-/** The part of the span that belongs to the URL, and the wrapper after it. */
-function splitWrapper(span: string): readonly [url: string, wrapper: string] {
-  let url = span;
-  for (;;) {
-    const trimmed = url.replace(TRAILING_WRAPPER, '');
-    const next = isUnbalancedClose(trimmed) ? trimmed.slice(0, -1) : trimmed;
-    if (next === url) break;
-    url = next;
+  literal(piece: string): void {
+    if (piece === '') return;
+    const safe = CONTROL_CHARACTER.test(piece) ? sanitize(piece) : piece;
+    this.text += safe.replaceAll(MARK_CHARACTERS, REPLACEMENT_CHARACTER);
+    this.blankedUntil = -1;
   }
-  return [url, span.slice(url.length)];
+
+  /** Blanks `[start, end)` of the original; touching blanks are one marker. */
+  blank(start: number, end: number): void {
+    if (start !== this.blankedUntil) this.text += REDACTED_MARK;
+    this.blankedUntil = end;
+  }
+
+  urlMarker(): void {
+    this.text += URL_MARK;
+    this.blankedUntil = -1;
+  }
+
+  result(): string {
+    return this.text;
+  }
+}
+
+/** Walks the sorted secret ranges once, as the spans and gaps of a text go by. */
+class RangeCursor {
+  private next = 0;
+  private readonly ranges: readonly Range[];
+
+  constructor(ranges: readonly Range[]) {
+    this.ranges = ranges;
+  }
+
+  /** The ranges that overlap `[from, to)`, whole; `from` never decreases. */
+  overlapping(from: number, to: number): Range[] {
+    while (
+      this.next < this.ranges.length &&
+      (this.ranges[this.next]?.[1] ?? 0) <= from
+    ) {
+      this.next += 1;
+    }
+    const found: Range[] = [];
+    for (let index = this.next; index < this.ranges.length; index += 1) {
+      const range = this.ranges[index];
+      if (range === undefined || range[0] >= to) break;
+      found.push(range);
+    }
+    return found;
+  }
+}
+
+function copyGap(
+  text: string,
+  gap: Range,
+  cursor: { ranges: RangeCursor; builder: TextBuilder },
+): void {
+  if (gap[0] >= gap[1]) return;
+  let position = gap[0];
+  for (const [start, end] of cursor.ranges.overlapping(gap[0], gap[1])) {
+    const from = Math.max(start, gap[0]);
+    cursor.builder.literal(text.slice(position, from));
+    const until = Math.min(end, gap[1]);
+    cursor.builder.blank(from, until);
+    position = until;
+  }
+  cursor.builder.literal(text.slice(position, gap[1]));
+}
+
+function copySpan(
+  context: {
+    readonly text: string;
+    readonly redactor: ValueRedactor;
+    readonly ranges: RangeCursor;
+    readonly builder: TextBuilder;
+  },
+  span: UrlSpan,
+): void {
+  const { text, redactor, builder } = context;
+  const hits = context.ranges.overlapping(span.start, span.end);
+  const outcome = reduceSpan({ text, span, hits, redactor });
+  if (outcome.kind === 'blanked') builder.blank(span.start, span.end);
+  else if (outcome.kind === 'marker') builder.urlMarker();
+  else builder.literal(outcome.text);
 }
 
 /**
- * A URL nested in the path of a web URL keeps its own userinfo through the
- * outer reduction, so every later scheme in the path is reduced as well.
+ * The text rebuilt from the original: outside URLs the secret ranges are
+ * blanked, and a URL is reduced from its original characters.
  */
-function reduceNested(reduced: string): string {
-  const afterOuter = reduced.indexOf('://') + 3;
-  SCHEME_START.lastIndex = afterOuter;
-  const nested = SCHEME_START.exec(reduced);
-  if (nested === null) return reduced;
-  const head = reduced.slice(0, nested.index);
-  const inner = reduceUrl(reduced.slice(nested.index));
-  return head + (inner === '' ? UNREADABLE_URL : reduceNested(inner));
+function rebuild(
+  text: string,
+  spans: readonly UrlSpan[],
+  redactor: ValueRedactor,
+): string {
+  const ranges = new RangeCursor(redactor.find(text));
+  const builder = new TextBuilder();
+  let position = 0;
+  for (const span of spans) {
+    copyGap(text, [position, span.start], { ranges, builder });
+    copySpan({ text, redactor, ranges, builder }, span);
+    position = span.end;
+  }
+  copyGap(text, [position, text.length], { ranges, builder });
+  return builder.result();
 }
 
-/**
- * The span is reduced from its ORIGINAL text, so credentials, query and
- * fragment go whatever a typed value covers; typed values are blanked in what
- * is left, in any case. A scheme other than web shrinks to its protocol, so a
- * span a typed value touches is blanked whole.
- */
-function reduceSpan(span: string, redact: ValueRedactor): string {
-  const reduced = reduceUrl(span);
-  if (reduced === '') return UNREADABLE_URL;
-  if (WEB_SCHEME.test(reduced)) return redact(reduceNested(reduced));
-  return redact(span) === span ? reduced : REDACTED;
-}
-
-function reduceUrlsIn(text: string, redact: ValueRedactor): string {
-  return text.replaceAll(URL_IN_TEXT, (span) => {
-    const [url, wrapper] = splitWrapper(span);
-    return reduceSpan(url, redact) + wrapper;
-  });
+function decodeMarks(text: string): string {
+  return text
+    .replaceAll(REDACTED_MARK, REDACTED)
+    .replaceAll(URL_MARK, UNREADABLE_URL);
 }
 
 /**
  * Free text from a script or the engine can quote a URL with a token in it or
- * a value the recording typed: URLs are reduced and typed values blanked,
- * whichever overlaps the other, and control characters are replaced, before
- * the text reaches the log.
+ * a value the recording typed. Typed values are found in the ORIGINAL text and
+ * so are URLs; the result never holds a character a typed value covers, and a
+ * last scan blanks what normalizing a URL made of the rest.
  */
-export function cleanLogText(text: string, redact: ValueRedactor): string {
-  return sanitize(redact(reduceUrlsIn(text, redact)));
+export function cleanLogText(text: string, redactor: ValueRedactor): string {
+  const built = rebuild(text, findUrlSpans(text), redactor);
+  return decodeMarks(blankRanges(built, redactor.find(built)));
 }

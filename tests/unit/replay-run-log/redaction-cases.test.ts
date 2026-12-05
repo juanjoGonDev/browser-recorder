@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+
+import { cleanLogText } from '../../../src/replay-run-log/domain/clean-log-text.ts';
+import { fillEvent, logOf, typed } from '../../support/redaction-rig.ts';
+
+const HOOK = 'https://hooks.test/services/T000/B000/XXXXSECRETXXXX';
+
+describe('src/replay-run-log/domain/clean-log-text.ts typed values that look like URLs', () => {
+  it('blanks a value that ends in wrapper punctuation', () => {
+    expect(
+      cleanLogText('fill failed for MyPass://word!', typed('MyPass://word!')),
+    ).toBe('fill failed for [redacted]');
+    expect(
+      cleanLogText(
+        'fill failed for Hunter2://secret;',
+        typed('Hunter2://secret;'),
+      ),
+    ).toBe('fill failed for [redacted]');
+  });
+
+  it('blanks a value whose head is not a scheme character', () => {
+    expect(cleanLogText('error Pa$$w0rd://x end', typed('Pa$$w0rd://x'))).toBe(
+      'error [redacted] end',
+    );
+    expect(
+      cleanLogText('stderr: hunter2_secret://k', typed('hunter2_secret://k')),
+    ).toBe('stderr: [redacted]');
+    expect(cleanLogText('error P@ss://w0rd end', typed('P@ss://w0rd'))).toBe(
+      'error [redacted] end',
+    );
+  });
+
+  it.each(['?x=1', ':443', '#f', ''])(
+    'blanks a typed web URL whose reduction rewrites it (%j)',
+    (rewrite) => {
+      const value =
+        rewrite === ':443'
+          ? HOOK.replace('.test/', '.test:443/')
+          : HOOK + rewrite;
+      const cleaned = cleanLogText(`error ${value} end`, typed(value));
+      expect(cleaned).toBe('error [redacted] end');
+    },
+  );
+
+  it('blanks the reduced form of a typed URL in a logged navigation', () => {
+    const log = logOf([fillEvent(`${HOOK}?x=1`)], {
+      navigations: {
+        entries: [
+          { step: 0, tab: 0, status: 200, method: 'GET', url: HOOK, atMs: 0 },
+        ],
+        droppedCount: 0,
+      },
+      errorMessage: `fill failed for ${HOOK}?x=1`,
+    });
+    expect(JSON.stringify(log)).not.toContain('XXXXSECRETXXXX');
+  });
+
+  it('turns a URL a value overlaps in a part the reduction keeps into a marker', () => {
+    expect(
+      cleanLogText(
+        'at https://site.test/cb?code=SECRET#f',
+        typed('site.test/cb?code'),
+      ),
+    ).toBe('at [url]');
+  });
+
+  it('ignores a value inside the query, fragment or credentials a URL loses', () => {
+    const text = 'at https://us3r:pw@site.test/cb?code=SECRET#f';
+    expect(cleanLogText(text, typed('code=SECRET'))).toBe(
+      'at https://site.test/cb',
+    );
+    expect(cleanLogText(text, typed('us3r:pw'))).toBe(
+      'at https://site.test/cb',
+    );
+  });
+
+  it('keeps a plain URL that no value touches', () => {
+    expect(
+      cleanLogText('see http://shop.test/a?k=v#f', typed('unrelated')),
+    ).toBe('see http://shop.test/a');
+  });
+
+  it('never keeps the credentials of a URL nested in a path a value touches', () => {
+    const text = 'at https://a.test/r/https://user:pw@b.test/x?k=SECRET';
+    const cleaned = cleanLogText(text, typed('https://user'));
+    expect(cleaned).not.toMatch(/pw@|SECRET|user/u);
+  });
+
+  it('blanks a path segment and keeps the rest of the URL', () => {
+    expect(
+      cleanLogText(
+        'go https://shop.test/a/s3cret-Value/z?q=1',
+        typed('s3cret-Value'),
+      ),
+    ).toBe('go https://shop.test/a/[redacted]/z');
+  });
+
+  it('keeps the host label case', () => {
+    expect(cleanLogText('https://mail.example.test/inbox', typed('mail'))).toBe(
+      'https://[redacted].example.test/inbox',
+    );
+  });
+});
