@@ -68,4 +68,17 @@ describe('src/tui/render/fit-body.ts', () => {
     );
     expect(lines).toEqual(['a', 'b']);
   });
+
+  it('drops the later of two blocks with the same rank first', () => {
+    const lines = fitBody(
+      [
+        { lines: ['first'], rank: FIELD_RANK },
+        { lines: ['second'], rank: FIELD_RANK },
+        { lines: ['third'], rank: FIELD_RANK },
+        { lines: ['e1'], rank: REQUIRED },
+      ],
+      3,
+    );
+    expect(lines).toEqual(['first', 'second', 'e1']);
+  });
 });
