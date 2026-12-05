@@ -595,6 +595,7 @@ const BOX_TIMEOUT_MS = 1000;
 const TRIAL_TIMEOUT_MS = 250;
 const PROBE_TIMEOUT_MS = 500;
 const CARRY_END_MARGIN_MS = 50;
+const AFTER_ACTION_LOOKUP_MS = 50;
 
 // How much of a natural duration fits a window: all of it when there is no
 // window or it is long enough, otherwise the share that does.
@@ -1213,9 +1214,9 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   }
 
   // The box in main-frame coordinates, also for a target inside an iframe.
-  async function measure(locator, deadline) {
+  async function measure(locator, deadline, capMs = BOX_TIMEOUT_MS) {
     try {
-      return await guard(locator.boundingBox({ timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) }));
+      return await guard(locator.boundingBox({ timeout: boundedMs(capMs, deadline, now) }));
     } catch (error) {
       rethrowFailure(error);
       return null;
@@ -1321,9 +1322,11 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   }
 
   // Where the pointer is after a plain action ended on the centre of this box:
-  // the drag of the engine moves it there.
+  // the drag of the engine moves it there. This is bookkeeping after the
+  // action, so the lookup is short: a box that is not there any more was
+  // removed by the page in response, and waiting for it would hold the next step.
   async function rest(locator, deadline) {
-    const box = await measure(locator, deadline);
+    const box = await measure(locator, deadline, AFTER_ACTION_LOOKUP_MS);
     if (box === null) positions.delete(locator.page());
     else positions.set(locator.page(), centreOf(box));
   }
