@@ -44,6 +44,7 @@ function rig(options: RigOptions = {}) {
   const approachOptions: { deadline: number | null; canOvershoot: boolean }[] =
     [];
   const carryOptions: { deadline: number | null }[] = [];
+  const restDeadlines: (number | null)[] = [];
   const leadFlags: (boolean | undefined)[] = [];
   const calls: object[] = [];
   const failIf = (name: string): Promise<void> =>
@@ -107,8 +108,9 @@ function rig(options: RigOptions = {}) {
         position: options.position === undefined ? POSITION : options.position,
       }));
     },
-    rest: (_locator: unknown, _deadline: number | null) => {
+    rest: (_locator: unknown, deadline: number | null) => {
       log.push('rest');
+      restDeadlines.push(deadline);
       return Promise.resolve();
     },
     carry: (_locator: unknown, carryOption: { deadline: number | null }) => {
@@ -191,6 +193,7 @@ function rig(options: RigOptions = {}) {
     ordinals,
     approachOptions,
     carryOptions,
+    restDeadlines,
     leadFlags,
     calls,
     locator,
@@ -562,6 +565,28 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
         'rest',
       ]);
       expect(subject.calls.at(-1)).toMatchObject({ name: 'source.dragTo' });
+    });
+
+    it('bounds the bookkeeping after a plain drag by the next step, as the carry is, and not in human mode or for the last step', async () => {
+      const plainDrag = (
+        subject: Subject,
+        nextOffsetMs: number | null,
+      ): ReturnType<Subject['input']['drag']> =>
+        subject.input.drag(subject.locator('s'), subject.locator('d'), {
+          nextOffsetMs,
+        });
+      const recorded = rig({ position: null });
+      await run(plainDrag(recorded, 3000));
+      const last = rig({ position: null });
+      await run(plainDrag(last, null));
+      const human = rig({ position: null, isHuman: true });
+      await run(plainDrag(human, 3000), null);
+
+      expect(recorded.restDeadlines).toStrictEqual([
+        START_MS + 3000 - CARRY_END_MARGIN_MS,
+      ]);
+      expect(last.restDeadlines).toStrictEqual([null]);
+      expect(human.restDeadlines).toStrictEqual([null]);
     });
 
     it('hovers the drop plainly when the carry gave no position', async () => {

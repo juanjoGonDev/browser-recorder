@@ -1831,15 +1831,16 @@ function createInput(settings) {
         position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial })).position;
       },
       async perform(helpers) {
+        // The carry, or the bookkeeping after a plain drag, ends before the next
+        // step, which the offsets bound.
+        const isBounded = !timing.isHuman && nextOffsetMs !== null;
+        const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
         if (position === null) {
           helpers.armOnce();
           await guard(source.dragTo(target));
-          await pointing.rest(target, null);
+          await pointing.rest(target, deadline);
           return;
         }
-        // The carry ends before the next step, which the offsets bound.
-        const isBounded = !timing.isHuman && nextOffsetMs !== null;
-        const deadline = isBounded ? deadlineFor(nextOffsetMs) - CARRY_END_MARGIN_MS : null;
         await carryDrag(helpers, { source, target }, { position, deadline });
       },
     });
