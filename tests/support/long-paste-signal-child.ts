@@ -1,13 +1,19 @@
 /**
- * A child process that, on a real SIGTERM, saves the run log of a recording
- * with a long paste through the real exit-after-saving deadline. It prints
- * `ready` once its handler is installed, then how the process left and what
- * the run folder holds.
+ * A child process that runs the interactive app with the product's own
+ * signal wiring: the terminal adapter's SIGTERM guard and the app's
+ * exit-after-saving deadline. Saving the live work writes the run log of a
+ * recording with a long paste through the real run-log service, redaction
+ * and store, as cancelling a replay does. No browser starts: tests never open
+ * one, and the browser's own stop is outside what this measures. It prints
+ * `ready` once the guards are installed; the process exit code is the one the
+ * app leaves with.
  */
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { exitAfterSaving } from '../../src/composition/exit-after-saving.ts';
+import type { ComposedServices } from '../../src/composition/create-app-services.ts';
+import { runTuiApp } from '../../src/composition/run-tui-app.ts';
 import { createNodeRunLogStore } from '../../src/replay-run-log/adapters/node-run-log-store.ts';
 import { createRunLogService } from '../../src/replay-run-log/application/run-log-service.ts';
 import { atomicWriteFile } from '../../src/script-library/adapters/atomic-write-file.ts';
@@ -17,12 +23,29 @@ import { clickEvent, fillEvent } from './redaction-rig.ts';
 
 const runsRoot = process.argv[2] ?? '';
 const lines = Number(process.argv[3] ?? '0');
-const SAVE_DEADLINE_MS = 8_000;
-const SIGTERM_EXIT_CODE = 143;
 /** Keeps the process alive until the signal comes. */
 const IDLE_TICK_MS = 1000;
-mkdirSync(path.join(runsRoot, 'demo'), { recursive: true });
 
+/** A terminal that accepts everything and shows nothing. */
+class SilentTerminal extends EventEmitter {
+  readonly isTTY = true;
+  readonly columns = 80;
+  readonly rows = 24;
+  setRawMode(): void {
+    // Nothing to switch: no real terminal is attached.
+  }
+  resume(): void {
+    // Nothing to read.
+  }
+  pause(): void {
+    // Nothing to read.
+  }
+  write(): boolean {
+    return true;
+  }
+}
+
+mkdirSync(path.join(runsRoot, 'demo'), { recursive: true });
 const service = createRunLogService({
   store: createNodeRunLogStore({
     runsPathOf: (slug) => path.join(runsRoot, slug, 'runs'),
@@ -33,43 +56,45 @@ const service = createRunLogService({
 const folder = await service.reserveRun('demo');
 const paste = Array.from(
   { length: lines },
-  (_, index) => `2026-12-05,order-${index},EUR,${(index * 37) % 1000}`,
+  (_, index) =>
+    `2026-12-05,order-${String(index)},EUR,${String((index * 37) % 1000)}`,
 ).join('\n');
 
-const leave = exitAfterSaving({
-  persist: async () => {
-    if (folder === null) return;
-    await service.recordRun(folder, {
-      recording: recordingOf([fillEvent(paste), clickEvent()], {
-        slug: 'demo',
-        browser: BUNDLED_CHOICE,
-      }),
-      timing: 'recorded',
-      outcome: 'cancelled',
-      exitCode: null,
-      errorMessage: null,
-      errorStepIndex: null,
-      steps: [],
-      block: null,
-      navigations: { entries: [], droppedCount: 0 },
-      requests: { entries: [], droppedCount: 0 },
-      evidence: [],
-      warnings: [],
-      stderrTail: [],
-    });
+async function saveRunLog(): Promise<void> {
+  if (folder === null) return;
+  await service.recordRun(folder, {
+    recording: recordingOf([fillEvent(paste), clickEvent()], {
+      slug: 'demo',
+      browser: BUNDLED_CHOICE,
+    }),
+    timing: 'recorded',
+    outcome: 'cancelled',
+    exitCode: null,
+    errorMessage: null,
+    errorStepIndex: null,
+    steps: [],
+    block: null,
+    navigations: { entries: [], droppedCount: 0 },
+    requests: { entries: [], droppedCount: 0 },
+    evidence: [],
+    warnings: [],
+    stderrTail: [],
+  });
+}
+
+const terminal = new SilentTerminal();
+await runTuiApp({
+  nodeVersion: process.versions.node,
+  input: terminal,
+  output: terminal,
+  process,
+  env: {},
+  createServices: () =>
+    ({ persistActiveRecording: saveRunLog }) as unknown as ComposedServices,
+  runSession: (session) => {
+    session.terminal.enter();
+    setInterval(() => undefined, IDLE_TICK_MS);
+    process.stdout.write('ready\n');
+    return new Promise<void>(() => undefined);
   },
-  exit: (code) => {
-    const files = folder === null ? [] : readdirSync(folder.path);
-    const hasLog =
-      folder !== null && existsSync(path.join(folder.path, 'run.json'));
-    process.stdout.write(JSON.stringify({ code, files, hasLog }));
-    process.exit(0);
-  },
-  deadlineMs: SAVE_DEADLINE_MS,
 });
-const idle = setInterval(() => undefined, IDLE_TICK_MS);
-process.once('SIGTERM', () => {
-  clearInterval(idle);
-  leave(SIGTERM_EXIT_CODE);
-});
-process.stdout.write('ready\n');
