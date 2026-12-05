@@ -95,8 +95,15 @@ export interface CertificateRequestSignal {
   readonly origin: string;
 }
 
+/** A page of the recorded browser crashed; it never reaches the timeline. */
+export interface PageCrashSignal {
+  readonly kind: 'page-crashed';
+  readonly pageId: PageId;
+}
+
 /** What the browser adapter tells the session. */
-export type SessionSignal = PageSignal | CertificateRequestSignal;
+export type SessionSignal =
+  PageSignal | CertificateRequestSignal | PageCrashSignal;
 
 export interface BrowserSession {
   onSignal(listener: (signal: SessionSignal) => void): void;

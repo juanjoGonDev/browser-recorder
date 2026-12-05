@@ -10,6 +10,7 @@ import type {
   SessionSignal,
 } from './ports/browser-launcher.ts';
 import { addCertificateRequest } from '../domain/certificate-requests.ts';
+import type { LaunchTargetRenewer } from './ports/launch-target-renewer.ts';
 import type { MonotonicClock } from './ports/monotonic-clock.ts';
 import type { RecordingSink } from './ports/recording-sink.ts';
 import {
@@ -28,6 +29,8 @@ export interface RecordingUpdate {
   readonly events: readonly RecordingEvent[];
   readonly pendingDialog: PageSignal | null;
   readonly isClosed: boolean;
+  readonly isPaused: boolean;
+  readonly hasCrashedPage: boolean;
 }
 
 export interface LiveRecording {
@@ -35,12 +38,17 @@ export interface LiveRecording {
   respondToDialog: BrowserSession['respondToDialog'];
   stop(): Promise<Recording>;
   discard(): Promise<void>;
+  restart(): Promise<void>;
+  pause(): void;
+  resume(): void;
 }
 
 export interface StartRecordingDeps {
   readonly launcher: BrowserLauncher;
   readonly clock: MonotonicClock;
   readonly sink: RecordingSink;
+  /** Plans a fresh launch target for each restart. */
+  readonly renewer: LaunchTargetRenewer;
   readonly now: () => Date;
   /** Opens no window; the composition sets it for tests and automation. */
   readonly isHeadless?: boolean;
@@ -124,12 +132,27 @@ class RecordingRun implements LiveRecording {
     await this.outcome.catch(() => undefined);
   }
 
+  // Replaced by the real behavior in the pause and restart work packages.
+  restart(): Promise<void> {
+    return Promise.reject(new Error('not implemented'));
+  }
+
+  pause(): void {
+    throw new Error('not implemented');
+  }
+
+  resume(): void {
+    throw new Error('not implemented');
+  }
+
   private handle(signal: SessionSignal): void {
     if (this.outcome !== null) return;
     if (signal.kind === 'certificate-requested') {
       this.addCertificateRequest(signal.origin);
       return;
     }
+    // Passthrough until the crash notice is handled by the capture.
+    if (signal.kind === 'page-crashed') return;
     if (signal.kind === 'browser-closed') {
       this.end();
     } else if (signal.kind === 'dialog-opened') {
@@ -252,6 +275,8 @@ class RecordingRun implements LiveRecording {
       events: this.timeline.events,
       pendingDialog: this.pendingDialog,
       isClosed: this.isClosed,
+      isPaused: false,
+      hasCrashedPage: false,
     };
     for (const listener of this.listeners) listener(update);
   }

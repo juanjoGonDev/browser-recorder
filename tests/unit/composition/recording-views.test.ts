@@ -13,6 +13,8 @@ const open: RecordingUpdate = {
   events: [],
   pendingDialog: null,
   isClosed: false,
+  isPaused: false,
+  hasCrashedPage: false,
 };
 const closed: RecordingUpdate = { ...open, isClosed: true };
 
@@ -33,6 +35,9 @@ function fakeLive(): {
       respondToDialog: () => Promise.resolve(),
       stop: () => Promise.reject(new Error('not used')),
       discard: () => Promise.resolve(),
+      restart: () => Promise.resolve(),
+      pause: () => undefined,
+      resume: () => undefined,
     },
   };
 }
@@ -67,8 +72,18 @@ describe('src/composition/recording-views.ts', () => {
         events: [],
         pendingDialog: null,
         isClosed: false,
+        isPaused: false,
+        hasCrashedPage: false,
         certificateRequests: [],
       });
+    });
+
+    it('maps the pause and crash flags', () => {
+      const view = toRecordingUpdateView(
+        { ...open, isPaused: true, hasCrashedPage: true },
+        [],
+      );
+      expect([view.isPaused, view.hasCrashedPage]).toEqual([true, true]);
     });
   });
 

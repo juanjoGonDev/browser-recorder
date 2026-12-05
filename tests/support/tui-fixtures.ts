@@ -1,11 +1,15 @@
 import type { Recording } from '../../src/shared/domain/recording.ts';
 import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts';
-import type { NewRecordingScreen } from '../../src/tui/domain/app-state.ts';
+import type {
+  NewRecordingScreen,
+  RecordingScreen,
+} from '../../src/tui/domain/app-state.ts';
 import type {
   BrowserOptionView,
   CertificateView,
   LibraryEntryView,
   PendingImportView,
+  RecordingUpdateView,
 } from '../../src/tui/domain/app-views.ts';
 import { blankPicker } from '../../src/tui/domain/certificate-picker.ts';
 import { emptyField } from '../../src/tui/domain/text-input.ts';
@@ -202,3 +206,42 @@ export const PENDING_IMPORT: PendingImportView = {
     daysLeft: 300,
   },
 };
+
+/** A recording screen at rest; override only what a test cares about. */
+export function recordingScreen(
+  overrides: Partial<RecordingScreen> = {},
+): RecordingScreen {
+  return {
+    kind: 'recording',
+    name: 'Demo',
+    browser: BUNDLED_CHOICE,
+    warnings: [],
+    startedAtMs: 0,
+    events: [],
+    pendingDialog: null,
+    promptText: emptyField(),
+    isConfirmingDiscard: false,
+    isStopping: false,
+    pausedAtMs: null,
+    isConfirmingRestart: false,
+    isRestarting: false,
+    restartError: null,
+    hasCrashedPage: false,
+    ...overrides,
+  };
+}
+
+/** An open recording update with nothing new; override what a test sends. */
+export function recordingUpdateView(
+  overrides: Partial<RecordingUpdateView> = {},
+): RecordingUpdateView {
+  return {
+    events: [],
+    pendingDialog: null,
+    isClosed: false,
+    isPaused: false,
+    hasCrashedPage: false,
+    certificateRequests: [],
+    ...overrides,
+  };
+}

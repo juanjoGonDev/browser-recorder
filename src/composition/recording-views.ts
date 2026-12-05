@@ -26,6 +26,8 @@ export function toRecordingUpdateView(
     events: update.events,
     pendingDialog: toDialogView(update),
     isClosed: update.isClosed,
+    isPaused: update.isPaused,
+    hasCrashedPage: update.hasCrashedPage,
     certificateRequests,
   };
 }
@@ -62,5 +64,12 @@ export function toLiveRecordingView(
       return { certificateRequests: hooks.savedCertificateRequests() };
     },
     discard: hooks.discard,
+    restart: () => live.restart(),
+    pause: () => {
+      live.pause();
+    },
+    resume: () => {
+      live.resume();
+    },
   };
 }

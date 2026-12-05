@@ -1,5 +1,6 @@
 import { linuxDepsHint } from '../environment-setup/domain/linux-deps-hint.ts';
 import type { BrowserLauncher } from '../recording-capture/application/ports/browser-launcher.ts';
+import type { LaunchTargetRenewer } from '../recording-capture/application/ports/launch-target-renewer.ts';
 import type { MonotonicClock } from '../recording-capture/application/ports/monotonic-clock.ts';
 import {
   startRecording,
@@ -161,6 +162,11 @@ interface Start {
   readonly saved: SavedCertificateRequests;
 }
 
+/** Replaced by the plan holder in the composition work package. */
+const notYetRenewable: LaunchTargetRenewer = {
+  renew: () => Promise.reject(new Error('not implemented')),
+};
+
 function launch(start: Start): Promise<LiveRecording> {
   const { deps, draft, plan, certificate, saved } = start;
   const { launcher, clock, now, isHeadless } = deps;
@@ -170,6 +176,7 @@ function launch(start: Start): Promise<LiveRecording> {
       clock,
       now,
       isHeadless,
+      renewer: notYetRenewable,
       sink: withCertificateAssignment(saved.sink, certificate.choice),
     },
     sessionRequest(draft, plan, certificate),

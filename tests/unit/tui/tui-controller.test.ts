@@ -20,6 +20,7 @@ import {
   BROWSER_VIEWS,
   clickAt,
   validEntry,
+  recordingUpdateView,
 } from '../../support/tui-fixtures.ts';
 
 function setup() {
@@ -503,18 +504,16 @@ describe('src/tui/application/tui-controller.ts', () => {
     it('shows each captured event as it streams in', async () => {
       const harness = setup();
       await startRecording(harness);
-      harness.fake.live.emit({
-        events: [clickAt(10)],
-        pendingDialog: null,
-        isClosed: false,
-        certificateRequests: [],
-      });
-      harness.fake.live.emit({
-        events: [clickAt(10), clickAt(900)],
-        pendingDialog: null,
-        isClosed: false,
-        certificateRequests: [],
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(10)],
+        }),
+      );
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(10), clickAt(900)],
+        }),
+      );
       expect(
         (harness.store.getState().screen as RecordingScreen).events,
       ).toHaveLength(2);
@@ -528,19 +527,17 @@ describe('src/tui/application/tui-controller.ts', () => {
         message: 'Sure?',
         defaultValue: '',
       } as const;
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-        certificateRequests: [],
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.press(char('a'));
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-        certificateRequests: [],
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.press(char('d'));
       expect(harness.fake.live.responses).toEqual([
         { action: 'accept', promptText: null },
@@ -556,12 +553,11 @@ describe('src/tui/application/tui-controller.ts', () => {
         message: 'Name?',
         defaultValue: '',
       } as const;
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-        certificateRequests: [],
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.type('Bob');
       await harness.press(named('return'));
       expect(harness.fake.live.responses).toEqual([
@@ -590,12 +586,12 @@ describe('src/tui/application/tui-controller.ts', () => {
     it('returns to the library when the browser is closed, without stopping twice', async () => {
       const harness = setup();
       await startRecording(harness);
-      harness.fake.live.emit({
-        events: [clickAt(1)],
-        pendingDialog: null,
-        isClosed: true,
-        certificateRequests: [],
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(1)],
+          isClosed: true,
+        }),
+      );
       await Promise.resolve();
       await Promise.resolve();
       expect(harness.store.getState().screen.kind).toBe('library');

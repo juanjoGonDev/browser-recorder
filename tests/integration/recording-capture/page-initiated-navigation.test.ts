@@ -13,7 +13,7 @@ function eventsOf(rig: SessionRig) {
   const timeline = createTimeline(START_AT_MS);
   return rig.signals.reduce(
     (folded, signal) =>
-      signal.kind === 'certificate-requested'
+      signal.kind === 'certificate-requested' || signal.kind === 'page-crashed'
         ? folded
         : applySignal(folded, signal),
     timeline,

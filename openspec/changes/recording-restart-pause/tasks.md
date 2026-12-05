@@ -30,22 +30,22 @@ Pause/crash/keys-by-state otherwise agree.
 
 All type-only or test-support changes; they compile with no behavior. TDD note: types are exercised by the first RED test of each consuming package; this package adds only the rigs plus one smoke test per rig so the rigs themselves are proven.
 
-- [ ] **T1.1** Port `LaunchTargetRenewer`.
+- [x] **T1.1** Port `LaunchTargetRenewer`.
   Create `src/recording-capture/application/ports/launch-target-renewer.ts` (`interface LaunchTargetRenewer { renew(): Promise<LaunchTarget> }`, import `LaunchTarget` from the existing launcher port). Add `renewer: LaunchTargetRenewer` to `StartRecordingDeps` in `src/recording-capture/application/recording-session.ts` (type only, wire as required field; update the existing callers/tests via the rig, T1.4). Satisfies: restart requirement (D1).
-- [ ] **T1.2** `PageCrashSignal` in `SessionSignal`.
+- [x] **T1.2** `PageCrashSignal` in `SessionSignal`.
   Modify `src/recording-capture/application/ports/browser-launcher.ts`: `interface PageCrashSignal { kind: 'page-crashed'; pageId: PageId }`, `SessionSignal = PageSignal | CertificateRequestSignal | PageCrashSignal`. Fix exhaustive switches that now fail typecheck with a no-op passthrough (the real handling lands in A7). Satisfies: Page crash signal (D14).
-- [ ] **T1.3** View/state contract fields.
+- [x] **T1.3** View/state contract fields.
   - `RecordingUpdate += { isPaused: boolean; hasCrashedPage: boolean }`, `LiveRecording += { restart(): Promise<void>; pause(): void; resume(): void }` (in `recording-session.ts` type exports; implementations in `RecordingRun` are stubbed to throw `not implemented` ONLY until A5/A6 and must be replaced there).
   - `src/tui/domain/app-views.ts`: `LiveRecordingView += restart/pause/resume`, `RecordingUpdateView += isPaused, hasCrashedPage`.
   - `src/tui/domain/app-state.ts`: `RecordingScreen += pausedAtMs: number | null; isConfirmingRestart: boolean; isRestarting: boolean; restartError: string | null; hasCrashedPage: boolean`.
   - `src/composition/recording-views.ts`: map new fields and pass-throughs minimally (real mapping tested in B2).
   Satisfies: contract freeze so A, B, C, D have disjoint files.
-- [ ] **T1.4** Test rig and fixtures.
+- [x] **T1.4** Test rig and fixtures.
   - Create `tests/support/recording-run-rig.ts`: move the `begin()` harness out of `tests/recording-capture/application/recording-session.test.ts` (672 lines, cap 800) and add `createFakeLauncher` (records launches, scripted `failNextLaunch`, per-session fake `BrowserSession` with emit/close/dialog log), a fake `LaunchTargetRenewer` (counts renews, scripted failures) and a recording repository spy. RED: `tests/support/recording-run-rig.test.ts` is not allowed (support files are not tests); instead the existing `recording-session.test.ts` is rewritten to use the rig and must stay green (refactor-only, behavior unchanged).
   - `tests/support/tui-fixtures.ts`: add builders `recordingScreen(overrides)` and `recordingUpdateView(overrides)` with the new fields; migrate literal `RecordingScreen`/`RecordingUpdateView` objects in existing TUI tests to the builders (needed to keep typecheck green).
   - `tests/support/fake-app-services.ts` (or the TUI fake live recording): `FakeLiveRecording += restart/pause/resume` call counters and `restartError`.
   Run: `pnpm vitest run tests/recording-capture/application/recording-session.test.ts tests/tui` then `pnpm typecheck`, `pnpm lint:strict`, `pnpm deps:check`.
-- [ ] **T1.5** Commit group "contracts and rigs". Merge to main worktree before spawning parallel worktrees (AGENTS.md: contract changes only on the main worktree, own commit).
+- [x] **T1.5** Commit group "contracts and rigs". Merge to main worktree before spawning parallel worktrees (AGENTS.md: contract changes only on the main worktree, own commit).
 
 ## Parallel packages (each in its own worktree `../browser-recorder-worktrees/<name>`, branch `feat/<name>-<slug>`, after WP1 is merged; merge back with `git merge`)
 

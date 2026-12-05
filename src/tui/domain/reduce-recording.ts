@@ -30,6 +30,11 @@ export function recordingStarted(
       promptText: emptyField(),
       isConfirmingDiscard: false,
       isStopping: false,
+      pausedAtMs: null,
+      isConfirmingRestart: false,
+      isRestarting: false,
+      restartError: null,
+      hasCrashedPage: false,
     },
   };
 }
