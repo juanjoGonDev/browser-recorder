@@ -240,6 +240,26 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
       }
     });
 
+    it('cuts the label before it cuts the error when both do not fit', () => {
+      const text = linesAt({
+        entries: ENTRIES,
+        mode: {
+          kind: 'confirm-delete',
+          id: 'b',
+          label: DOUBLE_WIDTH_LABEL,
+          assignedCount: 1,
+        },
+        error: KEY_MISSING,
+        size: { columns: 60, rows: 11 },
+      })
+        .join(' ')
+        .replace(/[│╭╮╰╯─]/gu, ' ')
+        .replace(/\s+/gu, ' ');
+      expect(text).toContain(RECOVERY);
+      expect(text).toContain('[y/N]');
+      expect(text).toMatch(/Delete "請[^"]*…"\?/u);
+    });
+
     it('cuts the label only when the rows run out, and never before the ellipsis space', () => {
       const label = `${'請'.repeat(11)} ${'求'.repeat(47)}`;
       const shown = linesAt({

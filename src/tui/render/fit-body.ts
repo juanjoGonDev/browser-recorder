@@ -7,8 +7,8 @@ export const SPACER = 0;
 /** A required field loses its label before any required text is cut. */
 const LABEL_FORM_RANK = 1;
 const CUT_FORM_RANK = 2;
-/** A cut of what a key acts on gives way after every cut of an error. */
-export const TARGET_CUT_RANK = 3;
+/** A target's one-row form is taken before any error is cut. */
+export const TARGET_CUT_RANK = LABEL_FORM_RANK;
 const CUT_MARKER = '…';
 
 /** A smaller rendering of a block, taken when its rank gives way. */
