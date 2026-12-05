@@ -26,6 +26,9 @@ const EPERM =
 const isCut = (shown: readonly string[]): boolean =>
   shown.some((line) => line.slice(0, -1).trimEnd().endsWith('…'));
 const MINIMUM = { columns: 40, rows: 10 };
+/** 59 double-width characters: valid (at most 60) and 118 cells wide. */
+const DOUBLE_WIDTH_LABEL =
+  '請求書の自動化テスト・月次締め処理の確認用の証明書です。法人代表者用の電子証明書、二〇二六年度版、更新済みです。追加分';
 const ENTRIES = [
   certificateView('a', 'FNMT personal'),
   certificateView('b', 'Representante legal Ejemplo SL'),
@@ -47,6 +50,16 @@ function lines(
   mode: CertificatesMode,
   error: string | null,
 ): string[] {
+  return linesAt({ entries, mode, error, size: MINIMUM });
+}
+
+function linesAt(scene: {
+  readonly entries: typeof ENTRIES;
+  readonly mode: CertificatesMode;
+  readonly error: string | null;
+  readonly size: { readonly columns: number; readonly rows: number };
+}): string[] {
+  const { entries, mode, error, size } = scene;
   const state: AppState = {
     ...initialState(),
     screen: {
@@ -57,7 +70,7 @@ function lines(
       error,
     },
   };
-  return renderApp(state, MINIMUM, false);
+  return renderApp(state, size, false);
 }
 
 describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
@@ -128,5 +141,45 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
       '✖ EPERM: operation not',
     );
     expect(isCut(lines([], { kind: 'browse' }, error))).toBe(true);
+  });
+
+  describe('with a double-width label in the delete question', () => {
+    const label = DOUBLE_WIDTH_LABEL;
+    const mode: CertificatesMode = {
+      kind: 'confirm-delete',
+      id: 'b',
+      label,
+      assignedCount: 3,
+    };
+    const cases = [
+      { columns: 40, error: null },
+      { columns: 41, error: null },
+      { columns: 40, error: EPERM },
+      { columns: 41, error: EPERM },
+      { columns: 40, error: KEY_MISSING },
+    ];
+
+    for (const { columns, error } of cases) {
+      const name = `${String(columns)}x10 ${error === null ? 'without' : 'with'} an error`;
+      it(`cuts the label with a marker and keeps [y/N] at ${name}`, () => {
+        const shown = linesAt({
+          entries: ENTRIES,
+          mode,
+          error,
+          size: { columns, rows: 10 },
+        });
+        const text = shown.join(' ').replace(/[│╭╮╰╯─]/gu, ' ');
+        expect(shown).toHaveLength(10);
+        expect(text.replace(/\s+/gu, ' ')).toContain('[y/N]');
+        expect(text).toMatch(/Delete "請[^"]*…"\?/u);
+        expect(text).not.toContain('追加分');
+      });
+    }
+
+    it('keeps a double-width label whole when it fits', () => {
+      const short: CertificatesMode = { ...mode, label: '請求書の証明書' };
+      const text = frame(ENTRIES, short, null);
+      expect(text).toContain('Delete "請求書の証明書"?');
+    });
   });
 });
