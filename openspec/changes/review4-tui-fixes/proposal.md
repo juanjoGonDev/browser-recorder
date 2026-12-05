@@ -24,9 +24,11 @@ about content that is cut or hidden at small terminal sizes.
 
 - Every fix is driven by a failing full-frame test that uses the production
   message functions and realistic data.
-- No new interaction: nothing scrolls and no key is added. The notice keeps its
-  "any key dismisses it and acts" behaviour because the selected row, which
-  Enter acts on, is always visible in browse mode.
+- No new interaction: nothing scrolls and no key is added. A key that follows a
+  drawn notice closes it and acts, because the selected row, which Enter acts
+  on, is always visible in browse mode. A notice that no frame has drawn is
+  kept, even across a key that leaves the Library, until a frame draws it; a
+  failed listing shows its error instead of "No recordings yet.".
 - Round 3 replaces the case-by-case fixes with layout invariants that hold for
   every fitted body at every size from 40x10 up: the target of the next key is
   visible, the required blocks never overflow (an error is cut after its first

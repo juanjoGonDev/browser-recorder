@@ -301,7 +301,10 @@ for example:
 > https://secure.example.test asked for a client certificate. Import one under
 > Certificates, then assign it with c in the Library.
 
-Press any key to close it; the key still does its normal job. On a small
+Once a frame has drawn the notice, the next key closes it and still does its
+normal job. A notice that no frame has drawn yet (the terminal was too small)
+is kept: any key leaves it in place, even a key that leaves the Library such
+as Esc, and the next time the Library is drawn it shows the notice. On a small
 terminal the notice takes the fullest of these forms that fits: the whole
 notice; the origins cut with `…` and the whole advice; the advice alone; one
 line that points to Certificates, such as
@@ -309,11 +312,14 @@ line that points to Certificates, such as
 first, then the origins, then the column header and the position, and only then
 does the advice shrink to one line. The selected recording always stays
 visible, and so do "No recordings yet." and its hint in an empty Library
-whenever they fit. An error stays whole unless the frame cannot hold it beside
+whenever they fit. When listing the recordings failed, the empty Library shows
+the error instead of "No recordings yet." and its hint, and the entries already
+shown are kept. An error stays whole unless the frame cannot hold it beside
 the selected recording; then its first rows stay and the last one ends with
 `…`. When the error and what must stay (the selected recording, or the empty
 Library's message and hint) fill the frame, such as the vault error at 40x10,
-the notice is not drawn, and the next key still closes it. Nothing is shown
+the notice is not drawn yet; it waits until a frame can draw it, and only a
+key pressed after that closes it. Nothing is shown
 after a failed save or a discard.
 
 - **Saved field**: `recording.json` gets an optional `certificateRequests` list
