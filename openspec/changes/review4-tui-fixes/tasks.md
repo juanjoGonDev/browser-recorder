@@ -40,3 +40,42 @@
       frames than before.
 - [x] 16. S8: TDD evidence table in apply-progress.md.
 
+
+## Round 3: layout invariants (verify round 2 findings N1 to N7, S-a to S-d)
+
+- [x] 17. `fitBody` ranked forms: a block offers smaller forms, fullest first,
+      each given up at its own rank; anything given up that fits again is put
+      back, fuller forms included. `cuttableBlock` lets required text keep its
+      first rows with a visible `…`. RED: `fit-body.test.ts` form, cut and
+      seeded no-overflow and no-waste cases.
+- [x] 18. Wrapping in one pass and a word-by-word row count, so the notice
+      search and the property test stay fast. RED: `wrap-text.test.ts`
+      seeded equivalence of `wrapWord`/`rowsAt` with `wrapText`.
+- [x] 19. N1, N7: the notice is one block with ranked forms (whole, origins
+      cut, advice alone, one line); the precomputed budget is gone. RED:
+      `notice-fit.test.ts` (forms, exact cut against a real-wrap oracle),
+      Library frames that keep an origin beside a two-row error and the
+      empty-state hint beside a long notice.
+- [x] 20. N2, N3, N6, S-c, S-d: the Library requires the target of the next
+      key (selected row in browse, rename field, delete question, every picker
+      field Enter saves); a long error is cut with `…` and a target never is;
+      the delete question keeps `[y/N]` and cuts the name. RED: `library-targets-frame.test.ts`,
+      updated `library-notice-error-frame.test.ts`.
+- [x] 21. N3 and N2 on Certificates: the selected row is required in browse,
+      the delete question in delete mode, and the error is cut with `…`. RED:
+      three `certificates-frame.test.ts` cases.
+- [x] 22. Invariant 2 on the forms: the import and new recording forms cut an
+      error taller than the body with `…`. RED: two
+      `minimum-size-forms.test.ts` cases.
+- [x] 23. Property test `layout-invariants.test.ts`: fixed seed, 40 to 200
+      columns by 10 to 40 rows, Library, Certificates and picker states;
+      asserts invariants 1, 2, 4 and 5. RED on 194aa6c for N2, N3, N6 and N7.
+- [x] 24. N5: mutants adjusted to the new design each fail a test; frames
+      keep the row that rename and delete act on ahead of the column header.
+- [x] 25. S-a: exact W1 wording with a seeded test of the cut rule.
+- [x] 26. Spec consistency: the delta agrees with the main "selection
+      visible" scenario, MODIFIED headers match the main spec with every
+      scenario, the invariants are an ADDED requirement.
+- [x] 27. N4: README notice paragraph states the forms, the order and the
+      hidden-notice case exactly.
+- [x] 28. S-b: TDD evidence rows for 0f3a8c8 and every round-3 commit.

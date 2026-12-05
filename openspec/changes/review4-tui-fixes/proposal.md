@@ -25,5 +25,11 @@ about content that is cut or hidden at small terminal sizes.
 - Every fix is driven by a failing full-frame test that uses the production
   message functions and realistic data.
 - No new interaction: nothing scrolls and no key is added. The notice keeps its
-  "any key dismisses it and acts" behaviour because the list is always visible
-  while it shows.
+  "any key dismisses it and acts" behaviour because the selected row, which
+  Enter acts on, is always visible in browse mode.
+- Round 3 replaces the case-by-case fixes with layout invariants that hold for
+  every fitted body at every size from 40x10 up: the target of the next key is
+  visible, the required blocks never overflow (an error is cut after its first
+  rows with a visible `…`), the notice shrinks through ranked forms that
+  `fitBody` chooses, and no content is dropped that the frame could show. A
+  seeded property test checks them on real Library and Certificates frames.

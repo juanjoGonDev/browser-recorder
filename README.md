@@ -302,10 +302,18 @@ for example:
 > Certificates, then assign it with c in the Library.
 
 Press any key to close it; the key still does its normal job. On a small
-terminal a long list of origins is cut with `…` so the Library list stays
-visible; the advice is kept whole, even beside an error. (Only when an error
-alone fills the frame, such as the vault error at 40x10, does the error win and
-the notice wait.) Nothing is shown after a failed save or a discard.
+terminal the notice takes the fullest of these forms that fits: the whole
+notice; the origins cut with `…` and the whole advice; the advice alone; one
+line that points to Certificates, such as
+`Certificate requested: see Certificates.` The other recording rows give way
+first, then the origins, then the column header and the position, and only then
+does the advice shrink to one line. The selected recording always stays
+visible, and so do "No recordings yet." and its hint in an empty Library
+whenever they fit. An error stays whole unless it alone is taller than the
+frame; then its first rows stay and the last one ends with `…`. When an error
+and the selected recording fill the frame, such as the vault error at 40x10,
+the notice is not drawn, and the next key still closes it. Nothing is shown
+after a failed save or a discard.
 
 - **Saved field**: `recording.json` gets an optional `certificateRequests` list
   of origins only (no labels, credentials or keys). It is left out when empty,
