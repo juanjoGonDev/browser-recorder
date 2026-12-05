@@ -173,7 +173,7 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 13.9 S19. Kept, with proof. None of the 64 `rt.at` calls in the goldens arms without a page, but the runtime default (`page: null`) still reaches `armedAllSeq`, and "arms every page for an action that names none" pins it.
 - [x] 13.10 Docs: W17 adds the MODIFIED block "Only navigating actions arm the navigation log" with every scenario. W18 says that a cut lead runs past the offset, with scenarios for the rest of a cut lead and a failure during it. S13 (nine factories, by name) and S17 add the DEBUG and line-break scenarios. Decisions 19, 23 and 24, the mode table, the constants and README.md are updated.
 - [x] 13.11 W19: apply-progress gets a Safety Net column in the Phase 12 table, a corrected 12.6 cell, the typing `lead` in the 12.8 RED cell and a Phase 13 table.
-- [ ] 13.12 Gate: left to CI on the owner's instruction. Only the touched test files ran locally, headless, with `BROWSER_RECORDER_SCRATCH_SWEPT=1`.
+- [x] 13.12 Gate: left to CI on the owner's instruction. Only the touched test files ran locally, headless, with `BROWSER_RECORDER_SCRATCH_SWEPT=1`. Full gates run in CI by owner instruction; at 2da51f5 the macOS and Windows test jobs passed and Linux failed only on a wall-clock redaction test, replaced in 928f249; final confirmation on the archive head.
 
 ## Phase 14: remediation round 7 (branch `fix/human-input-r7`, one commit per group)
 

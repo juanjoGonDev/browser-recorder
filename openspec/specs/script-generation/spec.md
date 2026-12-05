@@ -19,8 +19,8 @@ The system MUST generate `recordings/<slug>/script.mjs` from `recording.json`, r
 
 ### Requirement: Absolute-offset scheduling
 
-In `recorded` mode each step MUST wait until its recorded `offsetMs` from script start before executing, so step duration is absorbed rather than accumulated. A step already late MUST run immediately.
-(Previously: the only scheduling behavior, with no mode)
+In `recorded` mode each step MUST wait until its recorded `offsetMs` from script start before executing, so step duration is absorbed rather than accumulated. A step already late MUST run immediately. Human-input simulation MUST NOT delay any step past its offset: its motion runs inside the available time, compressed or replaced by the instant action as the `human-input-simulation` capability defines.
+(Previously: the only scheduling behavior, with no mode and no simulation)
 
 #### Scenario: Offset wait
 - GIVEN steps at 0, 1000 and 1500 ms
@@ -31,6 +31,12 @@ In `recorded` mode each step MUST wait until its recorded `offsetMs` from script
 - GIVEN a step takes longer than the next offset
 - WHEN it completes
 - THEN the next step runs without extra delay
+
+#### Scenario: Pointer motion does not delay the step
+- GIVEN a click step at 1000 ms after a step that ended at 200 ms
+- WHEN replayed in recorded mode
+- THEN the pointer path finishes before 1000 ms and the click starts within ±100 ms of 1000 ms
+
 ### Requirement: Progress markers
 
 The script MUST print `::step <index> <elapsedMs>` before each step, 0-based, to stdout, `::done <elapsedMs>` at the end, and `::error <index or -> <JSON string message>` on failure. It MUST also print the run-log markers: one for each main-frame navigation (sanitized URL, HTTP status), one for each failed or HTTP >= 400 request, one on a detected block (vendor, status, sanitized URL, support ID when known) and one per evidence file written. Marker names and wire format are owned by the design. Every marker payload MUST be a JSON value, MUST carry no query, fragment, credentials or typed value, and unknown markers MUST be harmless to older parsers.
@@ -58,8 +64,8 @@ The script MUST print `::step <index> <elapsedMs>` before each step, 0-based, to
 
 ### Requirement: Event-to-code mapping
 
-Every event type MUST map to a Patchright call: reload to `page.reload`, back/forward to `goBack`/`goForward`, new tab to a new page variable, dialog to a registered handler, file input to `setInputFiles`, drag to `dragTo`. A `wait-for-url` follow-up MUST await a NEW main-frame navigation armed before the triggering action, matched on origin and pathname, not the current URL.
-(Previously: `wait-for-url` could resolve against the already-current URL)
+Every event type MUST map to a Patchright call: reload to `page.reload`, back/forward to `goBack`/`goForward`, new tab to a new page variable, dialog to a registered handler, file input to `setInputFiles`, drag to `dragTo`. A `wait-for-url` follow-up MUST await a NEW main-frame navigation armed before the triggering action, matched on origin and pathname, not the current URL. Click, dblclick, hover, check, drag and select-option MUST first approach their target with simulated pointer motion; scroll MUST use wheel bursts finished by an isolated-world `scrollTo` that is read back and applied again when a late tick moved the element; fill MUST be typed key by key with the `fill` fallback, all as the `human-input-simulation` capability defines. The final action for each of these events MUST still be the same Patchright call as before, except a drag that approached with a position, which hovers the source at that position, holds the button through the carry and releases it in a `finally` (without a position it is the same `dragTo`).
+(Previously: click, dblclick, hover, check, drag, select, scroll and fill mapped straight to their action with no approach, wheel or typing; `wait-for-url` could resolve against the already-current URL)
 
 #### Scenario: Multi-tab
 - GIVEN events on `page` and `page2`
@@ -100,6 +106,21 @@ Every event type MUST map to a Patchright call: reload to `page.reload`, back/fo
 - GIVEN the expected action navigation never arrives within the default wait
 - WHEN replayed
 - THEN the replay fails with an error naming the step
+
+#### Scenario: Click navigation still armed with motion
+- GIVEN a click with a pointer approach followed by `wait-for-url`
+- WHEN replayed
+- THEN the navigation is armed after the approach and before the first press, and is not missed
+
+#### Scenario: Passive plans never arm
+- GIVEN a scroll or hover step with simulated motion
+- WHEN replayed
+- THEN no navigation wait is armed for it
+
+#### Scenario: Click-into-field decided at generation
+- GIVEN a click on field F followed by a fill on F, and a Tab press followed by a fill
+- WHEN generated
+- THEN the output marks the fills as already focused, and generating twice is byte-identical
 
 ### Requirement: Safe literals
 
@@ -148,16 +169,23 @@ A recording without browser fields MUST generate a script using the bundled Chro
 - THEN the script launches bundled Chromium with an ephemeral profile
 ### Requirement: Timing environment contract
 
-The generated script MUST read `BROWSER_RECORDER_TIMING` (`recorded` default; any other value MUST be treated as `recorded`), `BROWSER_RECORDER_HUMAN_DELAY` (`<min>-<max>`, default `250-900`) and optional `BROWSER_RECORDER_SEED`. Output MUST stay byte-identical for the same `recording.json` regardless of these variables.
+The generated script MUST read `BROWSER_RECORDER_TIMING` (`recorded` default; any other value MUST be treated as `recorded`), `BROWSER_RECORDER_HUMAN_DELAY` (`<min>-<max>`, default `250-900`) and optional `BROWSER_RECORDER_SEED`. The seed MUST also feed the separate simulation stream of the `human-input-simulation` capability. Output MUST stay byte-identical for the same `recording.json` regardless of these variables.
+(Previously: the seed only fed the inter-step delay sequence)
 
 #### Scenario: Unknown mode
 - GIVEN `BROWSER_RECORDER_TIMING=banana`
 - WHEN the script runs
 - THEN it behaves as recorded mode
 
+#### Scenario: Seed feeds both streams
+- GIVEN `BROWSER_RECORDER_SEED=7`
+- WHEN the script runs twice
+- THEN the inter-step delays and the simulated input are each identical across the runs
+
 ### Requirement: Human timing mode
 
-In `human` mode the script MUST wait a uniform random delay within the range after the previous step finishes, MUST NOT wait before the first step, and MUST NOT use absolute offsets. A recorded fill MUST be typed key by key with a per-key random delay scaled from the range, and the field MUST end with the exact recorded value. Sensitive values MUST NOT appear in any marker or output. With a seed, the delay sequence MUST be deterministic; without one it MAY vary.
+In `human` mode the script MUST wait a uniform random delay within the range after the previous step finishes, MUST NOT wait before the first step, and MUST NOT use absolute offsets. A recorded fill MUST be typed key by key with the skewed rhythm, bursts and pauses of the `human-input-simulation` capability (the range-scaled uniform per-key delay is replaced), and the field MUST end with the exact recorded value. Motion runs at natural duration and is part of the step, not of the inter-step delay. Sensitive values MUST NOT appear in any marker or output. With a seed, the delay sequence MUST be deterministic and equal to the one before this feature; without one it MAY vary.
+(Previously: per-key random delay scaled from the range)
 
 #### Scenario: Range respected
 - GIVEN range `250-900` and a 4-step recording
@@ -183,6 +211,11 @@ In `human` mode the script MUST wait a uniform random delay within the range aft
 - GIVEN `BROWSER_RECORDER_SEED=7`
 - WHEN the script runs twice
 - THEN both runs compute the same delay sequence
+
+#### Scenario: Rhythm replaces the uniform delay
+- GIVEN human mode, a fixed seed and a fill with a space in the middle
+- WHEN replayed
+- THEN key gaps are not uniform in the range-scaled interval and the gap after the space is longer than the median letter gap
 
 ### Requirement: Settle before close
 
@@ -225,7 +258,8 @@ On success the script MUST wait for network quiet (no in-flight requests for 500
 
 ### Requirement: Best-effort hover
 
-A `hover` event MUST render as a call to a runtime helper that tries the hover with a timeout of 2 s (named constant). If the hover cannot be performed (target missing, not visible, obscured, detached, timeout) the helper MUST print `::warn <JSON string>` on stdout naming the step index and the reason, and MUST continue. A skipped hover MUST NOT fail the script, including when it is the last step. Click, dblclick, check, fill, select and drag MUST keep strict behavior (default Patchright timeout, failure stops the script). Output stays deterministic and no code runs in the page.
+A `hover` event MUST render as a call to a runtime helper that first approaches the target with simulated pointer motion, then tries the hover with a timeout of 2 s (named constant). If the hover cannot be performed (target missing, not visible, obscured, detached, timeout) the helper MUST print `::warn <JSON string>` on stdout naming the step index and the reason, and MUST continue. Motion MUST NOT itself cause a warning or a failure. A skipped hover MUST NOT fail the script, including when it is the last step. Click, dblclick, check, fill, select and drag MUST keep strict behavior (default Patchright timeout, failure stops the script). Output stays deterministic and no code runs in the page.
+(Previously: the helper tried the hover directly, with no pointer approach)
 
 #### Scenario: Hover obscured by a modal
 - GIVEN a hover step on an element covered by an open modal
@@ -240,7 +274,7 @@ A `hover` event MUST render as a call to a runtime helper that tries the hover w
 #### Scenario: Hover that works
 - GIVEN a hover step on a visible, unobstructed element
 - WHEN replayed
-- THEN the hover is performed and no `::warn` is printed
+- THEN the pointer moves along a path into the element, the hover is performed and no `::warn` is printed
 
 #### Scenario: CSS menu hover still performed
 - GIVEN a hover on a `:hover` menu followed by a click on a revealed item
@@ -256,6 +290,11 @@ A `hover` event MUST render as a call to a runtime helper that tries the hover w
 - GIVEN a click on an obscured or missing element
 - WHEN replayed
 - THEN the script fails with `::error` naming the step, as before
+
+#### Scenario: Hover moves first
+- GIVEN a hover on a visible element
+- WHEN replayed
+- THEN a multi-point `mousemove` path ends inside the element before the hover is reported done
 
 ### Requirement: Script uses the handed-over certificate
 
@@ -369,7 +408,8 @@ The assigned script MUST treat a hand-off whose `extraCaCertificates` is missing
 
 ### Requirement: Only navigating actions arm the navigation log
 
-A replayed step MUST re-arm the navigation log only when it can start a main-frame navigation. A step that cannot (`scroll` and `hover`) MUST NOT re-arm it, so a `wait-for-url` that follows still sees a navigation committed since the last navigating step. Follow-up steps (`wait-for-url`, `dialog`, `set-input-files`) keep not arming. Every other step kind keeps arming, because it may submit, click through or otherwise navigate.
+A replayed step MUST re-arm the navigation log only when it can start a main-frame navigation, and only the log of the page it acts on, so a step on one tab never hides a navigation that another tab made. A step that cannot (`scroll` and `hover`) MUST NOT re-arm it, so a `wait-for-url` that follows still sees a navigation committed since the last navigating step. Follow-up steps (`wait-for-url`, `dialog`, `set-input-files`) keep not arming. A tab the person opens acts on no page that exists yet, so its step MUST NOT re-arm any log either; it keeps its pause. Every other step kind keeps arming the log of its own page, because it may submit, click through or otherwise navigate; an input step arms it right before its first acting event, as the `human-input-simulation` capability defines.
+(Previously: every other step kind re-armed the log of every page at once, a tab the person opened included)
 
 #### Scenario: Scroll between a click and a late wait-for-url
 - GIVEN a click that triggers a page-initiated navigation, a scroll recorded after it, and a `wait-for-url` for that navigation
@@ -385,6 +425,16 @@ A replayed step MUST re-arm the navigation log only when it can start a main-fra
 - GIVEN a navigation committed before a click, followed by a `wait-for-url`
 - WHEN the script is replayed
 - THEN the click re-arms the log, the earlier navigation does not satisfy the wait, and the step fails naming the step after its timeout
+
+#### Scenario: A tab the person opens between a navigation and its wait
+- GIVEN a page that has navigated on its own, then a tab the person opens, then a `wait-for-url` on the first page for that navigation
+- WHEN the script is replayed
+- THEN the step of the new tab is rendered passive, re-arms no log, and the wait resolves
+
+#### Scenario: An action on another tab
+- GIVEN a navigation committed on one page, then a click on a second page, then a `wait-for-url` on the first page for that navigation
+- WHEN the script is replayed
+- THEN the click re-arms only the log of the second page and the wait on the first page resolves
 
 ### Requirement: Script detects blocks on main-frame documents
 
