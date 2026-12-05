@@ -5,7 +5,12 @@ import type { ScreenRouter } from './screen-router.ts';
 
 export type RecordingHandlers = Pick<
   Handlers,
-  'stop-recording' | 'request-discard' | 'answer-confirm' | 'respond-dialog'
+  | 'stop-recording'
+  | 'request-discard'
+  | 'toggle-pause'
+  | 'request-restart'
+  | 'answer-confirm'
+  | 'respond-dialog'
 >;
 
 /** The intents that mean something on the recording screen. */
@@ -21,6 +26,9 @@ export function recordingHandlers(
     'request-discard': () => {
       store.dispatch({ type: 'request-discard' });
     },
+    // Wired to the flow in C5.
+    'toggle-pause': () => undefined,
+    'request-restart': () => undefined,
     'answer-confirm': (intent) => flows.router.answerConfirm(intent.isYes),
     'respond-dialog': (intent) =>
       flows.recording.respondToDialog(intent.action),

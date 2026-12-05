@@ -27,6 +27,8 @@ export type Intent =
   | { readonly kind: 'cancel' }
   | { readonly kind: 'stop-recording' }
   | { readonly kind: 'request-discard' }
+  | { readonly kind: 'toggle-pause' }
+  | { readonly kind: 'request-restart' }
   | { readonly kind: 'answer-confirm'; readonly isYes: boolean }
   | {
       readonly kind: 'respond-dialog';
