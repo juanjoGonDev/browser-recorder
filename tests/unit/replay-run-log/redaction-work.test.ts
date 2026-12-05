@@ -85,17 +85,20 @@ describe('src/replay-run-log/domain/redaction-work.ts', () => {
     expect(under.slice(0, 3)).toStrictEqual([]);
   });
 
-  it('is the length of the variants plus a fixed work for each text', () => {
-    expect(variantWorkBound(['hunter2-Secret'], NO_LIMIT)).toBe(14 + TEXT_WORK);
+  it('is the length of the variants and the indexed runs plus a fixed work for each text', () => {
+    // 14 for the value, 14 for its runs, 48 for the text.
+    expect(variantWorkBound(['hunter2-Secret'], NO_LIMIT)).toBe(76);
+    expect(TEXT_WORK).toBe(48);
     expect(variantWorkBound(['C++ tutorial'], NO_LIMIT)).toBe(
       prepareValues(['C++ tutorial']).length + TEXT_WORK,
     );
   });
 
   it('counts each line of a multi-line value as a text of its own', () => {
-    expect(variantWorkBound(['abcd\nefgh'], NO_LIMIT)).toBe(8 + 2 * TEXT_WORK);
+    // The lines, the whole value with its breaks indexed, a fixed work per line.
+    expect(variantWorkBound(['abcd\nefgh'], NO_LIMIT)).toBe(8 + 9 + 96);
     expect(variantWorkBound(['abcd\r\nefgh\nijkl'], NO_LIMIT)).toBe(
-      12 + 3 * TEXT_WORK,
+      12 + 15 + 144,
     );
   });
 
@@ -116,7 +119,7 @@ describe('src/replay-run-log/domain/redaction-work.ts', () => {
   it('counts a value filled many times once', () => {
     const value = 'x'.repeat(1000);
     expect(variantWorkBound([value, value, value], NO_LIMIT)).toBe(
-      1000 + TEXT_WORK,
+      1000 + 1000 + 48,
     );
   });
 

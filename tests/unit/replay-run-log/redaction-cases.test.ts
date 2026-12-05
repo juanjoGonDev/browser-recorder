@@ -55,13 +55,13 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     expect(JSON.stringify(log)).not.toContain('XXXXSECRETXXXX');
   });
 
-  it('turns a URL a value overlaps in a part the reduction keeps into a marker', () => {
+  it('blanks every piece a value overlaps, across the separators', () => {
     expect(
       cleanLogText(
         'at https://site.test/cb?code=SECRET#f',
         typed('site.test/cb?code'),
       ),
-    ).toBe('at [url]');
+    ).toBe('at https://[redacted].[redacted]/[redacted]');
   });
 
   it('ignores a value inside the query, fragment or credentials a URL loses', () => {
@@ -113,17 +113,36 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
 
 describe('src/replay-run-log/domain/clean-log-text.ts typed values in a host', () => {
   it.each([
+    {
+      text: 'see https://MAIL.example.test/inbox end',
+      value: 'mail',
+      cleaned: 'see https://[redacted].example.test/inbox end',
+    },
+    {
+      text: 'see https://café-secret.test/x end',
+      value: 'Café-Secret',
+      cleaned: 'see https://[redacted].test/x end',
+    },
+  ])(
+    'blanks the label of $text that $value touches, as written out',
+    ({ text, value, cleaned }) => {
+      expect(cleanLogText(text, typed(value))).toBe(cleaned);
+    },
+  );
+
+  it.each([
     [
-      'a hex IPv4 host a parser rewrites',
       'see https://0xDEADBEEF/x end',
       'deadbeef',
+      'see https://222.173.190.239/x end',
     ],
-    ['a dotted host a parser rewrites', 'see https://1.0x7f/x end', '0x7f'],
-    ['an upper-case host', 'see https://MAIL.example.test/inbox end', 'mail'],
-    ['a non-ASCII host', 'see https://café-secret.test/x end', 'Café-Secret'],
-  ])('turns %s that a value touches into a marker', (_host, text, value) => {
-    expect(cleanLogText(text, typed(value))).toBe('see [url] end');
-  });
+    ['see https://1.0x7f/x end', '0x7f', 'see https://1.0.0.127/x end'],
+  ])(
+    'writes the numbers of an IPv4 host %j, which hold no run of %j',
+    (text, value, cleaned) => {
+      expect(cleanLogText(text, typed(value))).toBe(cleaned);
+    },
+  );
 
   it('blanks the IDNA form of a typed value that a browser shows in a host', () => {
     expect(

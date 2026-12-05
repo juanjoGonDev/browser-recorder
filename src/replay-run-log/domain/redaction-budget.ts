@@ -7,7 +7,7 @@
  * several other replays: far inside the 8 s save deadline. A pasted file of
  * 24,000 lines is under it.
  */
-export const REDACTION_WORK_BUDGET = 3_000_000;
+export const REDACTION_WORK_BUDGET = 4_000_000;
 
 /** What a free-text field holds when its run was too large to redact. */
 export const DEGRADED_TEXT = '[withheld]';

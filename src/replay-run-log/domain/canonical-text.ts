@@ -184,6 +184,11 @@ export function canonicalText(text: string): CanonicalText {
   };
 }
 
+/** The length of the canonical form of one code point standing alone. */
+export function canonicalLengthOfCodePoint(codePoint: number): number {
+  return codePoint < ASCII_LIMIT ? 1 : foldCodePoint(codePoint).length;
+}
+
 /**
  * At least the length of the canonical form of `text`, read character by
  * character: joining a mark to its letter only ever shortens the form.
@@ -192,7 +197,7 @@ export function canonicalLengthOf(text: string): number {
   let length = 0;
   for (let index = 0; index < text.length;) {
     const codePoint = text.codePointAt(index) ?? 0;
-    length += codePoint < ASCII_LIMIT ? 1 : foldCodePoint(codePoint).length;
+    length += canonicalLengthOfCodePoint(codePoint);
     index += unitsOf(codePoint);
   }
   return length;

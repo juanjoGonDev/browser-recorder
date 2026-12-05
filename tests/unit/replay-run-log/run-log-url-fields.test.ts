@@ -11,6 +11,19 @@ import {
 } from '../../support/redaction-rig.ts';
 
 const HOOK = 'https://hooks.test/services/T000/B000/XXXXSECRETXXXX?x=1';
+const MIN_RUN = 4;
+
+/** The runs of four characters of `value` that a field still holds, any case. */
+function keptRuns(field: string, value: string): string[] {
+  const kept = field
+    .replaceAll(/\[redacted\]|\[url\]/gu, '\u0000')
+    .toLowerCase();
+  const typed = value.toLowerCase();
+  return Array.from(
+    { length: Math.max(0, typed.length - MIN_RUN + 1) },
+    (_, at) => typed.slice(at, at + MIN_RUN),
+  ).filter((run) => kept.includes(run));
+}
 
 /** The log of a run that typed `value`, went to `url` and saw it in every URL field. */
 function fieldsFor(value: string, url: string): readonly string[] {
@@ -34,14 +47,13 @@ describe('src/replay-run-log/domain/build-run-log.ts URL fields', () => {
       'https://admin:Sup3rPw@intranet.test/home',
     ],
   ])(
-    'reads %s in the original URL, so no reduction can cut it',
+    'keeps no run of %s in any URL field, whatever the parser cut',
     (_shape, value, url) => {
-      expect(fieldsFor(value, url)).toStrictEqual([
-        '[url]',
-        '[url]',
-        '[url]',
-        '[url]',
-      ]);
+      const fields = fieldsFor(value, url);
+      expect(fields.flatMap((field) => keptRuns(field, value))).toStrictEqual(
+        [],
+      );
+      expect(fields.join(' ')).not.toMatch(/[?#@]/u);
     },
   );
 

@@ -1,4 +1,4 @@
-import { formsOf, hostFormOf, parsedUrlForms } from './value-forms.ts';
+import { percentDecode } from './decode-url-piece.ts';
 
 /** Shorter values would also blank ordinary words in a message. */
 export const MIN_REDACTED_LENGTH = 4;
@@ -47,32 +47,30 @@ function textsOf(value: string): readonly string[] {
 }
 
 /**
- * A browser drops the line breaks of a URL, so a multi-line value that holds
- * one also reaches a log as one URL.
- */
-function wholeUrlForms(value: string): readonly string[] {
-  return value.includes('\n') && value.includes('://')
-    ? parsedUrlForms(value)
-    : [];
-}
-
-/**
- * What a recording typed can reach a log as: the text and each of its lines,
- * what a URL reduction leaves of them and every URL inside them reduced, each
- * also percent-encoded and browser path-encoded, and the IDNA form of a short
- * one-line value. Values shorter than the minimum are dropped.
+ * What a recording typed can reach free text as: the text and each of its
+ * lines, each also percent-encoded and browser path-encoded. Values shorter
+ * than the minimum are dropped.
  */
 export function variantsOf(value: string): readonly string[] {
   const variants = new Set<string>();
-  const forms = textsOf(value).flatMap(formsOf);
-  for (const form of new Set([...forms, ...wholeUrlForms(value)])) {
-    const component = encodeComponent(form);
-    variants.add(form);
+  for (const text of textsOf(value)) {
+    const component = encodeComponent(text);
+    variants.add(text);
     variants.add(component);
-    variants.add(encodePath(form, component));
+    variants.add(encodePath(text, component));
   }
-  if (!value.includes('\n')) variants.add(hostFormOf(value));
   return [...variants].filter(
     (variant) => variant.length >= MIN_REDACTED_LENGTH,
   );
+}
+
+/**
+ * The texts whose runs no piece of a URL may share: the value without the
+ * whitespace around it, and the text its percent escapes stand for.
+ */
+export function gramTextsOf(value: string): readonly string[] {
+  const text = value.trim();
+  if (text.length < MIN_REDACTED_LENGTH) return [];
+  const decoded = percentDecode(text);
+  return decoded === text ? [text] : [text, decoded];
 }
