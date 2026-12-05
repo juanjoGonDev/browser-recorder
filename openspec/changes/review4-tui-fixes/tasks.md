@@ -121,7 +121,7 @@
 - [x] 38. S-2, S-3, S-5: pins. A `run-tui-app` notice case, a probe-against-
       frame test at the 40x10 boundary, a failed listing keeps the entries,
       `certificates-frame` uses the tight `isCut`.
-- [ ] 39. S-4: the property test seeds a double-width Library rename value, a
+- [x] 39. S-4: the property test seeds a double-width Library rename value, a
       mid-value cursor and a failed listing.
 - [ ] 40. W4-3 and S-7: README, proposal and apply-progress describe round 5.
 

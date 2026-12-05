@@ -193,6 +193,13 @@ function assignCertificate(random: Random): AssignCertificateMode {
   };
 }
 
+/** A value with its cursor at the end in half of the frames, else inside it. */
+function renameField(random: Random, values: readonly string[]): TextField {
+  const value = pick(random, values);
+  if (random() < 0.5) return emptyField(value);
+  return { value, cursor: between(random, 0, Array.from(value).length) };
+}
+
 function libraryModeOf(random: Random): LibraryMode {
   const kind = pick(random, [
     'browse',
@@ -206,7 +213,12 @@ function libraryModeOf(random: Random): LibraryMode {
   if (kind === 'rename') {
     return {
       kind,
-      field: emptyField(random() < 0.5 ? 'Checkout' : LONG_NAME),
+      field: renameField(random, [
+        'Checkout',
+        'Checkout AEAT',
+        LONG_NAME,
+        DOUBLE_WIDTH_LABEL,
+      ]),
     };
   }
   return kind === 'change-browser'
@@ -225,13 +237,15 @@ function libraryCase(random: Random, index: number): LibraryCase {
   const context = contextOf(random);
   const count = random() < 0.2 ? 0 : pick(random, [1, 2, 3, 5, 12, 40]);
   const selected = between(random, 0, Math.max(0, count - 1));
+  const error = maybeError(random, context.width);
   const screen: LibraryScreen = {
     kind: 'library',
     entries: entriesOf(random, count),
     cursor: { selected, top: between(random, 0, selected) },
     mode: count === 0 ? { kind: 'browse' } : libraryModeOf(random),
-    error: maybeError(random, context.width),
+    error,
     certificateNotice: noticeOf(random),
+    isListingFailed: count === 0 && error !== null && random() < 0.4,
     timing: RECORDED_TIMING,
   };
   const tag = `#${String(index)} ${screen.mode.kind} ${String(context.width + BORDER_COLUMNS)}x${String(context.height + CHROME_ROWS)} entries=${String(count)}`;
@@ -333,8 +347,14 @@ function renameEndLost(
   mode: { readonly kind: string; readonly field?: TextField },
 ): boolean {
   if (mode.kind !== 'rename' || mode.field === undefined) return false;
-  const tail = Array.from(mode.field.value).slice(-RENAME_TAIL_CELLS).join('');
-  return !body.some((line) => line.includes(`${tail}▏`));
+  const { value, cursor } = mode.field;
+  const isAtEnd = cursor >= value.length;
+  // At the end the edited tail must show; inside, the character Backspace
+  // deletes must show right before the cursor.
+  const shown = isAtEnd
+    ? Array.from(value).slice(-RENAME_TAIL_CELLS).join('')
+    : Array.from(value.slice(0, cursor)).slice(-1).join('');
+  return !body.some((line) => line.includes(`${shown}▏`));
 }
 
 function hasWholePrompt(body: readonly string[]): boolean {
@@ -377,6 +397,32 @@ function errorViolation(
   return 'error neither whole nor cut with a marker after its first row';
 }
 
+function emptyHint(context: RenderContext): string {
+  return context.isBrowserAvailable
+    ? '  Press n to create'
+    : `  ${BROWSER_REQUIRED_REASON}`;
+}
+
+interface EmptyShown {
+  readonly errorRows: number;
+  readonly hasMessage: boolean;
+  readonly hasHint: boolean;
+}
+
+function emptyViolation(shown: EmptyShown, item: LibraryCase): string | null {
+  const { screen, context } = item;
+  if (screen.isListingFailed === true) {
+    return shown.hasMessage || shown.hasHint
+      ? 'failed listing claims the library is empty'
+      : null;
+  }
+  if (shown.errorRows + 1 <= context.height && !shown.hasMessage)
+    return 'empty state message lost';
+  return shown.errorRows + 2 <= context.height && !shown.hasHint
+    ? 'new recording hint lost'
+    : null;
+}
+
 function emptyLibraryViolation(item: LibraryCase): string | null {
   const { body, screen, context } = item;
   if (screen.entries.length > 0) return null;
@@ -385,14 +431,14 @@ function emptyLibraryViolation(item: LibraryCase): string | null {
       ? { rows: 0, isCut: false }
       : shownError(body, screen.error);
   if (error === null || error.isCut) return null;
-  const hint = context.isBrowserAvailable
-    ? '  Press n to create'
-    : `  ${BROWSER_REQUIRED_REASON}`;
-  if (error.rows + 1 <= context.height && !startsWith(body, '  No recordings'))
-    return 'empty state message lost';
-  if (error.rows + 2 <= context.height && !startsWith(body, hint))
-    return 'new recording hint lost';
-  return null;
+  return emptyViolation(
+    {
+      errorRows: error.rows,
+      hasMessage: startsWith(body, '  No recordings'),
+      hasHint: startsWith(body, emptyHint(context)),
+    },
+    item,
+  );
 }
 
 function blocksOf(item: LibraryCase) {
