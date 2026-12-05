@@ -42,6 +42,7 @@ async function openLibraryWithNotice(harness: Harness): Promise<void> {
   await harness.controller.start();
   await harness.press(named('down'), named('return'));
   harness.store.dispatch({ type: 'library-notice', message: NOTICE });
+  harness.store.dispatch({ type: 'library-notice-drawn' });
 }
 
 function noticeOf(harness: Harness): string | null | undefined {
@@ -98,5 +99,17 @@ describe('src/tui/application/tui-controller.ts library notice', () => {
         (action) => action.type === 'library-notice' && action.message === null,
       ),
     ).toHaveLength(1);
+  });
+
+  it('keeps a notice that no frame has drawn, whatever the key', async () => {
+    const harness = setup();
+    await openLibraryWithNotice(harness);
+    const fresh = 'https://other.test asked for a client certificate.';
+    harness.store.dispatch({ type: 'library-notice', message: fresh });
+    await harness.press(char('z'), named('down'));
+    expect(noticeOf(harness)).toBe(fresh);
+    harness.store.dispatch({ type: 'library-notice-drawn' });
+    await harness.press(char('z'));
+    expect(noticeOf(harness)).toBeNull();
   });
 });

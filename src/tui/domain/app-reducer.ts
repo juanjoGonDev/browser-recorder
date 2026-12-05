@@ -22,6 +22,7 @@ import {
   libraryListingFailed,
   libraryLoaded,
   libraryNotice,
+  libraryNoticeDrawn,
   moveListSelection,
   onLibrary,
   pageListSelection,
@@ -220,6 +221,7 @@ const handlers: ReducerHandlers = {
   'library-listing-failed': (state, action) =>
     libraryListingFailed(state, action.message),
   'library-notice': (state, action) => libraryNotice(state, action.message),
+  'library-notice-drawn': libraryNoticeDrawn,
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'replay-started': (state, action) => ({

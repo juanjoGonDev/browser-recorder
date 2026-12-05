@@ -87,7 +87,7 @@
       `library-listing-failed` sets the error and `isListingFailed`;
       `library-loaded` clears it; the empty body then leaves out "No
       recordings yet." and its hint. RED: reducer, flow and frame cases.
-- [ ] 30. W-A (notice): a notice stays until a frame has drawn it. The
+- [x] 30. W-A (notice): a notice stays until a frame has drawn it. The
       Library view reports `isNoticeDrawn`; the session dispatches
       `library-notice-drawn` after the draw; a key closes the notice only
       then. RED: fit-body tags, library view, session and controller cases.

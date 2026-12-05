@@ -9,7 +9,10 @@ import {
 } from '../tui/adapters/node-terminal.ts';
 import { createNodeTimers } from '../tui/adapters/node-timers.ts';
 import type { TuiSessionDeps } from '../tui/application/tui-session.ts';
-import { createFrameRenderer } from '../tui/render/render-frame.ts';
+import {
+  createFrameRenderer,
+  createNoticeProbe,
+} from '../tui/render/render-frame.ts';
 import type { ComposedServices } from './create-app-services.ts';
 import { exitAfterSaving } from './exit-after-saving.ts';
 import {
@@ -115,5 +118,6 @@ function startSession(
     }),
     timers: createNodeTimers(),
     renderFrame: createFrameRenderer(isColorEnabled(deps.env)),
+    isNoticeDrawn: createNoticeProbe(isColorEnabled(deps.env)),
   });
 }

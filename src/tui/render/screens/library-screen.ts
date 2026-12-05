@@ -4,6 +4,7 @@ import { renderField } from '../field-view.ts';
 import {
   REQUIRED,
   cuttableBlock,
+  drawnTags,
   fitBody,
   type BodyBlock,
 } from '../fit-body.ts';
@@ -28,10 +29,10 @@ import {
   certificateAssignBlocks,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
-import { noticeBlock } from '../notice-fit.ts';
+import { NOTICE_TAG, noticeBlock } from '../notice-fit.ts';
 import { NOTE_RANK, UNFOCUSED_RANK } from './picker-layout.ts';
 import { inlineErrorText, wrappedErrorLines } from './wrapped-error.ts';
-import { emptyLibraryBody } from './library-empty-body.ts';
+import { emptyLibraryBlocks } from './library-empty-body.ts';
 
 const RENAME_LABEL = 'Rename: ';
 /**
@@ -261,9 +262,14 @@ export function renderLibraryScreen(
   context: RenderContext,
 ): ScreenView {
   const hints = hintsFor(screen.mode, context.isBrowserAvailable);
-  const body =
+  const blocks =
     screen.entries.length === 0
-      ? emptyLibraryBody(screen, context)
-      : fitBody(libraryBlocks(screen, context), context.height);
-  return { title: 'Library', body, hints };
+      ? emptyLibraryBlocks(screen, context)
+      : libraryBlocks(screen, context);
+  return {
+    title: 'Library',
+    body: fitBody(blocks, context.height),
+    hints,
+    isNoticeDrawn: drawnTags(blocks, context.height).has(NOTICE_TAG),
+  };
 }

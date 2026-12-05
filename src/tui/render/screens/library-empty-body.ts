@@ -1,5 +1,5 @@
 import { BROWSER_REQUIRED_REASON } from '../../domain/browser-required.ts';
-import { cuttableBlock, fitBody, type BodyBlock } from '../fit-body.ts';
+import { cuttableBlock, type BodyBlock } from '../fit-body.ts';
 import { noticeBlock } from '../notice-fit.ts';
 import type { RenderContext } from '../screen-view.ts';
 import { indentedErrorLines } from './wrapped-error.ts';
@@ -56,11 +56,4 @@ export function emptyLibraryBlocks(
       advice: NOTICE_ADVICE_RANK,
     }),
   ];
-}
-
-export function emptyLibraryBody(
-  screen: EmptyLibrary,
-  context: RenderContext,
-): string[] {
-  return fitBody(emptyLibraryBlocks(screen, context), context.height);
 }

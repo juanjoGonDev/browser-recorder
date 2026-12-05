@@ -74,6 +74,7 @@ export type AppAction =
   | { readonly type: 'library-error'; readonly message: string | null }
   | { readonly type: 'library-listing-failed'; readonly message: string }
   | { readonly type: 'library-notice'; readonly message: string | null }
+  | { readonly type: 'library-notice-drawn' }
   | {
       readonly type: 'certificates-loaded';
       readonly entries: readonly CertificateView[];
