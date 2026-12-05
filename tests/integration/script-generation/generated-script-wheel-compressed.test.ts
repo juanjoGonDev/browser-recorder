@@ -19,11 +19,12 @@ const SEED = '12345';
 const GOAL_PX = 820;
 const OFFSETS_MS = [700, 900] as const;
 const READ_AFTER_MS = 800;
-const RUNS_PER_OFFSET = 4;
+const RUNS_PER_OFFSET = 6;
 // Under a full parallel suite a page can load so late that the window is below
-// the floor and the plan rightly skips the wheel; the bug this guards sent no
-// tick in any run (0 of 8), so one skipped run in four cannot hide it.
-const MIN_RUNS_WITH_TICKS = 3;
+// the floor and the plan rightly skips the wheel (all runs of a group were
+// skipped once). The bug this guards sent no tick in any run (0 of 8), so one
+// run with ticks out of six is enough to tell the two apart.
+const MIN_RUNS_WITH_TICKS = 1;
 const RUN_TIMEOUT_MS = 240_000;
 
 const DEEP: Target = {
