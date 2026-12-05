@@ -47,6 +47,8 @@ interface FieldOptions {
   readonly isCountFailing?: boolean;
   /** A key call takes its hold, as the real one does. */
   readonly isPressTimed?: boolean;
+  /** The page removes the field (or leaves the page) once this many keys went in. */
+  readonly vanishesAfterKeys?: number;
 }
 
 function rig(position: Point | null = CLICK_POSITION): Rig {
@@ -94,8 +96,15 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
     field(options = {}) {
       let text = options.text ?? '';
       let typed = 0;
+      const isGone = (): boolean =>
+        options.isMissing === true ||
+        typed >= (options.vanishesAfterKeys ?? Infinity);
       return {
         text: () => text,
+        count: () => {
+          log.push('count');
+          return Promise.resolve(isGone() ? 0 : 1);
+        },
         page: () => ({ locator: (selector) => selector }),
         and: () => ({
           count: () => {
@@ -114,14 +123,14 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
         },
         inputValue: (readOptions) => {
           log.push('read');
-          if (options.isMissing === true) return gone('read', readOptions);
+          if (isGone()) return gone('read', readOptions);
           if (options.isUnreadable === true)
             return Promise.reject(new Error('not an input'));
           return Promise.resolve(text);
         },
         fill: (value, fillOptions) => {
           log.push(`fill:${value.length === 0 ? 'empty' : 'value'}`);
-          if (options.isMissing === true) return gone('fill', fillOptions);
+          if (isGone()) return gone('fill', fillOptions);
           text = value;
           return Promise.resolve();
         },
@@ -378,6 +387,36 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.holds).toStrictEqual(rhythm.keys.map((key) => key.holdMs));
     });
 
+    it('gives every key call time to release its key, the last one before the deadline too', async () => {
+      const subject = rig();
+      const field = subject.field();
+      // A key call costs its round trips on top of its hold; one whose timeout
+      // ends during the hold never sends the key up.
+      const callLatencyMs = 10;
+      const released: string[] = [];
+      const pressing = {
+        ...field,
+        pressSequentially: async (
+          key: string,
+          options: { delay: number; timeout: number },
+        ) => {
+          if (options.timeout < options.delay + callLatencyMs) {
+            await subject.clock.sleep(options.timeout);
+            throw new Error(`Timeout ${String(options.timeout)}ms exceeded.`);
+          }
+          await field.pressSequentially(key, options);
+          released.push(key);
+        },
+      };
+
+      await subject.lead(pressing, 'hola', {
+        deadline: FAR_DEADLINE_MS,
+        isFocused: true,
+      });
+
+      expect(released).toStrictEqual(['h', 'o', 'l', 'a']);
+    });
+
     it('asks the click-in to end where the typing has to start', async () => {
       const subject = rig();
       const field = subject.field();
@@ -558,6 +597,109 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       await subject.lead(field, 'abc');
       await subject.typing.finish(field, 'abc');
 
+      expect(field.text()).toBe('abc');
+    });
+  });
+
+  describe('finish after a field that went away', () => {
+    it('counts the fill as done, at once, when the page removed the field after every key went in', async () => {
+      const subject = rig();
+      const field = subject.field({ vanishesAfterKeys: 6 });
+      await subject.lead(field, '123456');
+      const startedAt = subject.clock.now();
+
+      await expect(
+        subject.typing.finish(field, '123456'),
+      ).resolves.toBeUndefined();
+
+      expect(subject.log).not.toContain('fill:value');
+      expect(subject.timeouts).toStrictEqual([]);
+      expect(subject.clock.now()).toBe(startedAt);
+    });
+
+    it('counts the fill as done when the page leaves between the first check and the read', async () => {
+      const subject = rig();
+      const field = subject.field();
+      await subject.lead(field, '123456');
+      let counts = 0;
+      const leaving = {
+        ...field,
+        count: () => {
+          counts += 1;
+          return Promise.resolve(counts === 1 ? 1 : 0);
+        },
+        inputValue: () =>
+          Promise.reject(new Error('Execution context was destroyed')),
+        fill: () => Promise.reject(new Error('Timeout 30000ms exceeded.')),
+      };
+
+      await expect(
+        subject.typing.finish(leaving, '123456'),
+      ).resolves.toBeUndefined();
+      expect(counts).toBe(2);
+    });
+
+    it('keeps the strict failure when the field went away before every key went in', async () => {
+      const subject = rig();
+      const field = subject.field({ vanishesAfterKeys: 3, failsOnKey: 4 });
+      await subject.lead(field, '123456');
+
+      await expect(subject.typing.finish(field, '123456')).rejects.toThrow(
+        'not found',
+      );
+      expect(subject.log.at(-1)).toBe('fill:value');
+    });
+
+    it('keeps the strict failure when typing stopped at the deadline and the field then went away', async () => {
+      const subject = rig();
+      const natural = planTyping('123456', seededRandom(3));
+      const field = subject.field({ vanishesAfterKeys: 2 });
+      const slow = {
+        ...field,
+        pressSequentially: (
+          key: string,
+          options: { delay: number; timeout: number },
+        ) => {
+          subject.clock.sleep(400).catch(() => undefined);
+          return field.pressSequentially(key, options);
+        },
+      };
+      await subject.lead(slow, '123456', {
+        deadline: natural.totalMs + 50,
+        isFocused: true,
+      });
+      expect(
+        subject.log.filter((entry) => entry === 'type').length,
+      ).toBeLessThan(6);
+
+      await expect(subject.typing.finish(slow, '123456')).rejects.toThrow(
+        'not found',
+      );
+    });
+
+    it('keeps the strict failure of a field that is missing when its own lead never ran', async () => {
+      const subject = rig();
+      await subject.lead(subject.field(), 'ab');
+      await subject.typing.finish(subject.field({ text: 'ab' }), 'ab');
+
+      await expect(
+        subject.typing.finish(subject.field({ isMissing: true }), 'x'),
+      ).rejects.toThrow('not found');
+    });
+
+    it('still fills a field that is there with another value after every key went in', async () => {
+      const subject = rig();
+      const field = subject.field({ isMismatching: true });
+      await subject.lead(field, 'abc');
+
+      await subject.typing.finish(field, 'abc');
+
+      expect(subject.log.slice(-4)).toStrictEqual([
+        'count',
+        'read',
+        'count',
+        'fill:value',
+      ]);
       expect(field.text()).toBe('abc');
     });
   });

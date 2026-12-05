@@ -1172,17 +1172,25 @@ function armWheelProbe(type, settings) {
     };
     record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
-  // An axis runs from minus its extent to zero when the layout flows against
-  // it: right to left, a vertical-rl block flow, a bottom-to-top inline flow
-  // in a vertical mode. An offset below zero says so as well, whatever the
-  // style.
+  // The page scrolls the way its body flows: the viewport takes the writing
+  // mode and the direction of the body, not those of the root element.
+  const flowStyleOf = (target) =>
+    getComputedStyle(target === document.scrollingElement ? (document.body ?? document.documentElement) : target);
+  // An axis runs from minus its extent to zero when the content flows against
+  // it: right to left inline, a vertical-rl block flow, a bottom-to-top inline
+  // flow in a vertical mode. A reversed flex direction flips its own axis once
+  // more, so a row-reverse box that flows right to left starts at zero again.
+  // An offset below zero says so as well, whatever the style.
   const startsBelowZero = (target) => {
-    const style = getComputedStyle(target === document.scrollingElement ? document.documentElement : target);
-    const mode = style.writingMode;
-    const isVertical = mode.startsWith('vertical') || mode.startsWith('sideways');
-    const isRtl = style.direction === 'rtl';
-    const isRightToLeftBlocks = mode === 'vertical-rl' || mode === 'sideways-rl';
-    return [(isRtl && !isVertical) || isRightToLeftBlocks || target.scrollLeft < 0, (isRtl && isVertical) || target.scrollTop < 0];
+    const style = flowStyleOf(target);
+    const isVertical = /^(vertical|sideways)/u.test(style.writingMode);
+    const isFlex = target !== document.scrollingElement && style.display.endsWith('flex');
+    const isRowReversed = isFlex && style.flexDirection === 'row-reverse';
+    const isColumnReversed = isFlex && style.flexDirection === 'column-reverse';
+    const isInlineReversed = (style.direction === 'rtl') !== isRowReversed;
+    const isBlockReversed = style.writingMode.endsWith('-rl') !== isColumnReversed;
+    const [isLeft, isUp] = isVertical ? [isBlockReversed, isInlineReversed] : [isInlineReversed, isBlockReversed];
+    return [isLeft || target.scrollLeft < 0, isUp || target.scrollTop < 0];
   };
   const accept = (target) => {
     record.target = target;
@@ -1378,9 +1386,15 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
 
 // Fields that hold more than one line: textarea and any contenteditable host.
 const MULTI_LINE_SELECTOR = 'textarea, [contenteditable]:not([contenteditable="false"])';
+// What a key call needs on top of its hold for its own round trips.
+const KEY_RELEASE_MS = 50;
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
   const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
+  // What the last lead did, for the finish of the same step: steps run one
+  // after the other, and a finish forgets it, so no other step sees it.
+  const freshOutcome = () => ({ hasTypedAll: false });
+  let outcome = freshOutcome();
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
@@ -1425,23 +1439,29 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     }
   }
 
+  // A key call is bounded by what is left of the window, but never below its
+  // hold and its round trips: a call that times out while the key is down
+  // never sends it up, and the page would see the key held for good.
+  const keyTimeoutMs = (item, deadline) => Math.max(boundedMs(KEY_TIMEOUT_MS, deadline, now), item.holdMs + KEY_RELEASE_MS);
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
-  // the rest is left to the closing fill.
+  // the rest is left to the closing fill. Answers whether every key went in.
   async function typeKeys(locator, plan, deadline) {
     let due = now();
     let canBreakLines = null;
     for (const item of plan.keys) {
       due += item.gapMs;
       await waitUntil(due);
-      if (deadline !== null && now() >= deadline) return;
+      if (deadline !== null && now() >= deadline) return false;
       if (item.key === LINE_BREAK_KEY) {
         canBreakLines ??= await hasLines(locator);
-        if (!canBreakLines) return;
+        if (!canBreakLines) return false;
       }
-      await guard(pressKey(locator, item, boundedMs(KEY_TIMEOUT_MS, deadline, now)));
+      await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
+    return true;
   }
 
   // The click-in, when the field has no focus yet, and the rhythm that fits
@@ -1462,6 +1482,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // key: the clear is the first event that acts on it.
   async function lead(locator, options) {
     const { rhythm, deadline, isFocused, arm } = options;
+    const own = freshOutcome();
+    outcome = own;
     if (rhythm.keys.length === 0) return;
     try {
       const fitted = await approach(locator, options);
@@ -1469,20 +1491,35 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
       if (isFocused) arm();
       await clearField(locator, deadline);
-      await typeKeys(locator, fitted, deadline);
+      own.hasTypedAll = await typeKeys(locator, fitted, deadline);
     } catch (error) {
       rethrowIfFailed(error, isFailed);
     }
+  }
+
+  // A field that every key reached and that the page then removed, or left by
+  // navigating, holds the whole value as far as the person could tell: a code
+  // field that submits itself does that. A plain fill, which sets the value at
+  // once, passes there too. The locator matches nothing then; a count that
+  // fails says nothing.
+  async function isGoneAfterTyping(locator, hasTypedAll) {
+    if (!hasTypedAll) return false;
+    return (await guard(locator.count().catch(() => 1))) === 0;
   }
 
   // The field ends with the exact value: masked, date and contenteditable
   // fields may not take typed text as is. The read is bounded, so a missing field
   // fails once, at the fill. The fill is the only strict point. Its
   // error is Patchright's own, and its call log quotes the value: the failure
-  // prelude prints the first line of the message only.
+  // prelude prints the first line of the message only. The field is asked for
+  // again after the read, because a navigation may land between the two.
   async function finish(locator, value) {
+    const { hasTypedAll } = outcome;
+    outcome = freshOutcome();
+    if (await isGoneAfterTyping(locator, hasTypedAll)) return;
     const typed = await guard(locator.inputValue({ timeout: KEY_TIMEOUT_MS }).catch(() => null));
-    if (typed !== value) await guard(locator.fill(value));
+    if (typed === value || (await isGoneAfterTyping(locator, hasTypedAll))) return;
+    await guard(locator.fill(value));
   }
 
   return { lead, finish };
@@ -1749,6 +1786,14 @@ function createInput(settings) {
     await Promise.race([work, timeout(Math.max(deadline + LEAD_END_MARGIN_MS - now(), 0))]);
   }
 
+  // The lead rethrows only the failure of the replay, and nothing may act once
+  // the replay failed: a failure that the rest of a cut lead met ends the step
+  // here, before it arms or sends anything.
+  async function rethrowLeftover(leftover) {
+    const failure = await leftover;
+    if (failure !== null) throw failure;
+  }
+
   // Plans are numbered in the order they are made, and every plan draws from
   // streams of its own, so a plan that is skipped never shifts another.
   function makePlan(steps) {
@@ -1763,15 +1808,16 @@ function createInput(settings) {
         settling.arm(state.page);
       },
     };
-    // What the lead still does after the step stopped waiting for it.
-    let leftover = Promise.resolve();
+    // What the lead still does after the step stopped waiting for it: it ends
+    // with the failure it met, or with null.
+    let leftover = Promise.resolve(null);
     async function lead(deadline) {
       if (state.isLed) return;
       state.isLed = true;
       const work = guard(steps.lead(helpers, deadline)).catch((error) => {
         if (failing.isFailed()) throw error;
       });
-      leftover = work.catch(() => {});
+      leftover = work.then(() => null, (error) => error);
       await waitForLead(work, deadline);
     }
     return {
@@ -1783,7 +1829,7 @@ function createInput(settings) {
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
         if (timing.isHuman) await lead(null);
-        await leftover;
+        await rethrowLeftover(leftover);
         await steps.perform(helpers);
       },
     };

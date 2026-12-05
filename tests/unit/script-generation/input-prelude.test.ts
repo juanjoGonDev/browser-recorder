@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { concurrentClock } from '../../support/concurrent-clock.ts';
+import { failureSignal } from '../../support/failure-signal.ts';
 import {
   loadInputPrelude,
   seededRandom,
@@ -666,6 +667,74 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
       await subject.clock.run(plan.perform());
 
       expect(subject.stamps.get('button.click')).toBe(FAR_MS);
+    });
+  });
+
+  describe('a failure of the replay while the rest of a cut lead runs', () => {
+    const cutKinds = [
+      [
+        'click',
+        (subject: Subject) => subject.input.click(subject.locator('button')),
+      ],
+      [
+        'fill',
+        (subject: Subject) => subject.input.fill(subject.locator('field'), 'x'),
+      ],
+      ['scroll', (subject: Subject) => subject.input.scroll({}, [], [0, 100])],
+      [
+        'drag',
+        (subject: Subject) =>
+          subject.input.drag(
+            subject.locator('source'),
+            subject.locator('drop'),
+            {
+              nextOffsetMs: FAR_MS,
+            },
+          ),
+      ],
+    ] as const;
+    const windowEndMs = 100;
+    const failureAtMs = 300;
+
+    it.each(cutKinds)(
+      'ends the %s step with that failure, and nothing is armed or sent after it',
+      async (_kind, makePlan) => {
+        const failure = new Error('blocked');
+        const signal = failureSignal();
+        const subject = rig({
+          leadCostMs: FAR_MS,
+          guard: signal.guard,
+          isFailed: signal.isFailed,
+        });
+        const plan = makePlan(subject);
+        plan.setArming(true);
+        await subject.clock.run(plan.lead(windowEndMs));
+        let callsBeforeFailure = Number.NaN;
+        void subject.clock.sleep(failureAtMs - subject.clock.now()).then(() => {
+          callsBeforeFailure = subject.log.length;
+          signal.fail(failure);
+        });
+
+        await expect(subject.clock.run(plan.perform())).rejects.toBe(failure);
+        expect(subject.log.slice(callsBeforeFailure)).toStrictEqual([]);
+      },
+    );
+
+    it('still acts after a cut lead that ended before the replay failed', async () => {
+      const signal = failureSignal();
+      const subject = rig({
+        leadCostMs: 200,
+        guard: signal.guard,
+        isFailed: signal.isFailed,
+      });
+      const plan = subject.input.click(subject.locator('button'));
+      plan.setArming(true);
+      await subject.clock.run(plan.lead(windowEndMs));
+
+      await subject.clock.run(plan.perform());
+
+      expect(subject.log).toStrictEqual(['approach', 'arm', 'button.click']);
+      expect(subject.stamps.get('button.click')).toBe(200);
     });
   });
 

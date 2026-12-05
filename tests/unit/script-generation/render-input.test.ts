@@ -252,6 +252,22 @@ describe('src/script-generation/domain/render-input.ts', () => {
     },
   );
 
+  it.each([0, 3])(
+    'names the event at index %i in the error about its checked value',
+    (index) => {
+      const event = at({
+        kind: 'check',
+        target: SAVE,
+        checked: 'yes' as never,
+      });
+      const events = Array.from({ length: index + 1 }, () => event);
+
+      expect(() => plan(event, events, index)).toThrow(
+        `Expected checked of the event at index ${String(index)} to be a boolean`,
+      );
+    },
+  );
+
   it('still renders both booleans of a check', () => {
     const on = plan(at({ kind: 'check', target: SAVE, checked: true }));
     const off = plan(at({ kind: 'check', target: SAVE, checked: false }));
