@@ -265,4 +265,18 @@ describe('src/replay-run-log/domain/clean-log-text.ts URL length cap', () => {
       'at [url] end',
     );
   });
+
+  it('never reads a URL field past the cap', () => {
+    const read: number[] = [];
+    const counting: ValueRedactor = {
+      ...NOTHING_TYPED,
+      find: (text) => {
+        read.push(text.length);
+        return [];
+      },
+    };
+    expect(cleanLogUrl(`${longest}b`, counting)).toBe('[url]');
+    expect(cleanLogUrl(longest, counting)).toBe(longest);
+    expect(Math.max(...read)).toBe(MAX_URL_LENGTH);
+  });
 });
