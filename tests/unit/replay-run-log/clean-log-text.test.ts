@@ -131,6 +131,18 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
     );
   });
 
+  it('keeps no query after a double quote inside a host', () => {
+    expect(
+      cleanLogText(
+        'navigated to "https://xn---"v,ww-h2e.shop.test/p?q=t2urx"',
+        NOTHING_TYPED,
+      ),
+    ).toBe('navigated to "https://xn---"v,ww-h2e.shop.test/p"');
+    expect(
+      cleanLogText('GET https://a",b.test/p?q=t2urx 500', NOTHING_TYPED),
+    ).toBe('GET https://a",b.test/p 500');
+  });
+
   it('keeps a balanced parenthesis that is part of the path', () => {
     expect(cleanLogText('https://wiki.test/a_(b)?q=1', NOTHING_TYPED)).toBe(
       'https://wiki.test/a_(b)',
