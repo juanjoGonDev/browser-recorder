@@ -107,6 +107,24 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     );
   });
 
+  it('checks a run from the text before a URL into its scheme', () => {
+    expect(cleanLogText('x ab!https://a.test/ y', typed('zab!h'))).toBe(
+      'x ab![url] y',
+    );
+  });
+
+  it('turns a URL into a marker when a run touches no piece of it', () => {
+    expect(cleanLogText('see https://a.test/ ok!', typed('Q/ ok'))).toBe(
+      'see [url] ok!',
+    );
+  });
+
+  it('blanks a value that writing a control character as a dot forms', () => {
+    expect(cleanLogText('error ab\u001bcd end', typed('ab\u00b7cd'))).toBe(
+      'error [redacted] end',
+    );
+  });
+
   it('keeps the whitespace of a value that is too short without it', () => {
     expect(cleanLogUrl('https://shop.test/p/%20J~K', typed(' J~K'))).toBe(
       'https://shop.test/p/[redacted]',

@@ -22,6 +22,7 @@ describe('src/replay-run-log/domain/canonical-text.ts', () => {
   it('lowercases ASCII and reads a backslash as a slash', () => {
     expect(canonical('Hunter2-SECRET')).toBe('hunter2-secret');
     expect(canonical('a\\B/c')).toBe('a/b/c');
+    expect(canonical('a\uff3cB\ufe68c')).toBe('a/b/c');
   });
 
   it.each([

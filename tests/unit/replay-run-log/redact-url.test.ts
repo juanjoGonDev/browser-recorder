@@ -58,6 +58,15 @@ describe('src/replay-run-log/domain/redact-url.ts', () => {
     ).toBe('https://shop.test/[redacted]');
   });
 
+  it('checks a host label as written and as shown', () => {
+    expect(written('https://xn--caf-dma.test/', 'zzxn--caf')).toBe(
+      'https://[redacted].test/',
+    );
+    expect(written('https://caf\u00e9.test/', 'caf\u00e9')).toBe(
+      'https://[redacted].test/',
+    );
+  });
+
   it('turns the whole URL into a marker when the scheme shares a run or it does not parse', () => {
     expect(written('https://shop.test/a', 'xhttp')).toBe('[url]');
     expect(written('not a url')).toBe('[url]');

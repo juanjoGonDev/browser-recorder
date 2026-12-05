@@ -13,6 +13,7 @@ import { URL_WORK } from '../../../src/replay-run-log/domain/redaction-work.ts';
 import {
   clickEvent,
   fillEvent,
+  gotoEvent,
   logOf,
   runInput,
 } from '../../support/redaction-rig.ts';
@@ -157,6 +158,14 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     expect(redactionWork(fielded) - redactionWork(plain)).toBe(
       2 * 4 + 2 * 4 + URL_WORK,
     );
+  });
+
+  it('counts the page tag a step target is read with', () => {
+    const tagged = (page: 'page1' | 'page2') =>
+      redactionWork(
+        runInput([fillEvent(SECRET), gotoEvent('https://a.test/', page)]),
+      );
+    expect(tagged('page2') - tagged('page1')).toBe(2 * '[page2] '.length);
   });
 
   it('redacts the most distinct short values the budget allows within the bound', () => {
