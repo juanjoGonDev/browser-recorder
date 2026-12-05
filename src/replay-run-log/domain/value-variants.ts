@@ -35,13 +35,15 @@ export function encodePath(text: string, component: string): string {
 /**
  * Free text is matched one line at a time, so each line of a multi-line value
  * is a secret of its own. The whole value only adds a secret when a line is
- * too short to be one: otherwise its lines already cover it.
+ * too short to be one: otherwise its lines already cover it. Whitespace around
+ * a value or a line is not part of the secret: a page or a URL parser drops it.
  */
 function textsOf(value: string): readonly string[] {
-  if (!value.includes('\n')) return [value];
-  const lines = value.split(LINE_BREAK);
+  const text = value.trim();
+  if (!text.includes('\n')) return [text];
+  const lines = text.split(LINE_BREAK).map((line) => line.trim());
   const isCovered = lines.every((line) => line.length >= MIN_REDACTED_LENGTH);
-  return lines.length > 1 && isCovered ? lines : [value, ...lines];
+  return lines.length > 1 && isCovered ? lines : [text, ...lines];
 }
 
 /**

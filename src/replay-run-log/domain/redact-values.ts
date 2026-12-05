@@ -1,10 +1,14 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
-import { foldToUnits } from './fold-case.ts';
+import {
+  canonicalText,
+  canonicalUnits,
+  type CanonicalText,
+} from './canonical-text.ts';
 import {
   createMultiPatternMatcher,
   type Range,
 } from './multi-pattern-matcher.ts';
-import { variantsOf } from './value-variants.ts';
+import { MIN_REDACTED_LENGTH, variantsOf } from './value-variants.ts';
 
 export type { Range } from './multi-pattern-matcher.ts';
 
@@ -26,22 +30,28 @@ export function collectTypedValues(
   return events.flatMap(typedBy).filter((value) => value !== '');
 }
 
-/** The values of a run log, deduplicated and expanded once. */
+/** The values of a run log, deduplicated, expanded and folded once. */
 export interface PreparedValues {
-  /** Every text a typed value can reach a log as, each once. */
-  readonly patterns: readonly string[];
+  /** Every text a typed value can reach a log as, in canonical form. */
+  readonly patterns: readonly Uint16Array[];
   /** Their total length: the work of building the matcher. */
   readonly length: number;
 }
 
 export function prepareValues(values: readonly string[]): PreparedValues {
-  const patterns = new Set<string>();
+  const forms = new Set<string>();
   for (const value of new Set(values)) {
-    for (const variant of variantsOf(value)) patterns.add(variant);
+    for (const variant of variantsOf(value)) forms.add(variant);
   }
+  const patterns: Uint16Array[] = [];
   let length = 0;
-  for (const pattern of patterns) length += pattern.length;
-  return { patterns: [...patterns], length };
+  for (const form of forms) {
+    const units = canonicalUnits(form);
+    if (units.length < MIN_REDACTED_LENGTH) continue;
+    patterns.push(units);
+    length += units.length;
+  }
+  return { patterns, length };
 }
 
 /** Finds and blanks the typed values of a run log. */
@@ -66,22 +76,21 @@ export function blankRanges(text: string, ranges: readonly Range[]): string {
   return result + text.slice(copiedUntil);
 }
 
-/** Never part of a pattern long enough to keep, and never half of a surrogate pair. */
-const SEPARATOR = '\u0000';
-
 /**
- * Every pattern folded in one pass over one buffer: a buffer each costs more
- * than folding does when there are many short values.
+ * The ranges of the original text that matches in canonical form cover: a
+ * match that ends inside the canonical form of a character covers all of it.
  */
-function foldAll(patterns: readonly string[]): Uint16Array[] {
-  const folded = foldToUnits(patterns.join(SEPARATOR));
-  const views: Uint16Array[] = [];
-  let start = 0;
-  for (const pattern of patterns) {
-    views.push(folded.subarray(start, start + pattern.length));
-    start += pattern.length + SEPARATOR.length;
+function originalRanges(found: readonly Range[], text: CanonicalText): Range[] {
+  const ranges: [number, number][] = [];
+  for (const [start, end] of found) {
+    const from = text.starts[start] ?? 0;
+    const until = text.ends[end - 1] ?? from;
+    const last = ranges.at(-1);
+    if (last !== undefined && last[1] >= from)
+      last[1] = Math.max(last[1], until);
+    else ranges.push([from, until]);
   }
-  return views;
+  return ranges;
 }
 
 const NOTHING_TYPED: ValueRedactor = {
@@ -90,16 +99,18 @@ const NOTHING_TYPED: ValueRedactor = {
 };
 
 /**
- * Defense in depth for free text (messages, warnings, output tails, URLs): a
- * typed value that found its way into one is blanked, whatever its case, since
- * a URL parser lowercases the scheme and the host. One automaton is built for
- * the whole run log and has no length limit: a text costs one scan.
+ * Defense in depth for free text (messages, warnings, output tails): a typed
+ * value that found its way into one is blanked, whatever its case, both read
+ * in canonical form. One automaton is built for the whole run log and has no
+ * length limit: a text costs one scan.
  */
 export function createRedactor(prepared: PreparedValues): ValueRedactor {
   if (prepared.patterns.length === 0) return NOTHING_TYPED;
-  const matcher = createMultiPatternMatcher(foldAll(prepared.patterns));
-  const find = (text: string): readonly Range[] =>
-    matcher.find(foldToUnits(text));
+  const matcher = createMultiPatternMatcher(prepared.patterns);
+  const find = (text: string): readonly Range[] => {
+    const canonical = canonicalText(text);
+    return originalRanges(matcher.find(canonical.units), canonical);
+  };
   return {
     find,
     blank: (text) => blankRanges(text, find(text)),
