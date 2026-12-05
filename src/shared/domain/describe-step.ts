@@ -74,6 +74,11 @@ const describers: Describers = {
   'page-opened': (event, place) => place(event.url),
 };
 
+/** The page a step runs on, before its target; nothing for the first page. */
+export function pageTagOf(event: RecordingEvent): string {
+  return event.pageId === FIRST_PAGE ? '' : `[${event.pageId}] `;
+}
+
 /**
  * What a step acts on. A caller that reduces URLs itself, such as the run log
  * that must look for typed values in the original text first, passes `place`.
@@ -86,6 +91,8 @@ export function describeStep(
     value: RecordingEvent,
     place: PlaceOf,
   ) => string;
-  const tag = event.pageId === FIRST_PAGE ? '' : `[${event.pageId}] `;
-  return { kind: event.kind, target: sanitize(tag + describe(event, place)) };
+  return {
+    kind: event.kind,
+    target: sanitize(pageTagOf(event) + describe(event, place)),
+  };
 }

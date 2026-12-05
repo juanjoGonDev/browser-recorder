@@ -1,5 +1,6 @@
-import { describeStep } from '../../shared/domain/describe-step.ts';
+import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
   collectTypedValues,
@@ -39,6 +40,8 @@ function stepStatus(
 }
 
 type Clean = (text: string) => string;
+/** A step's address after its page tag, read as one text. */
+type CleanAddress = (tag: string, url: string) => string;
 
 /** How each kind of free-text field is cleaned. */
 interface Cleaners {
@@ -52,15 +55,16 @@ interface Cleaners {
 
 /**
  * A step with an address (`goto`, `wait-for-url`, `page-opened`) gets it
- * cleaned as a URL field; any other target is free text.
+ * cleaned as a URL field after its page tag, so a value across the two is
+ * found; any other target is free text.
  */
-function cleanersOf(text: Clean, url: Clean): Cleaners {
+function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
   return {
     text,
     url,
     target: (event) =>
       'url' in event
-        ? describeStep(event, url).target
+        ? address(pageTagOf(event), event.url)
         : text(describeStep(event).target),
   };
 }
@@ -69,6 +73,7 @@ function redactingCleaners(redactor: ValueRedactor): Cleaners {
   return cleanersOf(
     (value) => cleanLogText(value, redactor),
     (value) => cleanLogUrl(value, redactor),
+    (tag, value) => cleanLogUrl(value, redactor, tag),
   );
 }
 
@@ -162,7 +167,9 @@ function freeTextWork(input: RunLogInput, limit: number): number {
       work += work > limit ? text.length : measure(text);
       return text;
     };
-  assemble(input, cleanersOf(count(textWork), count(urlWork)));
+  const address: CleanAddress = (tag, url) =>
+    count(textWork)(tag) + count(urlWork)(url);
+  assemble(input, cleanersOf(count(textWork), count(urlWork), address));
   return work;
 }
 
@@ -172,7 +179,10 @@ function freeTextWork(input: RunLogInput, limit: number): number {
  */
 function degrade(input: RunLogInput): RunLogV1 {
   const withheld: Clean = () => DEGRADED_TEXT;
-  const log = assemble(input, cleanersOf(withheld, withheld));
+  const log = assemble(
+    input,
+    cleanersOf(withheld, withheld, (tag) => sanitize(tag + DEGRADED_TEXT)),
+  );
   return { ...log, warnings: [DEGRADED_WARNING, ...log.warnings] };
 }
 

@@ -181,12 +181,20 @@ export function cleanLogText(text: string, redactor: ValueRedactor): string {
 
 /**
  * A field that holds one URL as it came (a navigation, a request, a block, a
- * step's address), cleaned by the same rule with the whole field as its span:
+ * step's address), cleaned by the same rule with the whole URL as its span:
  * a scheme without `://` is read too, and text that is no URL, or a URL past
- * the length cap, is a marker.
+ * the length cap, is a marker. A `label` written before it (a step's page
+ * tag) is read with it as one text.
  */
-export function cleanLogUrl(url: string, redactor: ValueRedactor): string {
-  if (url.length > MAX_URL_LENGTH) return UNREADABLE_URL;
-  const spans = url === '' ? [] : [{ start: 0, end: url.length }];
-  return cleanSpans(url, spans, redactor);
+export function cleanLogUrl(
+  url: string,
+  redactor: ValueRedactor,
+  label = '',
+): string {
+  if (url.length > MAX_URL_LENGTH) {
+    return cleanLogText(label, redactor) + UNREADABLE_URL;
+  }
+  const text = label + url;
+  const spans = url === '' ? [] : [{ start: label.length, end: text.length }];
+  return cleanSpans(text, spans, redactor);
 }

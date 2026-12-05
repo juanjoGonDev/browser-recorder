@@ -73,6 +73,17 @@ describe('src/replay-run-log/domain/build-run-log.ts URL fields', () => {
   });
 
   it.each([
+    ['the page tag', 'page2', '[[redacted]] https://shop.test/a'],
+    ['the tag and the scheme', 'e2] https', '[pag[redacted][url]'],
+  ])('reads a value across %s of a step target', (_shape, value, target) => {
+    const log = logOf([
+      fillEvent(value),
+      gotoEvent('https://shop.test/a', 'page2'),
+    ]);
+    expect(log.steps[1]?.target).toBe(target);
+  });
+
+  it.each([
     ['data:text/html,<b>hunter2-Secret</b>', 'data:'],
     ['blob:https://shop.test/0b1c-2d3e', 'blob:'],
     ['about:blank', 'about:blank'],
