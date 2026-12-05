@@ -76,6 +76,7 @@ import {
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
+import { carryNotice } from './pending-notice.ts';
 import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
@@ -251,5 +252,5 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     current: AppState,
     next: AppAction,
   ) => AppState;
-  return handler(state, action);
+  return carryNotice(state, handler(state, action), action);
 }

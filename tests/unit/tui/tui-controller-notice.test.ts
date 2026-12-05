@@ -113,3 +113,57 @@ describe('src/tui/application/tui-controller.ts library notice', () => {
     expect(noticeOf(harness)).toBeNull();
   });
 });
+
+describe('src/tui/application/tui-controller.ts pending notice on leaving', () => {
+  const leavingKeys: readonly [string, KeyPress][] = [
+    ['Escape', named('escape')],
+    ['n', char('n')],
+    ['Enter', named('return')],
+    ['p', char('p')],
+    ['t', char('t')],
+  ];
+
+  async function pendingThenReopen(
+    harness: Harness,
+    key: KeyPress,
+  ): Promise<void> {
+    harness.fake.entries = [validEntry('demo', 'Demo')];
+    await harness.controller.start();
+    await harness.press(named('down'), named('return'));
+    harness.store.dispatch({ type: 'library-notice', message: NOTICE });
+    await harness.press(key);
+    await harness.controller.refreshLibrary();
+    harness.store.dispatch({ type: 'navigate', target: 'library' });
+  }
+
+  it.each(leavingKeys)(
+    'keeps a notice no frame has drawn when %s leaves the library',
+    async (_name, key) => {
+      const harness = setup();
+      await pendingThenReopen(harness, key);
+      expect(noticeOf(harness)).toBe(NOTICE);
+      expect(harness.store.getState().screen).toMatchObject({
+        kind: 'library',
+        isNoticeDrawn: false,
+      });
+    },
+  );
+
+  it('closes the reopened notice only after a frame drew it', async () => {
+    const harness = setup();
+    await pendingThenReopen(harness, named('escape'));
+    await harness.press(char('z'));
+    expect(noticeOf(harness)).toBe(NOTICE);
+    harness.store.dispatch({ type: 'library-notice-drawn' });
+    await harness.press(char('z'));
+    expect(noticeOf(harness)).toBeNull();
+  });
+
+  it('does not bring back a notice that a frame drew and a key closed', async () => {
+    const harness = setup();
+    await openLibraryWithNotice(harness);
+    await harness.press(named('escape'));
+    harness.store.dispatch({ type: 'navigate', target: 'library' });
+    expect(noticeOf(harness)).toBeNull();
+  });
+});
