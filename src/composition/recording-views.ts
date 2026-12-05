@@ -42,6 +42,20 @@ export interface RecordingViewHooks {
    * once the session has ended, so it is final.
    */
   readonly savedCertificateRequests: () => readonly string[];
+  /** Words a failed restart (platform hint); the cause is kept when absent. */
+  readonly explainLaunchFailure?: (message: string) => string;
+}
+
+async function restartExplained(
+  live: LiveRecording,
+  hooks: RecordingViewHooks,
+): Promise<void> {
+  try {
+    await live.restart();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(hooks.explainLaunchFailure?.(message) ?? message);
+  }
 }
 
 export function toLiveRecordingView(
@@ -64,7 +78,7 @@ export function toLiveRecordingView(
       return { certificateRequests: hooks.savedCertificateRequests() };
     },
     discard: hooks.discard,
-    restart: () => live.restart(),
+    restart: () => restartExplained(live, hooks),
     pause: () => {
       live.pause();
     },
