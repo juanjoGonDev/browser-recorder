@@ -9,13 +9,18 @@ const PASTED_LINES = 24_000;
 const WAIT_MS = 60_000;
 /** Well inside the 8 s save deadline the real signal path races against. */
 const SAVE_BOUND_MS = 4_000;
+/** What the child prints once its SIGTERM handler is installed. */
+const READY_LINE = 'ready\n';
 
 interface Outcome {
   readonly code: number;
   readonly files: readonly string[];
   readonly hasLog: boolean;
+  /** From the SIGTERM to the end of the child. */
+  readonly ms: number;
 }
 
+/** Sends a real SIGTERM once the child is ready and reads how it left. */
 function saveOnSignal(runsRoot: string): Promise<Outcome> {
   const child = spawn(
     process.execPath,
@@ -23,12 +28,19 @@ function saveOnSignal(runsRoot: string): Promise<Outcome> {
     { stdio: ['ignore', 'pipe', 'inherit'] },
   );
   let output = '';
+  let signalledAt = Number.NaN;
   child.stdout.on('data', (chunk: Buffer) => {
     output += chunk.toString();
+    if (Number.isNaN(signalledAt) && output.startsWith(READY_LINE)) {
+      signalledAt = performance.now();
+      child.kill('SIGTERM');
+    }
   });
   return new Promise((resolve) => {
     child.once('close', () => {
-      resolve(JSON.parse(output) as Outcome);
+      const ms = performance.now() - signalledAt;
+      const report = JSON.parse(output.slice(READY_LINE.length)) as object;
+      resolve({ ...(report as Omit<Outcome, 'ms'>), ms });
     });
   });
 }
@@ -44,14 +56,14 @@ describe('src/replay-run-log/application/run-log-service.ts on a signal with a l
     rmSync(root, { recursive: true, force: true });
   });
 
-  it(
-    'writes run.json before the save deadline',
+  it.skipIf(process.platform === 'win32')(
+    'writes run.json before the save deadline after a real SIGTERM',
     async () => {
-      const start = performance.now();
       const outcome = await saveOnSignal(root);
+      expect(outcome.code).toBe(143);
       expect(outcome.hasLog).toBe(true);
       expect(outcome.files).toStrictEqual(['run.json']);
-      expect(performance.now() - start).toBeLessThan(SAVE_BOUND_MS);
+      expect(outcome.ms).toBeLessThan(SAVE_BOUND_MS);
     },
     WAIT_MS,
   );

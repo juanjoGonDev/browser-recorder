@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanLogText } from '../../../src/replay-run-log/domain/clean-log-text.ts';
+import {
+  cleanLogText,
+  cleanLogUrl,
+} from '../../../src/replay-run-log/domain/clean-log-text.ts';
 import {
   collectTypedValues,
   createValueRedactor,
@@ -168,5 +171,68 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
         expect(cleaned, text).not.toMatch(/SECRET|pw|fragX/u);
       }
     }
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts cleanLogUrl', () => {
+  it('reduces a field that holds one URL from its original text', () => {
+    expect(
+      cleanLogUrl(
+        'https://user:pw@shop.test/cart?token=abc#frag',
+        NOTHING_TYPED,
+      ),
+    ).toBe('https://shop.test/cart');
+    expect(cleanLogUrl('data:text/html,<p>x</p>', NOTHING_TYPED)).toBe('data:');
+  });
+
+  it('turns the whole field into a marker when a value crosses a part it keeps', () => {
+    expect(
+      cleanLogUrl('https://app.test/reset/MyPass#2024', typed('MyPass#2024')),
+    ).toBe('[url]');
+    expect(cleanLogUrl('not a URL', NOTHING_TYPED)).toBe('[url]');
+  });
+
+  it('keeps an empty field empty', () => {
+    expect(cleanLogUrl('', typed('anything'))).toBe('');
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts nested URLs in any scheme', () => {
+  it('drops the credentials of a web URL nested in an about URL in a web URL', () => {
+    expect(
+      cleanLogText(
+        'x https://a.test/about://h/https://user:pw@inner.test/x?q=1 y',
+        NOTHING_TYPED,
+      ),
+    ).toBe('x https://a.test/about:/https://inner.test/x y');
+    expect(
+      cleanLogUrl(
+        'https://a.test/about://h/https://user:pw@inner.test/x?q=1',
+        NOTHING_TYPED,
+      ),
+    ).toBe('https://a.test/about:/https://inner.test/x');
+  });
+
+  it('drops the credentials of a web URL nested in an about URL', () => {
+    expect(
+      cleanLogText(
+        'x about://h/https://user:pw@inner.test/x?q=1',
+        NOTHING_TYPED,
+      ),
+    ).toBe('x about:/https://inner.test/x');
+    expect(
+      cleanLogUrl('about:https://user:pw@inner.test/x?q=1#f', NOTHING_TYPED),
+    ).toBe('about:https://inner.test/x');
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts marker characters', () => {
+  it('never reads a private-use character of the text as a marker', () => {
+    expect(cleanLogText('a  b  c', NOTHING_TYPED)).toBe('a � b � c');
+  });
+
+  it('never assembles a typed value out of a marker character in the text', () => {
+    const cleaned = cleanLogText('id xyzw end', typed('xy[redacted]zw'));
+    expect(cleaned).toBe('id xy�zw end');
   });
 });

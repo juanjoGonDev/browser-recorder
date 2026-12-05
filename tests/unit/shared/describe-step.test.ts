@@ -174,6 +174,25 @@ describe('src/shared/domain/describe-step.ts', () => {
     expect(describeStep(event).target).toBe('data:');
   });
 
+  it('lets a caller place the url itself, so the run log can redact it whole', () => {
+    const place = (url: string): string => `<${url.length}:${url}>`;
+    const url = 'https://u:p@example.com/a?x=1#y';
+    expect(describeStep({ ...BASE, kind: 'goto', url }, place).target).toBe(
+      `<${url.length}:${url}>`,
+    );
+    expect(
+      describeStep(
+        { ...BASE, pageId: 'page2', kind: 'wait-for-url', url: 'about:x' },
+        place,
+      ).target,
+    ).toBe('[page2] <7:about:x>');
+  });
+
+  it('places nothing for a step that has no url', () => {
+    const place = (): string => 'PLACED';
+    expect(describeStep({ ...BASE, kind: 'reload' }, place).target).toBe('');
+  });
+
   it('keeps an unparsable url as it is, without a query', () => {
     expect(
       describeStep({ ...BASE, kind: 'goto', url: 'not a url?x=1' }),

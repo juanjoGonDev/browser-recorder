@@ -1,5 +1,3 @@
-import { reduceUrl } from '../../shared/domain/reduce-url.ts';
-
 export interface NavigationMarker {
   readonly kind: 'navigation';
   readonly step: number | null;
@@ -108,7 +106,7 @@ function decodeNavigation(raw: Raw): NavigationMarker | null {
     tab,
     status,
     method,
-    url: reduceUrl(url),
+    url,
     atMs: ms,
   };
 }
@@ -130,7 +128,7 @@ function decodeRequest(raw: Raw): RequestMarker | null {
     failure,
     resourceType: type,
     method,
-    url: reduceUrl(url),
+    url,
     atMs: ms,
   };
 }
@@ -149,7 +147,7 @@ function decodeBlock(raw: Raw): BlockMarker | null {
     status,
     vendor,
     supportId,
-    url: reduceUrl(url),
+    url,
   };
 }
 
@@ -181,9 +179,11 @@ function parsePayload(text: string): Raw | null {
 
 /**
  * Reads a `::nav`, `::request`, `::block` or `::evidence` line. Every field is
- * validated and URLs are reduced again, because a page controls some of the
- * text a script prints; anything invalid is `null` and the caller keeps the
- * line as plain output.
+ * validated, because a page controls some of the text a script prints;
+ * anything invalid is `null` and the caller keeps the line as plain output. A
+ * URL is kept as it came: the run log reduces it from that original text,
+ * after it has looked for typed values in it, since a reduction made here
+ * could cut a typed value and leave the rest of it in the log.
  */
 export function decodeRunMarker(line: string): RunMarker | null {
   const match = MARKER_LINE.exec(line);

@@ -1,7 +1,8 @@
 /**
- * A child process that saves the run log of a recording with a long paste
- * through the real exit-after-saving deadline, the way a signal does. It
- * prints how the process left and what the run folder holds.
+ * A child process that, on a real SIGTERM, saves the run log of a recording
+ * with a long paste through the real exit-after-saving deadline. It prints
+ * `ready` once its handler is installed, then how the process left and what
+ * the run folder holds.
  */
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -18,6 +19,8 @@ const runsRoot = process.argv[2] ?? '';
 const lines = Number(process.argv[3] ?? '0');
 const SAVE_DEADLINE_MS = 8_000;
 const SIGTERM_EXIT_CODE = 143;
+/** Keeps the process alive until the signal comes. */
+const IDLE_TICK_MS = 1000;
 mkdirSync(path.join(runsRoot, 'demo'), { recursive: true });
 
 const service = createRunLogService({
@@ -64,4 +67,9 @@ const leave = exitAfterSaving({
   },
   deadlineMs: SAVE_DEADLINE_MS,
 });
-leave(SIGTERM_EXIT_CODE);
+const idle = setInterval(() => undefined, IDLE_TICK_MS);
+process.once('SIGTERM', () => {
+  clearInterval(idle);
+  leave(SIGTERM_EXIT_CODE);
+});
+process.stdout.write('ready\n');

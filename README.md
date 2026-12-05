@@ -490,18 +490,30 @@ the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
 `interrupted` or `not-run`), the page navigations (at most 200) and the
 requests that failed or answered with status 400 or more (at most 100).
 Addresses are reduced to origin and path: no query, no fragment, no credentials.
-A step records what it acts on, never what it types. In free text such as an
-error message, typed values of 4 or more characters are blanked, each line of a multi-line
-value on its own, also inside an address and in the forms a browser encodes it
-in a path (a host label equal to a typed value is blanked on its own); shorter ones
-are not, because blanking them would also erase ordinary words and digits, so a
-short value (a PIN, say) may appear if an error message quotes it. Typed values
-are looked for in the original text, before any address is reduced, so a value
-that looks like an address (`MyPass://word!`) is blanked whole, and an address
-that a typed value overlaps outside its path and host label is shown as `[url]`.
-The work has a budget of 4 million characters (typed values plus free text);
-past it the log keeps its steps, statuses and counts but replaces every free-text
-field with `[withheld]`, so a very large paste never delays the save or leaks.
+A step records what it acts on, never what it types. Typed values of 4 or more
+characters are blanked in every free-text field (the error message, warnings,
+the output tail) and in every address field (a step's address, navigations,
+requests, the block): each line of a multi-line value on its own, also in the
+forms a browser encodes it in (a path, a host's IDNA form) and in what a
+reduction leaves of it (the part before a `?` or `#`, the part after an `@`).
+Shorter ones are not, because blanking them would also erase ordinary words and
+digits, so a short value (a PIN, say) may appear if an error message quotes it.
+Addresses reach the log as they came, and typed values are looked for in that
+original text before an address is reduced, so a value that looks like an
+address (`MyPass://word!`) is blanked whole. Where a typed value overlaps an
+address decides what is kept: in its credentials, query or fragment the
+reduction drops it anyway; in its path it is blanked there; a host label equal
+to a typed value is blanked on its own when the host is plain lower-case ASCII
+written as a browser keeps it; anywhere else (the scheme, the port, any other
+host, across two parts, inside a nested address) the whole address is `[url]`.
+The work has a budget of 3 million units (each character of a typed value's
+forms and of the text to clean, plus a fixed amount per text and per address),
+counted before any of it is done. Past it the log keeps its structured fields
+(outcome, step indexes, kinds and statuses, timings, counts, HTTP statuses and
+methods, request failure codes, the block's vendor and support ID, evidence
+file names) and replaces every free-text and address field with `[withheld]`,
+so a very large paste cannot leak and redaction stays well under a second of
+the 8 s the save is given.
 
 A replay that fails keeps evidence too: a screenshot and the page HTML of each
 open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They

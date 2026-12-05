@@ -28,6 +28,57 @@ export function fillEvent(value: string): RecordingEvent {
   };
 }
 
+export function gotoEvent(
+  url: string,
+  pageId: RecordingEvent['pageId'] = 'page1',
+): RecordingEvent {
+  return { offsetMs: 0, pageId, kind: 'goto', url };
+}
+
+/** The run's URL fields (navigation, request and block) all at `url`. */
+export function urlFields(url: string): Partial<RunLogInput> {
+  return {
+    navigations: {
+      entries: [{ step: 0, tab: 1, status: 200, method: 'GET', url, atMs: 1 }],
+      droppedCount: 0,
+    },
+    requests: {
+      entries: [
+        {
+          step: 0,
+          tab: 1,
+          status: 500,
+          failure: null,
+          resourceType: 'document',
+          method: 'GET',
+          url,
+          atMs: 2,
+        },
+      ],
+      droppedCount: 0,
+    },
+    block: {
+      step: 0,
+      tab: 1,
+      reason: 'status',
+      status: 403,
+      vendor: null,
+      supportId: null,
+      url,
+    },
+  };
+}
+
+/** What a log keeps of the URL fields: the target of step 1, then navigation, request and block. */
+export function urlFieldsOf(log: RunLogV1): readonly string[] {
+  return [
+    log.steps[1]?.target ?? '',
+    log.navigations.entries[0]?.url ?? '',
+    log.requests.entries[0]?.url ?? '',
+    log.block?.url ?? '',
+  ];
+}
+
 export function clickEvent(): RecordingEvent {
   return {
     offsetMs: 0,

@@ -95,9 +95,54 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values that look lik
     ).toBe('go https://shop.test/a/[redacted]/z');
   });
 
+  it('blanks a value that ends inside a longer value whose match then breaks', () => {
+    expect(
+      cleanLogText(
+        'login failed for Xs3cr3t-Value-mo!',
+        typed('Xs3cr3t-Value-more', 's3cr3t-Value'),
+      ),
+    ).toBe('login failed for X[redacted]-mo!');
+  });
+
   it('keeps the host label case', () => {
     expect(cleanLogText('https://mail.example.test/inbox', typed('mail'))).toBe(
       'https://[redacted].example.test/inbox',
+    );
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts typed values in a host', () => {
+  it.each([
+    [
+      'a hex IPv4 host a parser rewrites',
+      'see https://0xDEADBEEF/x end',
+      'deadbeef',
+    ],
+    ['a dotted host a parser rewrites', 'see https://1.0x7f/x end', '0x7f'],
+    ['an upper-case host', 'see https://MAIL.example.test/inbox end', 'mail'],
+    ['a non-ASCII host', 'see https://café-secret.test/x end', 'Café-Secret'],
+  ])('turns %s that a value touches into a marker', (_host, text, value) => {
+    expect(cleanLogText(text, typed(value))).toBe('see [url] end');
+  });
+
+  it('blanks the IDNA form of a typed value that a browser shows in a host', () => {
+    expect(
+      cleanLogText(
+        'see https://xn--caf-secret-d7a.test/x end',
+        typed('Café-Secret'),
+      ),
+    ).toBe('see https://[redacted].test/x end');
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts case folding', () => {
+  it.each([
+    ['µ-sensor-1', 'Μ-SENSOR-1'],
+    ['ıstanbul-Pw', 'ISTANBUL-PW'],
+    ['ᲀolk-Secret', 'ВOLK-SECRET'],
+  ])('blanks %s quoted in upper case as %s', (value, quoted) => {
+    expect(cleanLogText(`error ${quoted} end`, typed(value))).toBe(
+      'error [redacted] end',
     );
   });
 });
