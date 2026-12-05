@@ -109,9 +109,14 @@ A caution wider than the screen MUST keep its end, where the day count is, and c
 
 ### Requirement: Library certificate cell keeps what tells certificates apart
 
-The certificate cell of a Library row MUST grow with the terminal width when there is room. When it must cut, it MUST keep the status marker and the status word, and cut the middle of the label (a ` (2)` duplicate marker always stays). Two entries that differ in label or status MUST render differently at 80 and at 200 columns.
+The certificate cell of a Library row MUST grow with the terminal width when there is room. When it must cut, it MUST keep the status marker and the status word, and cut the middle of the label, keeping both its start and its end (a ` (2)` duplicate marker always stays, after the end of the label). Two entries whose statuses differ MUST render differently. Two entries whose labels differ MUST render differently whenever the cell is wide enough to show a character where they differ; the cut keeps the start and the end of the label, so two labels that differ only in the middle may look the same on a narrow cell. The cell never grows beyond the room the name column leaves comfortable.
 
 #### Scenario: Near-identical labels at 80 columns
 - GIVEN `JUAN JOSE GARCIA LOPEZ - PERSONAL (2)` expired and `JUAN JOSE GARCIA LOPEZ - PERSONAL` expiring soon
 - WHEN the Library renders at 80 and 200 columns
 - THEN the two certificate cells differ and the first shows `(2)`
+
+#### Scenario: Duplicates that differ at their end
+- GIVEN `JUAN JOSE GARCIA LOPEZ - PERSONAL (2)` and `JUAN JOSE GARCIA LOPEZ - EMPRESA (2)`, both expired
+- WHEN the Library renders at 60, 70, 80, 100 and 120 columns
+- THEN the two certificate cells differ and both show `(2)`
