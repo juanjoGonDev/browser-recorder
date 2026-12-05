@@ -440,8 +440,8 @@ describe('src/cli/application/run-replay-command.ts', () => {
     expect(output.stdout()).not.toContain('✔');
   });
 
-  it('exits 143 on SIGTERM', async () => {
-    const { run, signals, execute } = rig();
+  it('exits 143 on SIGTERM and prints the cancel notice', async () => {
+    const { run, output, signals, execute } = rig();
     const done = execute();
     await tick();
     signals.emit('SIGTERM');
@@ -451,6 +451,7 @@ describe('src/cli/application/run-replay-command.ts', () => {
     });
     run.release();
     expect(await done).toBe(143);
+    expect(output.stderr()).toBe('■ Demo cancelled\n');
   });
 
   it('exits 129 on SIGHUP and prints the cancel notice', async () => {

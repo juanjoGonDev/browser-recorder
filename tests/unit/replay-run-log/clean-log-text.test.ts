@@ -205,6 +205,12 @@ describe('src/replay-run-log/domain/clean-log-text.ts nested URLs in any scheme'
         NOTHING_TYPED,
       ),
     ).toBe('x https://a.test/about:/https://inner.test/x y');
+    expect(
+      cleanLogUrl(
+        'https://a.test/about://h/https://user:pw@inner.test/x?q=1',
+        NOTHING_TYPED,
+      ),
+    ).toBe('https://a.test/about:/https://inner.test/x');
   });
 
   it('drops the credentials of a web URL nested in an about URL', () => {
