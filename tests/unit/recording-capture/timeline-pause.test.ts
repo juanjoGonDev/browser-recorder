@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import type { PageSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { Timeline } from '../../../src/recording-capture/application/session-timeline.ts';
+import { createTimeline } from '../../../src/recording-capture/application/session-timeline.ts';
+import {
+  applyGatedSignal,
+  elapsedMs,
+  pauseTimeline,
+  resumeTimeline,
+} from '../../../src/recording-capture/application/timeline-pause.ts';
+import type { CapturedEvent } from '../../../src/recording-capture/domain/captured-event.ts';
+import {
+  clickPayload,
+  domSignal,
+  navigationSignal,
+  pageClosedSignal,
+  pageOpenedSignal,
+} from '../../support/session-signals.ts';
+
+const T0 = 1000;
+
+function feed(timeline: Timeline, signals: readonly PageSignal[]): Timeline {
+  return signals.reduce(applyGatedSignal, timeline);
+}
+
+function kinds(timeline: Timeline): string[] {
+  return timeline.events.map((event) => event.kind);
+}
+
+function hoverPayload(ageMs: number): CapturedEvent {
+  return { kind: 'hover', ageMs, description: 'menu "M"' };
+}
+
+describe('src/recording-capture/application/timeline-pause.ts', () => {
+  describe('pauseTimeline', () => {
+    it('freezes the pause instant', () => {
+      const paused = pauseTimeline(createTimeline(T0), 4000);
+      expect(paused.pause?.pausedAtMs).toBe(4000);
+    });
+
+    it('captures the pages as recorded at the pause', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/'),
+      ]);
+      const paused = pauseTimeline(start, 4000);
+      expect(paused.pause?.recordedPages.get('page1')).toEqual({
+        url: 'https://a.test/',
+        isOpen: true,
+        openerPageId: null,
+      });
+    });
+
+    it('does nothing when it is already paused', () => {
+      const paused = pauseTimeline(createTimeline(T0), 4000);
+      expect(pauseTimeline(paused, 9000)).toBe(paused);
+    });
+  });
+
+  describe('clock', () => {
+    it('measures from the start while running', () => {
+      expect(elapsedMs(createTimeline(T0), 3500)).toBe(2500);
+    });
+
+    it('stays frozen at the pause start while paused', () => {
+      const paused = pauseTimeline(createTimeline(T0), 4000);
+      expect(elapsedMs(paused, 64_000)).toBe(3000);
+    });
+
+    it('leaves no gap after a 30 s pause', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const resumed = resumeTimeline(paused, 32_000);
+      expect(elapsedMs(resumed, 33_000)).toBe(2000);
+      const after = feed(resumed, [domSignal(33_000, clickPayload())]);
+      expect(after.events).toMatchObject([{ kind: 'click', offsetMs: 2000 }]);
+    });
+
+    it('adds up several pauses', () => {
+      const first = pauseTimeline(createTimeline(T0), 3000);
+      const second = pauseTimeline(resumeTimeline(first, 13_000), 18_000);
+      const resumed = resumeTimeline(second, 38_000);
+      expect(elapsedMs(resumed, 40_000)).toBe(9000);
+    });
+
+    it('does not move the clock when resuming a run that is not paused', () => {
+      const running = createTimeline(T0);
+      expect(resumeTimeline(running, 9000)).toBe(running);
+    });
+  });
+
+  describe('while paused', () => {
+    it('drops DOM signals and leaves the action clock untouched', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const after = feed(paused, [domSignal(2500, clickPayload())]);
+      expect(after).toBe(paused);
+      expect(after.lastActionAtMs).toBeNull();
+    });
+
+    it('drops a dialog the browser answered itself', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const after = feed(paused, [
+        {
+          kind: 'dialog-closed',
+          receivedAt: 2500,
+          pageId: 'page1',
+          dialogType: 'alert',
+          message: 'Hi',
+          action: 'accept',
+          promptText: null,
+        },
+      ]);
+      expect(after.events).toEqual([]);
+    });
+
+    it('tracks navigations without recording them', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const after = feed(paused, [
+        navigationSignal(2500, 'https://a.test/next'),
+        navigationSignal(2600, 'https://a.test/final'),
+      ]);
+      expect(after.events).toEqual([]);
+      expect(after.lastOffsetMs).toBe(0);
+      expect(after.navigation.get('page1')?.url).toBe('https://a.test/final');
+    });
+
+    it('tracks opened and closed pages without recording them', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const after = feed(paused, [
+        pageOpenedSignal(2300, 'page2'),
+        pageClosedSignal(2400, 'page2'),
+      ]);
+      expect(after.events).toEqual([]);
+      expect(after.pages.get('page2')?.isOpen).toBe(false);
+    });
+
+    it('still ends when the last page closes', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      const after = feed(paused, [pageClosedSignal(2400, 'page1')]);
+      expect(after.hasEnded).toBe(true);
+      expect(after.events).toEqual([]);
+    });
+  });
+
+  describe('resumeTimeline reconciliation', () => {
+    it('appends one goto to the last URL at the resume offset', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/'),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        navigationSignal(2500, 'https://a.test/next'),
+        navigationSignal(2600, 'https://a.test/final'),
+      ]);
+      const resumed = resumeTimeline(paused, 62_000);
+      expect(resumed.events).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/', offsetMs: 100 },
+        { kind: 'goto', url: 'https://a.test/final', offsetMs: 1000 },
+      ]);
+      expect(resumed.pause).toBeNull();
+    });
+
+    it('appends page-opened and page-closed for tabs changed while paused', () => {
+      const start = feed(createTimeline(T0), [
+        pageOpenedSignal(1100, 'page2', 'https://b.test/'),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        pageOpenedSignal(2300, 'page3'),
+        pageClosedSignal(2400, 'page2'),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      expect(kinds(resumed)).toEqual([
+        'page-opened',
+        'page-opened',
+        'page-closed',
+      ]);
+    });
+
+    it('appends nothing when no page changed', () => {
+      const paused = pauseTimeline(createTimeline(T0), 2000);
+      expect(resumeTimeline(paused, 9000).events).toEqual([]);
+    });
+
+    it('records no wait-for-url after a click that happened while paused', () => {
+      const paused = feed(pauseTimeline(createTimeline(T0), 2000), [
+        domSignal(2400, clickPayload()),
+        navigationSignal(2500, 'https://a.test/next', {
+          isPageInitiated: true,
+        }),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      expect(kinds(resumed)).toEqual(['goto']);
+    });
+  });
+
+  describe('stale hovers', () => {
+    function resumedAt(nowMs: number): Timeline {
+      return resumeTimeline(pauseTimeline(createTimeline(T0), 2000), nowMs);
+    }
+
+    it('drops a hover traced before the resume', () => {
+      const resumed = resumedAt(10_000);
+      const after = feed(resumed, [domSignal(10_100, hoverPayload(5000))]);
+      expect(after.events).toEqual([]);
+    });
+
+    it('keeps a hover traced after the resume', () => {
+      const resumed = resumedAt(10_000);
+      const after = feed(resumed, [domSignal(10_500, hoverPayload(100))]);
+      expect(kinds(after)).toEqual(['hover']);
+    });
+
+    it('never drops a click by age, however late it was reported', () => {
+      const resumed = resumedAt(10_000);
+      const after = feed(resumed, [domSignal(10_100, clickPayload(5000))]);
+      expect(kinds(after)).toEqual(['click']);
+    });
+
+    it('drops nothing by age when the run never paused', () => {
+      const after = feed(createTimeline(T0), [
+        domSignal(1500, hoverPayload(400)),
+      ]);
+      expect(kinds(after)).toEqual(['hover']);
+    });
+  });
+});
