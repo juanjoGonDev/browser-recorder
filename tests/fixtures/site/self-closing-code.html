@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Self-closing code</title>
+  </head>
+  <body>
+    <input id="code" type="text" maxlength="6" aria-label="Code" />
+    <script>
+      // A complete code closes the popup, as a verification window does once
+      // the code is accepted.
+      const CODE_LENGTH = 6;
+      document.getElementById('code').addEventListener('input', (event) => {
+        if (event.target.value.length === CODE_LENGTH) window.close();
+      });
+    </script>
+  </body>
+</html>

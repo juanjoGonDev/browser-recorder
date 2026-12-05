@@ -23,6 +23,13 @@ function markerOf(lines: readonly string[], index: number): number {
   return Number(line?.split(' ')[2] ?? Number.NaN);
 }
 
+function expectOnOffset(lines: readonly string[]): void {
+  expect(markerOf(lines, 1)).toBeGreaterThanOrEqual(NEXT_OFFSET_MS);
+  expect(markerOf(lines, 1)).toBeLessThanOrEqual(
+    NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
+  );
+}
+
 describe('human typing into a field that submits itself on its last key', () => {
   let rig: InputRig;
 
@@ -53,19 +60,14 @@ describe('human typing into a field that submits itself on its last key', () => 
       );
       expect(lines).toContain('fields left 0');
       expect(lines).toContain('finished');
-      if (mode === 'recorded') {
-        expect(markerOf(lines, 1)).toBeGreaterThanOrEqual(NEXT_OFFSET_MS);
-        expect(markerOf(lines, 1)).toBeLessThanOrEqual(
-          NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
-        );
-      }
+      if (mode === 'recorded') expectOnOffset(lines);
     }, 60_000);
 
-    it('counts the fill as done when the page navigates away', async () => {
+    it('counts the fill as done when the page navigates away, and the next step stays on its offset', async () => {
       const { lines } = await rig.run(
         `${opening()}
         await step(rt.fill(page.locator('#leaves'), ${JSON.stringify(CODE)}), ${String(FILL_OFFSET_MS)});
-        await page.waitForURL('**/nav-b.html');
+        await step(rt.click(page.locator('#to-a')), ${String(NEXT_OFFSET_MS)});
         console.log('landed on ' + new URL(page.url()).pathname);`,
         env,
       );
@@ -73,7 +75,29 @@ describe('human typing into a field that submits itself on its last key', () => 
       expect(lines.filter((line) => line.startsWith('failed: '))).toStrictEqual(
         [],
       );
-      expect(lines).toContain('landed on /nav-b.html');
+      expect(lines).toContain('landed on /nav-a.html');
+      if (mode === 'recorded') expectOnOffset(lines);
+    }, 60_000);
+
+    it('counts the fill as done when the popup closes itself on its last key', async () => {
+      const { lines } = await rig.run(
+        `context.setDefaultTimeout(${String(STRICT_TIMEOUT_MS)});
+        await page.goto(${JSON.stringify(rig.server.urlFor('nav-b.html'))});
+        const url = ${JSON.stringify(rig.server.urlFor('self-closing-code.html'))};
+        const [popup] = await Promise.all([
+          context.waitForEvent('page'),
+          page.evaluate((target) => { window.open(target); }, url),
+        ]);
+        await popup.waitForLoadState();
+        await step(rt.fill(popup.locator('#code'), ${JSON.stringify(CODE)}), ${String(FILL_OFFSET_MS)});
+        console.log('popup closed ' + popup.isClosed());`,
+        env,
+      );
+
+      expect(lines.filter((line) => line.startsWith('failed: '))).toStrictEqual(
+        [],
+      );
+      expect(lines).toContain('popup closed true');
     }, 60_000);
   });
 });

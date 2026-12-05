@@ -18,6 +18,8 @@ const KEY_TIMEOUT_MS = 1000;
 const BOX_TIMEOUT_MS = 1000;
 const FAR_DEADLINE_MS = 60_000;
 
+const CLOSED = new Error('Target page, context or browser has been closed');
+
 interface Rig {
   readonly typing: ReturnType<typeof createTyping>;
   readonly log: string[];
@@ -49,6 +51,10 @@ interface FieldOptions {
   readonly isPressTimed?: boolean;
   /** The page removes the field (or leaves the page) once this many keys went in. */
   readonly vanishesAfterKeys?: number;
+  /** The page or popup closes itself once this many keys went in. */
+  readonly closesAfterKeys?: number;
+  /** The key call that closes the page fails, as the real one does. */
+  readonly isClosingKeyFailing?: boolean;
 }
 
 function rig(position: Point | null = CLICK_POSITION): Rig {
@@ -99,13 +105,19 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
       const isGone = (): boolean =>
         options.isMissing === true ||
         typed >= (options.vanishesAfterKeys ?? Infinity);
+      const isClosed = (): boolean =>
+        typed >= (options.closesAfterKeys ?? Infinity);
       return {
         text: () => text,
         count: () => {
           log.push('count');
+          if (isClosed()) return Promise.reject(CLOSED);
           return Promise.resolve(isGone() ? 0 : 1);
         },
-        page: () => ({ locator: (selector) => selector }),
+        page: () => ({
+          locator: (selector) => selector,
+          isClosed,
+        }),
         and: () => ({
           count: () => {
             log.push('lines');
@@ -123,6 +135,7 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
         },
         inputValue: (readOptions) => {
           log.push('read');
+          if (isClosed()) return Promise.reject(CLOSED);
           if (isGone()) return gone('read', readOptions);
           if (options.isUnreadable === true)
             return Promise.reject(new Error('not an input'));
@@ -130,6 +143,7 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
         },
         fill: (value, fillOptions) => {
           log.push(`fill:${value.length === 0 ? 'empty' : 'value'}`);
+          if (isClosed()) return Promise.reject(CLOSED);
           if (isGone()) return gone('fill', fillOptions);
           text = value;
           return Promise.resolve();
@@ -150,6 +164,8 @@ function rig(position: Point | null = CLICK_POSITION): Rig {
           holds.push(keyOptions.delay);
           if (options.failsOnKey === typed)
             return Promise.reject(new Error('key failed'));
+          if (options.isClosingKeyFailing === true && isClosed())
+            return Promise.reject(CLOSED);
           if (options.isMismatching !== true) text += key;
           return Promise.resolve();
         },
@@ -637,6 +653,72 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
         subject.typing.finish(leaving, '123456'),
       ).resolves.toBeUndefined();
       expect(counts).toBe(2);
+    });
+
+    it('counts the fill as done when the page closed itself after every key went in', async () => {
+      const subject = rig();
+      const field = subject.field({ closesAfterKeys: 6 });
+      await subject.lead(field, '123456');
+
+      await expect(
+        subject.typing.finish(field, '123456'),
+      ).resolves.toBeUndefined();
+
+      expect(subject.log).not.toContain('fill:value');
+    });
+
+    it('keeps the failure of a count that fails on a page that is still open', async () => {
+      const subject = rig();
+      const field = subject.field({ text: '123456' });
+      await subject.lead(field, '123456');
+      const broken = {
+        ...field,
+        count: () => Promise.reject(new Error('Protocol error')),
+        inputValue: () => Promise.resolve('other'),
+        fill: () => Promise.reject(new Error('strict fill failed')),
+      };
+
+      await expect(subject.typing.finish(broken, '123456')).rejects.toThrow(
+        'strict fill failed',
+      );
+    });
+
+    it('keeps the strict failure when the page closed before every key went in', async () => {
+      const subject = rig();
+      const field = subject.field({ closesAfterKeys: 3, failsOnKey: 4 });
+      await subject.lead(field, '123456');
+
+      await expect(subject.typing.finish(field, '123456')).rejects.toThrow(
+        'closed',
+      );
+    });
+
+    it('counts the fill as done when the last key itself closed the page and its call failed', async () => {
+      const subject = rig();
+      const field = subject.field({
+        closesAfterKeys: 6,
+        isClosingKeyFailing: true,
+      });
+
+      await subject.lead(field, '123456');
+
+      await expect(
+        subject.typing.finish(field, '123456'),
+      ).resolves.toBeUndefined();
+      expect(subject.log).not.toContain('fill:value');
+    });
+
+    it('keeps the strict failure when an earlier key closed the page', async () => {
+      const subject = rig();
+      const field = subject.field({
+        closesAfterKeys: 3,
+        isClosingKeyFailing: true,
+      });
+      await subject.lead(field, '123456');
+
+      await expect(subject.typing.finish(field, '123456')).rejects.toThrow(
+        'closed',
+      );
     });
 
     it('keeps the strict failure when the field went away before every key went in', async () => {

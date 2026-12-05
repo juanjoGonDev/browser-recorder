@@ -367,6 +367,7 @@ export interface TypingLocator {
   readonly and: (other: unknown) => { readonly count: () => Promise<number> };
   readonly page: () => {
     readonly locator: (selector: string) => unknown;
+    readonly isClosed: () => boolean;
   };
 }
 
