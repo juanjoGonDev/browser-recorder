@@ -26,9 +26,10 @@ export function recordingHandlers(
     'request-discard': () => {
       store.dispatch({ type: 'request-discard' });
     },
-    // Wired to the flow in C5.
-    'toggle-pause': () => undefined,
-    'request-restart': () => undefined,
+    'toggle-pause': () => {
+      flows.recording.togglePause();
+    },
+    'request-restart': () => flows.recording.requestRestart(),
     'answer-confirm': (intent) => flows.router.answerConfirm(intent.isYes),
     'respond-dialog': (intent) =>
       flows.recording.respondToDialog(intent.action),
