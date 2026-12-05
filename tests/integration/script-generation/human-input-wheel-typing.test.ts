@@ -26,6 +26,11 @@ const RECORDED_OFFSET_MS = 6000;
 // tick off, so each goal is read back after the late tick had time to land.
 const RECORDED_GOALS = [517, 117, 417, 217, 517, 317] as const;
 const RECORDED_STEP_GAP_MS = 500;
+// The list is read once, this long after the step: a tick that lands after the
+// replay's read-back shows then as a position one tick off. Nothing moves the
+// list back once the step is over (the exact scroll is instant), so waiting
+// longer for the goal could only hide a slower finish; measured, the goal was
+// there at the first read in 36 of 36 reads, idle and with every core busy.
 const LATE_TICK_LANDS_MS = 100;
 // A wheel listener that keeps the page busy makes every wheel call return
 // late, the way a loaded renderer does.
@@ -33,10 +38,6 @@ const BUSY_WHEEL_MS = 10;
 // The fixture logs a mouse entering its menu as an "enter" too. The approach to
 // the field may cross the menu on its way, so those are not line breaks.
 const MENU_ENTER = 'menu';
-// A tick that Chromium applies late lands in the first moments after the
-// replay's read-back; a position that is still off after this long is a miss.
-const SETTLE_POLL_MS = 50;
-const SETTLE_MAX_MS = 1500;
 
 interface Positions {
   readonly window: readonly number[];
@@ -103,19 +104,9 @@ describe('human wheel and typing input against logging pages', () => {
       (goal, index) => `
         await step(rt.scroll(page, [page.locator('#list')], [0, ${String(goal)}]), ${String((index + 1) * RECORDED_STEP_GAP_MS)});
         await new Promise((resolve) => setTimeout(resolve, ${String(LATE_TICK_LANDS_MS)}));
-        console.log('list ' + await settledList(${String(goal)}));`,
+        console.log('list ' + await page.locator('#list').evaluate((element) => element.scrollTop));`,
     ).join('');
 
-    const settledList = `async function settledList(goal) {
-          const read = () => page.locator('#list').evaluate((element) => element.scrollTop);
-          const until = performance.now() + ${String(SETTLE_MAX_MS)};
-          let top = await read();
-          while (top !== goal && performance.now() < until) {
-            await new Promise((resolve) => setTimeout(resolve, ${String(SETTLE_POLL_MS)}));
-            top = await read();
-          }
-          return top;
-        }`;
     const busy = `
         await page.locator('#list').evaluate((element, ms) => {
           element.addEventListener('wheel', () => {
@@ -124,12 +115,9 @@ describe('human wheel and typing input against logging pages', () => {
           }, { passive: false });
         }, ${String(BUSY_WHEEL_MS)});`;
 
-    const { events, lines } = await rig.run(
-      wheelPage(settledList + busy + steps),
-      {
-        BROWSER_RECORDER_TIMING: 'recorded',
-      },
-    );
+    const { events, lines } = await rig.run(wheelPage(busy + steps), {
+      BROWSER_RECORDER_TIMING: 'recorded',
+    });
 
     const reached = lines
       .filter((line) => line.startsWith('list '))
