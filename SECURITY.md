@@ -89,17 +89,23 @@ vault](#client-certificates-and-the-vault), below.
   address whose scheme shares one, that does not parse, that is longer than
   4,096 characters or that is nested in another is `[url]`. This blanks more
   than the values themselves (a typed e-mail blanks its domain's labels in
-  every address), so that no rewrite by a browser can keep part of a value. A
+  every address), so that the usual rewrites a browser makes cannot keep part of a value. A
   marker can stand next to text that, with it, spells a typed value (`]abcd`
   after `[redacted]`); that text was never where the value was. Past a work
-  budget of 4 million units, counted before any redaction is done, every
-  free-text and address field is withheld altogether; the structured fields
+  budget of 4 million units, counted before any redaction is done, the
+  free-text and address fields are withheld (a step's page tag stays); the structured fields
   stay (outcome, step indexes, kinds and statuses, timings, counts, HTTP
   statuses and methods, request failure codes, the block's vendor and support
   ID, evidence file names). A
   shorter typed value (a PIN, say) is not blanked: blanking values that short would
   also erase ordinary words and digits from the message, so such a value may
-  appear if the engine or the script quotes it. The evidence files are not
+  appear if the engine or the script quotes it. **Known limitations:** the
+  redaction is best effort and has open gaps (unusual Unicode in a host, a
+  combining mark next to a value, `+` read as a space and double
+  percent-encoding, free-text URLs written without `//`, percent-encoded or
+  slashless nested URLs, and the time a very long combining run costs). They are
+  tracked as follow-ups of the `review4-redaction` change, so treat `run.json` as
+  sensitive too. The evidence files are not
   scrubbed at all. They live under the git-ignored `recordings/` folder: do not
   commit, share or paste them, and note the newest 10 runs are kept. Evidence is
   captured over the DevTools protocol (`Page.captureScreenshot`, `DOM`), never

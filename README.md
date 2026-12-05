@@ -506,7 +506,9 @@ Every replay, from the UI or the command line, writes a log to
 the browser, the timing mode, one entry per recorded step (`passed`, `failed`,
 `interrupted` or `not-run`), the page navigations (at most 200) and the
 requests that failed or answered with status 400 or more (at most 100).
-Addresses are reduced to origin and path: no query, no fragment, no credentials.
+Addresses are reduced to origin and path: the query, fragment and credentials are
+dropped from the addresses the replay records. An address quoted in free text can keep
+them in a few forms (see Known limitations below).
 A step records what it acts on, never what it types. Typed values of 4 or more
 characters are blanked in every free-text field (the error message, warnings,
 the output tail): each line of a multi-line value on its own, as typed and
@@ -529,9 +531,10 @@ shows it (percent escapes and punycode decoded); a run may cross into the next
 piece or into the 3 characters of text around the address. Any other piece is
 `[redacted]`. An address whose scheme shares such a run, that does not parse,
 that is longer than 4,096 characters, or whose run touches no piece at all is
-`[url]`, and so is everything after an address nested in a path. However the
-browser rewrote a value (a trimmed space, a dropped default port, a lower-cased
-or punycode host, a resolved `..`), no 4 characters of it stay in an address.
+`[url]`, and so is everything after an address nested in a path. The usual
+rewrites a browser makes to a value (a trimmed space, a dropped default port, a
+lower-cased or punycode host, a resolved `..`) are covered; a few rare ones are
+not (see Known limitations below).
 The price is that more than the value is blanked: a typed e-mail
 `ana@example.com` blanks the `example` label and the `com` of every `.com`
 address in the log, and a search for `red running shoes` blanks a path segment
@@ -549,10 +552,20 @@ an address also as percent-encoded, plus a fixed amount per text and per
 address), counted before any of it is done. Past it the log keeps its
 structured fields (outcome, step indexes, kinds and statuses, timings, counts,
 HTTP statuses and methods, request failure codes, the block's vendor and support
-ID, evidence file names) and replaces every free-text and address field with
-`[withheld]`, so a very large paste cannot leak. Within the budget the costliest
-logs measured build in 0.1 to 0.25 s on an idle machine, far inside the 8 s the
-save is given.
+ID, evidence file names) and replaces the free-text and address fields with
+`[withheld]` (a step's page tag, such as `[page2] `, is the exception), so a very
+large paste cannot leak. The budget does not strictly bound the time: typical
+logs build in a fraction of a second, but a few adversarial inputs cost more
+than their units suggest (see Known limitations below).
+
+**Known limitations of the run-log redaction.** The redaction is best effort and
+has open gaps, tracked as follow-ups of the `review4-redaction` change: some
+unusual Unicode in a host (default-ignorable code points, ideographic dots), a
+combining mark next to a value, a `+` read as a space, double percent-encoding,
+free-text URLs written without `//`, and percent-encoded or slashless nested
+URLs can keep part of a typed value; and a very long run of combining marks or a
+punycode label costs more time than the budget implies. Treat `run.json` as
+sensitive, as the evidence files are, and do not share it.
 
 A replay that fails keeps evidence too: a screenshot and the page HTML of each
 open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
