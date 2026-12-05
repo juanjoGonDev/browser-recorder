@@ -146,7 +146,7 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 - [x] 12.1 C6 (1d75b80). RED `human-input-plain-drag.test.ts`: the marker after a plain drag onto a removed drop zone was +743 ms late. GREEN: `rest` measures with `AFTER_ACTION_LOOKUP_MS` (50 ms). Design decision 22.
 - [x] 12.2 C7. The Phase 11 table of apply-progress is reconstructed (honestly, see the note there) and Phase 12 is added.
 - [x] 12.3 W16 (0e9acd8). RED: 10 of 30 clicks after a scroll over +100 ms (up to +104). GREEN: `makePlan` races every recorded lead against its offset and `perform` waits for the rest. Decision 19.
-- [x] 12.4 B2-1 (412e6f5). RED: 0 of 8 compressed wheels sent a tick (the unit rig charged no protocol cost). GREEN: `WHEEL_APPROACH_READ_MS` is set aside and the rig charges `glideCostMs`.
+- [x] 12.4 B2-1 (412e6f5). RED: 0 of 8 compressed wheels sent a tick (the unit rig charged no protocol cost). GREEN: `WHEEL_APPROACH_READ_MS` is set aside and the rig charges `glideCostMs` (since change `ci-portability-fixes`: the visible area is read before the fit, and `WHEEL_APPROACH_PLAN_MS` and `WHEEL_APPROACH_LATE_MS` replace that constant).
 - [x] 12.5 B2-2 (8a2a237). RED: the generated script had no `isPassive` for a user-opened tab. GREEN: such a step arms nothing.
 - [x] 12.6 B2-4 and S9 and S10 (4fb4456). RED: 0 wheels in a right-to-left scroller. GREEN: the probe reports `min`, the goal clamp is signed, the plan starts from the position read at the start of the lead and `hasTicked` is set before `mouse.wheel`.
 - [x] 12.7 B2-5 (8a2a237). RED: 4 failures. GREEN: `jsBoolean` refuses a non-boolean `checked`.
