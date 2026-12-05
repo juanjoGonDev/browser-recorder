@@ -9,18 +9,13 @@ import type {
   PageSignal,
   SessionSignal,
 } from './ports/browser-launcher.ts';
-import { addCertificateRequest } from '../domain/certificate-requests.ts';
 import type { LaunchTargetRenewer } from './ports/launch-target-renewer.ts';
 import type { MonotonicClock } from './ports/monotonic-clock.ts';
 import type { RecordingSink } from './ports/recording-sink.ts';
 import { createSaveQueue } from './save-queue.ts';
 import type { SaveQueue } from './save-queue.ts';
-import {
-  applyDialogAnswer,
-  applySignal,
-  createTimeline,
-} from './session-timeline.ts';
-import type { Timeline } from './session-timeline.ts';
+import { SessionCapture } from './session-capture.ts';
+import type { CaptureChange } from './session-capture.ts';
 
 /** New recordings use a real window of this size, not emulated metrics. */
 const DEFAULT_DISPLAY: Display = { kind: 'window', width: 1280, height: 800 };
@@ -68,14 +63,11 @@ export interface StartRecordingRequest {
   readonly clientCertificate?: ClientCertificateHandoff;
 }
 
-type DialogSignal = Extract<PageSignal, { kind: 'dialog-opened' }>;
 type Listener = (update: RecordingUpdate) => void;
 
 /** One live session: owns the timeline, the debounced saves and the end. */
 class RecordingRun implements LiveRecording {
-  private timeline: Timeline;
-  private pendingDialog: DialogSignal | null = null;
-  private certificateRequests: readonly string[] = [];
+  private capture: SessionCapture;
   private isClosed = false;
   private readonly listeners = new Set<Listener>();
   private readonly saves: SaveQueue;
@@ -94,7 +86,7 @@ class RecordingRun implements LiveRecording {
     this.request = request;
     this.browser = browser;
     this.saves = createSaveQueue(deps.sink, SAVE_DEBOUNCE_MS);
-    this.timeline = createTimeline(deps.clock.now());
+    this.capture = this.freshCapture();
     this.createdAt = deps.now().toISOString();
     browser.onSignal((signal) => {
       this.handle(signal);
@@ -103,16 +95,8 @@ class RecordingRun implements LiveRecording {
 
   respondToDialog: BrowserSession['respondToDialog'] = async (response) => {
     await this.browser.respondToDialog(response);
-    const dialog = this.pendingDialog;
-    if (dialog === null || this.outcome !== null) return;
-    this.pendingDialog = null;
-    this.timeline = applyDialogAnswer(this.timeline, {
-      dialog,
-      answer: response,
-      nowMs: this.deps.clock.now(),
-    });
-    this.scheduleSave();
-    this.publish();
+    if (this.outcome !== null) return;
+    this.react(this.capture.answerDialog(response, this.deps.clock.now()));
   };
 
   subscribe(listener: Listener): () => void {
@@ -147,48 +131,25 @@ class RecordingRun implements LiveRecording {
     throw new Error('not implemented');
   }
 
+  private freshCapture(): SessionCapture {
+    return new SessionCapture({
+      t0: this.deps.clock.now(),
+      handedOverOrigins: this.request.clientCertificate?.origins ?? [],
+    });
+  }
+
   private handle(signal: SessionSignal): void {
     if (this.outcome !== null) return;
-    if (signal.kind === 'certificate-requested') {
-      this.addCertificateRequest(signal.origin);
-      return;
-    }
-    // Passthrough until the crash notice is handled by the capture.
-    if (signal.kind === 'page-crashed') return;
-    if (signal.kind === 'browser-closed') {
-      this.end();
-    } else if (signal.kind === 'dialog-opened') {
-      this.pendingDialog = signal;
-      this.publish();
-    } else if (signal.kind === 'dialog-closed') {
-      this.pendingDialog = null;
-      this.record(signal);
-    } else {
-      this.record(signal);
-    }
+    this.react(this.capture.apply(signal));
   }
 
-  /** Outside the timeline: a site asking for a certificate is not a user step. */
-  private addCertificateRequest(origin: string): void {
-    const handedOver = this.request.clientCertificate?.origins ?? [];
-    const next = addCertificateRequest(
-      this.certificateRequests,
-      origin,
-      handedOver,
-    );
-    if (next === this.certificateRequests) return;
-    this.certificateRequests = next;
-    this.scheduleSave();
-  }
-
-  private record(signal: PageSignal): void {
-    this.timeline = applySignal(this.timeline, signal);
-    if (this.timeline.hasEnded) {
+  private react(change: CaptureChange): void {
+    if (change === 'ended') {
       this.end();
       return;
     }
-    this.scheduleSave();
-    this.publish();
+    if (change === 'requests' || change === 'timeline') this.scheduleSave();
+    if (change === 'notice' || change === 'timeline') this.publish();
   }
 
   /** The browser is gone on its own: save what there is and wrap up. */
@@ -221,7 +182,6 @@ class RecordingRun implements LiveRecording {
 
   private markClosed(): void {
     this.isClosed = true;
-    this.pendingDialog = null;
     this.publish();
   }
 
@@ -231,7 +191,6 @@ class RecordingRun implements LiveRecording {
   }
 
   private snapshot(status: Recording['status']): Recording {
-    const elapsedMs = Math.round(this.deps.clock.now() - this.timeline.t0);
     return {
       schemaVersion: 2,
       name: this.request.name,
@@ -240,13 +199,13 @@ class RecordingRun implements LiveRecording {
       createdAt: this.createdAt,
       updatedAt: this.deps.now().toISOString(),
       status,
-      durationMs: Math.max(this.timeline.lastOffsetMs, elapsedMs),
+      durationMs: this.capture.durationMs(this.deps.clock.now()),
       display: DEFAULT_DISPLAY,
       browser: this.request.browser,
-      ...(this.certificateRequests.length === 0
+      ...(this.capture.certificateRequests.length === 0
         ? {}
-        : { certificateRequests: this.certificateRequests }),
-      events: this.timeline.events,
+        : { certificateRequests: this.capture.certificateRequests }),
+      events: this.capture.events,
     };
   }
 
@@ -256,8 +215,8 @@ class RecordingRun implements LiveRecording {
 
   private publish(): void {
     const update: RecordingUpdate = {
-      events: this.timeline.events,
-      pendingDialog: this.pendingDialog,
+      events: this.capture.events,
+      pendingDialog: this.capture.pendingDialog,
       isClosed: this.isClosed,
       isPaused: false,
       hasCrashedPage: false,
