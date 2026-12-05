@@ -6,6 +6,11 @@ import { urlTokensOf, type UrlToken } from './url-pieces.ts';
 export type UrlPart =
   { readonly text: string } | { readonly marker: 'redacted' | 'url' };
 
+/**
+ * A longer URL is written as a marker without being read: percent-encoding
+ * can make a URL nine times longer, and a log only needs where a page was.
+ */
+export const MAX_URL_LENGTH = 4096;
 /** The scheme is the first token of every URL. */
 const SCHEME_TOKEN = 0;
 const REDACTED_PART: UrlPart = { marker: 'redacted' };
@@ -72,9 +77,11 @@ function blankedPieces(
  * checked in the form it is written in, so no parser rewrite (a trimmed
  * space, a dropped port, a lower-cased or IDNA host, a resolved dot segment)
  * can hide a value. `null` when the URL does not parse or its scheme shares
- * a run: the caller writes a marker for all of it.
+ * a run, or the URL is longer than `MAX_URL_LENGTH`: the caller writes a
+ * marker for all of it.
  */
 export function redactUrl(text: string, grams: GramIndex): UrlPart[] | null {
+  if (text.length > MAX_URL_LENGTH) return null;
   const parsed = urlTokensOf(text);
   if (parsed === null) return null;
   const blanked = blankedPieces(parsed.tokens, grams);

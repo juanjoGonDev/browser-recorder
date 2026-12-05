@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { prepareValues } from '../../../src/replay-run-log/domain/redact-values.ts';
+import { MAX_URL_LENGTH } from '../../../src/replay-run-log/domain/redact-url.ts';
 import {
   TEXT_WORK,
   URL_WORK,
   textWork,
+  urlWork,
   variantWorkBound,
 } from '../../../src/replay-run-log/domain/redaction-work.ts';
 
@@ -102,11 +104,20 @@ describe('src/replay-run-log/domain/redaction-work.ts', () => {
     );
   });
 
-  it('counts free text by its length and a fixed work for each URL in it', () => {
+  it('counts free text read twice, and its URLs as they can be written out', () => {
     expect(textWork('see http://a.b/ and http://c.d/x')).toBe(
-      32 + 2 * URL_WORK,
+      2 * 32 + 2 * 38 + 2 * URL_WORK,
     );
-    expect(textWork('no address here')).toBe(15);
+    expect(textWork('no address here')).toBe(2 * 15);
+    expect(textWork('Stra\u00dfe')).toBe(2 * 7);
+  });
+
+  it('counts a URL field read twice and percent-encoded, and only a fixed work past the cap', () => {
+    expect(urlWork('https://a/\u4e2d')).toBe(2 * 11 + 2 * (10 + 9) + URL_WORK);
+    expect(urlWork('https://a/%20 x')).toBe(2 * 15 + 2 * 17 + URL_WORK);
+    expect(urlWork(`https://a/${'b'.repeat(MAX_URL_LENGTH)}`)).toBe(URL_WORK);
+    // 8 characters read twice, written as 8 and read twice, 128 for the URL.
+    expect(urlWork('http://a')).toBe(160);
   });
 
   it('stays within a few percent of the variants of a pasted file', () => {

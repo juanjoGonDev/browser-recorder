@@ -1,5 +1,5 @@
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-import { redactUrl } from './redact-url.ts';
+import { MAX_URL_LENGTH, redactUrl } from './redact-url.ts';
 import {
   REDACTED,
   blankRanges,
@@ -178,9 +178,11 @@ export function cleanLogText(text: string, redactor: ValueRedactor): string {
 /**
  * A field that holds one URL as it came (a navigation, a request, a block, a
  * step's address), cleaned by the same rule with the whole field as its span:
- * a scheme without `://` is read too, and text that is no URL is a marker.
+ * a scheme without `://` is read too, and text that is no URL, or a URL past
+ * the length cap, is a marker.
  */
 export function cleanLogUrl(url: string, redactor: ValueRedactor): string {
+  if (url.length > MAX_URL_LENGTH) return UNREADABLE_URL;
   const spans = url === '' ? [] : [{ start: 0, end: url.length }];
   return cleanSpans(url, spans, redactor);
 }

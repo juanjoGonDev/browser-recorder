@@ -1,4 +1,8 @@
-import { canonicalLengthOfCodePoint } from './canonical-text.ts';
+import {
+  canonicalLengthOf,
+  canonicalLengthOfCodePoint,
+} from './canonical-text.ts';
+import { MAX_URL_LENGTH } from './redact-url.ts';
 import { MIN_REDACTED_LENGTH } from './value-variants.ts';
 
 /*
@@ -38,7 +42,12 @@ const DECODED_GRAM_FACTOR = 3;
  */
 export const TEXT_WORK = 48;
 /** What one URL costs beyond its characters: it is parsed and rebuilt. */
-export const URL_WORK = 64;
+export const URL_WORK = 128;
+/**
+ * A text is read in canonical form twice (the scan, then the final pass), and
+ * a URL is written out percent-encoded, then checked and scanned again.
+ */
+const READS = 2;
 const SCHEME_SEPARATOR = '://';
 
 const UNRESERVED = /[A-Za-z0-9\-_.!~*'()]/u;
@@ -254,8 +263,22 @@ export function variantWorkBound(
   return total;
 }
 
-/** The work of cleaning one free-text field: its characters and its URLs. */
-export function textWork(text: string): number {
+/** The most characters a URL parser writes `text` as, percent escapes included. */
+function escapedLengthOf(text: string): number {
+  let length = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const unit = text.charCodeAt(index);
+    if (unit < ASCII_LIMIT) length += ASCII_COSTS[unit]?.path ?? ESCAPE;
+    else if (isHighSurrogate(unit) || isLowSurrogate(unit)) {
+      length += PAIR_UNIT_ESCAPES;
+    } else {
+      length += unit < TWO_BYTE_LIMIT ? TWO_BYTE_ESCAPES : THREE_BYTE_ESCAPES;
+    }
+  }
+  return length;
+}
+
+function urlCount(text: string): number {
   let urls = 0;
   for (
     let index = text.indexOf(SCHEME_SEPARATOR);
@@ -264,5 +287,22 @@ export function textWork(text: string): number {
   ) {
     urls += 1;
   }
-  return text.length + URL_WORK * urls;
+  return urls;
+}
+
+/**
+ * The work of cleaning one free-text field: its canonical form, read twice,
+ * and, when it holds a URL, everything a URL in it can be written out as.
+ */
+export function textWork(text: string): number {
+  const urls = urlCount(text);
+  const written = urls === 0 ? 0 : READS * escapedLengthOf(text);
+  return READS * canonicalLengthOf(text) + written + URL_WORK * urls;
+}
+
+/** The work of cleaning one URL field; one past the cap is never read. */
+export function urlWork(url: string): number {
+  if (url.length > MAX_URL_LENGTH) return URL_WORK;
+  const read = READS * (canonicalLengthOf(url) + escapedLengthOf(url));
+  return read + URL_WORK;
 }

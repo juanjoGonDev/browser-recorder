@@ -70,11 +70,15 @@ describe('src/replay-run-log/domain/build-run-log.ts performance', () => {
 
   it('builds a log whose free text holds many nested and repeated URLs', () => {
     const nested = `https://a.test/${'https://b.test/x/'.repeat(5000)}`;
+    const short = `https://a.test/${'https://b.test/x/'.repeat(200)}`;
     const { result, ms } = timed(() =>
-      logOf([fillEvent(SECRET)], { stderrTail: [nested, nested] }),
+      logOf([fillEvent(SECRET)], { stderrTail: [nested, nested, short] }),
     );
-    expect(result.stderrTail[0]?.endsWith('/[url]')).toBe(true);
-    expect(result.stderrTail[0]?.length).toBeLessThan(200);
+    expect(result.stderrTail).toStrictEqual([
+      '[url]',
+      '[url]',
+      'https://a.test/[url]',
+    ]);
     expect(ms).toBeLessThan(BUILD_BOUND_MS);
   });
 });
@@ -135,19 +139,24 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     ]);
   });
 
-  it('counts a fixed work for each URL in free text and in a URL field', () => {
+  it('counts a fixed work for each URL and what it can be written out as', () => {
     const plain = runInput([fillEvent(SECRET)], {
       stderrTail: ['see xxxxxxxa.b/ and xxxxxxxc.d/'],
     });
     const linked = runInput([fillEvent(SECRET)], {
       stderrTail: ['see http://a.b/ and http://c.d/'],
     });
-    expect(redactionWork(linked) - redactionWork(plain)).toBe(2 * URL_WORK);
+    // Three spaces are each written as three characters: 37, read twice.
+    expect(redactionWork(linked) - redactionWork(plain)).toBe(
+      2 * 37 + 2 * URL_WORK,
+    );
     const fielded = runInput([fillEvent(SECRET)], {
       stderrTail: ['see xxxxxxxa.b/ and xxxxxxxc.d/'],
       block: { ...overrides.block, url: 'abcd' },
     });
-    expect(redactionWork(fielded) - redactionWork(plain)).toBe(4 + URL_WORK);
+    expect(redactionWork(fielded) - redactionWork(plain)).toBe(
+      2 * 4 + 2 * 4 + URL_WORK,
+    );
   });
 
   it('redacts the most distinct short values the budget allows within the bound', () => {
@@ -233,5 +242,43 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     );
     expect(result.error?.message).toBe(DEGRADED_TEXT);
     expect(ms).toBeLessThan(BUILD_BOUND_MS);
+  });
+});
+
+/** The verifier's input: the longest URL the old budget let through. */
+const HUGE_URL = `https://a/${'https://b/'.repeat(7)}${'中'.repeat(2_999_793)}`;
+/** Far below the 1.2 to 4.2 s the old rule spent on it. */
+const HUGE_URL_BOUND_MS = 500;
+/** A log with a few short fields; the old rule wrote 27 MB. */
+const SMALL_LOG_LENGTH = 5000;
+
+describe('src/replay-run-log/domain/build-run-log.ts long URLs', () => {
+  it('writes a URL longer than the cap as a marker, without reading it', () => {
+    const input = runInput([
+      fillEvent(SECRET),
+      { offsetMs: 0, pageId: 'page1', kind: 'goto', url: HUGE_URL },
+    ]);
+    const { result, ms } = timed(() => buildRunLog(input));
+    expect(result.steps[1]?.target).toBe('[url]');
+    expect(JSON.stringify(result).length).toBeLessThan(SMALL_LOG_LENGTH);
+    expect(ms).toBeLessThan(HUGE_URL_BOUND_MS);
+  });
+
+  it('counts what percent-encoding adds to a URL field', () => {
+    const fieldOf = (path: string) =>
+      runInput([fillEvent(SECRET)], {
+        block: {
+          step: 0,
+          tab: 0,
+          reason: 'status',
+          status: 403,
+          vendor: null,
+          supportId: null,
+          url: `https://a.test/${path}`,
+        },
+      });
+    const ascii = redactionWork(fieldOf('x'.repeat(100)));
+    const wide = redactionWork(fieldOf('中'.repeat(100)));
+    expect(wide - ascii).toBe(2 * 8 * 100);
   });
 });

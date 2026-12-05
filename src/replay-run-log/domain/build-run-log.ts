@@ -23,7 +23,7 @@ import {
   type RunStepStatus,
   type StepProgressStatus,
 } from './run-log.ts';
-import { URL_WORK, textWork, variantWorkBound } from './redaction-work.ts';
+import { textWork, urlWork, variantWorkBound } from './redaction-work.ts';
 
 const GENERIC_FAILURE = 'The replay failed.';
 
@@ -150,22 +150,19 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
   };
 }
 
-/** The work of cleaning every free-text and URL field the log would hold. */
-function freeTextWork(input: RunLogInput): number {
+/**
+ * The work of cleaning every free-text and URL field the log would hold. Past
+ * `limit` a field counts its length alone, so the rest is not read.
+ */
+function freeTextWork(input: RunLogInput, limit: number): number {
   let work = 0;
-  assemble(
-    input,
-    cleanersOf(
-      (text) => {
-        work += textWork(text);
-        return text;
-      },
-      (url) => {
-        work += url.length + URL_WORK;
-        return url;
-      },
-    ),
-  );
+  const count =
+    (measure: (text: string) => number): Clean =>
+    (text) => {
+      work += work > limit ? text.length : measure(text);
+      return text;
+    };
+  assemble(input, cleanersOf(count(textWork), count(urlWork)));
   return work;
 }
 
@@ -193,7 +190,7 @@ export function redactionWork(
   input: RunLogInput,
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
-  const textLength = freeTextWork(input);
+  const textLength = freeTextWork(input, limit);
   const typed = collectTypedValues(input.recording.events);
   return textLength + variantWorkBound(typed, limit - textLength);
 }
