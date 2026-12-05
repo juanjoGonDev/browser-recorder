@@ -47,10 +47,9 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
 
   // The box the probe's fractions are measured against, in main-frame
   // coordinates: the visible area for the page, the element's box otherwise.
-  async function areaOf(page, chain, deadline) {
+  function areaOf(chain, visible, deadline) {
     if (chain.length > 0) return pointing.measure(chain[chain.length - 1], deadline);
-    const visible = await pointing.visibleOf(page);
-    return visible === null ? null : { x: 0, y: 0, width: visible.width, height: visible.height };
+    return Promise.resolve({ x: 0, y: 0, width: visible.width, height: visible.height });
   }
 
   // Ticks are due at their planned time. After each burst the position is read:
@@ -129,7 +128,9 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   }
 
   // What the wheel needs before it moves: where the element is, the ticks that
-  // lead it to the goal, and the box the pointer goes to. Null when there is
+  // lead it to the goal, the visible area and the box the pointer goes to. The
+  // visible area is read here, before the ticks are fitted, so the fit sees the
+  // time that is really left, however slow the read. Null when there is
   // nothing to send.
   async function prepare({ page, chain, session, probe }, { goal, random, deadline }) {
     const here = await positionOf(session, probe);
@@ -137,24 +138,28 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     if (plan === null) return null;
-    const area = await areaOf(page, chain, deadline);
+    const visible = await pointing.visibleOf(page);
+    if (visible === null) return null;
+    const area = await areaOf(chain, visible, deadline);
     if (area === null) return null;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
     const around = { x: spot.x - WHEEL_SPOT_BOX_PX / 2, y: spot.y - WHEEL_SPOT_BOX_PX / 2, width: WHEEL_SPOT_BOX_PX, height: WHEEL_SPOT_BOX_PX };
-    return { here, plan, around };
+    return { here, plan, around, visible };
   }
 
   // The pointer goes to the spot, and the ticks are fitted to what is left. They
-  // are fitted first with the floor of an approach and the protocol calls it
-  // makes first kept aside; the approach then gets what the fitted ticks leave,
-  // and the fit is done again if it ran over. Null when nothing fits.
-  async function approach(page, { around, plan, ticksEnd, random }) {
+  // are fitted first with the floor of an approach, its planning and its late
+  // end kept aside; the approach then gets what the fitted ticks leave, less its
+  // late end, so a window that holds both never moves the pointer for nothing.
+  // It is handed the visible area read before the fit, and the fit is done
+  // again if it still ran over. Null when nothing fits.
+  async function approach(page, { around, plan, ticksEnd, random, visible }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
-    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
+    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_PLAN_MS - WHEEL_APPROACH_LATE_MS);
     if (first === null) return null;
-    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
-    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first) - WHEEL_APPROACH_LATE_MS;
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1, visible });
     return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
   }
 
@@ -164,7 +169,7 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const found = await prepare(target, { goal, random, deadline });
     if (found === null) return;
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
-    const fitted = await approach(target.page, { around: found.around, plan: found.plan, ticksEnd, random: approachRandom });
+    const fitted = await approach(target.page, { ...found, ticksEnd, random: approachRandom });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
     const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });

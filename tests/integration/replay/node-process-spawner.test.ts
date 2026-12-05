@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,8 @@ import type {
   SpawnRequest,
 } from '../../../src/replay/application/ports/process-spawner.ts';
 import { nodeProcessSpawner } from '../../../src/replay/adapters/node-process-spawner.ts';
+import { removeDir } from '../../support/remove-dir.ts';
+import { stopProcess } from '../../support/stop-process.ts';
 
 const WAIT_MS = 10_000;
 /** Longer than the test waits, so only the forced pipe close can end it. */
@@ -64,10 +66,10 @@ describe('nodeProcessSpawner', () => {
     running.splice(0).forEach((child) => {
       child.kill();
     });
-    grandchildPids.splice(0).forEach((pid) => {
-      process.kill(pid, 'SIGKILL');
-    });
-    await rm(dir, { recursive: true, force: true });
+    // The grandchild runs in `dir`, and Windows refuses to remove the current
+    // folder of a process that is still terminating.
+    await Promise.all(grandchildPids.splice(0).map(stopProcess));
+    await removeDir(dir);
   });
 
   it(

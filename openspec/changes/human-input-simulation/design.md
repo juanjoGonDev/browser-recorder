@@ -61,7 +61,20 @@ Named constants (initial values; apply tunes them only through tests):
 | path | `PATH_PX_PER_STEP 12`<br>`PATH_MIN_STEPS 8`<br>`PATH_MAX_STEPS 60`<br>`MOVE_BASE_MS 120`<br>`MOVE_MS_PER_BIT 90`<br>`MOVE_MIN_MS 150`<br>`MOVE_MAX_MS 900`<br>`MOVE_JITTER 0.15`<br>`CONTROL_SPREAD_RATIO 0.3`<br>`CONTROL_SPREAD_MAX_PX 200`<br>`FINAL_APPROACH_MAX_PX 30`<br>`OVERSHOOT_MIN_DISTANCE_PX 300`<br>`OVERSHOOT_CHANCE 0.5`<br>`OVERSHOOT_RATIO 0.03–0.08`<br>`OVERSHOOT_MIN_PX 4`<br>`CORRECTION_STEPS 4`<br>`INNER_MARGIN_RATIO 0.2`<br>`EDGE_GUARD_PX 2`<br>`ARC_SAMPLES 64`<br>`PATH_DRAWS 12`<br>`DRAG_SLOWDOWN 1.3` |
 | budget | `LEAD_END_MARGIN_MS 25`<br>`MOVE_FLOOR_MS 60`<br>`STEP_FLOOR_MS 8`<br>`BOX_TIMEOUT_MS 1000`<br>`TRIAL_TIMEOUT_MS 250`<br>`PROBE_TIMEOUT_MS 500`<br>`CARRY_END_MARGIN_MS 50`<br>`AFTER_ACTION_LOOKUP_MS 50` |
 | typing | `KEY_MEDIAN_MS 120`<br>`KEY_SIGMA 0.4`<br>`KEY_MIN_MS 40`<br>`KEY_MAX_MS 450`<br>`KEY_HOLD_MS 30–90`<br>`BURST_KEYS 3–8`<br>`BURST_SPEEDUP 0.75`<br>`BURST_BREAK_MS 150–450`<br>`SPACE_PAUSE_MS 40–160`<br>`PUNCTUATION_PAUSE_MS 150–400`<br>`FIRST_KEY_DELAY_MS 100–250`<br>`KEY_FLOOR_MS 15`<br>`KEY_OVERHEAD_MS 8`<br>`KEY_TIMEOUT_MS 1000` |
-| wheel | `WHEEL_NOTCH_PX 100`<br>`WHEEL_BURST_TICKS 2–6`<br>`WHEEL_TICK_FAST_MS 16`<br>`WHEEL_TICK_SLOW_MS 60`<br>`WHEEL_BURST_PAUSE_MS 120–350`<br>`WHEEL_MAX_TICKS 30`<br>`WHEEL_POLL_MS 30`<br>`WHEEL_SETTLE_MAX_MS 400`<br>`WHEEL_STABLE_MS 150`<br>`WHEEL_SETTLE_RESERVE_MS 90`<br>`WHEEL_READBACK_MS 40`<br>`WHEEL_READBACK_LOOKUP_MS 50`<br>`WHEEL_CALL_COST_MS 15`<br>`WHEEL_TICK_FLOOR_MS 8`<br>`WHEEL_APPROACH_READ_MS 40`<br>`WHEEL_SPOT_BOX_PX 2` |
+| wheel | `WHEEL_NOTCH_PX 100`<br>`WHEEL_BURST_TICKS 2–6`<br>`WHEEL_TICK_FAST_MS 16`<br>`WHEEL_TICK_SLOW_MS 60`<br>`WHEEL_BURST_PAUSE_MS 120–350`<br>`WHEEL_MAX_TICKS 30`<br>`WHEEL_POLL_MS 30`<br>`WHEEL_SETTLE_MAX_MS 400`<br>`WHEEL_STABLE_MS 150`<br>`WHEEL_SETTLE_RESERVE_MS 90`<br>`WHEEL_READBACK_MS 40`<br>`WHEEL_READBACK_LOOKUP_MS 50`<br>`WHEEL_CALL_COST_MS 15`<br>`WHEEL_TICK_FLOOR_MS 8`<br>`WHEEL_APPROACH_LATE_MS 25`<br>`WHEEL_APPROACH_PLAN_MS 5`<br>`WHEEL_SPOT_BOX_PX 2` |
+
+Note (change `ci-portability-fixes`): `WHEEL_APPROACH_READ_MS` (40) is gone.
+The wheel now reads the visible area in `prepare`, before the ticks are
+fitted, and hands it to the approach, so the fit sees the time that is really
+left however slow the read. The path fills its window and ends up to one move
+call past its deadline (0 to 25 ms in 16 wheel approaches), so the ticks are
+fitted with `MOVE_FLOOR_MS + WHEEL_APPROACH_PLAN_MS + WHEEL_APPROACH_LATE_MS`
+kept aside and the approach gets what they leave less
+`WHEEL_APPROACH_LATE_MS`. Before, a window that held the floor and the ticks
+moved the pointer and then sent no tick, because the refit after a late
+approach fell below the floor (0 of 3 runs at 217 px with 285 ms left at the
+lead, 4 of 4 after), and a read slower than 40 ms skipped every compressed
+wheel.
 
 ## Data Flow
 

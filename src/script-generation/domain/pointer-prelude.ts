@@ -56,9 +56,10 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   }
 
   // Moves the page's pointer to an inner point of the box. Null when there is
-  // no motion: the area is unknown, nothing is visible, or no time is left.
-  async function glide(page, box, { random, deadline, canOvershoot, slowdown }) {
-    const visible = await readVisible(page);
+  // no motion: the area is unknown, nothing is visible, or no time is left. A
+  // caller that already read the visible area hands it in, and nothing is read.
+  async function glide(page, box, { random, deadline, canOvershoot, slowdown, visible: known = null }) {
+    const visible = known ?? (await readVisible(page));
     if (visible === null) return null;
     const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
     const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());

@@ -462,6 +462,25 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
     });
   });
 
+  describe('the bookkeeping after a plain drag near the next step', () => {
+    it.each([
+      [10, 10],
+      [-30, 1],
+    ])(
+      'waits no longer than what is left before the next step (%i ms left)',
+      async (leftMs, lookupMs) => {
+        const subject = rig();
+
+        await subject.pointing.rest(
+          subject.locator([BUTTON], subject.page()),
+          subject.clock.now() + leftMs,
+        );
+
+        expect(subject.boxTimeouts).toStrictEqual([lookupMs]);
+      },
+    );
+  });
+
   describe('the pointer state of a page', () => {
     it('starts the next approach where the last one ended', async () => {
       const subject = rig();

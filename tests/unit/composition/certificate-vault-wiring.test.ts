@@ -122,9 +122,13 @@ describe('src/composition/certificate-vault-wiring.ts', () => {
         runner,
         openssl,
       });
+      // A Windows host path is full of backslashes, which the typed-path rule
+      // of a POSIX platform reads as shell escapes; quoted, as a terminal
+      // quotes a dragged file, the path reaches the reader verbatim anywhere.
       await wiring.vault
-        .prepareImport({ path: file, password: 'pw' })
+        .prepareImport({ path: `"${file}"`, password: 'pw' })
         .catch(() => undefined);
+      expect(runner.requests).toHaveLength(1);
       const args = runner.requests[0]?.args ?? [];
       expect(args.includes('--openssl-legacy-provider')).toBe(hasFlag);
     },

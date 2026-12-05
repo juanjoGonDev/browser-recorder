@@ -18,6 +18,12 @@ import type {
 
 export const { createWheeling, constants } = loadWheelPrelude();
 const { createInput } = loadInputPrelude();
+// What a recorded wheel keeps aside for its approach once the visible area is
+// read: the floor of a motion, its planning and its late end.
+export const APPROACH_ASIDE_MS =
+  constants.MOVE_FLOOR_MS +
+  constants.WHEEL_APPROACH_PLAN_MS +
+  constants.WHEEL_APPROACH_LATE_MS;
 
 export const VISIBLE = { width: 1280, height: 720 };
 export const LIST_BOX: Box = { x: 100, y: 200, width: 300, height: 120 };
@@ -32,8 +38,9 @@ export const FAR_DEADLINE_MS = 60_000;
 const STRICT_LOOKUP_MS = 10_000;
 export const GONE = new Error('The element to scroll is no longer in the page');
 export const PROBE_TIMEOUT_MS = 500;
-// Three protocol round trips of a few milliseconds each.
-const GLIDE_CALL_COST_MS = 12;
+// What reading the visible area costs: three protocol round trips of a few
+// milliseconds each.
+export const VISIBLE_READ_MS = 12;
 
 export interface RigOptions {
   readonly fractions?: WheelProbeState['fractions'];
@@ -82,6 +89,12 @@ export interface RigOptions {
   readonly glideCostMs?: number;
   /** How long the pointer motion itself takes once the approach started. */
   readonly glideRunMs?: number;
+  /**
+   * Like the real pointer path, which fills its window: the motion ends this
+   * long after its deadline, because the call of the last move waits about a
+   * frame. Replaces `glideRunMs` when the approach has a deadline.
+   */
+  readonly glideLateMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -269,21 +282,30 @@ export function rig(options: RigOptions = {}): WheelRig {
     pointing: {
       measure: () =>
         Promise.resolve(options.hasBox === false ? null : LIST_BOX),
-      visibleOf: () => Promise.resolve(VISIBLE),
+      visibleOf: async () => {
+        await clock.sleep(options.glideCostMs ?? VISIBLE_READ_MS);
+        return VISIBLE;
+      },
       glide: async (_page, box, glideOptions) => {
         glides.push({ box, deadline: glideOptions.deadline });
         if (options.canGlide === false) return null;
         // Like the real pointer path, which reads the visible area through the
-        // protocol first and only then finds its window shorter than the floor
-        // of any motion.
-        await clock.sleep(options.glideCostMs ?? GLIDE_CALL_COST_MS);
+        // protocol first, unless it is handed one, and only then finds its
+        // window shorter than the floor of any motion.
+        if (glideOptions.visible == null)
+          await clock.sleep(options.glideCostMs ?? VISIBLE_READ_MS);
         const { deadline } = glideOptions;
         if (
           deadline !== null &&
           deadline - clock.now() < constants.MOVE_FLOOR_MS
         )
           return null;
-        await clock.sleep(options.glideRunMs ?? 0);
+        const isFilling =
+          deadline !== null && options.glideLateMs !== undefined;
+        const runMs = isFilling
+          ? deadline + (options.glideLateMs ?? 0) - clock.now()
+          : (options.glideRunMs ?? 0);
+        await clock.sleep(runMs);
         return { x: box.x + 1, y: box.y + 1 };
       },
     },

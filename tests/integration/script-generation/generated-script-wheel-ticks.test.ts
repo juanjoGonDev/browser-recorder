@@ -10,14 +10,20 @@ import { recordingOf } from '../../support/golden-recordings.ts';
 import { runNodeModule } from '../../support/run-node-module.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
-// A recorded scroll that is late enough in the recording for its window to fit
-// wheel ticks (77 of 80 runs tick, where a scroll at 200 ms never does). Chromium
-// applies a tick after its call returned, so without the settle and the
-// read-back a tick can land after the exact scrollTo and leave the list one
-// notch past the position: 20 of 33 ticking runs before the fix.
-const SCROLL_AT_MS = 600;
+// A recorded scroll whose window is long enough to fit wheel ticks (77 of 80
+// runs tick, where a window of 200 ms never does). Chromium applies a tick after
+// its call returned, so without the settle and the read-back a tick can land
+// after the exact scrollTo and leave the list one notch past the position: 20 of
+// 33 ticking runs before the fix.
+const SCROLL_AFTER_MS = 600;
 const GOAL_PX = 217;
 const READ_AFTER_MS = 700;
+// The window opens at a key press that comes after the page has loaded on any
+// runner. Opened at the start, a slow first navigation ate it: no run wheeled
+// on Windows CI, nor locally with every page arriving 200 ms late.
+const PAGE_DELAY_MS = 200;
+const PRESS_AT_MS = 1000;
+const SCROLL_AT_MS = PRESS_AT_MS + SCROLL_AFTER_MS;
 // Without the settle and the read-back, 45% of the replays (36 of 80) end off
 // the goal, so ten replays miss that bug with probability 0.55^10, about 0.25%
 // (five would miss it 5% of the time).
@@ -41,6 +47,13 @@ const events: readonly RecordingEvent[] = [
     url: 'about:blank',
   },
   { kind: 'goto', offsetMs: 0, pageId: 'page1', url: '' },
+  {
+    kind: 'press',
+    offsetMs: PRESS_AT_MS,
+    pageId: 'page1',
+    target: null,
+    key: 'Shift',
+  },
   {
     kind: 'scroll',
     offsetMs: SCROLL_AT_MS,
@@ -74,7 +87,7 @@ describe('a recorded wheel scroll against a list in a shadow root', () => {
   let scratch: string;
 
   beforeAll(async () => {
-    server = await startFixtureServer();
+    server = await startFixtureServer({ pageDelayMs: PAGE_DELAY_MS });
     scratch = createScratchDir('wheel-ticks-');
   });
   afterAll(async () => {
