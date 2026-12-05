@@ -61,7 +61,7 @@ CI run at head e7a8814, job "Test - win": the 900 ms case of
 tick (`[true, true, true, true, false, true]`). S4 of the round-2 verify had
 warned that `WHEEL_APPROACH_LATE_MS` was tuned on one machine.
 
-- [ ] 20. R3-1: `pointing.glide` takes `canJump`. When the window cannot hold
+- [x] 20. R3-1: `pointing.glide` takes `canJump`. When the window cannot hold
       the floor of a motion it sends one direct move to the planned target
       instead of answering null; without the option it still answers null.
       RED: a unit test over a window below `MOVE_FLOOR_MS` (and a second one
