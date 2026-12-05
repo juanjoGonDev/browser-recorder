@@ -179,6 +179,6 @@ Rule for every task: RED test first (watch it fail for the right reason), GREEN 
 
 - [x] 14.1 W21 (owner autonomy, extends decision 23). A page or popup that closes after the last key counts as a done fill, like a removed field or a navigation. RED: a unit test where `count()` rejects with the closed-target error after every key went in. GREEN: the closed-page check is explicit (`page.isClosed()` or the closed-target error), not a blanket catch; any other failure stays a failure.
 - [ ] 14.2 S21. Decision 24 states the real overrun bound: key hold plus `KEY_RELEASE_MS`, about 140 ms with the longest holds.
-- [ ] 14.3 S22. `tests/unit/script-generation/input-prelude.test.ts` (802 lines) is split by concern; each file stays well under 800 lines.
+- [x] 14.3 S22. `tests/unit/script-generation/input-prelude.test.ts` (802 lines) is split by concern; each file stays well under 800 lines.
 - [x] 14.4 S23. The navigate variants of the self-submitting-field test assert the next step's timing.
 - [ ] 14.5 Docs and apply-progress: decision 23 (closed page), decision 24 (bound), Phase 14 table in apply-progress.md, spec scenario for a popup that closes itself.
