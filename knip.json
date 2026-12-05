@@ -4,7 +4,8 @@
     "src/main.ts",
     "src/recording-capture/in-page/capture-script.ts",
     "scripts/*.ts",
-    "tests/**/*.test.ts"
+    "tests/**/*.test.ts",
+    "tests/support/hangup-tui-child.ts"
   ],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
   "ignore": ["tests/fixtures/**"],

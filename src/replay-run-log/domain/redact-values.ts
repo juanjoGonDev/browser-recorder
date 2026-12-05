@@ -1,6 +1,6 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 
-const REDACTED = '[redacted]';
+export const REDACTED = '[redacted]';
 // Shorter values would also blank ordinary words in a message.
 const MIN_REDACTED_LENGTH = 4;
 
@@ -56,35 +56,94 @@ export function collectTypedValues(
     .filter((value) => value !== '');
 }
 
+/** Blanks every typed value found in a text. */
+export type ValueRedactor = (text: string) => string;
+
+const PREFIX_LENGTH = MIN_REDACTED_LENGTH;
+
 /**
- * Defense in depth for free text (messages, warnings, output tails): a typed
- * value that found its way into one is blanked. The longest values go first so
- * a value that contains another is replaced whole.
+ * Lowercases code point by code point and keeps a letter whose lowercase form
+ * has another length, so a position in the folded text is a position in the
+ * original one.
  */
-export function redactValues(text: string, values: readonly string[]): string {
-  const secrets = values
-    .filter((value) => value.length >= MIN_REDACTED_LENGTH)
-    .sort((first, second) => second.length - first.length);
-  return secrets.reduce(
-    (current, secret) => current.split(secret).join(REDACTED),
-    text,
-  );
+function foldCase(text: string): string {
+  let folded = '';
+  for (const character of text) {
+    const lower = character.toLowerCase();
+    folded += lower.length === character.length ? lower : character;
+  }
+  return folded;
 }
 
-const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/gu;
+/** Secrets grouped by their first characters, the longest of a group first. */
+function indexByPrefix(values: readonly string[]): Map<string, string[]> {
+  const secrets = new Set(
+    values.filter((value) => value.length >= MIN_REDACTED_LENGTH).map(foldCase),
+  );
+  const buckets = new Map<string, string[]>();
+  for (const secret of secrets) {
+    const key = secret.slice(0, PREFIX_LENGTH);
+    buckets.set(key, [...(buckets.get(key) ?? []), secret]);
+  }
+  for (const bucket of buckets.values()) {
+    bucket.sort((first, second) => second.length - first.length);
+  }
+  return buckets;
+}
+
+type Span = readonly [start: number, end: number];
+
+function findSpans(
+  folded: string,
+  buckets: ReadonlyMap<string, readonly string[]>,
+): Span[] {
+  const spans: Span[] = [];
+  const last = folded.length - PREFIX_LENGTH;
+  for (let start = 0; start <= last; start += 1) {
+    const bucket = buckets.get(folded.slice(start, start + PREFIX_LENGTH));
+    const hit = bucket?.find((secret) => folded.startsWith(secret, start));
+    if (hit !== undefined) spans.push([start, start + hit.length]);
+  }
+  return spans;
+}
+
+/** Spans are in start order; overlapping or touching ones become one. */
+function mergeSpans(spans: readonly Span[]): Span[] {
+  const merged: [number, number][] = [];
+  for (const [start, end] of spans) {
+    const previous = merged.at(-1);
+    if (previous !== undefined && start <= previous[1]) {
+      previous[1] = Math.max(previous[1], end);
+    } else {
+      merged.push([start, end]);
+    }
+  }
+  return merged;
+}
+
+/** No half of a value is left: overlapping matches are blanked as one. */
+function blank(text: string, spans: readonly Span[]): string {
+  let result = '';
+  let copiedUntil = 0;
+  for (const [start, end] of mergeSpans(spans)) {
+    result += text.slice(copiedUntil, start) + REDACTED;
+    copiedUntil = end;
+  }
+  return result + text.slice(copiedUntil);
+}
 
 /**
- * Same blanking, whatever the case. A URL parser lowercases the scheme and the
- * host, so a typed `HTTPS` or `Site.Test` reaches the log in lowercase.
+ * Defense in depth for free text (messages, warnings, output tails, URLs): a
+ * typed value that found its way into one is blanked, whatever its case, since
+ * a URL parser lowercases the scheme and the host. The matcher is built once
+ * and has no length limit: each text is scanned once against an index of the
+ * values' first characters, and the longest value at a position wins.
  */
-export function redactValuesIgnoringCase(
-  text: string,
-  values: readonly string[],
-): string {
-  const secrets = values
-    .filter((value) => value.length >= MIN_REDACTED_LENGTH)
-    .sort((first, second) => second.length - first.length)
-    .map((value) => value.replaceAll(REGEX_SPECIALS, String.raw`\$&`));
-  if (secrets.length === 0) return text;
-  return text.replace(new RegExp(secrets.join('|'), 'giu'), REDACTED);
+export function createValueRedactor(values: readonly string[]): ValueRedactor {
+  const buckets = indexByPrefix(values);
+  if (buckets.size === 0) return (text) => text;
+  return (text) => {
+    const spans = findSpans(foldCase(text), buckets);
+    return spans.length === 0 ? text : blank(text, spans);
+  };
 }

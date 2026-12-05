@@ -1,3 +1,4 @@
+import { isEnvironmentNameIn } from '../../shared/domain/environment-names.ts';
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
 import type { CertificateInspector } from '../application/ports/certificate-inspector.ts';
 import {
@@ -30,7 +31,9 @@ function childEnvironment(
 ): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(environment)) {
-    if (value !== undefined && !DROPPED_VARIABLES.has(name)) kept[name] = value;
+    if (value !== undefined && !isEnvironmentNameIn(DROPPED_VARIABLES, name)) {
+      kept[name] = value;
+    }
   }
   return kept;
 }

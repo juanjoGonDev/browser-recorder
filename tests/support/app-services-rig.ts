@@ -4,6 +4,7 @@ import { createAppServices } from '../../src/composition/create-app-services.ts'
 import type { AppServicesDeps } from '../../src/composition/create-app-services.ts';
 import { createLibraryService } from '../../src/script-library/application/library-service.ts';
 import { generateScript } from '../../src/script-generation/domain/generate-script.ts';
+import type { RunLogService } from '../../src/replay-run-log/application/run-log-service.ts';
 import { createRelaunchNotice } from '../../src/composition/relaunch-tui.ts';
 import type {
   LiveRecordingView,
@@ -43,6 +44,8 @@ export interface Overrides {
   readonly loadFailure?: VaultFailureDetail | null;
   /** Replaces the fake server trust, to choose what chain completion returns. */
   readonly serverTrust?: FakeServerTrust;
+  /** Gives the replay a run log, to observe what is written before an exit. */
+  readonly runLog?: RunLogService;
 }
 
 export type CertificateKind = 'valid' | 'expired' | 'soon';
@@ -141,6 +144,7 @@ export function setup(overrides: Overrides = {}): AppServicesRig {
       cancelGraceMs: 3000,
       cwd: PACKAGE_ROOT,
       scriptPathOf: (slug) => repository.scriptPath(slug),
+      ...(overrides.runLog === undefined ? {} : { runLog: overrides.runLog }),
     },
     ...certificateDeps(vaultRig, { ...overrides, serverTrust }),
   });

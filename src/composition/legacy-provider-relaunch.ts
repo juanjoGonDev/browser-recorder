@@ -1,5 +1,6 @@
 import { constants } from 'node:os';
 
+import { isEnvironmentNameIn } from '../shared/domain/environment-names.ts';
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../shared/domain/client-certificate.ts';
 import { hasOpenSslProviders } from '../shared/domain/openssl-legacy-provider.ts';
 
@@ -12,9 +13,8 @@ const SIGNAL_EXIT_BASE = 128;
 /** Debug logging prints launch options, so the child never inherits it. */
 const DROPPED_ENV_KEYS: ReadonlySet<string> = new Set(['DEBUG', 'DEBUG_FILE']);
 
-/** Windows names are case-insensitive, so `debug` must go as well. */
 function isDroppedKey(name: string): boolean {
-  return DROPPED_ENV_KEYS.has(name.toUpperCase());
+  return isEnvironmentNameIn(DROPPED_ENV_KEYS, name);
 }
 
 type Env = Readonly<Record<string, string | undefined>>;

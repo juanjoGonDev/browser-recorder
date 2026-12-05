@@ -79,6 +79,28 @@ describe('src/certificate-vault/adapters/child-certificate-inspector.ts', () => 
     });
   });
 
+  it('drops the three variables whatever their letter case', async () => {
+    const runner = fakeRunner(exited(okLine));
+    const inspector = createChildCertificateInspector({
+      runner,
+      execPath: '/usr/local/bin/node',
+      environment: Object.fromEntries([
+        ['PATH', '/usr/bin'],
+        ['node_options', '--require ./evil.js'],
+        ['Debug', 'pw:*'],
+        ['debug_file', '/tmp/x'],
+        ['NODE_OPTIONS_EXTRA', 'kept'],
+      ]),
+    });
+
+    await inspector.inspect(PFX, PASSWORD);
+
+    expect(runner.requests.at(0)?.env).toEqual({
+      PATH: '/usr/bin',
+      NODE_OPTIONS_EXTRA: 'kept',
+    });
+  });
+
   it('sends the pfx and password on stdin only', async () => {
     const runner = fakeRunner(exited(okLine));
 

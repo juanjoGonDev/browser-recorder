@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { cleanLogText } from '../../../src/replay-run-log/domain/clean-log-text.ts';
-import { collectTypedValues } from '../../../src/replay-run-log/domain/redact-values.ts';
+import {
+  collectTypedValues,
+  createValueRedactor,
+  type ValueRedactor,
+} from '../../../src/replay-run-log/domain/redact-values.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 
 const TARGET = {
@@ -11,7 +15,9 @@ const TARGET = {
   description: 'Field',
 } as const;
 
-function typed(...values: string[]): readonly string[] {
+const NOTHING_TYPED = createValueRedactor([]);
+
+function typed(...values: string[]): ValueRedactor {
   const events: RecordingEvent[] = values.map((value) => ({
     offsetMs: 0,
     pageId: 'page1',
@@ -20,7 +26,7 @@ function typed(...values: string[]): readonly string[] {
     value,
     isSensitive: false,
   }));
-  return collectTypedValues(events);
+  return createValueRedactor(collectTypedValues(events));
 }
 
 describe('src/replay-run-log/domain/clean-log-text.ts', () => {
@@ -75,6 +81,57 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
   it('survives a typed value with a lone surrogate', () => {
     expect(cleanLogText('typed abc\uD83D here', typed('abc\uD83D'))).toBe(
       'typed [redacted] here',
+    );
+  });
+
+  it('keeps no query or fragment after an apostrophe in the path', () => {
+    const line =
+      "page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:9/wiki/Ender's_Game?session=SECRET#frag";
+    expect(cleanLogText(line, NOTHING_TYPED)).toBe(
+      "page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:9/wiki/Ender's_Game",
+    );
+  });
+
+  it('keeps no credentials, query or fragment after an apostrophe in the password', () => {
+    const cleaned = cleanLogText(
+      "https://user:pa'ss@site.test/cb?code=SECRET#frag",
+      NOTHING_TYPED,
+    );
+    expect(cleaned).toBe('https://site.test/cb');
+  });
+
+  it('keeps no query after a backtick in the query', () => {
+    expect(
+      cleanLogText('go https://site.test/cb?a=1`b=SECRET#frag', NOTHING_TYPED),
+    ).toBe('go https://site.test/cb');
+  });
+
+  it('drops the credentials of a URL nested in the path of another', () => {
+    const cleaned = cleanLogText(
+      'at https://a.test/r/https://user:pw@b.test/x?k=SECRET',
+      NOTHING_TYPED,
+    );
+    expect(cleaned).toBe('at https://a.test/r/https://b.test/x');
+  });
+
+  it('leaves the quotes and brackets that wrap a URL outside of it', () => {
+    expect(
+      cleanLogText("see 'https://site.test/x?y=1' now", NOTHING_TYPED),
+    ).toBe("see 'https://site.test/x' now");
+    expect(
+      cleanLogText('see `https://site.test/x?y=1` now', NOTHING_TYPED),
+    ).toBe('see `https://site.test/x` now');
+    expect(
+      cleanLogText('(see https://site.test/x?y=1), then', NOTHING_TYPED),
+    ).toBe('(see https://site.test/x), then');
+    expect(cleanLogText('"https://site.test/x?y=1"', NOTHING_TYPED)).toBe(
+      '"https://site.test/x"',
+    );
+  });
+
+  it('keeps a balanced parenthesis that is part of the path', () => {
+    expect(cleanLogText('https://wiki.test/a_(b)?q=1', NOTHING_TYPED)).toBe(
+      'https://wiki.test/a_(b)',
     );
   });
 });

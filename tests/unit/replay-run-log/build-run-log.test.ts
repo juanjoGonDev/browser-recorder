@@ -14,6 +14,11 @@ const SAVE: Target = {
 const PASSWORD: Target = { ...SAVE, description: 'Password' };
 const BASE = { pageId: 'page1' } as const;
 const SECRET = 's3cret-Value';
+const LONG_LINES = 300;
+const LONG_LINE_WIDTH = 60;
+const PERF_STEPS = 3000;
+/** The old per-string pattern took 59 s; this leaves a wide margin for CI. */
+const BUILD_BOUND_MS = 2000;
 
 const EVENTS: RecordingEvent[] = [
   {
@@ -400,5 +405,69 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
       message: 'The replay failed.',
     });
     expect(log.exitCode).toBeNull();
+  });
+
+  it('blanks a multi-line typed value of more than 11,000 characters, line by line too', () => {
+    const lines = Array.from(
+      { length: LONG_LINES },
+      (_, index) => `line ${index} ${'q'.repeat(LONG_LINE_WIDTH)}`,
+    );
+    const events: RecordingEvent[] = [
+      {
+        ...BASE,
+        offsetMs: 0,
+        kind: 'fill',
+        target: PASSWORD,
+        value: lines.join('\n'),
+        isSensitive: false,
+      },
+    ];
+    const log = buildRunLog({
+      ...input(),
+      recording: { ...input().recording, events },
+      steps: [],
+      stderrTail: [`engine said ${lines[7] ?? ''}`, 'unrelated'],
+    });
+    expect(log.stderrTail).toStrictEqual([
+      'engine said [redacted]',
+      'unrelated',
+    ]);
+  });
+
+  it('builds a 3000 fills and 3000 clicks recording within the time bound', () => {
+    const events: RecordingEvent[] = Array.from(
+      { length: PERF_STEPS * 2 },
+      (_, index): RecordingEvent =>
+        index % 2 === 0
+          ? {
+              ...BASE,
+              offsetMs: index,
+              kind: 'fill',
+              target: PASSWORD,
+              value: `typed value number ${index}`,
+              isSensitive: false,
+            }
+          : {
+              ...BASE,
+              offsetMs: index,
+              kind: 'click',
+              target: SAVE,
+              button: 'left',
+              modifiers: [],
+            },
+    );
+    const started = performance.now();
+    const log = buildRunLog({
+      ...input(),
+      recording: { ...input().recording, events },
+      steps: events.map((_, index) => ({
+        index,
+        status: 'done',
+        elapsedMs: index,
+        driftMs: 0,
+      })),
+    });
+    expect(performance.now() - started).toBeLessThan(BUILD_BOUND_MS);
+    expect(log.steps).toHaveLength(PERF_STEPS * 2);
   });
 });

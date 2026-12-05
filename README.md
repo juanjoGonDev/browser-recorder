@@ -496,8 +496,10 @@ the page. After a failure the command line prints `Run log: <folder>` on
 stderr; a successful replay prints nothing about it, and the UI shows the
 folder on every finished replay. The newest 10 runs of a recording are kept and
 older folders are deleted; moving or deleting a recording takes its runs along.
-Quitting the UI, a termination signal or a crash during a replay cancels it and
-still writes `run.json` before the process exits. If the log cannot be built,
+Quitting the UI, `SIGINT`, `SIGTERM`, `SIGHUP` (closing the terminal) or a crash
+during a replay cancels it and still writes `run.json` before the process exits;
+the exit code is 130, 143, 129 and 1 respectively. `SIGKILL` cannot be handled
+and leaves no log. If the log cannot be built,
 the replay reports that the run log could not be saved, and old runs are still
 pruned.
 
