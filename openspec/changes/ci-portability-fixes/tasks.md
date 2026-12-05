@@ -39,6 +39,6 @@
 
 - [x] 7. A5-1: the server-trust certificate inspector accepts exactly one
       certificate.
-- [ ] 8. A5-2: a `*` in the host of a certificate assignment origin is
+- [x] 8. A5-2: a `*` in the host of a certificate assignment origin is
       `invalid-origin`; SECURITY.md line about wildcard origins reworded.
 - [ ] 9. A5-3: the AIA test server binds an ephemeral port.

@@ -31,6 +31,14 @@ describe('src/shared/domain/certificate-assignment.ts', () => {
       expect(normalizeOrigin('not a url')).toBeNull();
       expect(normalizeOrigin('a.test')).toBeNull();
     });
+
+    // The engine looks a certificate up by the exact origin of each request,
+    // so a pattern would never be offered.
+    it('fails for a wildcard host, wherever the star is', () => {
+      expect(normalizeOrigin('https://*.corp.test')).toBeNull();
+      expect(normalizeOrigin('https://app.*.test')).toBeNull();
+      expect(normalizeOrigin('https://*')).toBeNull();
+    });
   });
 
   describe('parseOriginsText', () => {
@@ -57,6 +65,13 @@ describe('src/shared/domain/certificate-assignment.ts', () => {
       expect(parseOriginsText('https://a.test http://insecure.test')).toEqual({
         isValid: false,
         error: 'not-https',
+      });
+    });
+
+    it('reports a wildcard entry as an invalid origin', () => {
+      expect(parseOriginsText('https://a.test https://*.corp.test')).toEqual({
+        isValid: false,
+        error: 'invalid-origin',
       });
     });
 
