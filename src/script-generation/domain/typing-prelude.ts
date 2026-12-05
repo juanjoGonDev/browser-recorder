@@ -8,8 +8,6 @@
 // typing rhythm preludes.
 export const typingPrelude = String.raw`// Fields that hold more than one line: textarea and any contenteditable host.
 const MULTI_LINE_SELECTOR = 'textarea, [contenteditable]:not([contenteditable="false"])';
-// What a key call needs on top of its hold for its own round trips.
-const KEY_RELEASE_MS = 50;
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
   const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
@@ -61,11 +59,6 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     }
   }
 
-  // A key call is bounded by what is left of the window, but never below its
-  // hold and its round trips: a call that times out while the key is down
-  // never sends it up, and the page would see the key held for good.
-  const keyTimeoutMs = (item, deadline) => Math.max(boundedMs(KEY_TIMEOUT_MS, deadline, now), item.holdMs + KEY_RELEASE_MS);
-
   // The key that completes a code may close the page that holds the field, or
   // make it leave by navigating: its call then fails, although the key went in.
   // That is the last key only; a page that closed or left on an earlier key
@@ -81,9 +74,14 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     }
   }
 
-  async function pressOne(locator, item, { deadline, isLast }) {
+  // The window decides which keys start, never when one ends: Patchright waits
+  // out the hold inside the key call and skips the key up when the call times
+  // out there, so a call cut short by the window leaves its key down for good,
+  // and no floor covers the round trips of a loaded host. A key that starts
+  // keeps the key timeout, as it does without a window.
+  async function pressOne(locator, item, isLast) {
     try {
-      await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
+      await guard(pressKey(locator, item, KEY_TIMEOUT_MS));
     } catch (error) {
       if (isLast && !isFailed() && (await hasLeftAfterKey(locator))) return;
       throw error;
@@ -105,7 +103,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
         if (!canBreakLines) return false;
       }
       const isLast = item === plan.keys.at(-1);
-      await pressOne(locator, item, { deadline, isLast });
+      await pressOne(locator, item, isLast);
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
     return true;
