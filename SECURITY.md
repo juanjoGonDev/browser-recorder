@@ -76,7 +76,11 @@ vault](#client-certificates-and-the-vault), below.
   an error message, has every typed value of 4 or more characters blanked (each line of a
   multi-line value on its own, also inside an address and in the forms a browser
   encodes it in a path; a host label equal to a typed value is blanked on its
-  own, so the rest of the address stays readable), but
+  own, so the rest of the address stays readable; a value is looked for in the
+  original text, so a value shaped like an address is blanked whole, and an
+  address a value overlaps outside its path and host label becomes `[url]`;
+  past a work budget of 4 million characters the free text is withheld
+  altogether and only statuses and counts are kept), but
   a shorter typed value (a PIN, say) is not: blanking values that short would
   also erase ordinary words and digits from the message, so such a value may
   appear if the engine or the script quotes it. The evidence files are not
