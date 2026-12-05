@@ -16,6 +16,16 @@ function savedRecording(rig: ReturnType<typeof setup>): Recording {
   return JSON.parse(file.recordingJson) as Recording;
 }
 
+async function begin() {
+  const rig = setup({ isHeadless: true });
+  const live = await rig.services.recording.start({
+    name: 'Demo',
+    startUrl: START_URL,
+    browser: BUNDLED_CHOICE,
+  });
+  return { rig, live, updates: collect(live) };
+}
+
 describe('recording controls end to end', () => {
   it('records, pauses, resumes, restarts and saves only the new take', async () => {
     const rig = setup({ isHeadless: true });
@@ -52,5 +62,29 @@ describe('recording controls end to end', () => {
     expect(recording.name).toBe('Demo');
     expect(recording.durationMs).toBe(2000);
     expect(rig.profiles.releases()).toBe(2);
+  });
+  it('retries a failed restart without asking again and keeps the setup', async () => {
+    const { rig, live, updates } = await begin();
+    live.pause();
+    rig.launcher.failNextLaunch(new Error('profile locked'));
+    await expect(live.restart()).rejects.toThrow('profile locked');
+    expect(rig.launcher.sessions).toHaveLength(1);
+    await live.restart();
+    expect(rig.launcher.sessions).toHaveLength(2);
+    expect(rig.profiles.requests).toHaveLength(3);
+    expect(updates.at(-1)?.isPaused).toBe(false);
+    await live.stop();
+    expect(savedRecording(rig).name).toBe('Demo');
+    expect(rig.profiles.releases()).toBe(3);
+  });
+
+  it('reports a crashed page on the update view and keeps the events', async () => {
+    const { rig, live, updates } = await begin();
+    rig.clock.advance(500);
+    rig.launcher.sessions[0].emit(domSignal(START_MS + 500, clickPayload()));
+    rig.launcher.sessions[0].emit({ kind: 'page-crashed', pageId: 'page1' });
+    expect(updates.at(-1)?.hasCrashedPage).toBe(true);
+    expect(updates.at(-1)?.events).toHaveLength(1);
+    await live.stop();
   });
 });
