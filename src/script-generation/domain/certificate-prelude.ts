@@ -53,6 +53,18 @@ function isHttpsOrigin(value) {
     && new URL(value).protocol === 'https:' && new URL(value).origin === value;
 }
 
+function hasTextFields({ label, pfx, passphrase }) {
+  return [label, pfx, passphrase].every((field) => typeof field === 'string') && pfx.length > 0;
+}
+
+function hasOrigins(origins) {
+  return Array.isArray(origins) && origins.length >= 1 && origins.length <= MAX_HANDOFF_ORIGINS && origins.every(isHttpsOrigin);
+}
+
+function hasPems(pems) {
+  return Array.isArray(pems) && pems.every((pem) => typeof pem === 'string');
+}
+
 function parseHandoff(line) {
   let parsed;
   try {
@@ -63,11 +75,8 @@ function parseHandoff(line) {
   const certificate = parsed?.certificate;
   if (parsed?.version !== HANDOFF_VERSION || typeof certificate !== 'object' || certificate === null) return null;
   const { label, pfx, passphrase, origins, extraCaCertificates } = certificate;
-  if (typeof label !== 'string' || typeof pfx !== 'string' || typeof passphrase !== 'string') return null;
-  if (pfx.length === 0 || !Array.isArray(origins)) return null;
-  if (origins.length < 1 || origins.length > MAX_HANDOFF_ORIGINS || !origins.every(isHttpsOrigin)) return null;
-  if (!Array.isArray(extraCaCertificates) || !extraCaCertificates.every((pem) => typeof pem === 'string')) return null;
-  return { label, pfx, passphrase, origins, extraCaCertificates };
+  const isValid = hasTextFields(certificate) && hasOrigins(origins) && hasPems(extraCaCertificates);
+  return isValid ? { label, pfx, passphrase, origins, extraCaCertificates } : null;
 }
 
 // The vault already checked the password, so a load failure means this Node.js

@@ -27,6 +27,9 @@ const WHEEL_CALL_COST_MS = 15;
 // window still holds the floor of a motion. The ticks are fitted with it set
 // aside, so a compressed plan still finds its approach long enough.
 const WHEEL_APPROACH_READ_MS = 40;
+// The side of the small box the pointer is sent to: the wheel only needs the
+// pointer over the spot, and the box is what the pointer path aims at.
+const WHEEL_SPOT_BOX_PX = 2;
 const WHEEL_STALL_BURSTS = 2;
 const WHEEL_TICK_JITTER = 0.15;
 const WHEEL_TICK_DRAWS = 2;

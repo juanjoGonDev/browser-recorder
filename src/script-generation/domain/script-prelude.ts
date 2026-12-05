@@ -121,6 +121,14 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     }
   }
 
+  // In recorded mode a plan leads inside the time the person had, after the
+  // pending document check, so no motion starts on a block page.
+  async function leadBefore(plan, offsetMs) {
+    if (timing.isHuman) return;
+    await failing.guard(detection.idle());
+    await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
+  }
+
   function handlePage(page) {
     const waiter = pageWaiters.shift();
     if (waiter) waiter(page);
@@ -175,18 +183,19 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     // An input step leads before its marker: in recorded mode the approach, the
     // wheel or the typing runs inside the time the person had, and ends a
     // little before the offset. Human mode leads inside the step instead.
-    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null, page = null } = {}) {
-      if (plan !== null) plan.setArming(!isFollowUp && !isPassive, page);
-      if (plan !== null && !timing.isHuman) {
-        await failing.guard(detection.idle());
-        await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
-      }
+    async at(offsetMs, options = {}) {
+      const { isFollowUp, isPassive, input: plan, page } = { isFollowUp: false, isPassive: false, input: null, page: null, ...options };
+      const doesArm = !isFollowUp && !isPassive;
+      // A step without a plan reaches its pause with no await in between, so a
+      // failure that comes right after cancels the timer of that pause.
+      if (plan !== null) plan.setArming(doesArm, page);
+      if (plan !== null) await leadBefore(plan, offsetMs);
       await failing.guard(pace(offsetMs, isFollowUp));
       // No action runs on a page whose document is still being checked.
       await failing.guard(detection.idle());
       // A plan arms the wait for the navigation itself, right before its
       // first acting event; a step without one arms it from here.
-      if (plan === null && !isFollowUp && !isPassive) settling.arm(page);
+      if (plan === null && doesArm) settling.arm(page);
     },
     click: input.click,
     dblclick: input.dblclick,

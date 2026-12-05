@@ -1020,6 +1020,9 @@ const WHEEL_CALL_COST_MS = 15;
 // window still holds the floor of a motion. The ticks are fitted with it set
 // aside, so a compressed plan still finds its approach long enough.
 const WHEEL_APPROACH_READ_MS = 40;
+// The side of the small box the pointer is sent to: the wheel only needs the
+// pointer over the spot, and the box is what the pointer path aims at.
+const WHEEL_SPOT_BOX_PX = 2;
 const WHEEL_STALL_BURSTS = 2;
 const WHEEL_TICK_JITTER = 0.15;
 const WHEEL_TICK_DRAWS = 2;
@@ -1603,32 +1606,47 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     return [clamp(goal[0], low[0], low[0] + max[0]), clamp(goal[1], low[1], low[1] + max[1])];
   }
 
-  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
+  // What the wheel needs before it moves: where the element is, the ticks that
+  // lead it to the goal, and the box the pointer goes to. Null when there is
+  // nothing to send.
+  async function prepare({ page, chain, session, probe }, { goal, random, deadline }) {
     const here = await positionOf(session, probe);
-    if (here === null) return;
+    if (here === null) return null;
     const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
-    const area = plan === null ? null : await areaOf(page, chain, deadline);
-    if (area === null) return;
+    if (plan === null) return null;
+    const area = await areaOf(page, chain, deadline);
+    if (area === null) return null;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
-    const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
-    // The ticks end a settle reserve before the deadline, so the last of them
-    // has time to land inside the window. They are fitted first, with the
-    // floor of an approach and the protocol calls it makes first kept aside; the
-    // approach then gets what the fitted ticks leave, and the fit is done again
-    // if it ran over.
-    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const around = { x: spot.x - WHEEL_SPOT_BOX_PX / 2, y: spot.y - WHEEL_SPOT_BOX_PX / 2, width: WHEEL_SPOT_BOX_PX, height: WHEEL_SPOT_BOX_PX };
+    return { here, plan, around };
+  }
+
+  // The pointer goes to the spot, and the ticks are fitted to what is left. They
+  // are fitted first with the floor of an approach and the protocol calls it
+  // makes first kept aside; the approach then gets what the fitted ticks leave,
+  // and the fit is done again if it ran over. Null when nothing fits.
+  async function approach(page, { around, plan, ticksEnd, random }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
     const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
-    if (first === null) return;
+    if (first === null) return null;
     const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
-    const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
-    const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+  }
+
+  // The ticks end a settle reserve before the deadline, so the last of them has
+  // time to land inside the window.
+  async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
+    const found = await prepare(target, { goal, random, deadline });
+    if (found === null) return;
+    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const fitted = await approach(target.page, { around: found.around, plan: found.plan, ticksEnd, random: approachRandom });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own, start: here });
-    own.settledAt = await settle(session, probe, { deadline, expected });
+    const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
+    own.settledAt = await settle(target.session, target.probe, { deadline, expected });
   }
 
   // The probe is released on every path once armed, also when the target has
@@ -2427,6 +2445,14 @@ function createRuntime(context, options = {}) {
     }
   }
 
+  // In recorded mode a plan leads inside the time the person had, after the
+  // pending document check, so no motion starts on a block page.
+  async function leadBefore(plan, offsetMs) {
+    if (timing.isHuman) return;
+    await failing.guard(detection.idle());
+    await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
+  }
+
   function handlePage(page) {
     const waiter = pageWaiters.shift();
     if (waiter) waiter(page);
@@ -2481,18 +2507,19 @@ function createRuntime(context, options = {}) {
     // An input step leads before its marker: in recorded mode the approach, the
     // wheel or the typing runs inside the time the person had, and ends a
     // little before the offset. Human mode leads inside the step instead.
-    async at(offsetMs, { isFollowUp = false, isPassive = false, input: plan = null, page = null } = {}) {
-      if (plan !== null) plan.setArming(!isFollowUp && !isPassive, page);
-      if (plan !== null && !timing.isHuman) {
-        await failing.guard(detection.idle());
-        await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
-      }
+    async at(offsetMs, options = {}) {
+      const { isFollowUp, isPassive, input: plan, page } = { isFollowUp: false, isPassive: false, input: null, page: null, ...options };
+      const doesArm = !isFollowUp && !isPassive;
+      // A step without a plan reaches its pause with no await in between, so a
+      // failure that comes right after cancels the timer of that pause.
+      if (plan !== null) plan.setArming(doesArm, page);
+      if (plan !== null) await leadBefore(plan, offsetMs);
       await failing.guard(pace(offsetMs, isFollowUp));
       // No action runs on a page whose document is still being checked.
       await failing.guard(detection.idle());
       // A plan arms the wait for the navigation itself, right before its
       // first acting event; a step without one arms it from here.
-      if (plan === null && !isFollowUp && !isPassive) settling.arm(page);
+      if (plan === null && doesArm) settling.arm(page);
     },
     click: input.click,
     dblclick: input.dblclick,

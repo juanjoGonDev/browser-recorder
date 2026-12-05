@@ -128,32 +128,47 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     return [clamp(goal[0], low[0], low[0] + max[0]), clamp(goal[1], low[1], low[1] + max[1])];
   }
 
-  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
+  // What the wheel needs before it moves: where the element is, the ticks that
+  // lead it to the goal, and the box the pointer goes to. Null when there is
+  // nothing to send.
+  async function prepare({ page, chain, session, probe }, { goal, random, deadline }) {
     const here = await positionOf(session, probe);
-    if (here === null) return;
+    if (here === null) return null;
     const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
-    const area = plan === null ? null : await areaOf(page, chain, deadline);
-    if (area === null) return;
+    if (plan === null) return null;
+    const area = await areaOf(page, chain, deadline);
+    if (area === null) return null;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
-    const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
-    // The ticks end a settle reserve before the deadline, so the last of them
-    // has time to land inside the window. They are fitted first, with the
-    // floor of an approach and the protocol calls it makes first kept aside; the
-    // approach then gets what the fitted ticks leave, and the fit is done again
-    // if it ran over.
-    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const around = { x: spot.x - WHEEL_SPOT_BOX_PX / 2, y: spot.y - WHEEL_SPOT_BOX_PX / 2, width: WHEEL_SPOT_BOX_PX, height: WHEEL_SPOT_BOX_PX };
+    return { here, plan, around };
+  }
+
+  // The pointer goes to the spot, and the ticks are fitted to what is left. They
+  // are fitted first with the floor of an approach and the protocol calls it
+  // makes first kept aside; the approach then gets what the fitted ticks leave,
+  // and the fit is done again if it ran over. Null when nothing fits.
+  async function approach(page, { around, plan, ticksEnd, random }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
     const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
-    if (first === null) return;
+    if (first === null) return null;
     const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
-    const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
-    const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+  }
+
+  // The ticks end a settle reserve before the deadline, so the last of them has
+  // time to land inside the window.
+  async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
+    const found = await prepare(target, { goal, random, deadline });
+    if (found === null) return;
+    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const fitted = await approach(target.page, { around: found.around, plan: found.plan, ticksEnd, random: approachRandom });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own, start: here });
-    own.settledAt = await settle(session, probe, { deadline, expected });
+    const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
+    own.settledAt = await settle(target.session, target.probe, { deadline, expected });
   }
 
   // The probe is released on every path once armed, also when the target has
