@@ -62,7 +62,7 @@ While the recording is paused the screen MUST show a `PAUSED` banner, and the el
 
 ### Requirement: Restart confirm
 
-While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Escape or any other key MUST cancel with nothing changed: events, clock and pause state stay as they were. The confirm MUST fit 40x10 whole with its `[y/N]`.
+While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Return or Escape MUST cancel with nothing changed: events, clock and pause state stay as they were. Any other key MUST be ignored and the confirm stays open, exactly like the discard confirm. The confirm MUST fit 40x10 whole with its `[y/N]`.
 
 #### Scenario: Confirm shown
 - GIVEN a paused recording
@@ -76,8 +76,13 @@ While paused, `r` MUST open a confirm line that names the consequence in English
 
 #### Scenario: Confirm cancel
 - GIVEN the restart confirm is open
-- WHEN `n` or Escape or another key is pressed
+- WHEN `n`, Return or Escape is pressed
 - THEN no restart is requested, the confirm closes and the events, clock and pause state are unchanged
+
+#### Scenario: Confirm ignores other keys
+- GIVEN the restart confirm is open
+- WHEN a key other than `y`, `n`, Return or Escape is pressed
+- THEN nothing happens and the confirm stays open
 
 #### Scenario: Confirm at the minimum size
 - GIVEN the restart confirm at 40x10

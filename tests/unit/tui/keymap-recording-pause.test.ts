@@ -49,7 +49,7 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
     expect(press(PAUSED, char('x'))).toEqual({ kind: 'request-discard' });
   });
 
-  it('answers only y, n and cancels on anything else while confirming a restart', () => {
+  it('answers y, n, Return and Escape and ignores other keys while confirming a restart', () => {
     const asking = recordingScreen({
       pausedAtMs: 1,
       isConfirmingRestart: true,
