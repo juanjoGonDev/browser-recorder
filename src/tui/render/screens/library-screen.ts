@@ -1,9 +1,14 @@
 import type { LibraryMode, LibraryScreen } from '../../domain/app-state.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { renderField } from '../field-view.ts';
-import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
+import {
+  REQUIRED,
+  cuttableBlock,
+  fitBody,
+  type BodyBlock,
+} from '../fit-body.ts';
 import { formatTiming } from '../format.ts';
-import { cellWidth, spread } from '../layout.ts';
+import { cellWidth, clip, spread } from '../layout.ts';
 import {
   columnHeader,
   entryRow,
@@ -12,7 +17,6 @@ import {
 } from './library-rows.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
-import { listRowsOf } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
 import {
   CHANGE_BROWSER_HINTS,
@@ -24,24 +28,34 @@ import {
   certificateAssignBlocks,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
-import { fitNotice } from '../notice-fit.ts';
+import { noticeBlock } from '../notice-fit.ts';
+import { NOTE_RANK, UNFOCUSED_RANK } from './picker-layout.ts';
 import { inlineErrorText, wrappedErrorLines } from './wrapped-error.ts';
 import { emptyLibraryBody } from './library-empty-body.ts';
 
 const RENAME_LABEL = 'Rename: ';
+/**
+ * What the next key acts on is required: the selected row in browse mode,
+ * the rename field, the delete prompt and every picker field. The rest gives
+ * way from the lowest rank: other rows, the notice origins, the column
+ * header, the position, the selected row outside browse mode, a picker note,
+ * the notice advice, and last the picker question naming the recording.
+ */
 const ROWS_RANK = 1;
-const HEADER_RANK = 2;
-/** The position alone goes right after the column header. */
-const POSITION_RANK = 3;
-/** The selected row outlives the column header: a header alone says nothing. */
-const SELECTED_ROW_RANK = 4;
-const NOTICE_RANK = 5;
-/** The status line while it holds a prompt or an error: the user answers it. */
-const PROMPT_RANK = 6;
-/** Column header, status line and one recording row stay beside a notice. */
-const KEPT_ROWS = 3;
-/** A notice asks for at least one row, so its advice is never left out. */
-const MIN_NOTICE_ROWS = 1;
+const NOTICE_ORIGINS_RANK = 2;
+const HEADER_RANK = 3;
+const POSITION_RANK = 4;
+const SELECTED_ROW_RANK = 5;
+const PICKER_NOTE_RANK = 6;
+const NOTICE_ADVICE_RANK = 7;
+const PROMPT_RANK = 8;
+const NOTICE_RANKS = {
+  origins: NOTICE_ORIGINS_RANK,
+  advice: NOTICE_ADVICE_RANK,
+};
+const DELETE_FRAME_CELLS = cellWidth('Delete ""? [y/N]');
+/** Below this the delete prompt drops the position to keep more name. */
+const MIN_DELETE_NAME_CELLS = 8;
 
 function positionText(screen: LibraryScreen, context: RenderContext): string {
   return context.style.muted(
@@ -51,39 +65,52 @@ function positionText(screen: LibraryScreen, context: RenderContext): string {
 
 /**
  * Errors that do not fit beside the position are wrapped below the status
- * line. While a browser is being picked the status line holds the question,
- * so its errors always go below it.
+ * line. In every other mode the status line holds the question or the field,
+ * so their errors always go below it.
  */
 function longErrorOf(screen: LibraryScreen, context: RenderContext): string[] {
-  const { mode } = screen;
-  if (mode.kind === 'confirm-delete') return [];
   const room =
-    mode.kind !== 'browse'
+    screen.mode.kind !== 'browse'
       ? 0
       : context.width - cellWidth(positionText(screen, context)) - 1;
   return wrappedErrorLines(screen.error, room, context);
 }
 
-function noticeLinesOf(
-  screen: LibraryScreen,
-  context: RenderContext,
-  rows = Number.POSITIVE_INFINITY,
-): string[] {
-  return screen.certificateNotice === null
-    ? []
-    : fitNotice(screen.certificateNotice, rows, context);
+/** Enter saves every picker field, so the Library requires each one. */
+function libraryPickerRank(rank: number): number {
+  if (rank === UNFOCUSED_RANK) return REQUIRED;
+  return rank === NOTE_RANK ? PICKER_NOTE_RANK : rank;
 }
 
 function pickerBlocksOf(
   screen: LibraryScreen,
   context: RenderContext,
 ): BodyBlock[] {
-  if (screen.mode.kind === 'change-browser') {
-    return changeBrowserBlocks(screen.mode, context);
-  }
-  return screen.mode.kind === 'assign-certificate'
-    ? certificateAssignBlocks(screen.mode, context)
-    : [];
+  const { mode } = screen;
+  const blocks =
+    mode.kind === 'change-browser'
+      ? changeBrowserBlocks(mode, context)
+      : mode.kind === 'assign-certificate'
+        ? certificateAssignBlocks(mode, context)
+        : [];
+  return blocks.map((block) => ({
+    ...block,
+    rank: libraryPickerRank(block.rank),
+  }));
+}
+
+/** The delete question keeps its `[y/N]`; a long name is cut instead. */
+function deleteLine(screen: LibraryScreen, context: RenderContext): string {
+  const { style } = context;
+  const name = selectedName(screen);
+  const position = positionText(screen, context);
+  const beside = context.width - cellWidth(position) - 1 - DELETE_FRAME_CELLS;
+  const isBeside = beside >= Math.min(MIN_DELETE_NAME_CELLS, cellWidth(name));
+  const room = isBeside ? beside : context.width - DELETE_FRAME_CELLS;
+  const prompt = style.warning(
+    style.bold(`Delete "${clip(name, Math.max(1, room))}"? [y/N]`),
+  );
+  return isBeside ? spread(prompt, position, context.width) : prompt;
 }
 
 function statusLine(
@@ -91,6 +118,7 @@ function statusLine(
   context: RenderContext,
   hasLongError: boolean,
 ): string {
+  if (screen.mode.kind === 'confirm-delete') return deleteLine(screen, context);
   const prompt = hasLongError ? '' : promptOf(screen.mode, screen, context);
   return spread(prompt, positionText(screen, context), context.width);
 }
@@ -118,9 +146,6 @@ function promptOf(
       style,
     );
     return `${style.bold(RENAME_LABEL)}${field}`;
-  }
-  if (mode.kind === 'confirm-delete') {
-    return style.warning(style.bold(`Delete "${selectedName(screen)}"? [y/N]`));
   }
   if (mode.kind === 'change-browser') {
     return changeBrowserPrompt(selectedName(screen), context);
@@ -164,14 +189,10 @@ function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
   ];
 }
 
-function heightOf(blocks: readonly BodyBlock[]): number {
-  return blocks.reduce((total, block) => total + block.lines.length, 0);
-}
-
 function listRowsFor(
   screen: LibraryScreen,
   context: RenderContext,
-  blockHeight: number,
+  rows: number,
 ): BodyBlock[] {
   const plan = planColumns(
     context.width,
@@ -179,46 +200,60 @@ function listRowsFor(
   );
   const range = visibleRange(screen.cursor, {
     count: screen.entries.length,
-    rows: Math.max(1, listRowsOf(context) - blockHeight),
+    rows,
   });
+  const selectedRank =
+    screen.mode.kind === 'browse' ? REQUIRED : SELECTED_ROW_RANK;
   return screen.entries.slice(range.start, range.end).map((entry, offset) => {
     const isSelected = range.start + offset === screen.cursor.selected;
     return {
       lines: [entryRow(entry, isSelected, { context, plan })],
-      rank: isSelected ? SELECTED_ROW_RANK : ROWS_RANK,
+      rank: isSelected ? selectedRank : ROWS_RANK,
     };
   });
 }
 
-function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
+function statusRank(screen: LibraryScreen, isErrorBelow: boolean): number {
+  const { mode } = screen;
+  if (mode.kind === 'rename' || mode.kind === 'confirm-delete') return REQUIRED;
+  if (mode.kind !== 'browse') return PROMPT_RANK;
+  return screen.error !== null && !isErrorBelow ? REQUIRED : POSITION_RANK;
+}
+
+/** Everything but the recording rows, in the order the body shows it. */
+function fixedBlocks(screen: LibraryScreen, context: RenderContext) {
   const plan = planColumns(
     context.width,
     wantedCertificateWidth(screen.entries),
   );
   const errorLines = longErrorOf(screen, context);
-  const noticeLines = noticeLinesOf(
-    screen,
-    context,
-    Math.max(MIN_NOTICE_ROWS, context.height - KEPT_ROWS - errorLines.length),
-  );
-  const blocks: BodyBlock[] = [
-    { lines: errorLines, rank: REQUIRED },
-    { lines: noticeLines, rank: NOTICE_RANK },
+  const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
+  return [
+    { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
+    {
+      lines: [statusLine(screen, context, isErrorBelow)],
+      rank: statusRank(screen, isErrorBelow),
+    },
+    cuttableBlock(errorLines, context.width),
+    ...noticeBlock(screen.certificateNotice, context, NOTICE_RANKS),
     ...pickerBlocksOf(screen, context),
   ];
-  const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
-  const hasPrompt =
-    screen.mode.kind !== 'browse' || (screen.error !== null && !isErrorBelow);
-  const status = statusLine(screen, context, isErrorBelow);
-  return fitBody(
-    [
-      { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
-      { lines: [status], rank: hasPrompt ? PROMPT_RANK : POSITION_RANK },
-      ...blocks,
-      ...listRowsFor(screen, context, heightOf(blocks)),
-    ],
-    context.height,
-  );
+}
+
+/**
+ * The Library blocks with as many recording rows as the frame really has
+ * left once the rest is fitted, so a shortened notice never hides a row the
+ * frame could show and the window always holds the selected row.
+ */
+export function libraryBlocks(
+  screen: LibraryScreen,
+  context: RenderContext,
+): BodyBlock[] {
+  const fixed = fixedBlocks(screen, context);
+  const selectedOnly = listRowsFor(screen, context, 1);
+  const used = fitBody([...fixed, ...selectedOnly], context.height).length;
+  const rows = 1 + Math.max(0, context.height - used);
+  return [...fixed, ...listRowsFor(screen, context, rows)];
 }
 
 export function renderLibraryScreen(
@@ -229,6 +264,6 @@ export function renderLibraryScreen(
   const body =
     screen.entries.length === 0
       ? emptyLibraryBody(screen, context)
-      : libraryBody(screen, context);
+      : fitBody(libraryBlocks(screen, context), context.height);
   return { title: 'Library', body, hints };
 }

@@ -66,15 +66,17 @@ describe('src/tui/render/screens/library-screen.ts notice beside an error', () =
     });
   }
 
-  it('keeps the error and the advice before the selected row when they fill 50x10', () => {
+  it('keeps the error and the selected row, and the advice in one line, at 50x10', () => {
     const text = frameWith(KEY_MISSING, { columns: 50, rows: 10 });
     expect(text).toContain('import the certificates again.');
-    expect(text).toContain(ADVICE_TAIL);
+    expect(text).toContain('! Certificate requested: see Certificates.');
+    expect(text).toContain('❯ Checkout AEAT');
   });
 
-  it('keeps the whole vault error when it leaves no room for the notice at 40x10', () => {
+  it('keeps the whole vault error and the selected row when they fill 40x10', () => {
     const text = frameWith(KEY_MISSING, { columns: 40, rows: 10 });
     expect(text).toContain('import the certificates again.');
+    expect(text).toContain('❯ Checkout AEAT');
   });
 
   for (const size of [
