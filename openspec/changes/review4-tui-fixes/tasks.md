@@ -1,7 +1,7 @@
 # Tasks: review4-tui-fixes
 
-- [ ] 0. Plan: proposal, tasks and delta specs.
-- [ ] 1. D4-3: `fitBody` restores blocks that fit again after a larger drop; the
+- [x] 0. Plan: proposal, tasks and delta specs.
+- [x] 1. D4-3: `fitBody` restores blocks that fit again after a larger drop; the
       Library notice is shortened to the room left and keeps the list visible.
       RED: unit case for `fitBody`; frames with 3 AEAT origins at 40x10 and 12
       short origins at 80x10.

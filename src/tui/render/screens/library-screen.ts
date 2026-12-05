@@ -21,7 +21,7 @@ import {
   certificateAssignBlocks,
   certificateAssignPrompt,
 } from './library-certificate-assign.ts';
-import { wrappedWarningLines } from '../warning-lines.ts';
+import { fitNotice } from '../notice-fit.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
 const RENAME_LABEL = 'Rename: ';
@@ -29,6 +29,8 @@ const ROWS_RANK = 1;
 const HEADER_RANK = 3;
 const STATUS_RANK = 4;
 const NOTICE_RANK = 5;
+/** Column header, status line and one recording row stay beside a notice. */
+const KEPT_ROWS = 3;
 
 function positionText(screen: LibraryScreen, context: RenderContext): string {
   return context.style.muted(
@@ -54,10 +56,11 @@ function longErrorOf(screen: LibraryScreen, context: RenderContext): string[] {
 function noticeLinesOf(
   screen: LibraryScreen,
   context: RenderContext,
+  rows = Number.POSITIVE_INFINITY,
 ): string[] {
   return screen.certificateNotice === null
     ? []
-    : wrappedWarningLines(screen.certificateNotice, context);
+    : fitNotice(screen.certificateNotice, rows, context);
 }
 
 function pickerBlocksOf(
@@ -195,41 +198,43 @@ function listRowsFor(
   );
 }
 
+function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
+  const plan = planColumns(context.width, hasCertificate(screen));
+  const errorLines = longErrorOf(screen, context);
+  const noticeLines = noticeLinesOf(
+    screen,
+    context,
+    context.height - KEPT_ROWS - errorLines.length,
+  );
+  const blocks: BodyBlock[] = [
+    { lines: errorLines, rank: REQUIRED },
+    { lines: noticeLines, rank: NOTICE_RANK },
+    ...pickerBlocksOf(screen, context),
+  ];
+  const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
+  const status = statusLine(screen, context, isErrorBelow);
+  return fitBody(
+    [
+      { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
+      { lines: [status], rank: STATUS_RANK },
+      ...blocks,
+      ...listRowsFor(screen, context, heightOf(blocks)).map((row) => ({
+        lines: [row],
+        rank: ROWS_RANK,
+      })),
+    ],
+    context.height,
+  );
+}
+
 export function renderLibraryScreen(
   screen: LibraryScreen,
   context: RenderContext,
 ): ScreenView {
   const hints = hintsFor(screen.mode, context.isBrowserAvailable);
-  if (screen.entries.length === 0) {
-    return { title: 'Library', body: emptyBody(screen, context), hints };
-  }
-  const plan = planColumns(context.width, hasCertificate(screen));
-  const errorLines = longErrorOf(screen, context);
-  const pickers = pickerBlocksOf(screen, context);
-  const noticeLines = noticeLinesOf(screen, context);
-  const blocks: BodyBlock[] = [
-    { lines: errorLines, rank: REQUIRED },
-    { lines: noticeLines, rank: NOTICE_RANK },
-    ...pickers,
-  ];
-  const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
-  return {
-    title: 'Library',
-    body: fitBody(
-      [
-        { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
-        {
-          lines: [statusLine(screen, context, isErrorBelow)],
-          rank: STATUS_RANK,
-        },
-        ...blocks,
-        ...listRowsFor(screen, context, heightOf(blocks)).map((row) => ({
-          lines: [row],
-          rank: ROWS_RANK,
-        })),
-      ],
-      context.height,
-    ),
-    hints,
-  };
+  const body =
+    screen.entries.length === 0
+      ? emptyBody(screen, context)
+      : libraryBody(screen, context);
+  return { title: 'Library', body, hints };
 }

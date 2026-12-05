@@ -81,4 +81,33 @@ describe('src/tui/render/fit-body.ts', () => {
     );
     expect(lines).toEqual(['first', 'second', 'e1']);
   });
+
+  it('puts back the smaller blocks once a taller one has been dropped', () => {
+    const lines = fitBody(
+      [
+        { lines: ['header'], rank: 3 },
+        { lines: ['status'], rank: 4 },
+        {
+          lines: Array.from({ length: 8 }, (_, index) => `notice ${index}`),
+          rank: 5,
+        },
+        { lines: ['row1'], rank: 1 },
+        { lines: ['row2'], rank: 1 },
+      ],
+      7,
+    );
+    expect(lines).toEqual(['header', 'status', 'row1', 'row2']);
+  });
+
+  it('keeps the tall block whole when it fits', () => {
+    const lines = fitBody(
+      [
+        { lines: ['header'], rank: 3 },
+        { lines: ['n1', 'n2', 'n3'], rank: 5 },
+        { lines: ['row1'], rank: 1 },
+      ],
+      4,
+    );
+    expect(lines).toEqual(['header', 'n1', 'n2', 'n3']);
+  });
 });
