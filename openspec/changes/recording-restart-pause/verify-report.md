@@ -1,20 +1,208 @@
 ```yaml
 schema: gentle-ai.verify-result/v1
-evidence_revision: sha256:607ec948df41f55b94d53a4019eb3a5058887b537bab18b5003a3ba2aba0d1e7
-verdict: fail
-blockers: 1
-critical_findings: 1
-requirements: 11/16
-scenarios: 71/76
-test_command: pnpm vitest run <28 changed test files> tests/unit/composition/recording-launch-server-trust.test.ts
+evidence_revision: sha256:2691e3b7e6913f2db0d2c5950c0c2a34f2021276db876873f9605cd551b6e7c1
+verdict: pass
+blockers: 0
+critical_findings: 0
+requirements: 16/16
+scenarios: 77/77
+test_command: pnpm vitest run <29 changed test files> tests/unit/composition/recording-launch-server-trust.test.ts tests/unit/recording-capture/stamp-offset.test.ts tests/unit/recording-capture/session-timeline.test.ts
 test_exit_code: 0
-test_output_hash: sha256:600aa6604fe6a0ffbc9d5dd5815a511614e8ad720974f7b8739d9d9ee4c83dbf
+test_output_hash: sha256:ba2c4df05b5df1867d77e19abc60ddf063e25339438081aa030bd720583ce5a7
 build_command: pnpm typecheck
 build_exit_code: 0
-build_output_hash: sha256:9e40dc5c016ecd32c5dc66031bfecaec277b7e0044b80e22d5a7bb09f7abdb00
+build_output_hash: sha256:9b2eb854867a5f725f22cc70dc2a5ae7672f1ae3d196b782952239166bb857b9
 ```
 
 ## Verification Report
+
+**Change**: recording-restart-pause
+**Version**: N/A (delta specs for `recording-capture` and `tui`)
+**Mode**: Strict TDD
+**Run**: re-verify after remediation (the first verification, FAIL, is kept under History below)
+**Candidate**: branch `feat/recording-restart-pause` at `308122255d68c4c9f4302832f10a67ede2cbb9a4` (tree `a4901c31a07c96baa3fd9005ff6b0eec6a33fc5f`), compared against `origin/feat/certificate-vault` (`1a0b6c3`)
+**Evidence revision**: sha256 over the candidate commit, its tree, the test output hash and the typecheck output hash (one `key=value` line each)
+**Validator**: `gentle-ai sdd-verify-validate` does not exist in gentle-ai 3.7.0; the orchestrator accepted writing this report without it
+
+The first verification's CRITICAL (no TDD Cycle Evidence table) and its four warnings are resolved on the current code. The merge of `origin/feat/certificate-vault` (3081222, typing prelude fix) touches no file of this change. No new CRITICAL or WARNING was found.
+
+### Re-check of the first verification's findings
+
+| Finding | Status | Evidence |
+|---------|--------|----------|
+| C1 (CRITICAL) no TDD Cycle Evidence table | ✅ Resolved | `apply-progress.md:43-72` has the table for all 29 tasks. Every listed test file exists and passes. RED is honestly marked "Not observed" (T1, A1, A2, E2: contract, refactors, characterization) or "Not recorded" (B1, B2, C1-C3, C5, D1). For the seven "Not recorded" behavior tasks a mutation probe was run (see TDD Compliance): each mutant was killed by the task's test file, so those tests fail for the right reason. |
+| W1 `watchCrash` wiring untested | ✅ Resolved | `tests/unit/recording-capture/patchright-browser-session.test.ts` drives `startPatchrightSession` with a fake context. Mutation check: disabling `patchright-browser-session.ts:52` fails "reports a crash of a page opened later"; disabling `:132` fails "reports a crash of the first page". |
+| W2 E2 incomplete | ✅ Resolved | `recording-controls-flow.test.ts:66` (restart fails through `failNextLaunch`, retry succeeds, setup kept, 3 plans requested and released) and `:81` (`page-crashed` reaches `RecordingUpdateView.hasCrashedPage` with the events kept). The confirm-free `r` retry itself is TUI behavior, covered by `recording-flow-restart.test.ts > retries with r after a failure without asking, then recovers`. |
+| W3 restart confirm spec vs behavior | ✅ Resolved | `specs/tui/spec.md:65` now says `n`, Return or Escape cancel and other keys are ignored; new scenario "Confirm ignores other keys" (`:82`). `keymap-recording-pause.test.ts > answers y, n, Return and Escape and ignores other keys while confirming a restart` asserts all four answers and `s`/`r` returning `null`. Behavior (`keymap.ts:97-100`, `CONFIRM_KEYS`) matches. |
+| W4 40x10 THEN clauses not asserted | ✅ Resolved | `recording-screen-pause.test.ts:166-197`: `PAUSED`, `p pause` with `s`/`x` and no `r`, the failure start with `r try again` and `x discard`, the crash message with `p pause` and `s stop and save`, all in the rendered 40x10 frame. |
+
+### Completeness
+
+| Metric | Value |
+|--------|-------|
+| Tasks total | 29 (T0.1, T1.1-T1.5, A1-A8, B1-B3, C1-C6, D1, E1-E5) |
+| Tasks complete | 29 |
+| Tasks incomplete | 0 (E2 now matches its task text) |
+
+### Build & Tests Execution
+
+**Build / type-check**: ✅ Passed (`pnpm typecheck`: node, in-page and tests projects, exit 0). `pnpm build` is deferred to CI on PR #24.
+
+**Tests**: ✅ 488 passed / 0 failed / 0 skipped (32 files)
+```text
+pnpm vitest run <29 changed test files> tests/unit/composition/recording-launch-server-trust.test.ts tests/unit/recording-capture/stamp-offset.test.ts tests/unit/recording-capture/session-timeline.test.ts
+Test Files  32 passed (32)
+     Tests  488 passed (488)
+```
+The 29 changed test files are every test file added or modified against `origin/feat/certificate-vault`; `recording-launch-server-trust.test.ts`, `stamp-offset.test.ts` and `session-timeline.test.ts` are unchanged files that the compliance matrix cites. Every test title cited in the History matrix (84 titles) and in the rows below appears as passed in this run. Full suites are deferred to CI.
+
+**Static gates** (all exit 0):
+
+| Command | Result | Output sha256 |
+|---|---|---|
+| `pnpm typecheck` | ✅ no errors | 9b2eb854867a5f725f22cc70dc2a5ae7672f1ae3d196b782952239166bb857b9 |
+| `pnpm lint:strict` | ✅ 0 errors, 0 warnings | b5e8d8e6b04e62c22899478eef300fbe04cd84878c1ff30421cda5d2216fd54e |
+| `pnpm deps:check` | ✅ no violations (923 modules) | 4935b4b835b86c398664ba9bb12f168ba0785e66198f12c8945d90ba9acca338 |
+| `pnpm deadcode` (knip) | ✅ clean | ba2f4122a272fa27d10b73073707d26ece94a97bc82db9b4b2439d7e0daa4b0f |
+| `pnpm format:check` | ✅ clean | 3b80a16956df8a97d1d67e0a82238b19c0b415396e765be74f01e19e5ecddec7 |
+
+**Coverage**: `pnpm test:coverage` is deferred to CI. Subset figures are under Changed File Coverage.
+
+### Spec Compliance Matrix
+
+The spec now has 16 requirements and 77 scenarios (recording-capture 10/48, tui 6/29; the W3 fix added "Confirm ignores other keys"). The 71 scenarios that were already COMPLIANT keep the tests listed in the History matrix; all of those tests passed again in this run. The rows that changed:
+
+| Requirement | Scenario | Test | Result |
+|---|---|---|---|
+| Recording keys and hints | Hints while recording | `recording-screen-pause.test.ts > labels the hints for each state` (80x24) and `> lists the recording hints in the 40x10 frame` | ✅ COMPLIANT |
+| Pause banner and frozen clock | Banner at the minimum size | `recording-screen-pause.test.ts > shows PAUSED in the 40x10 frame` | ✅ COMPLIANT |
+| Restart confirm | Confirm cancel | `keymap-recording-pause.test.ts > answers y, n, Return and Escape and ignores other keys while confirming a restart`; `reduce-recording-pause.test.ts > opens and cancels the restart confirm without touching events, clock or pause`; `recording-flow-restart.test.ts > asks before restarting while paused and keeps the run on n` | ✅ COMPLIANT |
+| Restart confirm | Confirm ignores other keys (new) | `keymap-recording-pause.test.ts > answers y, n, Return and Escape and ignores other keys while confirming a restart` (`s` and `r` map to nothing, so no action is dispatched and the confirm stays open) | ✅ COMPLIANT |
+| Restart progress and failure on screen | Failure at the minimum size | `recording-screen-pause.test.ts > shows the start of the failure and the r and x hints in the 40x10 frame`; `> cuts a long failure with an ellipsis and never grows the frame at 40x10` | ✅ COMPLIANT |
+| Page crash message | Crash message at the minimum size | `recording-screen-pause.test.ts > shows the crash message and the key hints in the 40x10 frame`; `> keeps the crash notice inside the small frame without losing the keys` | ✅ COMPLIANT |
+| Page crash signal | Crash raises the notice (strengthened) | adds `patchright-browser-session.test.ts > reports a crash of the first page` and `> reports a crash of a page opened later`; `recording-controls-flow.test.ts > reports a crashed page on the update view and keeps the events` | ✅ COMPLIANT |
+
+**Compliance summary**: 77/77 scenarios compliant, 0 partial, 0 untested, 0 failing. 16/16 requirements fully compliant.
+
+### Correctness (Static Evidence)
+
+| Area | Status | Notes |
+|---|---|---|
+| R9 key map (owner) | ✅ Implemented | `keymap.ts`: recording `p s x` (no `r`); paused `p r s x`; both confirms take `y`/`n`/Return/Escape and ignore other keys; failed restart `r x` only; nothing while `isStopping` or `isRestarting`. Hint labels in `recording-banners.ts`: `pause`, `stop and save`, `discard`; paused `continue`, `start over`, `save`, `drop`; failed `try again`, `discard`; confirm `y start over`, `n keep going`. README row (`README.md:111`) matches. `recording-flow.ts:169-177` retries without a confirm after a failure and asks only while paused. |
+| Restart, pause, plan release, crash chain | ✅ Implemented | Source unchanged since the first verification (only tests and docs changed); its correctness and race analysis still holds. The crash chain is now tested end to end: adapter wiring, run notice, composition view. |
+| Stubs | ✅ Removed | No `not implemented`, `notYetRenewable`, TODO or FIXME in `src` or `tests`. |
+| Lint caps, naming, console, headed browsers | ✅ | `lint:strict` clean. The new adapter test uses fake pages and a fake context (no browser). |
+| Merge from `origin/feat/certificate-vault` | ✅ Unrelated | 3081222 brings `src/script-generation/domain/typing-prelude.ts`, its goldens and a new test; no file of this change is touched. |
+| Versioning | ✅ | `package.json` 0.3.0 is unreleased (latest tag `v0.2.0`); no bump needed. |
+
+### Coherence (Design)
+
+Unchanged from the first verification: D1-D17 followed, with the recorded D14 deviation (`watchCrash` in `page-crash-watch.ts`), now covered by the wiring test.
+
+### TDD Compliance
+
+| Check | Result | Details |
+|-------|--------|---------|
+| TDD Evidence reported | ✅ | "TDD Cycle Evidence" table in `apply-progress.md:43-72` |
+| All tasks have tests | ✅ | Every behavior task names an existing test file; docs, merge and check tasks are `n/a` |
+| RED confirmed (tests exist) | ✅ | Every test file named in the table exists. RED was observed for A3-A7 and B3; not recorded for B1, B2, C1-C3, C5, D1 (mutation probes below); not applicable to T1, A1, A2, C4, E2 (contract, refactors, characterization) |
+| GREEN confirmed (tests pass) | ✅ | 32/32 files, 488/488 tests |
+| Triangulation adequate | ✅ | Multiple distinct cases per behavior; E2 now has three end-to-end cases |
+| Safety Net for modified files | ✅ | The table states it in prose. Independently checked: 0 `it` and 0 `expect` removed from the 13 modified test files |
+
+**TDD Compliance**: 6/6 checks passed
+
+Mutation probes for the tasks without a recorded RED (each applied to the source, the task's test file run, then reverted with `git checkout`):
+
+| Task | Mutation | Test file | Result |
+|------|----------|-----------|--------|
+| B1 | `release()` no longer marks the plan released | `renewable-plan.test.ts` | killed (1 failed) |
+| B2 | `hasCrashedPage` mapped to `false` | `recording-views.test.ts` | killed (1 failed) |
+| C1 | recording state uses the paused key table | `keymap-recording-pause.test.ts` | killed (1 failed) |
+| C2 | resume no longer moves `startedAtMs` forward | `reduce-recording-pause.test.ts` | killed (1 failed) |
+| C3 | paused header shows `REC` | `recording-screen-pause.test.ts` | killed (2 failed) |
+| C5 | `r` after a failure no longer restarts directly | `recording-flow-restart.test.ts` | killed (1 failed) |
+| D1 | crash emits `page-closed` | `page-crash-watch.test.ts` | killed (2 failed) |
+| W1 | each `watchCrash` call disabled in turn | `patchright-browser-session.test.ts` | killed (1 failed each) |
+
+### Test Layer Distribution
+
+| Layer | Tests | Files | Tools |
+|-------|-------|-------|-------|
+| Unit | 440 | 29 | Vitest (fakes; `recording-controls-flow` runs through `app-services-rig`; the adapter test uses a fake context) |
+| Integration | 48 | 3 | Vitest + headless Patchright (`page-initiated-navigation`), `tui-session`, `create-app-services` |
+| E2E | 0 | 0 | not part of this change |
+| **Total** | **488** | **32** | |
+
+### Changed File Coverage
+
+Subset run (the change's tests only, reports written outside the repo). These are lower bounds; the full run is in CI. The subset run exits 1 only because the repo's per-file thresholds apply to files this change does not touch.
+
+| File | Line % | Branch % | Rating |
+|------|--------|----------|--------|
+| `src/composition/recording-launch.ts` | 100 | 87.5 | ✅ |
+| `src/composition/recording-views.ts` | 100 | 87.5 | ✅ |
+| `src/composition/renewable-plan.ts` | 100 | 100 | ✅ |
+| `src/recording-capture/adapters/page-crash-watch.ts` | 100 | 100 | ✅ |
+| `src/recording-capture/adapters/patchright-browser-session.ts` | 94.33 | 88.88 | ✅ (with its headless integration tests; 77.35 / 44.44 from the subset alone) |
+| `src/recording-capture/application/recording-contracts.ts` | 100 | 100 | ✅ |
+| `src/recording-capture/application/recording-session.ts` | 100 | 97.5 | ✅ |
+| `src/recording-capture/application/save-queue.ts` | 100 | 100 | ✅ |
+| `src/recording-capture/application/session-capture.ts` | 100 | 96 | ✅ |
+| `src/recording-capture/application/session-timeline.ts` | 97.82 | 80 | ✅ |
+| `src/recording-capture/application/timeline-pause.ts` | 100 | 100 | ✅ |
+| `src/recording-capture/domain/reconcile-pages.ts` | 100 | 100 | ✅ |
+| `src/tui/application/recording-flow.ts` | 95.28 | 85.48 | ✅ |
+| `src/tui/application/recording-intents.ts` | 100 | 100 | ✅ |
+| `src/tui/application/screen-router.ts` | 100 | 100 | ✅ |
+| `src/tui/application/tui-controller.ts` | 94.68 | 86.48 | ⚠️ Acceptable |
+| `src/tui/domain/app-reducer.ts` | 87.93 | 62.5 | ⚠️ Acceptable (uncovered lines are unrelated handlers) |
+| `src/tui/domain/keymap.ts` | 100 | 98.27 | ✅ |
+| `src/tui/domain/reduce-recording.ts` | 100 | 100 | ✅ |
+| `src/tui/render/screens/recording-banners.ts` | 100 | 90 | ✅ |
+| `src/tui/render/screens/recording-screen.ts` | 100 | 98.11 | ✅ |
+
+### Assertion Quality
+
+| File | Line | Assertion | Issue | Severity |
+|------|------|-----------|-------|----------|
+| `tests/unit/recording-capture/recording-restart.test.ts` | 124-137 | `offsetMs: 2000`, `durationMs: 2000` | Carried over (S2): the fake clock never advances inside renew/launch | SUGGESTION |
+| `tests/unit/composition/recording-launch-restart.test.ts` | 59-70 | `live.stop()` before the release counts | Carried over (S3): masks the `isClosed` subscriber path | SUGGESTION |
+
+**Assertion quality**: 0 CRITICAL, 0 WARNING. The two first-run warnings (misleading keymap title, unasserted 40x10 frames) are fixed. The new tests assert rendered text, emitted signals and saved recordings; no tautologies, no ghost loops, no type-only assertions (the contract test uses `expectTypeOf`, checked by `typecheck`).
+
+### Quality Metrics
+
+**Linter**: ✅ No errors, no warnings (`pnpm lint:strict`)
+**Type Checker**: ✅ No errors (`pnpm typecheck`)
+
+### Issues Found
+
+**CRITICAL**: None.
+
+**WARNING**: None.
+
+**SUGGESTION** (none blocks archive):
+- S1 (carried over). `src/recording-capture/application/recording-session.ts:129-131`: a stop, discard or Ctrl+C during a restart still renews (copies a real profile again) and launches a browser only to close it. Check `this.outcome !== null` before `renew()` and before `launchSession`. Behavior change: needs its own task.
+- S2 (carried over). `tests/unit/recording-capture/recording-restart.test.ts:124`: advance the fake clock inside the fake renewer or launcher to pin "the clock restarts at launch".
+- S3 (carried over). `tests/unit/composition/recording-launch-restart.test.ts:59`: wait for the release with `vi.waitFor` before `stop()`.
+- S4 (carried over). `src/recording-capture/application/timeline-pause.ts:84`: a non-hover signal received during the pause but applied after the resume is recorded (accepted by D12/D13).
+- S5 (carried over). `src/tui/render/screens/recording-screen.ts:36-39`: after a failed restart the header still reads `● REC`; while paused the crash notice still says "pause and start over".
+- S6 (carried over). `src/composition/renewable-plan.ts:34`: `renew` does not re-check `isReleased` after `forRecording` resolves (unreachable today).
+- S7. `openspec/changes/recording-restart-pause/apply-progress.md:47`: the evidence table has no SAFETY NET or REFACTOR column and gives triangulation in words. The mutation probes above stand in for the unrecorded RED runs; future changes should record RED when it happens.
+- S8. `src/tui/domain/key-tables.ts:43`: the pre-existing comment "Anything but an explicit `y` means no." contradicts `lookup`, which ignores unmapped keys (now the documented behavior). Outside this change's files.
+- S9. `tests/unit/recording-capture/patchright-browser-session.test.ts:42`: `mkdtempSync` creates a temp folder per test that is never removed.
+- S10. `tests/unit/composition/recording-controls-flow.test.ts:30-36`: the first test repeats the body of `begin()`; there is also no blank line before the test at line 66.
+
+### Verdict
+
+**PASS**. The CRITICAL and the four warnings of the first verification are resolved, all 77 scenarios have passing covering tests, every static gate is green, and only suggestions remain.
+
+## History
+
+The first verification follows unchanged, except that its headings are one level deeper and its envelope is summarized here so this file has a single envelope. Superseded envelope: verdict `fail`, blockers 1, critical findings 1, requirements 11/16, scenarios 71/76, test exit 0 (`sha256:600aa6604fe6a0ffbc9d5dd5815a511614e8ad720974f7b8739d9d9ee4c83dbf`), build exit 0 (`sha256:9e40dc5c016ecd32c5dc66031bfecaec277b7e0044b80e22d5a7bb09f7abdb00`), evidence `sha256:607ec948df41f55b94d53a4019eb3a5058887b537bab18b5003a3ba2aba0d1e7`.
+
+### First verification (FAIL, candidate 12f741d)
 
 **Change**: recording-restart-pause
 **Version**: N/A (delta specs for `recording-capture` and `tui`)
@@ -23,7 +211,7 @@ build_output_hash: sha256:9e40dc5c016ecd32c5dc66031bfecaec277b7e0044b80e22d5a7bb
 
 The only CRITICAL finding is a missing Strict TDD evidence table in apply-progress, which is a process artifact. No behavioral CRITICAL was found: the owner's key map, restart reuse and pause semantics match the specs and design, and every change test passes.
 
-### Completeness
+#### Completeness
 
 | Metric | Value |
 |--------|-------|
@@ -31,7 +219,7 @@ The only CRITICAL finding is a missing Strict TDD evidence table in apply-progre
 | Tasks complete | 29 |
 | Tasks incomplete | 0 (but E2 is only partly implemented, see W2) |
 
-### Build & Tests Execution
+#### Build & Tests Execution
 
 **Build / type-check**: ✅ Passed (`pnpm typecheck`: node, in-page and tests projects, exit 0). `pnpm build` is deferred to CI on PR #24.
 
@@ -54,9 +242,9 @@ Broader regression run: `pnpm vitest run tests/unit tests/integration/tui tests/
 
 **Coverage**: `pnpm test:coverage` is deferred to CI. A subset run (the change's tests only, reports written outside the repo) is listed under Changed File Coverage below.
 
-### Spec Compliance Matrix
+#### Spec Compliance Matrix
 
-#### recording-capture
+##### recording-capture
 
 | Requirement | Scenario | Test | Result |
 |---|---|---|---|
@@ -109,7 +297,7 @@ Broader regression run: `pnpm vitest run tests/unit tests/integration/tui tests/
 | Page crash signal | Restart clears the notice | `recording-restart.test.ts > clears the crash notice` | ✅ COMPLIANT |
 | Page crash signal | Crash while paused | `recording-pause.test.ts > reports the notice and stores nothing` | ✅ COMPLIANT |
 
-#### tui
+##### tui
 
 | Requirement | Scenario | Test | Result |
 |---|---|---|---|
@@ -146,7 +334,7 @@ Broader regression run: `pnpm vitest run tests/unit tests/integration/tui tests/
 
 A scratch render probe (written outside the repo) confirms that at 40x10 the current code shows `PAUSED`, `p pause  s stop and save  x discard`, the failure start plus `r try again  x discard`, and the wrapped crash notice. So the 4 min-size partials are gaps in what the tests assert, not defects in behavior today.
 
-### Correctness (Static Evidence)
+#### Correctness (Static Evidence)
 
 | Area | Status | Notes |
 |---|---|---|
@@ -163,7 +351,7 @@ A scratch render probe (written outside the repo) confirms that at 40x10 the cur
 | Lint caps, naming, console, headed browsers | ✅ | `lint:strict` is clean. Largest touched files: `tui-controller.ts` 286 lines, `recording-flow.ts` 264, `recording-session.ts` 250. Booleans use `is`/`has`. No `console` in `src`. The only `isHeadless: false` in a touched test is an expectation over a fake launcher, not a real browser. |
 | Versioning | ✅ | `package.json` 0.3.0 is unreleased (latest tag `v0.2.0`), so no bump is needed, as the design says. |
 
-### Coherence (Design)
+#### Coherence (Design)
 
 | Decision | Followed? | Notes |
 |---|---|---|
@@ -183,7 +371,7 @@ A scratch render probe (written outside the repo) confirms that at 40x10 the cur
 | D16 TUI clock | ✅ Yes | `pauseClock` in `reduce-recording.ts`; elapsed is 0 while restarting or failed |
 | D17 keys | ✅ Yes | UI gating only; `run.restart()` stays callable in any state |
 
-### TDD Compliance
+#### TDD Compliance
 
 | Check | Result | Details |
 |-------|--------|---------|
@@ -196,7 +384,7 @@ A scratch render probe (written outside the repo) confirms that at 40x10 the cur
 
 **TDD Compliance**: 4/6 checks passed (1 ❌, 1 ⚠️)
 
-### Test Layer Distribution
+#### Test Layer Distribution
 
 | Layer | Tests | Files | Tools |
 |-------|-------|-------|-------|
@@ -207,7 +395,7 @@ A scratch render probe (written outside the repo) confirms that at 40x10 the cur
 
 Restart, pause and crash logic is covered at unit and application level over fakes. The headless `chrome://crash` integration was dropped by design (R16).
 
-### Changed File Coverage
+#### Changed File Coverage
 
 Subset run: the change's tests only, with reports written to the scratchpad. These are lower bounds; the full run is in CI.
 
@@ -235,7 +423,7 @@ Subset run: the change's tests only, with reports written to the scratchpad. The
 | `src/tui/render/screens/recording-banners.ts` | 100 | 90 | ✅ |
 | `src/tui/render/screens/recording-screen.ts` | 100 | 98.11 | ✅ |
 
-### Assertion Quality
+#### Assertion Quality
 
 | File | Line | Assertion | Issue | Severity |
 |------|------|-----------|-------|----------|
@@ -246,12 +434,12 @@ Subset run: the change's tests only, with reports written to the scratchpad. The
 
 **Assertion quality**: 0 CRITICAL, 2 WARNING. No tautologies, no ghost loops (every loop runs over a non-empty literal), and every empty-collection check has a non-empty companion.
 
-### Quality Metrics
+#### Quality Metrics
 
 **Linter**: ✅ No errors, no warnings (`pnpm lint:strict`)
 **Type Checker**: ✅ No errors (`pnpm typecheck`)
 
-### Issues Found
+#### Issues Found
 
 **CRITICAL**
 - C1. `openspec/changes/recording-restart-pause/apply-progress.md:1`: there is no "TDD Cycle Evidence" table (RED / GREEN / TRIANGULATE / SAFETY NET per task), which Strict TDD verification requires. RED is recorded only for A3-A7 and B3; C1-C5 and D1 have none. This is documentation only; no code defect is implied. Fix: add the table to apply-progress (and the Engram `sdd/recording-restart-pause/apply-progress`), honestly marking A1/A2 as refactors and E2 as characterization.
@@ -270,7 +458,7 @@ Subset run: the change's tests only, with reports written to the scratchpad. The
 - S5. `src/tui/render/screens/recording-screen.ts:37`: after a failed restart the header still reads `● REC` although no browser is recording. While paused, the crash notice still says "pause and start over".
 - S6. `src/composition/renewable-plan.ts:34`: `renew` does not re-check `isReleased` after `forRecording` resolves. This is unreachable today (release always follows the awaited restart), but the check would keep the exactly-once invariant local.
 
-### Verdict
+#### Verdict
 
 **FAIL**. The single blocker is the missing Strict TDD evidence table (C1). There is no behavioral CRITICAL. The run, composition and TUI implement the owner's pause-first key map, restart with the full setup, and the pause semantics, and all change tests and static gates pass. After C1 is fixed, the 4 warnings are test and spec hygiene.
 
