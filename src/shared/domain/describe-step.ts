@@ -10,8 +10,11 @@ export interface StepDescription {
 
 type Of<K extends RecordingEventKind> = Extract<RecordingEvent, { kind: K }>;
 
+/** Where a step's URL is shown from: its reduced form unless a caller says otherwise. */
+export type PlaceOf = (url: string) => string;
+
 type Describers = {
-  readonly [K in RecordingEventKind]: (event: Of<K>) => string;
+  readonly [K in RecordingEventKind]: (event: Of<K>, place: PlaceOf) => string;
 };
 
 const FIRST_PAGE = 'page1';
@@ -50,8 +53,8 @@ function describePress(event: Of<'press'>): string {
  * can be secrets and the terminal may be a CI log.
  */
 const describers: Describers = {
-  goto: (event) => placeOf(event.url),
-  'wait-for-url': (event) => placeOf(event.url),
+  goto: (event, place) => place(event.url),
+  'wait-for-url': (event, place) => place(event.url),
   reload: () => '',
   'go-back': () => '',
   'go-forward': () => '',
@@ -68,11 +71,21 @@ const describers: Describers = {
     `${targetText(event.source)} → ${targetText(event.target)}`,
   'set-input-files': (event) => filesText(event.fileNames.length),
   dialog: (event) => `${event.dialogType} → ${event.action}`,
-  'page-opened': (event) => placeOf(event.url),
+  'page-opened': (event, place) => place(event.url),
 };
 
-export function describeStep(event: RecordingEvent): StepDescription {
-  const describe = describers[event.kind] as (value: RecordingEvent) => string;
+/**
+ * What a step acts on. A caller that reduces URLs itself, such as the run log
+ * that must look for typed values in the original text first, passes `place`.
+ */
+export function describeStep(
+  event: RecordingEvent,
+  place: PlaceOf = placeOf,
+): StepDescription {
+  const describe = describers[event.kind] as (
+    value: RecordingEvent,
+    place: PlaceOf,
+  ) => string;
   const tag = event.pageId === FIRST_PAGE ? '' : `[${event.pageId}] `;
-  return { kind: event.kind, target: sanitize(tag + describe(event)) };
+  return { kind: event.kind, target: sanitize(tag + describe(event, place)) };
 }

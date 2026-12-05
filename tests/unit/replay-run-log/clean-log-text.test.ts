@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { cleanLogText } from '../../../src/replay-run-log/domain/clean-log-text.ts';
+import {
+  cleanLogText,
+  cleanLogUrl,
+} from '../../../src/replay-run-log/domain/clean-log-text.ts';
 import {
   collectTypedValues,
   createValueRedactor,
@@ -168,5 +171,28 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
         expect(cleaned, text).not.toMatch(/SECRET|pw|fragX/u);
       }
     }
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts cleanLogUrl', () => {
+  it('reduces a field that holds one URL from its original text', () => {
+    expect(
+      cleanLogUrl(
+        'https://user:pw@shop.test/cart?token=abc#frag',
+        NOTHING_TYPED,
+      ),
+    ).toBe('https://shop.test/cart');
+    expect(cleanLogUrl('data:text/html,<p>x</p>', NOTHING_TYPED)).toBe('data:');
+  });
+
+  it('turns the whole field into a marker when a value crosses a part it keeps', () => {
+    expect(
+      cleanLogUrl('https://app.test/reset/MyPass#2024', typed('MyPass#2024')),
+    ).toBe('[url]');
+    expect(cleanLogUrl('not a URL', NOTHING_TYPED)).toBe('[url]');
+  });
+
+  it('keeps an empty field empty', () => {
+    expect(cleanLogUrl('', typed('anything'))).toBe('');
   });
 });

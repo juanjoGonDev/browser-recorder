@@ -106,7 +106,7 @@ describe('parseProgressLine run markers', () => {
       tab: 1,
       status: 200,
       method: 'GET',
-      url: 'https://h.test/a',
+      url: 'https://h.test/a?x=1',
       atMs: 5,
     });
   });

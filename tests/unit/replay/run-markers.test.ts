@@ -5,7 +5,7 @@ import { decodeRunMarker } from '../../../src/replay/domain/run-markers.ts';
 const LONG_URL = `https://h.test/${'a'.repeat(2048)}`;
 
 describe('src/replay/domain/run-markers.ts', () => {
-  it('decodes a navigation marker and reduces its url again', () => {
+  it('decodes a navigation marker and keeps its url whole for the run log to clean', () => {
     const line =
       '::nav {"step":1,"tab":1,"status":200,"method":"POST","url":"https://h.test/login?token=abc#frag","ms":812}';
     expect(decodeRunMarker(line)).toStrictEqual({
@@ -14,7 +14,7 @@ describe('src/replay/domain/run-markers.ts', () => {
       tab: 1,
       status: 200,
       method: 'POST',
-      url: 'https://h.test/login',
+      url: 'https://h.test/login?token=abc#frag',
       atMs: 812,
     });
   });
@@ -53,17 +53,25 @@ describe('src/replay/domain/run-markers.ts', () => {
     ).toMatchObject({ status: null, failure: 'net::ERR_FAILED' });
   });
 
-  it('reduces the url of a request marker again, as a child may send a full one', () => {
+  it('keeps the url of a request marker whole, as only the run log may reduce it', () => {
     const line =
       '::request {"step":1,"tab":1,"status":404,"failure":null,"type":"script","method":"GET","url":"https://h.test/a.js?token=abc#frag","ms":830}';
     expect(decodeRunMarker(line)).toMatchObject({
       kind: 'request',
-      url: 'https://h.test/a.js',
+      url: 'https://h.test/a.js?token=abc#frag',
     });
     const other = line.replace('a.js?token=abc#frag', 'b.js?key=1');
     expect(decodeRunMarker(other)).toMatchObject({
-      url: 'https://h.test/b.js',
+      url: 'https://h.test/b.js?key=1',
     });
+  });
+
+  it('keeps the url of a block marker whole', () => {
+    expect(
+      decodeRunMarker(
+        '::block {"step":1,"tab":1,"reason":"status","status":403,"vendor":null,"supportId":null,"url":"https://u:p@h.test/x#MyPass","ms":1}',
+      ),
+    ).toMatchObject({ kind: 'block', url: 'https://u:p@h.test/x#MyPass' });
   });
 
   it('decodes a block marker with and without vendor and support ID', () => {

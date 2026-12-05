@@ -135,13 +135,31 @@ function decodeMarks(text: string): string {
     .replaceAll(URL_MARK, UNREADABLE_URL);
 }
 
+/** The rule both cleaners share; a last scan blanks what a reduction made of the rest. */
+function cleanSpans(
+  text: string,
+  spans: readonly UrlSpan[],
+  redactor: ValueRedactor,
+): string {
+  const built = rebuild(text, spans, redactor);
+  return decodeMarks(blankRanges(built, redactor.find(built)));
+}
+
 /**
  * Free text from a script or the engine can quote a URL with a token in it or
  * a value the recording typed. Typed values are found in the ORIGINAL text and
- * so are URLs; the result never holds a character a typed value covers, and a
- * last scan blanks what normalizing a URL made of the rest.
+ * so are URLs; the result never holds a character a typed value covers.
  */
 export function cleanLogText(text: string, redactor: ValueRedactor): string {
-  const built = rebuild(text, findUrlSpans(text), redactor);
-  return decodeMarks(blankRanges(built, redactor.find(built)));
+  return cleanSpans(text, findUrlSpans(text), redactor);
+}
+
+/**
+ * A field that holds one URL as it came (a navigation, a request, a block, a
+ * step's address), cleaned by the same rule with the whole field as its span:
+ * a scheme without `://` is reduced too, and text that is no URL is a marker.
+ */
+export function cleanLogUrl(url: string, redactor: ValueRedactor): string {
+  const spans = url === '' ? [] : [{ start: 0, end: url.length }];
+  return cleanSpans(url, spans, redactor);
 }
