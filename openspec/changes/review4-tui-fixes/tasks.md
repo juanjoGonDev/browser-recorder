@@ -91,7 +91,7 @@
       Library view reports `isNoticeDrawn`; the session dispatches
       `library-notice-drawn` after the draw; a key closes the notice only
       then. RED: fit-body tags, library view, session and controller cases.
-- [ ] 31. W-B: the Certificates delete question cuts the label by display
+- [x] 31. W-B: the Certificates delete question cuts the label by display
       width with `…` so `[y/N]` stays at 40x10 and 41x10, with and without
       an error. The seeded layout property test gets double-width labels.
 - [ ] 32. W-C: the rename field keeps its edited end and cursor in the

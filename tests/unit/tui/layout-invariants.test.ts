@@ -131,6 +131,10 @@ function noticeOf(random: Random): string | null {
 
 const LONG_NAME =
   'Presentación del modelo 303 de IVA trimestral para la sociedad Ejemplo SL 2026';
+/** 59 double-width characters: valid (at most 60) and 118 cells wide. */
+const DOUBLE_WIDTH_LABEL =
+  '請求書の自動化テスト・月次締め処理の確認用の証明書です。法人代表者用の電子証明書、二〇二六年度版、更新済みです。追加分';
+const DELETE_LABELS = ['FNMT personal', LONG_NAME, DOUBLE_WIDTH_LABEL];
 const CERTIFICATES = [
   certificateView('a', 'FNMT personal', {
     status: 'expiring-soon',
@@ -250,7 +254,7 @@ function certificatesModeOf(random: Random): CertificatesMode {
   return {
     kind,
     id: 'a',
-    label: random() < 0.5 ? 'FNMT personal' : LONG_NAME,
+    label: pick(random, DELETE_LABELS),
     assignedCount: between(random, 0, 3),
   };
 }
@@ -458,7 +462,10 @@ describe('src/tui/render/fit-body.ts invariants on real screens', () => {
   it('keeps the target of every Certificates action visible', () => {
     const failures = collect(CERTIFICATES_SCREENS, ({ body, screen }) => {
       const missing = missingTargets(body, certificatesTargets(screen));
-      return missing.length > 0 ? `target lost: ${missing.join(', ')}` : null;
+      if (missing.length > 0) return `target lost: ${missing.join(', ')}`;
+      return screen.mode.kind === 'confirm-delete' && !hasWholePrompt(body)
+        ? 'delete prompt lost [y/N]'
+        : null;
     });
     expect(failures.length, report(failures)).toBe(0);
   });

@@ -20,7 +20,7 @@ import {
 } from '../fit-body.ts';
 import { fitLabel } from '../fit-label.ts';
 import { renderField } from '../field-view.ts';
-import { padEnd, spread } from '../layout.ts';
+import { cellWidth, clip, padEnd, spread } from '../layout.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import { listRowsOf } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
@@ -36,6 +36,7 @@ const MIN_WIDTH_FOR_COMMON_NAME = 70;
 const MIN_WIDTH_FOR_EXPIRY = 50;
 const RENAME_LABEL = 'Rename: ';
 const PROMPT_INDENT = 2;
+const DELETE_FRAME_CELLS = cellWidth('Delete ""?');
 /**
  * The error and what the next key acts on are required: the selected row in
  * browse mode, the rename field, the delete prompt. The rest gives way in
@@ -120,8 +121,14 @@ function deleteLines(
   context: RenderContext,
 ): string[] {
   const { style } = context;
-  const text = `Delete "${sanitize(mode.label)}"?${usageText(mode.assignedCount)} [y/N]`;
   const room = context.width - PROMPT_INDENT;
+  // The label is cut by display width so the question starts on one row and
+  // its `[y/N]` is never pushed out of the body, as in the Library.
+  const label = clip(
+    sanitize(mode.label),
+    Math.max(1, room - DELETE_FRAME_CELLS),
+  );
+  const text = `Delete "${label}"?${usageText(mode.assignedCount)} [y/N]`;
   return wrapText(text, room).map(
     (line) => `${' '.repeat(PROMPT_INDENT)}${style.warning(style.bold(line))}`,
   );
