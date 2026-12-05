@@ -7,8 +7,12 @@ const SCROLL_TARGET_PX = 517;
 const SECRET = 'p@ss€word-7';
 const MULTILINE = 'a"b\n€';
 const LONG_VALUE = 'long typed value for a block that lands midway';
-const HUMAN_BLOCK_AFTER_MS = 3500;
-const RECORDED_BLOCK_AFTER_MS = 1200;
+// The block arrives once the field holds this many characters, so it lands
+// while the value is being typed on any runner. A fixed delay arrived before
+// the first key on a slow runner (macOS CI), where the approach, the click and
+// the first-key pause of human mode took longer than the delay.
+const BLOCK_AT_CHARS = 3;
+const WATCH_POLL_MS = 20;
 const ABORT_BOUND_MS = 200;
 const SETTLE_MS = 600;
 // A key call that is in flight when the block arrives cannot be cancelled: the
@@ -226,30 +230,28 @@ describe('human wheel and typing input against logging pages', () => {
   });
 
   describe.each([
-    {
-      mode: 'human',
-      env: humanEnv('7'),
-      offsetMs: 0,
-      blockAfterMs: HUMAN_BLOCK_AFTER_MS,
-    },
+    { mode: 'human', env: humanEnv('7'), offsetMs: 0 },
     {
       mode: 'recorded',
       env: { BROWSER_RECORDER_TIMING: 'recorded' },
       offsetMs: RECORDED_OFFSET_MS,
-      blockAfterMs: RECORDED_BLOCK_AFTER_MS,
     },
-  ])(
-    'a block while typing in $mode mode',
-    ({ env, offsetMs, blockAfterMs }) => {
-      it('aborts at once and sends no key after it, but the one in flight', async () => {
-        const { lines } = await rig.run(
-          logPage(`
+  ])('a block while typing in $mode mode', ({ env, offsetMs }) => {
+    it('aborts at once and sends no key after it, but the one in flight', async () => {
+      const { lines } = await rig.run(
+        logPage(`
           let failedAt = 0;
-          setTimeout(() => {
+          let isOver = false;
+          const length = () => page.locator('#field').inputValue().then((text) => text.length);
+          const blockWhileTyping = async () => {
+            while (!isOver && (await length()) < ${String(BLOCK_AT_CHARS)}) {
+              await new Promise((resolve) => setTimeout(resolve, ${String(WATCH_POLL_MS)}));
+            }
+            if (isOver) return;
             failedAt = performance.now();
             rt.fail(new Error('blocked by probe'));
-          }, ${String(blockAfterMs)});
-          const length = () => page.locator('#field').inputValue().then((text) => text.length);
+          };
+          blockWhileTyping().catch(() => {});
           let atFailure = -1;
           try {
             await step(rt.fill(page.locator('#field'), ${JSON.stringify(LONG_VALUE)}), ${String(offsetMs)});
@@ -257,27 +259,27 @@ describe('human wheel and typing input against logging pages', () => {
             console.log('aborted ' + Math.round(performance.now() - failedAt));
             atFailure = await length();
           }
+          isOver = true;
           await new Promise((resolve) => setTimeout(resolve, ${String(SETTLE_MS)}));
           console.log('typed ' + atFailure + ' then ' + await length());`),
-          env,
-        );
+        env,
+      );
 
-        const aborted = Number(
-          lines.find((line) => line.startsWith('aborted '))?.split(' ')[1],
-        );
-        const typed = /^typed (-?\d+) then (\d+)$/u.exec(
-          lines.find((line) => line.startsWith('typed ')) ?? '',
-        );
-        expect(aborted).toBeLessThanOrEqual(ABORT_BOUND_MS);
-        expect(Number(typed?.[1])).toBeGreaterThan(0);
-        expect(Number(typed?.[1])).toBeLessThan(LONG_VALUE.length);
-        expect(Number(typed?.[2]) - Number(typed?.[1])).toBeLessThanOrEqual(
-          IN_FLIGHT_KEYS,
-        );
-        expect(Number(typed?.[2])).toBeLessThan(LONG_VALUE.length);
-      });
-    },
-  );
+      const aborted = Number(
+        lines.find((line) => line.startsWith('aborted '))?.split(' ')[1],
+      );
+      const typed = /^typed (-?\d+) then (\d+)$/u.exec(
+        lines.find((line) => line.startsWith('typed ')) ?? '',
+      );
+      expect(aborted).toBeLessThanOrEqual(ABORT_BOUND_MS);
+      expect(Number(typed?.[1])).toBeGreaterThanOrEqual(BLOCK_AT_CHARS);
+      expect(Number(typed?.[1])).toBeLessThan(LONG_VALUE.length);
+      expect(Number(typed?.[2]) - Number(typed?.[1])).toBeLessThanOrEqual(
+        IN_FLIGHT_KEYS,
+      );
+      expect(Number(typed?.[2])).toBeLessThan(LONG_VALUE.length);
+    });
+  });
 
   it('keeps the markers the replay reads, one per step and a final done', async () => {
     const { lines } = await rig.run(

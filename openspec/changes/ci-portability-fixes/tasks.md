@@ -17,7 +17,7 @@
       with the drop zone removed or kept.
 - [x] 5. F6: a recorded wheel that reached the position counts as done when
       the page removes the list.
-- [ ] 6. F7: a block while typing in human mode is checked after a key was
+- [x] 6. F7: a block while typing in human mode is checked after a key was
       really typed.
 
 ## Phase 1b: handed over by remediation round 6
@@ -25,11 +25,12 @@
 - [x] 10. D11: the human-input design's decision 11 and its task wording name
       the approach reserve as it is now (`WHEEL_APPROACH_PLAN_MS` and
       `WHEEL_APPROACH_LATE_MS`).
-- [ ] 11. S14: the wheel-compressed test title says what it asserts.
+- [x] 11. S14: the wheel-compressed test title says what it asserts
+      (since 96de4b4 the test requires every run to tick, as its title says).
 - [ ] 12. S15: `wheel-prelude.test.ts` is split so that each file's outermost
       `describe` names its module.
 - [ ] 13. S16: the 1500 ms settled-list poll is justified or tightened.
-- [ ] 14. S20: the plain-drag `rest` is bounded by the next step's offset
+- [x] 14. S20: the plain-drag `rest` is bounded by the next step's offset
       (covered by task 4; checked against round 6).
 
 ## Phase 2: review pass 5
