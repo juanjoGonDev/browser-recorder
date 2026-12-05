@@ -41,4 +41,6 @@
       certificate.
 - [x] 8. A5-2: a `*` in the host of a certificate assignment origin is
       `invalid-origin`; SECURITY.md line about wildcard origins reworded.
-- [ ] 9. A5-3: the AIA test server binds an ephemeral port.
+- [x] 9. A5-3: the AIA test server waits for its fixed port while another run
+      holds it, then fails naming the cause (the committed leaf names the port,
+      so it cannot be an ephemeral one).
