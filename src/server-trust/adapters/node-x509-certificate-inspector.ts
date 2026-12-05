@@ -4,9 +4,29 @@ import type {
   InspectedCertificate,
 } from '../application/ports/certificate-inspector.ts';
 
+const PEM_BLOCK =
+  /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
+
+function isSinglePem(text: string): boolean {
+  const blocks = text.match(PEM_BLOCK) ?? [];
+  return blocks.length === 1 && text.replace(PEM_BLOCK, '').trim() === '';
+}
+
+/**
+ * Node parses the first certificate and ignores what follows it, so the input
+ * must be that certificate and nothing else: its exact DER, or a single PEM
+ * block with only whitespace around it, as text or as bytes.
+ */
+function isWhole(certificate: X509Certificate, encoded: Uint8Array | string) {
+  if (typeof encoded === 'string') return isSinglePem(encoded);
+  if (certificate.raw.equals(encoded)) return true;
+  return isSinglePem(Buffer.from(encoded).toString('latin1'));
+}
+
 function parse(encoded: Uint8Array | string): X509Certificate | null {
   try {
-    return new X509Certificate(encoded);
+    const certificate = new X509Certificate(encoded);
+    return isWhole(certificate, encoded) ? certificate : null;
   } catch {
     return null;
   }

@@ -73,6 +73,31 @@ describe('src/server-trust/adapters/node-x509-certificate-inspector.ts', () => {
     expect(fromPem?.facts.fingerprint256).toBe(fromDer.facts.fingerprint256);
   });
 
+  it('gives null for a body that holds more than exactly one certificate', () => {
+    const der = certificateFixture('aia-intermediate.cer');
+    const other = certificateFixture('aia-impostor.cer');
+    const pem = inspect('aia-root.pem').facts.pem;
+
+    expect(
+      inspector.inspect(Buffer.concat([der, Buffer.from('trailing bytes')])),
+    ).toBeNull();
+    expect(inspector.inspect(Buffer.concat([der, other]))).toBeNull();
+    expect(inspector.inspect(`${pem}${pem}`)).toBeNull();
+    expect(inspector.inspect(`${pem}trailing text`)).toBeNull();
+  });
+
+  it('reads one PEM certificate given as text or as bytes, with whitespace around it', () => {
+    const { facts } = inspect('aia-root.pem');
+    const padded = `\n${facts.pem}\n\n`;
+
+    expect(inspector.inspect(padded)?.facts.fingerprint256).toBe(
+      facts.fingerprint256,
+    );
+    expect(inspector.inspect(Buffer.from(padded))?.facts.fingerprint256).toBe(
+      facts.fingerprint256,
+    );
+  });
+
   it('gives null for garbage, an empty body and a PKCS#7 bundle', () => {
     expect(inspector.inspect(new Uint8Array([1, 2, 3, 4]))).toBeNull();
     expect(inspector.inspect(new Uint8Array())).toBeNull();
