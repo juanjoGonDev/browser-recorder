@@ -482,6 +482,7 @@ export interface WheelSettings {
         readonly deadline: number | null;
         readonly canOvershoot: boolean;
         readonly slowdown: number;
+        readonly visible?: Visible | null;
       },
     ) => Promise<Point | null>;
   };
@@ -521,7 +522,8 @@ export interface WheelModule {
       | 'WHEEL_SETTLE_RESERVE_MS'
       | 'WHEEL_READBACK_MS'
       | 'WHEEL_CALL_COST_MS'
-      | 'WHEEL_APPROACH_READ_MS'
+      | 'WHEEL_APPROACH_LATE_MS'
+      | 'WHEEL_APPROACH_PLAN_MS'
       | 'WHEEL_READBACK_LOOKUP_MS'
       | 'WHEEL_POLL_MS'
       | 'WHEEL_STALL_BURSTS'
@@ -535,7 +537,7 @@ export interface WheelModule {
 export function loadWheelPrelude(): WheelModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}\n${wheelProbePrelude}\n${wheelPrelude}`,
-    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_APPROACH_READ_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, MOVE_FLOOR_MS } }',
+    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_APPROACH_LATE_MS, WHEEL_APPROACH_PLAN_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, MOVE_FLOOR_MS } }',
   ) as WheelModule;
 }
 

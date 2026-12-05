@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { WheelRig } from '../../support/wheel-rig.ts';
 import {
+  APPROACH_ASIDE_MS,
   CHAIN,
   FAR_DEADLINE_MS,
   FRACTIONS,
@@ -9,6 +10,7 @@ import {
   LIST_BOX,
   PROBE_TIMEOUT_MS,
   VISIBLE,
+  VISIBLE_READ_MS,
   constants,
   rig,
   sum,
@@ -341,8 +343,8 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
         GOAL,
         naturalSpan / 2 +
           constants.WHEEL_SETTLE_RESERVE_MS +
-          constants.MOVE_FLOOR_MS +
-          constants.WHEEL_APPROACH_READ_MS,
+          APPROACH_ASIDE_MS +
+          VISIBLE_READ_MS,
       );
       const shortSpan =
         (short.wheels.at(-1)?.at ?? 0) - (short.wheels[0]?.at ?? 0);
@@ -474,6 +476,8 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
   describe('the cost of each wheel call in a recorded window', () => {
     const sentOf = (subject: WheelRig): number =>
       sum(subject.wheels.map((wheel) => wheel.dy));
+    // A read of the visible area as slow as a loaded host makes it.
+    const slowReadMs = 40;
 
     it.each([2000, 5000, 20_000])(
       'sends every tick, the last one too, when each call takes its usual time (window %i ms)',
@@ -498,12 +502,12 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(sentOf(subject)).toBe(GOAL[1]);
     });
 
-    it('still ticks when the protocol calls of the approach use the whole reserve', async () => {
-      const subject = rig({ glideCostMs: constants.WHEEL_APPROACH_READ_MS });
+    it('still ticks after a slow read of the visible area, which is paid before the fit', async () => {
+      const subject = rig({ glideCostMs: slowReadMs });
       const tightMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
-        constants.MOVE_FLOOR_MS +
-        constants.WHEEL_APPROACH_READ_MS +
+        APPROACH_ASIDE_MS +
+        slowReadMs +
         9 * (constants.WHEEL_CALL_COST_MS + 12);
 
       await subject.lead(CHAIN, GOAL, tightMs);
@@ -511,19 +515,18 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(sentOf(subject)).toBe(GOAL[1]);
     });
 
-    it('sends no tick when the approach used more than the reserve, and the exact scrollTo ends the step', async () => {
-      const subject = rig({
-        glideCostMs: constants.WHEEL_APPROACH_READ_MS * 3,
-      });
+    it('starts no approach and sends no tick when the read leaves too little of the window, and the exact scrollTo ends the step', async () => {
+      const subject = rig({ glideCostMs: slowReadMs * 3 });
       const tightMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
-        constants.MOVE_FLOOR_MS +
-        constants.WHEEL_APPROACH_READ_MS +
+        APPROACH_ASIDE_MS +
+        slowReadMs +
         9 * (constants.WHEEL_CALL_COST_MS + 12);
 
       await subject.lead(CHAIN, GOAL, tightMs);
       await subject.wheeling.finish(subject.page, CHAIN, GOAL);
 
+      expect(subject.glides).toStrictEqual([]);
       expect(subject.wheels).toStrictEqual([]);
       expect(subject.settled()).toStrictEqual(GOAL);
     });
@@ -531,8 +534,8 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
     it('fits the ticks again to what an approach that ran long left, and still sends them all', async () => {
       const tightMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
-        constants.MOVE_FLOOR_MS +
-        constants.WHEEL_APPROACH_READ_MS +
+        APPROACH_ASIDE_MS +
+        VISIBLE_READ_MS +
         9 * (constants.WHEEL_CALL_COST_MS + 12) +
         60;
       const spanOf = (subject: WheelRig): number =>

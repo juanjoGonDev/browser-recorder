@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAIN, GOAL, constants, rig } from '../../support/wheel-rig.ts';
+import {
+  APPROACH_ASIDE_MS,
+  CHAIN,
+  GOAL,
+  VISIBLE_READ_MS,
+  constants,
+  rig,
+} from '../../support/wheel-rig.ts';
 
 const DEADLINE_MS = 5000;
 const LONG_TASK_MS = 150;
@@ -113,11 +120,12 @@ describe('src/script-generation/domain/wheel-prelude.ts bounded by the deadline'
   });
 
   describe('the single tick of a short scroll on a busy page', () => {
-    // The window holds one call of the approach and one tick, nothing more.
+    // The window holds the read of the visible area, an approach and one tick,
+    // nothing more.
     const tightMs =
-      constants.MOVE_FLOOR_MS +
+      APPROACH_ASIDE_MS +
       constants.WHEEL_SETTLE_RESERVE_MS +
-      constants.WHEEL_APPROACH_READ_MS +
+      VISIBLE_READ_MS +
       20;
     const shortScroll: readonly [number, number] = [0, 80];
 

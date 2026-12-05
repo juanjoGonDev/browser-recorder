@@ -1015,11 +1015,14 @@ const WHEEL_TICK_FLOOR_MS = 8;
 // What one mouse.wheel call takes besides the gap before it: the median of 498
 // calls measured in headless Chromium (p90 54 ms).
 const WHEEL_CALL_COST_MS = 15;
-// What the approach spends on the protocol calls that read the visible area
-// (a session, the layout metrics, the detach) before it can tell whether its
-// window still holds the floor of a motion. The ticks are fitted with it set
-// aside, so a compressed plan still finds its approach long enough.
-const WHEEL_APPROACH_READ_MS = 40;
+// How far past its deadline the approach ends: the path fills its window and
+// the call of its last move waits about a frame (0 to 25 ms late in 16 wheel
+// approaches in headless Chromium). The ticks are fitted with it set aside, so
+// the approach never takes the time of the ticks it was fitted beside.
+const WHEEL_APPROACH_LATE_MS = 25;
+// What the approach spends between the fit of the ticks and the fit of its own
+// path: planning, and no protocol call, since the visible area is read first.
+const WHEEL_APPROACH_PLAN_MS = 5;
 // The side of the small box the pointer is sent to: the wheel only needs the
 // pointer over the spot, and the box is what the pointer path aims at.
 const WHEEL_SPOT_BOX_PX = 2;
@@ -1279,9 +1282,10 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   }
 
   // Moves the page's pointer to an inner point of the box. Null when there is
-  // no motion: the area is unknown, nothing is visible, or no time is left.
-  async function glide(page, box, { random, deadline, canOvershoot, slowdown }) {
-    const visible = await readVisible(page);
+  // no motion: the area is unknown, nothing is visible, or no time is left. A
+  // caller that already read the visible area hands it in, and nothing is read.
+  async function glide(page, box, { random, deadline, canOvershoot, slowdown, visible: known = null }) {
+    const visible = known ?? (await readVisible(page));
     if (visible === null) return null;
     const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
     const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
@@ -1525,10 +1529,9 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
 
   // The box the probe's fractions are measured against, in main-frame
   // coordinates: the visible area for the page, the element's box otherwise.
-  async function areaOf(page, chain, deadline) {
+  function areaOf(chain, visible, deadline) {
     if (chain.length > 0) return pointing.measure(chain[chain.length - 1], deadline);
-    const visible = await pointing.visibleOf(page);
-    return visible === null ? null : { x: 0, y: 0, width: visible.width, height: visible.height };
+    return Promise.resolve({ x: 0, y: 0, width: visible.width, height: visible.height });
   }
 
   // Ticks are due at their planned time. After each burst the position is read:
@@ -1607,7 +1610,9 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   }
 
   // What the wheel needs before it moves: where the element is, the ticks that
-  // lead it to the goal, and the box the pointer goes to. Null when there is
+  // lead it to the goal, the visible area and the box the pointer goes to. The
+  // visible area is read here, before the ticks are fitted, so the fit sees the
+  // time that is really left, however slow the read. Null when there is
   // nothing to send.
   async function prepare({ page, chain, session, probe }, { goal, random, deadline }) {
     const here = await positionOf(session, probe);
@@ -1615,24 +1620,28 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
     if (plan === null) return null;
-    const area = await areaOf(page, chain, deadline);
+    const visible = await pointing.visibleOf(page);
+    if (visible === null) return null;
+    const area = await areaOf(chain, visible, deadline);
     if (area === null) return null;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
     const around = { x: spot.x - WHEEL_SPOT_BOX_PX / 2, y: spot.y - WHEEL_SPOT_BOX_PX / 2, width: WHEEL_SPOT_BOX_PX, height: WHEEL_SPOT_BOX_PX };
-    return { here, plan, around };
+    return { here, plan, around, visible };
   }
 
   // The pointer goes to the spot, and the ticks are fitted to what is left. They
-  // are fitted first with the floor of an approach and the protocol calls it
-  // makes first kept aside; the approach then gets what the fitted ticks leave,
-  // and the fit is done again if it ran over. Null when nothing fits.
-  async function approach(page, { around, plan, ticksEnd, random }) {
+  // are fitted first with the floor of an approach, its planning and its late
+  // end kept aside; the approach then gets what the fitted ticks leave, less its
+  // late end, so a window that holds both never moves the pointer for nothing.
+  // It is handed the visible area read before the fit, and the fit is done
+  // again if it still ran over. Null when nothing fits.
+  async function approach(page, { around, plan, ticksEnd, random, visible }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
-    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
+    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_PLAN_MS - WHEEL_APPROACH_LATE_MS);
     if (first === null) return null;
-    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
-    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first) - WHEEL_APPROACH_LATE_MS;
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1, visible });
     return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
   }
 
@@ -1642,7 +1651,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     const found = await prepare(target, { goal, random, deadline });
     if (found === null) return;
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
-    const fitted = await approach(target.page, { around: found.around, plan: found.plan, ticksEnd, random: approachRandom });
+    const fitted = await approach(target.page, { ...found, ticksEnd, random: approachRandom });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
     const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
