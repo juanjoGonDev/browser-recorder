@@ -14,6 +14,8 @@ const probe = loadWheelProbePrelude();
 const TYPE = 'br-probe-test';
 const VERTICAL: WheelProbeSettings = { isPage: false };
 const LIST_OFFSET = 250;
+// How far the right-to-left box of the fixture scrolls.
+const RTL_EXTENT = 1300;
 
 // Page-side snippets, as strings: they run in the page's own world, where the
 // probe runs in these tests.
@@ -392,6 +394,68 @@ describe('the wheel probe functions in a real isolated world', () => {
 
         expect(position).toBeNull();
       });
+    });
+
+    describe('whether a tick still on its way can move the element on', () => {
+      it('answers yes for a list in the page that is short of the point', async () => {
+        await probeElement('#list');
+
+        const canMove = await runIn(probe.canWheelTargetMoveOn, TYPE, [
+          0,
+          LIST_OFFSET,
+        ]);
+
+        expect(canMove).toBe(true);
+      });
+
+      it('answers no once the page removed the list', async () => {
+        await probeElement('#list');
+        await page.locator('#list').evaluate((element) => {
+          element.remove();
+        });
+
+        const canMove = await runIn(probe.canWheelTargetMoveOn, TYPE, [
+          0,
+          LIST_OFFSET,
+        ]);
+
+        expect(canMove).toBe(false);
+      });
+
+      it('answers no for a list at the end of its extent as it is now', async () => {
+        const { max } = await probeElement('#list');
+        const end = max?.[1] ?? 0;
+        await page.locator('#list').evaluate((element, top) => {
+          element.scrollTop = top;
+        }, end);
+
+        const canMove = await runIn(probe.canWheelTargetMoveOn, TYPE, [
+          0,
+          end + LIST_OFFSET,
+        ]);
+
+        expect(canMove).toBe(false);
+      });
+
+      it.each([
+        [0, -LIST_OFFSET, true],
+        [-RTL_EXTENT, -RTL_EXTENT - LIST_OFFSET, false],
+      ])(
+        'answers for a right-to-left box at %i on its way to %i: %s',
+        async (left, toward, isExpected) => {
+          await probeElement('#rtl');
+          await page.locator('#rtl').evaluate((element, offset) => {
+            element.scrollLeft = offset;
+          }, left);
+
+          const canMove = await runIn(probe.canWheelTargetMoveOn, TYPE, [
+            toward,
+            0,
+          ]);
+
+          expect(canMove).toBe(isExpected);
+        },
+      );
     });
 
     it('reads the page position for a page probe', async () => {

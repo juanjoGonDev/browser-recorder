@@ -224,13 +224,17 @@ export interface WheelProbeModule {
   readonly armWheelProbe: (type: string, settings: WheelProbeSettings) => void;
   readonly readWheelProbe: (type: string) => WheelProbeState;
   readonly readWheelPosition: (type: string) => [number, number] | null;
+  readonly canWheelTargetMoveOn: (
+    type: string,
+    toward: readonly [number, number],
+  ) => boolean;
   readonly releaseWheelProbe: (type: string) => void;
 }
 
 export function loadWheelProbePrelude(): WheelProbeModule {
   return evaluate(
     wheelProbePrelude,
-    '{ armWheelProbe, readWheelProbe, readWheelPosition, releaseWheelProbe }',
+    '{ armWheelProbe, readWheelProbe, readWheelPosition, canWheelTargetMoveOn, releaseWheelProbe }',
   ) as WheelProbeModule;
 }
 

@@ -139,6 +139,24 @@ function readWheelPosition(type) {
   return [target.scrollLeft, target.scrollTop];
 }
 
+// Whether a tick still on its way can move the target on toward where the
+// ticks take it: the target is still in the page, and an axis short of that
+// point has room left in the target's extent as it is now. A target the page
+// removed, or one that stopped at the end of its extent, is not moving on.
+function canWheelTargetMoveOn(type, toward) {
+  const record = window[Symbol.for(type)];
+  const target = record?.target;
+  if (!target?.isConnected) return false;
+  const isPage = target === document.scrollingElement;
+  const here = isPage ? [window.scrollX, window.scrollY] : [target.scrollLeft, target.scrollTop];
+  const extent = [target.scrollWidth - target.clientWidth, target.scrollHeight - target.clientHeight];
+  const hasRoom = (axis) => {
+    const low = (record.state.min?.[axis] ?? 0) < 0 ? -extent[axis] : 0;
+    return toward[axis] > here[axis] ? here[axis] < low + extent[axis] : here[axis] > low;
+  };
+  return [0, 1].some((axis) => toward[axis] !== here[axis] && hasRoom(axis));
+}
+
 function releaseWheelProbe(type) {
   const record = window[Symbol.for(type)];
   if (record?.handler) window.removeEventListener(type, record.handler, true);

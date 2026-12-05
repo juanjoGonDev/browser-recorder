@@ -34,6 +34,19 @@ function vanishing(isWheelHeld: boolean): string {
   ${COUNT_CLICKS}`;
 }
 
+// The page applies the tick that reaches the goal this long after it came: the
+// ticks end 115 ms before the step's offset, and the settle reads up to 25 ms
+// before it, so the tick lands after the settle and before the step's marker,
+// as on a loaded runner (macOS CI).
+const LATE_TICK_MS = 100;
+const LATE_GOAL_TICK = `await page.locator('#list').evaluate((list, [goal, lateMs]) => {
+    list.addEventListener('wheel', (event) => {
+      if (list.scrollTop + event.deltaY < goal) return;
+      event.preventDefault();
+      setTimeout(() => { list.scrollTop = goal; }, lateMs);
+    }, { passive: false });
+  }, [${String(GOAL_PX)}, ${String(LATE_TICK_MS)}]);`;
+
 const clicksOf = (lines: readonly string[]): string | undefined =>
   lines.find((line) => line.startsWith('clicks '))?.split(' ')[1];
 
@@ -100,6 +113,21 @@ describe('human input scrolls against a list that the page removes', () => {
       expect(markerOf(lines, 1)).toBeLessThanOrEqual(
         NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
       );
+    });
+  });
+
+  describe('removed once a tick that landed after the settle brought it to the position', () => {
+    it('counts the step as done in recorded mode and keeps the next step on its offset', async () => {
+      const { lines } = await rig.run(
+        scenario(`${vanishing(false)}\n${LATE_GOAL_TICK}`),
+        RECORDED,
+      );
+
+      expect(lines.find((line) => line.startsWith('failed: '))).toBeUndefined();
+      expect(markerOf(lines, 1)).toBeLessThanOrEqual(
+        NEXT_OFFSET_MS + MARKER_TOLERANCE_MS,
+      );
+      expect(clicksOf(lines)).toBe('1');
     });
   });
 
