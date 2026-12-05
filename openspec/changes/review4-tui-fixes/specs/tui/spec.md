@@ -28,7 +28,7 @@ After a replay ends, whatever the outcome (success, failure, block, cancel), the
 
 ### Requirement: Certificate request notice after recording
 
-After a recording is saved, whether the user stopped it or the browser closed, and the saved recording has `certificateRequests`, the TUI MUST show a notice naming the persisted origins (the ones the save result exposes), in full whenever the frame has room for them. On a frame too small to show every origin beside the Library, the notice MAY cut the origins with `…`, as the requirement "A long certificate notice keeps the library visible" says; it MUST NOT name an origin that was not persisted. The notice MUST say, in English, that these sites asked for a client certificate, that the user should import a certificate under Certificates, and that the user should assign it with `c` in the Library. The notice MUST be dismissible with a key and MUST NOT block returning to the library or the main menu. When there are no requests, nothing extra MUST be shown and the post-save flow MUST be identical to today. A failed save MUST NOT show the notice.
+After a recording is saved, whether the user stopped it or the browser closed, and the saved recording has `certificateRequests`, the TUI MUST show a notice naming the persisted origins (the ones the save result exposes), in full whenever the frame has room for them. On a frame too small to show every origin beside the Library, the notice MAY cut the origins with `…`, as the requirement "A long certificate notice keeps the library visible" says; it MUST NOT name an origin that was not persisted. The notice MUST say, in English, that these sites asked for a client certificate, that the user should import a certificate under Certificates, and that the user should assign it with `c` in the Library. The notice MUST be dismissible with a key and MUST NOT block returning to the library or the main menu. A key closes the notice only after a frame has actually drawn it; a notice that no frame has drawn stays until one does. When there are no requests, nothing extra MUST be shown and the post-save flow MUST be identical to today. A failed save MUST NOT show the notice.
 
 #### Scenario: One origin
 - GIVEN a recording saved with `certificateRequests` `["https://secure.test"]`
@@ -56,9 +56,14 @@ After a recording is saved, whether the user stopped it or the browser closed, a
 - THEN no notice is shown
 
 #### Scenario: Dismiss
-- GIVEN the notice is shown
+- GIVEN the notice is shown, a frame has drawn it
 - WHEN a key is pressed
 - THEN the notice closes and the library is usable
+
+#### Scenario: Notice not drawn yet
+- GIVEN a notice that the last frame did not draw because the frame was too small
+- WHEN a key is pressed
+- THEN the notice is kept, and the first frame that draws it makes it dismissible
 
 #### Scenario: Save failure
 - GIVEN a certificate failure and a save that fails
@@ -92,6 +97,148 @@ stay.
 - GIVEN a failed relaunch and the legacy-provider failure
 - WHEN the message is built
 - THEN it is the notice alone and does not contain the legacy-provider sentence
+
+### Requirement: Self-refresh and live timeline
+
+The TUI MUST redraw on state change and on a timer, and MUST show a timeline of events with the current step highlighted during recording and replay.
+
+#### Scenario: Live recording
+- GIVEN recording is in progress
+- WHEN a new event is captured
+- THEN the timeline shows it within one refresh interval with its offset
+
+#### Scenario: Replay highlight
+- GIVEN replay emits `::step 2`
+- WHEN the screen refreshes
+- THEN step 2 is highlighted and earlier steps are marked done
+
+#### Scenario: Resize
+- GIVEN the terminal is resized
+- WHEN the next frame renders
+- THEN the layout fits the new size and long lists scroll with the selection visible in browse mode (outside browse mode the row that the open mode acts on is kept, see "Every fitted body keeps the target of the next key")
+
+
+### Requirement: Import certificate flow
+
+Import MUST be two steps (the TUI modes are `import-source` and `import-label`). Step 1 prompts for the file path (accepting what a terminal pastes on drag-and-drop: quotes removed, backslash escapes unescaped on POSIX, leading `~` expanded) and the masked password, then inspects the file. Step 2 shows a label field PREFILLED with the suggested label (never containing the NIF/DNI) and fully editable; confirming saves. The password field MUST be masked: typed characters MUST render as a fixed mask and the value MUST NOT appear in any rendered frame. Inspection failures MUST be shown inline in step 1, before any label is asked, and step 1 MUST stay open. Label failures (`invalid-label`) MUST be shown inline in step 2 without losing the step 1 result. Esc at any step MUST discard everything. The password MUST be cleared from TUI state when leaving step 1 or cancelling. A success MUST return to the list with the new entry selected. Errors raised by a cancelled step MUST NOT outlive it, and the error line, with its recovery instruction, is wrapped over as many rows as it needs and stays whole at the minimum supported terminal size (40x10) whenever the body has room for it; when the required blocks alone are taller than the body it is cut after its first rows, at least one, and its last kept row ends with `…` (see "Every fitted body keeps the target of the next key"); blank spacer lines are dropped before an error line is.
+
+#### Scenario: Masked password
+- GIVEN the password field is focused and `hunter2` is typed
+- WHEN the frame is rendered
+- THEN the frame contains a mask of the same length and never contains `hunter2`
+
+#### Scenario: Wrong password inline
+- GIVEN the vault reports `wrong-password`
+- WHEN step 1 is confirmed
+- THEN the message is shown inline, the password field is cleared, step 1 remains open and no label was asked
+
+#### Scenario: Duplicate in step 1
+- GIVEN the vault reports `duplicate` naming "FNMT personal"
+- WHEN step 1 is confirmed
+- THEN the inline message names "FNMT personal" and step 2 is not shown
+
+#### Scenario: Suggested label prefilled
+- GIVEN an inspection with suggested label `ANA GARCIA LOPEZ`
+- WHEN step 2 is shown
+- THEN the label field holds `ANA GARCIA LOPEZ`, is editable, and no rendered text contains the NIF/DNI
+
+#### Scenario: Edited label saved
+- GIVEN step 2 with the label edited to "Work cert"
+- WHEN Enter is pressed
+- THEN the certificate is stored as "Work cert"
+
+#### Scenario: Label collision keeps step 1
+- GIVEN the vault reports `invalid-label` for a label already in use
+- WHEN step 2 is confirmed
+- THEN the inline message says the label is invalid or already used, step 2 remains open and the inspection result is kept
+
+#### Scenario: Password cleared after step 1
+- GIVEN step 1 succeeded
+- WHEN step 2 is shown
+- THEN the TUI state holds no password
+
+#### Scenario: Dragged path
+- GIVEN the path field receives `'/Users/me/My Certs/id.p12'`
+- WHEN step 1 is confirmed
+- THEN the inspected path is `/Users/me/My Certs/id.p12`
+
+#### Scenario: Keystore unavailable
+- GIVEN the vault reports `keystore-unavailable` with a platform reason
+- WHEN step 1 or step 2 is confirmed
+- THEN a message explains that reason (no usable OS keystore) and nothing was stored
+
+#### Scenario: Other typed failures
+- GIVEN the vault reports any other import failure kind (`not-a-certificate`, `unsupported`, `file-missing`, `file-denied`, `file-too-large` only in step 1; `key-missing` and `vault-unreadable` in step 1 when an existing vault is read for the duplicate check, and in step 2)
+- WHEN the step is confirmed
+- THEN the inline message is the distinct message for that kind and the step remains open
+
+#### Scenario: Success selects the new entry
+- GIVEN an import that succeeds
+- WHEN step 2 is confirmed
+- THEN the list is shown with the new entry selected
+
+#### Scenario: Cancel in step 1
+- GIVEN step 1 is open with text typed
+- WHEN Esc is pressed
+- THEN the list is shown, nothing was stored and no password remains in state
+
+#### Scenario: Cancel in step 2
+- GIVEN step 2 is open
+- WHEN Esc is pressed
+- THEN the list is shown, nothing was stored and the inspection result is discarded
+
+#### Scenario: Esc clears the error
+
+- GIVEN a failed import step or a refused certificate picker save
+- WHEN the user presses Esc
+- THEN the screen MUST show no error
+
+#### Scenario: Error visible on a short terminal
+
+- GIVEN the import form at the minimum supported size with an error
+- WHEN the frame renders
+- THEN the error text MUST be present in the frame
+
+#### Scenario: Wrapped error visible at 40x10
+
+- GIVEN the import form at 40x10 with an error that wraps to several lines and fits the body
+- WHEN the frame renders
+- THEN every line of the error MUST be present in the frame
+
+
+### Requirement: Certificate picker
+
+Focus MUST skip the origins field while "No certificate" is chosen, in the library picker as in the new recording form. A late certificate load MUST keep the user's choice. At the minimum supported size the new recording form and the library picker MUST show the focused field and the error: the whole error when it fits, otherwise cut after its first rows with a last kept row that ends with `…` (see "Every fitted body keeps the target of the next key"). A long label MUST be truncated before the status and the position are, but MUST keep a minimum readable width: the status is shortened before the label disappears.
+
+#### Scenario: Tab with no certificate
+
+- GIVEN the library picker on "No certificate"
+- WHEN the user presses Tab
+- THEN focus MUST stay on the certificate field
+
+#### Scenario: Late load keeps the choice
+
+- GIVEN the user chose a certificate in the new recording form
+- WHEN a second certificate list arrives
+- THEN the chosen certificate MUST remain chosen
+
+#### Scenario: Expiring certificate at 50 columns
+
+- GIVEN a certificate that expires soon is chosen at 50 columns
+- WHEN the picker renders
+- THEN the start of its label MUST be present
+
+#### Scenario: New recording error at the minimum size
+
+- GIVEN the new recording form at 40x10 with a certificate chosen and an error that fits the body
+- WHEN the frame renders
+- THEN the focused field and the whole error MUST be present
+
+#### Scenario: Longest certificate error at the minimum size
+
+- GIVEN the new recording form at 40x10 with a certificate chosen and the DEBUG refusal, an error of several rows next to a focused text field
+- WHEN the frame renders
+- THEN the focused field and every word of the refusal, including `Unset DEBUG and start browser-recorder again.`, MUST be present
 
 ## ADDED Requirements
 
@@ -132,7 +279,7 @@ A certificate-request notice MUST take part in fitting the Library body through 
 3. the advice alone, after a `…`;
 4. one line that points to Certificates: the longest of `A site asked for a client certificate: see Certificates.`, `Certificate requested: see Certificates.` and `Cert requested: see Certificates.` that fits the width.
 
-"The advice is kept" means the advice in one of these forms: forms 1 to 3 carry the whole advice (`asked for a client certificate. Import one under Certificates, then assign it with c in the Library.`) and form 4 points to Certificates. In browse mode the selected row MUST stay visible, as the requirement "Self-refresh and live timeline" says ("long lists scroll with the selection visible"). Content gives way in this order: the other recording rows, the origins (forms 2 and 3), the column header, the position, then the advice shrinks to form 4. The notice is not drawn only when the required blocks (the selected row, the error and a status line that holds it) leave no row for form 4, for example the six-row vault error and the selected row at 40x10; any key still closes it. An error MUST stay whole unless the required blocks alone are taller than the body (see "Every fitted body keeps the target of the next key"). In an empty Library, "No recordings yet." and its hint MUST stay whenever they fit beside the error, and the notice takes the fullest form that fits around them, or is not drawn when none fits.
+"The advice is kept" means the advice in one of these forms: forms 1 to 3 carry the whole advice (`asked for a client certificate. Import one under Certificates, then assign it with c in the Library.`) and form 4 points to Certificates. In browse mode the selected row MUST stay visible, as the requirement "Self-refresh and live timeline" says ("long lists scroll with the selection visible"). Content gives way in this order: the other recording rows, the origins (forms 2 and 3), the column header, the position, then the advice shrinks to form 4. The notice is not drawn only when the required blocks (the selected row, the error and a status line that holds it) leave no row for form 4, for example the six-row vault error and the selected row at 40x10; it then stays until a frame draws it, and a key closes it only after that. An error MUST stay whole unless the required blocks alone are taller than the body (see "Every fitted body keeps the target of the next key"). In an empty Library, "No recordings yet." and its hint MUST stay whenever they fit beside the error, and the notice takes the fullest form that fits around them, or is not drawn when none fits. When listing the recordings failed, the empty Library MUST NOT say "No recordings yet." nor show its hint; the error and the notice take its place.
 
 #### Scenario: Three AEAT origins at 40x10
 - GIVEN the notice for three `agenciatributaria.gob.es` origins at 40x10
@@ -164,6 +311,11 @@ A certificate-request notice MUST take part in fitting the Library body through 
 - WHEN the Library renders
 - THEN `No recordings yet.`, `Press n to create` and `assign it with c in the Library.` are visible
 
+#### Scenario: Failed listing is not an empty library
+- GIVEN the listing of the recordings failed after a save and a notice for `https://secure.test`, at 40x10
+- WHEN the Library renders
+- THEN the error and the notice are visible and `No recordings yet.` is not
+
 #### Scenario: Twelve origins beside a one-row error in an empty library
 - GIVEN an empty Library at 40x10 with the error `Could not read the recordings.` and the notice for twelve origins
 - WHEN the Library renders
@@ -171,7 +323,7 @@ A certificate-request notice MUST take part in fitting the Library body through 
 
 ### Requirement: Certificates list fits the frame
 
-The Certificates list MUST fit its body to the frame. What the next key acts on is required: the selected row in browse mode, the rename field in rename mode and the whole delete question in delete mode. An error MUST stay whole, ahead of the column header, the position and the other rows, unless the required blocks alone are taller than the body; then it keeps its first rows, at least one, and the last kept row ends with `…`. Outside browse mode the selected row outlives the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
+The Certificates list MUST fit its body to the frame. What the next key acts on is required: the selected row in browse mode, the rename field in rename mode and the whole delete question with its `[y/N]` in delete mode, where a long label is cut by display width with `…` so `[y/N]` stays. An error MUST stay whole, ahead of the column header, the position and the other rows, unless the required blocks alone are taller than the body; then it keeps its first rows, at least one, and the last kept row ends with `…`. Outside browse mode the selected row outlives the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
 
 #### Scenario: Vault key missing at 40x10
 - GIVEN the Certificates screen at 40x10 with the `key-missing` error and no entries
@@ -187,6 +339,16 @@ The Certificates list MUST fit its body to the frame. What the next key acts on 
 - GIVEN two entries at 40x10 and an error taller than the body, in browse mode and in delete mode
 - WHEN the frame renders
 - THEN the selected row is visible in browse mode, the whole delete question in delete mode, and the error ends with `…` inside the body
+
+#### Scenario: Double-width label in the delete question
+- GIVEN a certificate whose 59-character label is double-width (Japanese) in delete mode at 40x10 and 41x10, with and without an error
+- WHEN the frame renders
+- THEN the body is not taller than the frame, the label ends with `…` and `[y/N]` is visible
+
+#### Scenario: Selected row outlives the header outside browse mode
+- GIVEN two entries at 40x10 in rename mode with a five-row error
+- WHEN the frame renders
+- THEN the selected row is visible and the column header is not
 
 #### Scenario: Long error on an empty list
 - GIVEN no entries at 40x10 and an error taller than the body
@@ -244,7 +406,7 @@ The certificate cell of a Library row MUST grow with the terminal width when the
 
 Every body fitted to the frame (the Library, the empty Library, the Certificates list and the two forms) MUST hold these rules at every size from 40x10 up:
 
-- **Target visible.** What the next key acts on MUST be visible: the selected row in browse mode, the rename field in rename mode, the whole delete question with its `[y/N]` in delete mode, every Library picker field whose value Enter saves (focused or not), and the focused form field. In the Library delete question a long recording name is cut with `…` so `[y/N]` stays.
+- **Target visible.** What the next key acts on MUST be visible: the selected row in browse mode, the rename field in rename mode (its edited end and its cursor, never only its `Rename: ` prefix), the whole delete question with its `[y/N]` in delete mode, every Library picker field whose value Enter saves (focused or not), and the focused form field. In the Library delete question a long recording name is cut with `…` so `[y/N]` stays. In the rename field the position text gives way first, then the start of a value too long for the row is cut with a leading `…`, so the edited end and the cursor stay visible (Library and Certificates).
 - **No overflow.** The body MUST NOT be taller than the frame. When the required blocks alone are taller, the error (the lowest-value required text) is cut after its first rows, at least one, and the last kept row ends with a visible `…`. The target of the key is never cut.
 - **Nothing dropped that fits.** A block that was dropped or shortened MUST be shown, or shown fuller, whenever the rows left free can hold it; blank spacers excepted.
 
@@ -268,10 +430,20 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - WHEN the Library renders
 - THEN `Browser for "Checkout AEAT"` is visible ahead of the selected row
 
+#### Scenario: Picker note against the question
+- GIVEN the change-browser picker at 40x12 with a profile note, so that one of the two must go
+- WHEN the Library renders
+- THEN the question naming the recording is visible and the note is not
+
 #### Scenario: Row that rename and delete act on
 - GIVEN the Library at 40x10 in rename and in delete mode with a five-row error
 - WHEN the Library renders
 - THEN the selected row is visible and the column header is not
+
+#### Scenario: Rename field keeps its end and cursor
+- GIVEN the Library and the Certificates list at 40x10 and 100 columns in rename mode with a value longer than the row
+- WHEN the frame renders
+- THEN the cursor and the last characters of the value are visible, the position text is not beside them when it would clip them, and a cut start begins with `…`
 
 #### Scenario: Delete question with a long name
 - GIVEN a recording with a 78-character name in delete mode at 40x10
