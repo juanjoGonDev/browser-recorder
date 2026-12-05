@@ -2,7 +2,8 @@
 
 Strict TDD mode. Round 1 implemented R4-3 and R4-A to R4-J (merged at
 3fd7e88). Round 2 closes the verify findings (R4-K to R4-V) on branch
-`fix/review4-redaction-r2`.
+`fix/review4-redaction-r2`. Round 3 closes the round-2 verify findings
+(R4-W to R4-AH) on branch `fix/review4-redaction-r3`.
 
 ## Round 1: TDD evidence (reconstructed)
 
@@ -88,3 +89,96 @@ expressions fails the parser-equivalence test.
 - Performance at the 3,000,000 budget: worst shape about 0.3 s at load 48;
   about 0.9 s with six concurrent copies; the 24,000-line paste takes 70 to
   170 ms; 100 fills of 43 KiB take about 20 ms.
+
+## Round 3: TDD evidence
+
+| Finding / task | RED test | Failure message seen before the fix |
+| --- | --- | --- |
+| W2 / R4-Y (04616b4) | canonical-text.test.ts (new module); redaction-cases.test.ts full-case echoes | `Cannot find module '.../canonical-text.ts'`; `expected 'error STRASSE-ADMIN1 end' to be 'error [redacted] end'`, the same for `WEISS-KENNWORT`, `İNCİ-SECRET`, `i̇nci-secret`; trim: `expected 'searched nW22eemW3W.' to be 'searched [redacted].'` |
+| W3 / R4-Z (62a17f0) | decode-url-piece.test.ts | `Cannot find module`; then triangulation against `node:url` `domainToUnicode` on 3,000 random hosts: `expected [ 'xn--xzxx-0ra960c7s1n', …(2) ] to strictly equal []` (first-delta bias bug, fixed) |
+| R4-X (638f381) | gram-index.test.ts | `Cannot find module '.../gram-index.ts'` |
+| CRITICAL / R4-W (cffd202) | redact-url.test.ts; clean-log-text and redaction-cases expectations | `Cannot find module '.../redact-url.ts'`; the old expectations failed as designed (a nested URL is now `[url]`, a value across parts blanks pieces) and work tests were pinned to literal numbers (`expected 76 to be 62` before the update) |
+| W4 / R4-AB (a79c0e4) | redaction-budget.test.ts "writes a URL longer than the cap as a marker", "counts what percent-encoding adds to a URL field"; clean-log-text cap | `expected 'https://a/[url]' to be '[url]'` (356 ms); `expected +0 to be 1600`; `expected 'https://shop.test/b' to be '[url]'` |
+| Suggestion 2 / R4-AC (1cf4197) | url-spans.test.ts, clean-log-text.test.ts double quote | `expected [ 'https://xn---' ] to strictly equal [ Array(1) ]`; `expected 'navigated to "[url]"v,ww-h2e.shop.tes…' to be 'navigated to "https://xn---"v,ww-h2e.…'` |
+| R4-AD context (f75d802) | redaction-cases "checks the runs a URL forms with the free text around it" | `expected 'Blocked by the site at https://shop.t…' to be 'Blocked by the site at https://shop.t…'` (`KZ@` kept before a trimmed `!`) |
+| W1 / R4-AA (64052b7) | run-log-url-fields "reads a value across the page tag / the tag and the scheme of a step target" | `expected '[page2] https://shop.test/a' to be '[[redacted]] https://shop.test/a'`; `expected '[page2] [url]' to be '[pag[redacted][url]'` |
+| R4-AD whitespace (9bc3a87) | redaction-cases "keeps the whitespace of a value that is too short without it"; value-variants | `expected 'https://shop.test/p/%20J~K' to be 'https://shop.test/p/[redacted]'`; `expected [] to strictly equal [ ' J~K', '%20J~K' ]`; `expected [ 'nW22eemW3W' ] to strictly equal [ ' nW22eemW3W ' ]` |
+| R4-AD fold under 4 (4f0f738) | redaction-cases "keeps the whitespace of a value that folds too short without it"; redaction-work "counts twice a value that is matched trimmed too" | `expected 'x K𝒳% y' to be 'x[redacted] y'` (`K𝒳%` is 4 UTF-16 units and folds to `kx%`) |
+| R4-AD nested authority (941a402) | redact-url "turns an authority with credentials nested in the path into a marker" | `expected 'https://a.test/p//user:pw@b.test/x' to be 'https://a.test/p/[url]'` |
+
+Tests written after their code, then checked by mutation (a scratch copy of
+the tree, the run-log unit and integration tests): 30 mutants of the new
+design, 22 killed by the tests above. The 8 survivors each got a test that
+fails against it (febccfb): the shown view only (`checks a host label as
+written and as shown`), the text before a URL removed, a run on separators
+only ignored, the final pass removed (`blanks a value that writing a control
+character as a dot forms`), the page tag's work not counted, the URL-field cap
+removed (`never reads a URL field past the cap`), the backslash fold of a
+non-ASCII chunk removed (fullwidth and small reverse solidus), punycode not
+decoded. After: 30 of 30 killed, plus `trimmed copies not counted` and
+`trimmed form not added` (4f0f738), and the round-2 mutants `TEXT_WORK 0`
+(4 tests) and its new-design sibling `grams not counted` (1 test).
+
+The URL-field property test (84eaa14) has 11 normalizing cases and the
+verifier's shapes A to E (300 values each) with an oracle independent of the
+production code (NFKC, JavaScript case mapping, `node:url` `domainToUnicode`).
+Its RED proof is the round-2 verify report (1,287 to 1,999 leaks of 2,000 per
+shape); against mutants it fails for: the shown view removed (3), punycode not
+decoded (3), the ASCII backslash fold removed (1), the dot above kept (2),
+lower case only (1), NFKC removed (1).
+
+The long-paste signal test (6597499) now runs `runTuiApp` with the real
+process: the old child passed with the terminal's SIGTERM guard removed and
+with the app leaving without saving; the new one fails on both.
+
+## Round 3: reconciliations and decisions
+
+- URL forms are gone. The rule checks what is written, in canonical form, as
+  written and as shown, so it needs no model of what a parser does to a value.
+- Over-redaction is accepted and documented: a piece that shares a run of 4
+  characters with any typed value is blanked, even when the value is not in
+  the URL.
+- Values are matched as typed and trimmed (both), because a trimmed text can
+  fold under 4 characters while the text as typed does not. Gram sources are
+  the value as typed, whose runs include those of any part of it.
+- A URL nested in a path (another `scheme://`, or `//` before a segment with
+  `@`) ends the kept path; the rest is `[url]`.
+- Marker adjacency stays accepted, now documented in README and SECURITY.md.
+- Budget 4,000,000 (was 3,000,000): the gram index and the doubled reads
+  raised the paste's work; `TEXT_WORK` 48, `URL_WORK` 128 (was 64).
+- Residuals, documented in the design: an IPv4 host in hex or short form is
+  shown in dotted decimal and kept; conjoining Hangul jamo are compared jamo
+  by jamo.
+- Owner instruction: the full suite is left to CI.
+
+## Probe results (round 3 head, 941a402)
+
+- Verifier shapes A to E (`fuzz-shapes.ts`, 2,000 each, 8 families with the
+  two controls): 0 leaks in every family.
+- IDN and full-case families (`fuzz-shapes2.ts`, 8 x 2,000): 0 in every family.
+- Flow fuzz (`fuzz-flows.ts`, seeds 11, 22, 33, 44, 55): 206,668 cases, 1 flag,
+  0 URL-token survivals. The flag: value `ZYQZWY-Ka.test.:443/İΩ\n` typed as an
+  address; the parser drops `:443` and the line feed, so `/İΩ` (3 characters
+  of the value) stays next to `.`; the oracle's 4-character window holds the
+  line feed that no field contains.
+- URL-field fuzz (`fuzz-urlfield.ts`, seeds 101 to 505): 100,000 cases, 0 URL
+  token survivals (2 before 941a402), 1 free-text flag (11 before 4f0f738): a
+  text with no `scheme://`, so no URL span, where a 4-character run of a value
+  also stands on its own; plain free text blanks whole values only.
+- Round-1 probes: `fuzz-free` 100,000 cases, 0 leaks; `fuzz-seams` 60,000
+  cases, 0 leaks in every family (`caseFold-fullcase` and `hostLabel-absent`
+  included, 81 and 191 at round 2).
+- Work bound (`fuzz-work`, `fuzz-work2`, `fuzz-work3`): 0 under-estimates in
+  440,000 values; edge-whitespace detection: 0 misses in 500,000 values.
+- Over-redaction (`overredaction.ts`, 20,000 URLs per family that hold no typed
+  value, share of URLs that lost at least one piece): random 12-character
+  passwords 0.02%; a full name and a password 0.01%; a search phrase 6.68%; an
+  e-mail at a domain the URLs do not use 32.88% (its `.test` blanks every
+  `test` label); an e-mail at the domain the URLs use 69.79%.
+- Performance at the 4,000,000 budget (load average about 7, three runs each,
+  largest size under the budget): one long value 108-115 ms; many distinct
+  short values 152-207 ms; many short typed URLs with wide characters
+  161-176 ms; free text dense with web URLs 137-148 ms; the 24,000-line paste
+  106-110 ms; nested and wide-character URLs 8-25 ms; the verifier's W4 input
+  (a 3,000,000-character `goto`) 0-2 ms, step target `[url]`; a run over the
+  budget degrades in 0-23 ms.

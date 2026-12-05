@@ -43,3 +43,23 @@ R4-V note: on the owner's instruction the full suite (`pnpm quality`,
 `pnpm test:coverage`) is left to CI; touched test files, the probes and the
 pre-commit hook (eslint, typecheck, build) ran. Evidence is in
 `apply-progress.md`.
+
+## Round 3: verify findings
+
+- [x] R4-W (CRITICAL): replace every URL form with the per-piece rule: the WHATWG pieces of each URL (scheme, host labels, port, path segments) are kept only when they share no run of 4 canonical characters with a typed value, checked as written and as shown, across separators and into 3 characters of the text around the URL; a blanked scheme, a run on separators only, a parse failure or a nested URL gives `[url]`; delete `value-forms.ts`, `reduce-url-span.ts`, `reduce-nested-url.ts` and `url-regions.ts` (RED first).
+- [x] R4-X: one index of the 4-character runs of the values per run log, built in linear time (RED first).
+- [x] R4-Y (warning 2): one canonical form for values and text: NFKC per character with its marks, full case folding, the dot above dropped, a backslash read as a slash, with a map back to the original text; every value and line matched as typed and trimmed (RED first).
+- [x] R4-Z (warning 3): the shown view decodes punycode labels (a pure RFC 3492 decoder) and percent escapes (RED first).
+- [x] R4-AA (warning 1): a step's page tag is cleaned with its address as one text, and its work is counted (RED first).
+- [x] R4-AB (warning 4): `MAX_URL_LENGTH` (4,096) writes a longer URL as `[url]` without reading it; the bound counts percent-encoded growth and the cap; the budget is 4,000,000 after measuring (RED first).
+- [x] R4-AC (suggestion 2): a `"` no longer ends a URL span and is wrapper punctuation at its end (RED first).
+- [x] R4-AD: fuzz follow-ups: runs that cross from a URL into the text around it, a value whose trimmed form folds under 4 characters, an authority with credentials nested in a path (RED first).
+- [x] R4-AE (warning 6, suggestions 1 and 3): the URL-field property test gains normalizing cases and the verifier's shapes A to E; a mutation-proof test for every step of the rule; a leading backslash.
+- [x] R4-AF (suggestion 4): the long-paste signal test runs the product signal wiring (`runTuiApp`, the terminal's SIGTERM guard, the exit-after-saving deadline).
+- [x] R4-AG (warning 5, suggestions 5 and 6): README "Run log", the SECURITY.md run-log paragraph, the design and the delta spec describe the per-piece rule, over-redaction, folding, marker adjacency and measured timings, and scope the privacy rule to free-text and URL fields.
+- [x] R4-AH: TDD evidence, probe results and the over-redaction rate in `apply-progress.md`.
+
+Round 3 note: on the owner's instruction the full suite (`pnpm quality`,
+`pnpm test:coverage`, `pnpm test`) is left to CI; the run-log unit and
+integration tests, the repository documentation tests, `pnpm deadcode`,
+`pnpm deps:check`, the probes and the pre-commit hook ran on every commit.
