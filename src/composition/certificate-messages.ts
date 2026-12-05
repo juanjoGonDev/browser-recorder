@@ -68,12 +68,35 @@ export function legacyProviderMessage(label: string): string {
   return `The certificate "${label}" needs the OpenSSL legacy provider, which this Node.js lacks. Re-export it with AES-256.`;
 }
 
+/**
+ * An unbroken label cannot wrap, so one of 60 characters overflows a 40-column
+ * frame; the shared message keeps its template and only the label is cut.
+ */
+const MAX_SHOWN_LABEL = 28;
+
+function shortLabel(label: string): string {
+  const characters = Array.from(label);
+  if (characters.length <= MAX_SHOWN_LABEL) return label;
+  return `${characters.slice(0, MAX_SHOWN_LABEL - 1).join('')}…`;
+}
+
 /** The relaunch notice already says why and what to do, so it stands alone. */
 function legacyProvider(
   _failure: VaultFailureDetail,
   context: MessageContext,
 ): string {
-  return context.relaunchNotice ?? legacyProviderMessage(labelOf(context));
+  return (
+    context.relaunchNotice ??
+    legacyProviderMessage(shortLabel(labelOf(context)))
+  );
+}
+
+const isWindows = (platform: string): boolean => platform === 'win32';
+
+/** Windows paths ignore letter case; the others do not. */
+function startsWithFolder(path: string, folder: string, platform: string) {
+  if (!isWindows(platform)) return path.startsWith(folder);
+  return path.toLowerCase().startsWith(folder.toLowerCase());
 }
 
 /** The vault folder with the home folder shortened, so the width stays bounded. */
@@ -82,7 +105,7 @@ function folderOf(context: MessageContext): string {
   const rest = context.vaultFolder.slice(home.length);
   const isUnderHome =
     home.length > 0 &&
-    context.vaultFolder.startsWith(home) &&
+    startsWithFolder(context.vaultFolder, home, context.platform) &&
     (rest.startsWith('/') || rest.startsWith('\\'));
   return isUnderHome ? `~${rest}` : context.vaultFolder;
 }

@@ -197,6 +197,42 @@ describe('src/composition/certificate-messages.ts', () => {
     expect(message).toContain('Delete ~\\AppData\\vault ');
   });
 
+  it('matches the Windows home folder whatever its letter case', () => {
+    const message = describeVaultFailure(
+      { kind: 'key-missing' },
+      {
+        ...context,
+        platform: 'win32',
+        homeFolder: 'C:\\Users\\ana',
+        vaultFolder: 'c:\\users\\ANA\\AppData\\vault',
+      },
+    );
+    const other = describeVaultFailure(
+      { kind: 'key-missing' },
+      {
+        ...context,
+        platform: 'linux',
+        homeFolder: '/home/ana',
+        vaultFolder: '/HOME/ana/vault',
+      },
+    );
+
+    expect(message).toContain('Delete ~\\AppData\\vault ');
+    expect(other).toContain('Delete /HOME/ana/vault ');
+  });
+
+  it('cuts an over-long label in the legacy-provider message only', () => {
+    const label = 'A'.repeat(60);
+    const message = describeVaultFailure(
+      { kind: 'legacy-provider-unavailable' },
+      { ...context, label },
+    );
+
+    expect(message).toContain(`"${'A'.repeat(27)}…"`);
+    expect(message).not.toContain('A'.repeat(28));
+    expect(legacyProviderMessage(label)).toContain(label);
+  });
+
   it('prints the same legacy-provider text as the generated script', () => {
     const message = legacyProviderMessage('FNMT personal');
 

@@ -44,6 +44,8 @@ const LINUX: MessageContext = {
   label: 'FNMT personal',
 };
 const LONG_LABEL = 'Representante legal de la sociedad mercantil Ejemplo SL';
+const UNBROKEN_LABEL =
+  'RepresentanteLegalDeLaSociedadMercantilEjemploSLUnipersonal1'.slice(0, 60);
 const TYPED_PATH = '/Users/juanjogonzalez/Documents/certificates/2026/fnmt.p12';
 
 function relaunchNotice(): string {
@@ -65,6 +67,11 @@ const CASES: readonly Case[] = [
     name: 'legacy with a long label',
     failure: LEGACY,
     context: { ...MAC, label: LONG_LABEL },
+  },
+  {
+    name: 'legacy with a 60-character label without spaces',
+    failure: LEGACY,
+    context: { ...MAC, label: UNBROKEN_LABEL },
   },
   {
     name: 'legacy with the relaunch notice',
