@@ -78,22 +78,25 @@ vault](#client-certificates-and-the-vault), below.
   anything visible on the page, such as account data or values the page echoed
   back. `run.json` never records what a step types (a step shows what it acts
   on), and it reduces each address to origin and path. Every free-text field
-  (an error message, a warning, the output tail) and every address field (a
-  step's address, a navigation, a request, the block) has every typed value of
-  4 or more characters blanked: each line of a multi-line value on its own,
-  also in the forms a browser encodes it in and in what a reduction leaves of
-  it. Addresses are kept as they came until then, and a value is looked for in
-  that original text before the address is reduced, so a value shaped like an
-  address is blanked whole. A value in an address's credentials, query or
-  fragment is dropped with them; in its path it is blanked there; a host label
-  equal to a value is blanked on its own only in a plain lower-case ASCII host
-  that a browser keeps as written; a value anywhere else in an address (scheme,
-  port, any other host, across two parts, a nested address) turns the whole
-  address into `[url]`. Past a work budget of 3 million units, counted before
-  any redaction is done, every free-text and address field is withheld
-  altogether; the structured fields stay (outcome, step indexes, kinds and
-  statuses, timings, counts, HTTP statuses and methods, request failure codes,
-  the block's vendor and support ID, evidence file names). A
+  (an error message, a warning, the output tail) has every typed value of 4 or
+  more characters blanked: each line of a multi-line value on its own, as typed
+  and trimmed, also in the forms a browser encodes it in, compared after NFKC
+  normalization and full case folding. Every address, in free text or in an
+  address field (a step's address, a navigation, a request, the block), is
+  rebuilt from what a URL parser makes of it, piece by piece (scheme, host
+  labels, port, path segments): a piece that shares a run of 4 characters with
+  a typed value, as written or as a browser shows it, is `[redacted]`, and an
+  address whose scheme shares one, that does not parse, that is longer than
+  4,096 characters or that is nested in another is `[url]`. This blanks more
+  than the values themselves (a typed e-mail blanks its domain's labels in
+  every address), so that no rewrite by a browser can keep part of a value. A
+  marker can stand next to text that, with it, spells a typed value (`]abcd`
+  after `[redacted]`); that text was never where the value was. Past a work
+  budget of 4 million units, counted before any redaction is done, every
+  free-text and address field is withheld altogether; the structured fields
+  stay (outcome, step indexes, kinds and statuses, timings, counts, HTTP
+  statuses and methods, request failure codes, the block's vendor and support
+  ID, evidence file names). A
   shorter typed value (a PIN, say) is not blanked: blanking values that short would
   also erase ordinary words and digits from the message, so such a value may
   appear if the engine or the script quotes it. The evidence files are not

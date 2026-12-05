@@ -492,28 +492,50 @@ requests that failed or answered with status 400 or more (at most 100).
 Addresses are reduced to origin and path: no query, no fragment, no credentials.
 A step records what it acts on, never what it types. Typed values of 4 or more
 characters are blanked in every free-text field (the error message, warnings,
-the output tail) and in every address field (a step's address, navigations,
-requests, the block): each line of a multi-line value on its own, also in the
-forms a browser encodes it in (a path, a host's IDNA form) and in what a
-reduction leaves of it (the part before a `?` or `#`, the part after an `@`).
-Shorter ones are not, because blanking them would also erase ordinary words and
-digits, so a short value (a PIN, say) may appear if an error message quotes it.
-Addresses reach the log as they came, and typed values are looked for in that
-original text before an address is reduced, so a value that looks like an
-address (`MyPass://word!`) is blanked whole. Where a typed value overlaps an
-address decides what is kept: in its credentials, query or fragment the
-reduction drops it anyway; in its path it is blanked there; a host label equal
-to a typed value is blanked on its own when the host is plain lower-case ASCII
-written as a browser keeps it; anywhere else (the scheme, the port, any other
-host, across two parts, inside a nested address) the whole address is `[url]`.
-The work has a budget of 3 million units (each character of a typed value's
-forms and of the text to clean, plus a fixed amount per text and per address),
-counted before any of it is done. Past it the log keeps its structured fields
-(outcome, step indexes, kinds and statuses, timings, counts, HTTP statuses and
-methods, request failure codes, the block's vendor and support ID, evidence
-file names) and replaces every free-text and address field with `[withheld]`,
-so a very large paste cannot leak and redaction stays well under a second of
-the 8 s the save is given.
+the output tail): each line of a multi-line value on its own, as typed and
+without the whitespace around it, also percent-encoded and in the form a
+browser writes into a path. Shorter ones are not, because blanking them would
+also erase ordinary words and digits, so a short value (a PIN, say) may appear
+if an error message quotes it. Values and text are compared after Unicode
+compatibility normalization (NFKC) and full case folding, so `Straße` matches
+`STRASSE`, `ﬀ` matches `ff`, and `İ`, `I` and `i` are one letter; a backslash
+counts as a slash, as a URL parser reads it.
+
+Every address, in free text or in an address field (a step's address,
+navigations, requests, the block), is rebuilt piece by piece from what a URL
+parser makes of it: the scheme, each host label, the port and each path
+segment. A step's address and an address quoted in a message arrive whole;
+the replay script prints navigations, requests and the block already reduced,
+and the rule does not depend on which. A piece is kept only if it shares no
+run of 4 characters with a typed value, compared as written and as a browser
+shows it (percent escapes and punycode decoded); a run may cross into the next
+piece or into the 3 characters of text around the address. Any other piece is
+`[redacted]`. An address whose scheme shares such a run, that does not parse,
+that is longer than 4,096 characters, or whose run touches no piece at all is
+`[url]`, and so is everything after an address nested in a path. However the
+browser rewrote a value (a trimmed space, a dropped default port, a lower-cased
+or punycode host, a resolved `..`), no 4 characters of it stay in an address.
+The price is that more than the value is blanked: a typed e-mail
+`ana@example.com` blanks the `example` label and the `com` of every `.com`
+address in the log, and a search for `red running shoes` blanks a path segment
+`running`. A step on another tab keeps its tag (`[page2] `), read together with
+its address.
+
+A marker can stand next to kept text and spell something a typed value also
+spells: with the values `SECRET` and `]abcd`, `x SECRETabcd` becomes
+`x [redacted]abcd`. The characters next to the marker are not where the value
+was; blanking such matches would also blank ordinary text after every marker.
+
+The work has a budget of 4 million units (each character of a typed value's
+forms and of its indexed runs, each character of the text to clean read twice,
+an address also as percent-encoded, plus a fixed amount per text and per
+address), counted before any of it is done. Past it the log keeps its
+structured fields (outcome, step indexes, kinds and statuses, timings, counts,
+HTTP statuses and methods, request failure codes, the block's vendor and support
+ID, evidence file names) and replaces every free-text and address field with
+`[withheld]`, so a very large paste cannot leak. Within the budget the costliest
+logs measured build in 0.1 to 0.25 s on an idle machine, far inside the 8 s the
+save is given.
 
 A replay that fails keeps evidence too: a screenshot and the page HTML of each
 open tab (at most 8 tabs, HTML cut at 2 MiB), saved next to `run.json`. They
