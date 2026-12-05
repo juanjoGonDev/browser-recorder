@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildRunLog } from '../../../src/replay-run-log/domain/build-run-log.ts';
+import {
+  buildRunLog,
+  redactionWork,
+} from '../../../src/replay-run-log/domain/build-run-log.ts';
 import {
   DEGRADED_TEXT,
   DEGRADED_WARNING,
   REDACTION_WORK_BUDGET,
 } from '../../../src/replay-run-log/domain/redaction-budget.ts';
+import { URL_WORK } from '../../../src/replay-run-log/domain/redaction-work.ts';
 import {
   clickEvent,
   fillEvent,
@@ -19,6 +23,8 @@ const SAME_VALUE_FILLS = 100;
 const JSON_ITEMS = 1500;
 /** The old matcher took 13.9 s and 9.2 s; this leaves a wide margin for CI. */
 const BUILD_BOUND_MS = 2000;
+/** Expanding the paste took seconds; reading it takes milliseconds. */
+const TURN_DOWN_BOUND_MS = 300;
 
 function csv(lines: number): string {
   return Array.from(
@@ -103,8 +109,84 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     },
   } as const;
 
-  it('names the budget in characters of values plus text', () => {
-    expect(REDACTION_WORK_BUDGET).toBeGreaterThan(CSV_LINES * 30);
+  it('redacts a run whose work is the budget and withholds it one character over', () => {
+    const input = runInput(events, overrides);
+    const work = redactionWork(input);
+    expect(buildRunLog(input, { workBudget: work }).error?.message).toBe(
+      'could not type [redacted]',
+    );
+    expect(buildRunLog(input, { workBudget: work - 1 }).error?.message).toBe(
+      DEGRADED_TEXT,
+    );
+  });
+
+  it('counts the variants a value makes, not only its length', () => {
+    const plain = runInput([fillEvent('x'.repeat(100))]);
+    const wide = runInput([fillEvent('\u4e2d'.repeat(100))]);
+    expect(redactionWork(wide) - redactionWork(plain)).toBeGreaterThanOrEqual(
+      900,
+    );
+    const budget = redactionWork(plain);
+    expect(buildRunLog(plain, { workBudget: budget }).warnings).toStrictEqual(
+      [],
+    );
+    expect(buildRunLog(wide, { workBudget: budget }).warnings).toStrictEqual([
+      DEGRADED_WARNING,
+    ]);
+  });
+
+  it('counts a fixed work for each URL in free text and in a URL field', () => {
+    const plain = runInput([fillEvent(SECRET)], {
+      stderrTail: ['see xxxxxxxa.b/ and xxxxxxxc.d/'],
+    });
+    const linked = runInput([fillEvent(SECRET)], {
+      stderrTail: ['see http://a.b/ and http://c.d/'],
+    });
+    expect(redactionWork(linked) - redactionWork(plain)).toBe(2 * URL_WORK);
+    const fielded = runInput([fillEvent(SECRET)], {
+      stderrTail: ['see xxxxxxxa.b/ and xxxxxxxc.d/'],
+      block: { ...overrides.block, url: 'abcd' },
+    });
+    expect(redactionWork(fielded) - redactionWork(plain)).toBe(4 + URL_WORK);
+  });
+
+  it('redacts the most distinct short values the budget allows within the bound', () => {
+    const inputOf = (count: number) =>
+      runInput(
+        Array.from({ length: count }, (_, index) =>
+          fillEvent(index.toString(36).padStart(4, '0')),
+        ),
+        { stderrTail: ['typed 0001'] },
+      );
+    const single = redactionWork(inputOf(1));
+    const perValue = redactionWork(inputOf(2)) - single;
+    const input = inputOf(
+      1 + Math.floor((REDACTION_WORK_BUDGET - single) / perValue),
+    );
+    expect(redactionWork(input)).toBeGreaterThan(
+      REDACTION_WORK_BUDGET - perValue,
+    );
+    const { result, ms } = timed(() => buildRunLog(input));
+    expect(result.stderrTail).toStrictEqual(['typed [redacted]']);
+    expect(ms).toBeLessThan(BUILD_BOUND_MS);
+  });
+
+  it('withholds the text when the free text alone is over the budget', () => {
+    const input = runInput([fillEvent(SECRET)], {
+      stderrTail: [`tail ${'z'.repeat(500)}`],
+    });
+    expect(buildRunLog(input, { workBudget: 400 }).stderrTail).toStrictEqual([
+      DEGRADED_TEXT,
+    ]);
+  });
+
+  it('turns down a paste of line breaks before expanding it', () => {
+    const breaks = '\n'.repeat(REDACTION_WORK_BUDGET / 2);
+    const { result, ms } = timed(() =>
+      logOf([fillEvent(breaks)], { errorMessage: 'typed it' }),
+    );
+    expect(result.error?.message).toBe(DEGRADED_TEXT);
+    expect(ms).toBeLessThan(TURN_DOWN_BOUND_MS);
   });
 
   it('keeps the structured fields and withholds every free-text field over the budget', () => {

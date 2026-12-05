@@ -18,12 +18,19 @@ const HASH_NODE = 0x9e3779b1;
 const HASH_UNIT = 0x85ebca6b;
 const HASH_SHIFT = 15;
 
+/** No unit leads from the node to the node right after it. */
+const NO_CHAIN = -1;
+
 /**
- * Transitions of the trie in one open-addressing hash table over typed
- * arrays: a lookup costs a few reads whatever the alphabet, and no node owns a
+ * Transitions of the trie. Inserting a pattern makes each new node the child
+ * of the node made just before it, so most nodes lead to the next node by one
+ * unit: that unit is kept in an array, read in order and cheap to reach. Any
+ * other transition is in one open-addressing hash table over typed arrays: a
+ * lookup costs a few reads whatever the alphabet, and no node owns a
  * collection of its own, so a million nodes stay cheap.
  */
 class TransitionTable {
+  private readonly chainUnits: Int32Array;
   private readonly capacity: number;
   private readonly nodes: Int32Array;
   private readonly units: Uint16Array;
@@ -34,6 +41,7 @@ class TransitionTable {
    * can have, so it never fills up; patterns that share prefixes need fewer.
    */
   constructor(expected: number) {
+    this.chainUnits = new Int32Array(expected + 1).fill(NO_CHAIN);
     this.capacity = capacityFor(expected);
     this.nodes = new Int32Array(this.capacity);
     this.units = new Uint16Array(this.capacity);
@@ -42,6 +50,7 @@ class TransitionTable {
 
   /** The node reached from `node` by `unit`, or 0 when there is none. */
   get(node: number, unit: number): number {
+    if (this.chainUnits[node] === unit) return node + 1;
     const mask = this.capacity - 1;
     let slot = slotOf(node, unit, mask);
     while (this.targets[slot] !== NO_NODE) {
@@ -54,6 +63,10 @@ class TransitionTable {
   }
 
   set(node: number, unit: number, target: number): void {
+    if (target === node + 1) {
+      this.chainUnits[node] = unit;
+      return;
+    }
     const mask = this.capacity - 1;
     let slot = slotOf(node, unit, mask);
     while (this.targets[slot] !== NO_NODE) slot = (slot + 1) & mask;

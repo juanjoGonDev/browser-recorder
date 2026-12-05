@@ -4,7 +4,6 @@ import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
   collectTypedValues,
   createRedactor,
-  distinctLength,
   prepareValues,
   type ValueRedactor,
 } from './redact-values.ts';
@@ -24,6 +23,7 @@ import {
   type RunStepStatus,
   type StepProgressStatus,
 } from './run-log.ts';
+import { URL_WORK, textWork, variantWorkBound } from './redaction-work.ts';
 
 const GENERIC_FAILURE = 'The replay failed.';
 
@@ -50,22 +50,11 @@ interface Cleaners {
   readonly target: (event: RecordingEvent) => string;
 }
 
-/** Every field cleaned by `clean`, a step target from its original URL. */
-function uniformCleaners(clean: Clean): Cleaners {
-  return {
-    text: clean,
-    url: clean,
-    target: (event) => clean(describeStep(event, (url) => url).target),
-  };
-}
-
 /**
  * A step with an address (`goto`, `wait-for-url`, `page-opened`) gets it
  * cleaned as a URL field; any other target is free text.
  */
-function redactingCleaners(redactor: ValueRedactor): Cleaners {
-  const text: Clean = (value) => cleanLogText(value, redactor);
-  const url: Clean = (value) => cleanLogUrl(value, redactor);
+function cleanersOf(text: Clean, url: Clean): Cleaners {
   return {
     text,
     url,
@@ -74,6 +63,13 @@ function redactingCleaners(redactor: ValueRedactor): Cleaners {
         ? describeStep(event, url).target
         : text(describeStep(event).target),
   };
+}
+
+function redactingCleaners(redactor: ValueRedactor): Cleaners {
+  return cleanersOf(
+    (value) => cleanLogText(value, redactor),
+    (value) => cleanLogUrl(value, redactor),
+  );
 }
 
 function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
@@ -154,17 +150,23 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
   };
 }
 
-/** The characters of free text the log would hold: the scanning work. */
-function freeTextLength(input: RunLogInput): number {
-  let length = 0;
+/** The work of cleaning every free-text and URL field the log would hold. */
+function freeTextWork(input: RunLogInput): number {
+  let work = 0;
   assemble(
     input,
-    uniformCleaners((text) => {
-      length += text.length;
-      return text;
-    }),
+    cleanersOf(
+      (text) => {
+        work += textWork(text);
+        return text;
+      },
+      (url) => {
+        work += url.length + URL_WORK;
+        return url;
+      },
+    ),
   );
-  return length;
+  return work;
 }
 
 /**
@@ -172,10 +174,8 @@ function freeTextLength(input: RunLogInput): number {
  * run too large to redact in time is logged as. No text of the run is in it.
  */
 function degrade(input: RunLogInput): RunLogV1 {
-  const log = assemble(
-    input,
-    uniformCleaners(() => DEGRADED_TEXT),
-  );
+  const withheld: Clean = () => DEGRADED_TEXT;
+  const log = assemble(input, cleanersOf(withheld, withheld));
   return { ...log, warnings: [DEGRADED_WARNING, ...log.warnings] };
 }
 
@@ -184,16 +184,29 @@ export interface BuildOptions {
   readonly workBudget?: number;
 }
 
+/**
+ * The work of redacting a run: its free text plus a bound of the variants of
+ * its typed values, read without building them. Past `limit` it stops
+ * reading and returns a number over it.
+ */
+export function redactionWork(
+  input: RunLogInput,
+  limit: number = Number.MAX_SAFE_INTEGER,
+): number {
+  const textLength = freeTextWork(input);
+  const typed = collectTypedValues(input.recording.events);
+  return textLength + variantWorkBound(typed, limit - textLength);
+}
+
+/** `null` when the work is over the budget: checked before any variant is built. */
 function redactorWithin(
   input: RunLogInput,
   workBudget: number,
 ): ValueRedactor | null {
-  const typed = collectTypedValues(input.recording.events);
-  const textLength = freeTextLength(input);
-  if (distinctLength(typed) + textLength > workBudget) return null;
-  const prepared = prepareValues(typed);
-  if (prepared.length + textLength > workBudget) return null;
-  return createRedactor(prepared);
+  if (redactionWork(input, workBudget) > workBudget) return null;
+  return createRedactor(
+    prepareValues(collectTypedValues(input.recording.events)),
+  );
 }
 
 /**

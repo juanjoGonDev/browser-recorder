@@ -219,3 +219,14 @@ describe('src/replay-run-log/domain/clean-log-text.ts nested URLs in any scheme'
     ).toBe('about:https://inner.test/x');
   });
 });
+
+describe('src/replay-run-log/domain/clean-log-text.ts marker characters', () => {
+  it('never reads a private-use character of the text as a marker', () => {
+    expect(cleanLogText('a  b  c', NOTHING_TYPED)).toBe('a � b � c');
+  });
+
+  it('never assembles a typed value out of a marker character in the text', () => {
+    const cleaned = cleanLogText('id xyzw end', typed('xy[redacted]zw'));
+    expect(cleaned).toBe('id xy�zw end');
+  });
+});

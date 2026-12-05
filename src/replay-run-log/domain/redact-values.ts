@@ -34,13 +34,6 @@ export interface PreparedValues {
   readonly length: number;
 }
 
-/** Total length of the distinct values, before any variant is made. */
-export function distinctLength(values: readonly string[]): number {
-  let length = 0;
-  for (const value of new Set(values)) length += value.length;
-  return length;
-}
-
 export function prepareValues(values: readonly string[]): PreparedValues {
   const patterns = new Set<string>();
   for (const value of new Set(values)) {
@@ -73,6 +66,24 @@ export function blankRanges(text: string, ranges: readonly Range[]): string {
   return result + text.slice(copiedUntil);
 }
 
+/** Never part of a pattern long enough to keep, and never half of a surrogate pair. */
+const SEPARATOR = '\u0000';
+
+/**
+ * Every pattern folded in one pass over one buffer: a buffer each costs more
+ * than folding does when there are many short values.
+ */
+function foldAll(patterns: readonly string[]): Uint16Array[] {
+  const folded = foldToUnits(patterns.join(SEPARATOR));
+  const views: Uint16Array[] = [];
+  let start = 0;
+  for (const pattern of patterns) {
+    views.push(folded.subarray(start, start + pattern.length));
+    start += pattern.length + SEPARATOR.length;
+  }
+  return views;
+}
+
 const NOTHING_TYPED: ValueRedactor = {
   find: () => [],
   blank: (text) => text,
@@ -86,7 +97,7 @@ const NOTHING_TYPED: ValueRedactor = {
  */
 export function createRedactor(prepared: PreparedValues): ValueRedactor {
   if (prepared.patterns.length === 0) return NOTHING_TYPED;
-  const matcher = createMultiPatternMatcher(prepared.patterns.map(foldToUnits));
+  const matcher = createMultiPatternMatcher(foldAll(prepared.patterns));
   const find = (text: string): readonly Range[] =>
     matcher.find(foldToUnits(text));
   return {

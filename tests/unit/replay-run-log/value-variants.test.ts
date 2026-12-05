@@ -1,6 +1,39 @@
 import { describe, expect, it } from 'vitest';
 
-import { variantsOf } from '../../../src/replay-run-log/domain/value-variants.ts';
+import {
+  encodePath,
+  variantsOf,
+} from '../../../src/replay-run-log/domain/value-variants.ts';
+
+/** Every ASCII character, and some that a path writes in other ways. */
+const PATH_CHARACTERS = [
+  ...Array.from({ length: 0x80 }, (_, code) => String.fromCharCode(code)),
+  'é',
+  '中',
+  '\u{1f600}',
+  '\ud800',
+  '\udc00',
+];
+
+const ASCII_PAIRS = PATH_CHARACTERS.slice(0, 0x80).flatMap((first) =>
+  PATH_CHARACTERS.slice(0, 0x80).map((second) => first + second),
+);
+
+/** A lone surrogate has no percent form: the run log gives it none. */
+function componentOf(text: string): string {
+  try {
+    return encodeURIComponent(text);
+  } catch {
+    return '';
+  }
+}
+
+/** What a browser writes as the path, through the parser itself. */
+function parsedPath(text: string): string {
+  const url = new URL('http://host/');
+  url.pathname = text;
+  return url.pathname.slice(1);
+}
 
 describe('src/replay-run-log/domain/value-variants.ts', () => {
   it('holds the value and nothing shorter than four characters', () => {
@@ -70,6 +103,16 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     expect(variantsOf(`ü${'a'.repeat(300)}`)).not.toContain(
       expect.stringMatching(/^xn--/u),
     );
+  });
+
+  it('writes the path form of every character as the URL parser does', () => {
+    const texts = [...PATH_CHARACTERS, ...ASCII_PAIRS].map(
+      (piece) => `ab${piece}cd`,
+    );
+    const differing = texts.filter(
+      (text) => encodePath(text, componentOf(text)) !== parsedPath(text),
+    );
+    expect(differing).toStrictEqual([]);
   });
 
   it('is total on a lone surrogate', () => {
