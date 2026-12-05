@@ -56,6 +56,11 @@ export type AppAction =
   | { readonly type: 'recording-stopping' }
   | { readonly type: 'request-discard' }
   | { readonly type: 'cancel-discard' }
+  | { readonly type: 'request-restart' }
+  | { readonly type: 'cancel-restart' }
+  | { readonly type: 'recording-restarting' }
+  | { readonly type: 'recording-restarted' }
+  | { readonly type: 'recording-restart-failed'; readonly message: string }
   | {
       readonly type: 'library-loaded';
       readonly entries: readonly LibraryEntryView[];

@@ -42,9 +42,13 @@ import {
 } from './reduce-form.ts';
 import {
   onRecording,
+  recordingRestartFailed,
+  recordingRestarted,
+  recordingRestarting,
   recordingStarted,
   recordingUpdated,
   setConfirmingDiscard,
+  setConfirmingRestart,
   setStopping,
 } from './reduce-recording.ts';
 import {
@@ -204,6 +208,12 @@ const handlers: ReducerHandlers = {
   'recording-stopping': setStopping,
   'request-discard': (state) => setConfirmingDiscard(state, true),
   'cancel-discard': (state) => setConfirmingDiscard(state, false),
+  'request-restart': (state) => setConfirmingRestart(state, true),
+  'cancel-restart': (state) => setConfirmingRestart(state, false),
+  'recording-restarting': recordingRestarting,
+  'recording-restarted': recordingRestarted,
+  'recording-restart-failed': (state, action) =>
+    recordingRestartFailed(state, action.message),
   'library-loaded': (state, action) => libraryLoaded(state, action.entries),
   'certificates-loaded': (state, action) =>
     certificatesLoaded(state, action.entries, action.selectId),
