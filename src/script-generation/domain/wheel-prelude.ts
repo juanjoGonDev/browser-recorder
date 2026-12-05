@@ -167,9 +167,13 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // Every tick was sent, the settle ended short of where they take the element,
   // and the element can still move on there: a tick is still on its way, and a
   // page that removes the element once it gets there does so after the settle.
+  // An element that is gone by now counts too when the last place it was seen
+  // is that point: the tick landed between the settle and this question, and
+  // the page removed the element in response.
   async function isLanding({ session, probe }, { expected, settledAt }) {
     if (expected === null || isSame(settledAt, expected)) return false;
-    return await guard(call({ session, world: probe.world }, canWheelTargetMoveOn, [probe.type, expected]));
+    if (await guard(call({ session, world: probe.world }, canWheelTargetMoveOn, [probe.type, expected]))) return true;
+    return isSame(await positionOf(session, probe), expected);
   }
 
   // The ticks end a settle reserve before the deadline, so the last of them has

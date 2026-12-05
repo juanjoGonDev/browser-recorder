@@ -189,6 +189,35 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
       expect(subject.log).toContain('scrollTo');
     });
 
+    it('counts the step as done when the last tick landed and the page removed the element before the question', async () => {
+      // The tick lands after the settle's last read; the page removes the list
+      // before the probe is asked whether a tick can still move it on, so that
+      // answer is no, although the last place it was seen is the goal.
+      const subject = rig({
+        isRemovedAtQuestion: true,
+        wheelCostMs: constants.WHEEL_CALL_COST_MS,
+        landingLagMs: lateLastTick,
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.log).not.toContain('scrollTo');
+    });
+
+    it('keeps the strict scrollTo when the removed element was last seen short of the goal', async () => {
+      const subject = rig({
+        isTargetConnected: false,
+        wheelCostMs: constants.WHEEL_CALL_COST_MS,
+        landingLagMs: lateLastTick,
+      });
+      await subject.lead(CHAIN, GOAL, DEADLINE_MS);
+
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.log).toContain('scrollTo');
+    });
+
     it('keeps it after a scroll that sent no tick', async () => {
       const subject = rig({ isElementGone: true, fractions: [] });
       await subject.lead(CHAIN, GOAL, DEADLINE_MS);
