@@ -98,6 +98,48 @@ describe('src/server-trust/adapters/node-x509-certificate-inspector.ts', () => {
     );
   });
 
+  describe('a PEM certificate with text outside its block', () => {
+    const { facts } = inspect('aia-root.pem');
+    const bagAttributes =
+      'Bag Attributes\n    friendlyName: root\nsubject=/CN=Root\nissuer=/CN=Root\n';
+    const utf8Bom = Buffer.from([0xef, 0xbb, 0xbf]);
+
+    it.each([
+      ['explanatory text before it', `Certificate of the root:\n${facts.pem}`],
+      ['OpenSSL bag attributes before it', `${bagAttributes}${facts.pem}`],
+      ['a UTF-8 BOM before it as text', `\uFEFF${facts.pem}`],
+    ])('reads it with %s', (_name, text) => {
+      expect(inspector.inspect(text)?.facts.fingerprint256).toBe(
+        facts.fingerprint256,
+      );
+      expect(inspector.inspect(Buffer.from(text))?.facts.fingerprint256).toBe(
+        facts.fingerprint256,
+      );
+    });
+
+    it('reads it behind a UTF-8 BOM given as bytes', () => {
+      const bytes = Buffer.concat([utf8Bom, Buffer.from(facts.pem)]);
+
+      expect(inspector.inspect(bytes)?.facts.fingerprint256).toBe(
+        facts.fingerprint256,
+      );
+    });
+
+    it('still requires exactly one certificate and nothing after it', () => {
+      const other = inspect('aia-impostor.cer').facts.pem;
+
+      expect(
+        inspector.inspect(`${bagAttributes}${facts.pem}${other}`),
+      ).toBeNull();
+      expect(
+        inspector.inspect(`${bagAttributes}${facts.pem}trailing text`),
+      ).toBeNull();
+      expect(
+        inspector.inspect(`${bagAttributes}no certificate here`),
+      ).toBeNull();
+    });
+  });
+
   it('gives null for garbage, an empty body and a PKCS#7 bundle', () => {
     expect(inspector.inspect(new Uint8Array([1, 2, 3, 4]))).toBeNull();
     expect(inspector.inspect(new Uint8Array())).toBeNull();

@@ -7,26 +7,44 @@ import type {
 const PEM_BLOCK =
   /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/gu;
 
-function isSinglePem(text: string): boolean {
+/**
+ * The one certificate block of a text. What comes before it is ignored (RFC
+ * 7468 explanatory text, OpenSSL "Bag Attributes", a byte order mark), because
+ * PEM readers skip it. After it only whitespace may follow, and a second block
+ * is refused: Node parses the first certificate and ignores the rest.
+ */
+function singlePemBlock(text: string): string | null {
   const blocks = text.match(PEM_BLOCK) ?? [];
-  return blocks.length === 1 && text.replace(PEM_BLOCK, '').trim() === '';
+  const [block] = blocks;
+  if (blocks.length !== 1 || block === undefined) return null;
+  const rest = text.slice(text.indexOf(block) + block.length);
+  return rest.trim() === '' ? block : null;
 }
 
-/**
- * Node parses the first certificate and ignores what follows it, so the input
- * must be that certificate and nothing else: its exact DER, or a single PEM
- * block with only whitespace around it, as text or as bytes.
- */
-function isWhole(certificate: X509Certificate, encoded: Uint8Array | string) {
-  if (typeof encoded === 'string') return isSinglePem(encoded);
-  if (certificate.raw.equals(encoded)) return true;
-  return isSinglePem(Buffer.from(encoded).toString('latin1'));
+function fromPem(text: string): X509Certificate | null {
+  const block = singlePemBlock(text);
+  return block === null ? null : new X509Certificate(block);
+}
+
+/** Exactly one DER certificate: bytes that Node would only partly read are no certificate. */
+function fromDer(encoded: Uint8Array): X509Certificate | null {
+  const certificate = new X509Certificate(encoded);
+  return certificate.raw.equals(encoded) ? certificate : null;
+}
+
+function fromBytes(encoded: Uint8Array): X509Certificate | null {
+  try {
+    const certificate = fromDer(encoded);
+    if (certificate !== null) return certificate;
+  } catch {
+    // Not DER: it may still be PEM bytes.
+  }
+  return fromPem(Buffer.from(encoded).toString('latin1'));
 }
 
 function parse(encoded: Uint8Array | string): X509Certificate | null {
   try {
-    const certificate = new X509Certificate(encoded);
-    return isWhole(certificate, encoded) ? certificate : null;
+    return typeof encoded === 'string' ? fromPem(encoded) : fromBytes(encoded);
   } catch {
     return null;
   }
