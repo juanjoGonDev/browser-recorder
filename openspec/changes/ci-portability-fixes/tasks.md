@@ -22,7 +22,7 @@
 
 ## Phase 1b: handed over by remediation round 6
 
-- [ ] 10. D11: the human-input design's decision 11 and its task wording name
+- [x] 10. D11: the human-input design's decision 11 and its task wording name
       the approach reserve as it is now (`WHEEL_APPROACH_PLAN_MS` and
       `WHEEL_APPROACH_LATE_MS`).
 - [ ] 11. S14: the wheel-compressed test title says what it asserts.
