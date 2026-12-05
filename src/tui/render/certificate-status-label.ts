@@ -67,11 +67,3 @@ export function rowCertificateParts(
   }
   return { marker: '✓', label, ...NO_SUFFIX };
 }
-
-/** The library row's certificate cell: a marker, and `!` when it needs action. */
-export function describeRowCertificate(
-  certificate: LibraryCertificateView,
-): string {
-  const { marker, label, suffix } = rowCertificateParts(certificate);
-  return `${marker} ${label}${suffix}`;
-}
