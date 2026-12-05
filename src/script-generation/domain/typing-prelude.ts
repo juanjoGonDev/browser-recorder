@@ -8,6 +8,8 @@
 // typing rhythm preludes.
 export const typingPrelude = String.raw`// Fields that hold more than one line: textarea and any contenteditable host.
 const MULTI_LINE_SELECTOR = 'textarea, [contenteditable]:not([contenteditable="false"])';
+// What a key call needs on top of its hold for its own round trips.
+const KEY_RELEASE_MS = 50;
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
   const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
@@ -55,6 +57,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
     }
   }
 
+  // A key call is bounded by what is left of the window, but never below its
+  // hold and its round trips: a call that times out while the key is down
+  // never sends it up, and the page would see the key held for good.
+  const keyTimeoutMs = (item, deadline) => Math.max(boundedMs(KEY_TIMEOUT_MS, deadline, now), item.holdMs + KEY_RELEASE_MS);
+
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
   // the rest is left to the closing fill.
@@ -69,7 +76,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
         canBreakLines ??= await hasLines(locator);
         if (!canBreakLines) return;
       }
-      await guard(pressKey(locator, item, boundedMs(KEY_TIMEOUT_MS, deadline, now)));
+      await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
   }

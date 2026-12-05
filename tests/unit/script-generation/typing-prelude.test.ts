@@ -378,6 +378,36 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.holds).toStrictEqual(rhythm.keys.map((key) => key.holdMs));
     });
 
+    it('gives every key call time to release its key, the last one before the deadline too', async () => {
+      const subject = rig();
+      const field = subject.field();
+      // A key call costs its round trips on top of its hold; one whose timeout
+      // ends during the hold never sends the key up.
+      const callLatencyMs = 10;
+      const released: string[] = [];
+      const pressing = {
+        ...field,
+        pressSequentially: async (
+          key: string,
+          options: { delay: number; timeout: number },
+        ) => {
+          if (options.timeout < options.delay + callLatencyMs) {
+            await subject.clock.sleep(options.timeout);
+            throw new Error(`Timeout ${String(options.timeout)}ms exceeded.`);
+          }
+          await field.pressSequentially(key, options);
+          released.push(key);
+        },
+      };
+
+      await subject.lead(pressing, 'hola', {
+        deadline: FAR_DEADLINE_MS,
+        isFocused: true,
+      });
+
+      expect(released).toStrictEqual(['h', 'o', 'l', 'a']);
+    });
+
     it('asks the click-in to end where the typing has to start', async () => {
       const subject = rig();
       const field = subject.field();
