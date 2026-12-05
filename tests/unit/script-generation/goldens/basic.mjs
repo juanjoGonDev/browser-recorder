@@ -1489,14 +1489,26 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // never sends it up, and the page would see the key held for good.
   const keyTimeoutMs = (item, deadline) => Math.max(boundedMs(KEY_TIMEOUT_MS, deadline, now), item.holdMs + KEY_RELEASE_MS);
 
-  // The key that completes a code may close the page that holds the field: its
-  // call then fails, although the key went in. That is the last key only; a
-  // page that closed on an earlier key leaves the value short.
+  // The key that completes a code may close the page that holds the field, or
+  // make it leave by navigating: its call then fails, although the key went in.
+  // That is the last key only; a page that closed or left on an earlier key
+  // leaves the value short. A count that fails on a page that is still open
+  // says nothing.
+  async function hasLeftAfterKey(locator) {
+    if (locator.page().isClosed()) return true;
+    try {
+      return (await guard(locator.count())) === 0;
+    } catch (error) {
+      rethrowIfFailed(error, isFailed);
+      return locator.page().isClosed();
+    }
+  }
+
   async function pressOne(locator, item, { deadline, isLast }) {
     try {
       await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
     } catch (error) {
-      if (isLast && !isFailed() && locator.page().isClosed()) return;
+      if (isLast && !isFailed() && (await hasLeftAfterKey(locator))) return;
       throw error;
     }
   }

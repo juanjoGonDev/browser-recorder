@@ -708,6 +708,42 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       expect(subject.log).not.toContain('fill:value');
     });
 
+    it('counts the fill as done, at once, when the last key went in and its call failed because the page left', async () => {
+      const subject = rig();
+      const field = subject.field({ vanishesAfterKeys: 6, failsOnKey: 6 });
+      await subject.lead(field, '123456');
+      const startedAt = subject.clock.now();
+
+      await expect(
+        subject.typing.finish(field, '123456'),
+      ).resolves.toBeUndefined();
+
+      expect(subject.log).not.toContain('fill:value');
+      expect(subject.timeouts).toStrictEqual([]);
+      expect(subject.clock.now()).toBe(startedAt);
+    });
+
+    it('keeps the strict failure when an earlier key failed and the page left', async () => {
+      const subject = rig();
+      const field = subject.field({ vanishesAfterKeys: 3, failsOnKey: 3 });
+      await subject.lead(field, '123456');
+
+      await expect(subject.typing.finish(field, '123456')).rejects.toThrow(
+        'not found',
+      );
+    });
+
+    it('still fills when the last key failed and the field is in the page', async () => {
+      const subject = rig();
+      const field = subject.field({ failsOnKey: 6 });
+      await subject.lead(field, '123456');
+
+      await subject.typing.finish(field, '123456');
+
+      expect(subject.log).toContain('fill:value');
+      expect(field.text()).toBe('123456');
+    });
+
     it('keeps the strict failure when an earlier key closed the page', async () => {
       const subject = rig();
       const field = subject.field({
