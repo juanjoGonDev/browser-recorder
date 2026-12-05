@@ -73,7 +73,7 @@ describe('src/composition/certificate-messages.ts', () => {
       `No file at ${TYPED_PATH}.`,
     );
     expect(describeVaultFailure({ kind: 'file-denied' }, context)).toBe(
-      `${TYPED_PATH} cannot be read: permission denied.`,
+      `Permission denied reading ${TYPED_PATH}.`,
     );
   });
 

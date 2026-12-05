@@ -99,16 +99,25 @@ function startsWithFolder(path: string, folder: string, platform: string) {
   return path.toLowerCase().startsWith(folder.toLowerCase());
 }
 
-/** The vault folder with the home folder shortened, so the width stays bounded. */
-function folderOf(context: MessageContext): string {
+/** A path with the home folder shortened, so the width stays bounded. */
+function shortenHome(path: string, context: MessageContext): string {
   const home = context.homeFolder ?? homedir();
-  const rest = context.vaultFolder.slice(home.length);
+  const rest = path.slice(home.length);
   const isUnderHome =
     home.length > 0 &&
-    startsWithFolder(context.vaultFolder, home, context.platform) &&
+    startsWithFolder(path, home, context.platform) &&
     (rest.startsWith('/') || rest.startsWith('\\'));
-  return isUnderHome ? `~${rest}` : context.vaultFolder;
+  return isUnderHome ? `~${rest}` : path;
 }
+
+const folderOf = (context: MessageContext): string =>
+  shortenHome(context.vaultFolder, context);
+
+/** The typed path as the two file failures print it: last, and shortened. */
+const typedPathOf = (context: MessageContext): string =>
+  context.typedPath === undefined
+    ? pathOf(context)
+    : shortenHome(context.typedPath, context);
 
 const RECOVERY = 'and import the certificates again.';
 
@@ -118,9 +127,9 @@ const DESCRIBERS: Readonly<Record<VaultFailureDetail['kind'], Describe>> = {
     'This file is not a .p12/.pfx certificate with its private key.',
   unsupported: () =>
     'This certificate uses an encryption this Node.js cannot read.',
-  'file-missing': (_failure, context) => `No file at ${pathOf(context)}.`,
+  'file-missing': (_failure, context) => `No file at ${typedPathOf(context)}.`,
   'file-denied': (_failure, context) =>
-    `${pathOf(context)} cannot be read: permission denied.`,
+    `Permission denied reading ${typedPathOf(context)}.`,
   'file-too-large': () =>
     'The file is larger than 1 MiB; a .p12/.pfx certificate is much smaller.',
   duplicate: (failure) =>

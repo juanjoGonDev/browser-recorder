@@ -108,6 +108,16 @@ export function clip(text: string, width: number): string {
   return walk.text + ELLIPSIS + (walk.isEscaped ? RESET : '');
 }
 
+/** The last characters of `text` that fit `cells` cells. */
+export function takeEnd(text: string, cells: number): string {
+  let kept = '';
+  for (const character of Array.from(text).reverse()) {
+    if (cellWidth(character + kept) > cells) break;
+    kept = character + kept;
+  }
+  return kept;
+}
+
 export function padEnd(text: string, width: number): string {
   const fitted = clip(text, width);
   return fitted + ' '.repeat(Math.max(0, width - cellWidth(fitted)));
