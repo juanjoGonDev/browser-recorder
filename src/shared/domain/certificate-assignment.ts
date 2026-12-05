@@ -22,10 +22,13 @@ type OriginClassification =
 
 const ORIGIN_SEPARATORS = /[\s,]+/u;
 
+// The engine offers a certificate by the exact origin of each request, so a
+// wildcard host, which URL accepts, would never match.
 function classifyOrigin(text: string): OriginClassification {
   if (!URL.canParse(text)) return { error: 'invalid-origin' };
   const url = new URL(text);
   if (url.protocol !== 'https:') return { error: 'not-https' };
+  if (url.hostname.includes('*')) return { error: 'invalid-origin' };
   return { origin: url.origin };
 }
 

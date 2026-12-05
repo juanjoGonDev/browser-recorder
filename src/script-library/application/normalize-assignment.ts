@@ -6,7 +6,8 @@ import {
 
 /**
  * The write-side rules: origins are cleaned up rather than rejected for their
- * path or case, but anything that is not https fails before a file is touched.
+ * path or case, but anything that is not one exact https origin fails before a
+ * file is touched.
  */
 export function normalizeAssignment(
   assignment: CertificateAssignment,
@@ -15,7 +16,7 @@ export function normalizeAssignment(
   for (const entry of assignment.origins) {
     const origin = normalizeOrigin(entry);
     if (origin === null) {
-      throw new Error(`"${entry}" is not an https origin.`);
+      throw new Error(`"${entry}" is not an exact https origin.`);
     }
     origins.add(origin);
   }

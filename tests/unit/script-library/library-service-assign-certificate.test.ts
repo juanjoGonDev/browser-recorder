@@ -76,6 +76,7 @@ describe('createLibraryService', () => {
     it.each([
       ['an http origin', ['http://a.test']],
       ['an invalid origin', ['not a url']],
+      ['a wildcard origin', ['https://*.corp.test']],
       ['no origins', []],
       ['33 origins', manyOrigins(33)],
     ])('refuses %s without writing', async (_title, origins) => {

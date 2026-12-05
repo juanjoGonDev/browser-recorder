@@ -43,6 +43,7 @@ describe('parseCertificateAssignment', () => {
     ['a non string origin', { id: 'c1', origins: [3] }],
     ['an http origin', { id: 'c1', origins: ['http://a.test'] }],
     ['a non normalized origin', { id: 'c1', origins: ['https://A.test/x'] }],
+    ['a wildcard origin', { id: 'c1', origins: ['https://*.corp.test'] }],
     ['33 origins', { id: 'c1', origins: distinctOrigins(33) }],
   ])('refuses %s', (_title, value) => {
     expect(() => parseCertificateAssignment(value)).toThrow(

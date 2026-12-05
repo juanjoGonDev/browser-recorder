@@ -179,7 +179,8 @@ on differently from recordings.
   succeed and a server that omits its intermediate certificate shows the 503
   page. Proxy support is not implemented.
 - **The certificate is offered to every origin in the list.** List only the
-  sites that should see it, and prefer exact origins to broad ones. Saving a
+  sites that should see it. Only exact origins match: a wildcard such as
+  `https://*.example.test` is refused as an invalid origin. Saving a
   recording made with a certificate adds every https origin the recording
   visited to the list, login hops through an identity provider included, so
   review the list afterwards and trim it with `c` in the library.
