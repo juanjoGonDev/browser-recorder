@@ -4,6 +4,7 @@ import {
   cleanLogText,
   cleanLogUrl,
 } from '../../../src/replay-run-log/domain/clean-log-text.ts';
+import { MAX_URL_LENGTH } from '../../../src/replay-run-log/domain/redact-url.ts';
 import {
   collectTypedValues,
   createValueRedactor,
@@ -234,5 +235,22 @@ describe('src/replay-run-log/domain/clean-log-text.ts marker characters', () => 
   it('never assembles a typed value out of a marker character in the text', () => {
     const cleaned = cleanLogText('id xyzw end', typed('xy[redacted]zw'));
     expect(cleaned).toBe('id xy�zw end');
+  });
+});
+
+describe('src/replay-run-log/domain/clean-log-text.ts URL length cap', () => {
+  const origin = 'https://shop.test/';
+  const longest = `${origin}${'a'.repeat(MAX_URL_LENGTH - origin.length)}`;
+  const queried = `${longest.slice(0, -'?q=1'.length)}?q=1`;
+
+  it('reads a URL up to the cap and writes a longer one as a marker', () => {
+    expect(cleanLogUrl(longest, NOTHING_TYPED)).toBe(longest);
+    expect(cleanLogUrl(`${longest}b`, NOTHING_TYPED)).toBe('[url]');
+    expect(cleanLogText(`at ${queried} end`, NOTHING_TYPED)).toBe(
+      `at ${longest.slice(0, -'?q=1'.length)} end`,
+    );
+    expect(cleanLogText(`at ${queried}b end`, NOTHING_TYPED)).toBe(
+      'at [url] end',
+    );
   });
 });
