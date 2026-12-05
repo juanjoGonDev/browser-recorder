@@ -342,6 +342,8 @@ export function virtualTime(): {
 
 export interface TypingLocator {
   readonly click: (options: Readonly<Record<string, unknown>>) => Promise<void>;
+  /** How many elements match now; no wait. */
+  readonly count: () => Promise<number>;
   readonly inputValue: (options?: {
     readonly timeout: number;
   }) => Promise<string>;

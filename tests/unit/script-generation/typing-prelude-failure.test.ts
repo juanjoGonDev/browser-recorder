@@ -21,6 +21,7 @@ interface Hanging {
   readonly keyCall?: () => Promise<void>;
   readonly clickCall?: () => Promise<void>;
   readonly readCall?: () => Promise<string>;
+  readonly countCall?: () => Promise<number>;
 }
 
 function typingWith(
@@ -37,6 +38,7 @@ function typingWith(
   });
   const field: TypingLocator = {
     click: hanging.clickCall ?? (() => Promise.resolve()),
+    count: hanging.countCall ?? (() => Promise.resolve(1)),
     inputValue: hanging.readCall ?? (() => Promise.resolve('')),
     fill: () => Promise.resolve(),
     pressSequentially: hanging.keyCall ?? (() => Promise.resolve()),
@@ -51,7 +53,7 @@ function typingWith(
     random: seededRandom(4),
     arm: () => undefined,
   });
-  return { signal, run };
+  return { signal, run, typing, field };
 }
 
 async function outcomeAfterBlock(hanging: Hanging, isFocused: boolean) {
@@ -106,6 +108,19 @@ describe('src/script-generation/domain/typing-prelude.ts', () => {
       );
 
       expect(await outcomeOf(healthy.run)).toBe('resolved');
+    });
+  });
+
+  describe('a failure of the replay during the finish', () => {
+    it('ends the check for a field that went away at once', async () => {
+      const typed = typingWith({ countCall: never }, true);
+      await typed.run;
+      const finish = typed.typing.finish(typed.field, 'abc');
+      await untilWaiting();
+
+      typed.signal.fail(BLOCK);
+
+      expect(await outcomeOf(finish)).toBe(BLOCK);
     });
   });
 });

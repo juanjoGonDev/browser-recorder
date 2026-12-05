@@ -13,6 +13,10 @@ const KEY_RELEASE_MS = 50;
 
 function createTyping({ pointing, sleep, now, guard, isFailed }) {
   const waitUntil = (due) => waitUntilTime(due, { sleep, now, guard });
+  // What the last lead did, for the finish of the same step: steps run one
+  // after the other, and a finish forgets it, so no other step sees it.
+  const freshOutcome = () => ({ hasTypedAll: false });
+  let outcome = freshOutcome();
 
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
@@ -64,21 +68,22 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
-  // the rest is left to the closing fill.
+  // the rest is left to the closing fill. Answers whether every key went in.
   async function typeKeys(locator, plan, deadline) {
     let due = now();
     let canBreakLines = null;
     for (const item of plan.keys) {
       due += item.gapMs;
       await waitUntil(due);
-      if (deadline !== null && now() >= deadline) return;
+      if (deadline !== null && now() >= deadline) return false;
       if (item.key === LINE_BREAK_KEY) {
         canBreakLines ??= await hasLines(locator);
-        if (!canBreakLines) return;
+        if (!canBreakLines) return false;
       }
       await guard(pressKey(locator, item, keyTimeoutMs(item, deadline)));
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
+    return true;
   }
 
   // The click-in, when the field has no focus yet, and the rhythm that fits
@@ -99,6 +104,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // key: the clear is the first event that acts on it.
   async function lead(locator, options) {
     const { rhythm, deadline, isFocused, arm } = options;
+    const own = freshOutcome();
+    outcome = own;
     if (rhythm.keys.length === 0) return;
     try {
       const fitted = await approach(locator, options);
@@ -106,20 +113,35 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
       if (isFocused) arm();
       await clearField(locator, deadline);
-      await typeKeys(locator, fitted, deadline);
+      own.hasTypedAll = await typeKeys(locator, fitted, deadline);
     } catch (error) {
       rethrowIfFailed(error, isFailed);
     }
+  }
+
+  // A field that every key reached and that the page then removed, or left by
+  // navigating, holds the whole value as far as the person could tell: a code
+  // field that submits itself does that. A plain fill, which sets the value at
+  // once, passes there too. The locator matches nothing then; a count that
+  // fails says nothing.
+  async function isGoneAfterTyping(locator, hasTypedAll) {
+    if (!hasTypedAll) return false;
+    return (await guard(locator.count().catch(() => 1))) === 0;
   }
 
   // The field ends with the exact value: masked, date and contenteditable
   // fields may not take typed text as is. The read is bounded, so a missing field
   // fails once, at the fill. The fill is the only strict point. Its
   // error is Patchright's own, and its call log quotes the value: the failure
-  // prelude prints the first line of the message only.
+  // prelude prints the first line of the message only. The field is asked for
+  // again after the read, because a navigation may land between the two.
   async function finish(locator, value) {
+    const { hasTypedAll } = outcome;
+    outcome = freshOutcome();
+    if (await isGoneAfterTyping(locator, hasTypedAll)) return;
     const typed = await guard(locator.inputValue({ timeout: KEY_TIMEOUT_MS }).catch(() => null));
-    if (typed !== value) await guard(locator.fill(value));
+    if (typed === value || (await isGoneAfterTyping(locator, hasTypedAll))) return;
+    await guard(locator.fill(value));
   }
 
   return { lead, finish };
