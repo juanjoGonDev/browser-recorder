@@ -622,6 +622,8 @@ describe('src/composition/create-app-services.ts', () => {
           BROWSER_RECORDER_HEADLESS: '1',
           BROWSER_RECORDER_TIMING: 'recorded',
           BROWSER_RECORDER_HUMAN_DELAY: '',
+          DEBUG: '',
+          DEBUG_FILE: '',
         },
       });
     });
@@ -750,6 +752,8 @@ describe('src/composition/create-app-services.ts', () => {
         BROWSER_RECORDER_HEADLESS: '1',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
+        DEBUG: '',
+        DEBUG_FILE: '',
       });
     });
 
