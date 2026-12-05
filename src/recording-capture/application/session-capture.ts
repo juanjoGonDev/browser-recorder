@@ -5,12 +5,14 @@ import type {
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { addCertificateRequest } from '../domain/certificate-requests.ts';
 import type { PageSignal, SessionSignal } from './ports/browser-launcher.ts';
-import {
-  applyDialogAnswer,
-  applySignal,
-  createTimeline,
-} from './session-timeline.ts';
+import { applyDialogAnswer, createTimeline } from './session-timeline.ts';
 import type { Timeline } from './session-timeline.ts';
+import {
+  applyGatedSignal,
+  elapsedMs,
+  pauseTimeline,
+  resumeTimeline,
+} from './timeline-pause.ts';
 
 /**
  * What a signal changed, so the run knows what to do next: `requests` saves,
@@ -48,6 +50,10 @@ export class SessionCapture {
     return this.dialog;
   }
 
+  get isPaused(): boolean {
+    return this.timeline.pause !== null;
+  }
+
   /** A page crashed; the notice stays until the capture is replaced. */
   get hasCrashedPage(): boolean {
     return this.isCrashNoticeRaised;
@@ -71,7 +77,7 @@ export class SessionCapture {
         return 'notice';
       case 'dialog-closed':
         this.dialog = null;
-        return this.record(signal);
+        return this.afterDialogClosed(this.record(signal));
       case 'dom':
       case 'navigation':
       case 'page-opened':
@@ -80,17 +86,31 @@ export class SessionCapture {
     }
   }
 
-  /** The browser already got the answer; this clears the prompt and records it. */
+  /**
+   * The browser already got the answer; this clears the prompt and, unless
+   * paused, records it. Paused answers are lost, not deferred.
+   */
   answerDialog(answer: DialogAnswer, nowMs: number): CaptureChange {
     const dialog: DialogInput | null = this.dialog;
     if (dialog === null) return 'none';
     this.dialog = null;
+    if (this.isPaused) return 'notice';
     this.timeline = applyDialogAnswer(this.timeline, { dialog, answer, nowMs });
     return 'timeline';
   }
 
+  pause(nowMs: number): CaptureChange {
+    const next = pauseTimeline(this.timeline, nowMs);
+    return this.replace(next, 'notice');
+  }
+
+  resume(nowMs: number): CaptureChange {
+    const next = resumeTimeline(this.timeline, nowMs);
+    return this.replace(next, 'timeline');
+  }
+
   elapsedMs(nowMs: number): number {
-    return Math.round(nowMs - this.timeline.t0);
+    return elapsedMs(this.timeline, nowMs);
   }
 
   durationMs(nowMs: number): number {
@@ -109,8 +129,22 @@ export class SessionCapture {
     return 'requests';
   }
 
+  /** A paused browser answer records nothing, but the prompt is gone. */
+  private afterDialogClosed(change: CaptureChange): CaptureChange {
+    return change === 'none' ? 'notice' : change;
+  }
+
+  private replace(next: Timeline, change: CaptureChange): CaptureChange {
+    if (next === this.timeline) return 'none';
+    this.timeline = next;
+    return change;
+  }
+
   private record(signal: PageSignal): CaptureChange {
-    this.timeline = applySignal(this.timeline, signal);
-    return this.timeline.hasEnded ? 'ended' : 'timeline';
+    const next = applyGatedSignal(this.timeline, signal);
+    if (next === this.timeline) return 'none';
+    this.timeline = next;
+    if (next.hasEnded) return 'ended';
+    return next.pause === null ? 'timeline' : 'none';
   }
 }

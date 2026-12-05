@@ -118,17 +118,19 @@ class RecordingRun implements LiveRecording {
     await this.outcome.catch(() => undefined);
   }
 
-  // Replaced by the real behavior in the pause and restart work packages.
+  // Replaced by the real behavior in the restart work package.
   restart(): Promise<void> {
     return Promise.reject(new Error('not implemented'));
   }
 
   pause(): void {
-    throw new Error('not implemented');
+    if (this.outcome !== null) return;
+    this.react(this.capture.pause(this.deps.clock.now()));
   }
 
   resume(): void {
-    throw new Error('not implemented');
+    if (this.outcome !== null) return;
+    this.react(this.capture.resume(this.deps.clock.now()));
   }
 
   private freshCapture(): SessionCapture {
@@ -218,7 +220,7 @@ class RecordingRun implements LiveRecording {
       events: this.capture.events,
       pendingDialog: this.capture.pendingDialog,
       isClosed: this.isClosed,
-      isPaused: false,
+      isPaused: this.capture.isPaused,
       hasCrashedPage: !this.isClosed && this.capture.hasCrashedPage,
     };
     for (const listener of this.listeners) listener(update);
