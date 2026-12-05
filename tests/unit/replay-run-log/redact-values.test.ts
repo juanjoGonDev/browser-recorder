@@ -136,4 +136,22 @@ describe('src/replay-run-log/domain/redact-values.ts', () => {
     const redact = createValueRedactor(['abc']);
     expect(redact('abc abc')).toBe('abc abc');
   });
+
+  it('keeps positions when a letter lowercases to a longer text', () => {
+    expect(
+      createValueRedactor(['hunter22-secret'])('İİİİ hunter22-secret end'),
+    ).toBe('İİİİ [redacted] end');
+  });
+
+  it('equates the long s with s and the final sigma with sigma', () => {
+    expect(createValueRedactor(['passwort-s'])('x PASSWORT-ſ y')).toBe(
+      'x [redacted] y',
+    );
+    expect(createValueRedactor(['secret-σσ'])('x SECRET-ΣΣ y')).toBe(
+      'x [redacted] y',
+    );
+    expect(createValueRedactor(['secret-σσ'])('x secret-σς y')).toBe(
+      'x [redacted] y',
+    );
+  });
 });

@@ -61,8 +61,11 @@ export type ValueRedactor = (text: string) => string;
 
 const PREFIX_LENGTH = MIN_REDACTED_LENGTH;
 
+/** Letters the case folding of a regex equates with another lowercase one. */
+const FOLDED_LETTERS: Readonly<Record<string, string>> = { ſ: 's', ς: 'σ' };
+
 /**
- * Lowercases code point by code point and keeps a letter whose lowercase form
+ * Folds case code point by code point and keeps a letter whose lowercase form
  * has another length, so a position in the folded text is a position in the
  * original one.
  */
@@ -70,7 +73,8 @@ function foldCase(text: string): string {
   let folded = '';
   for (const character of text) {
     const lower = character.toLowerCase();
-    folded += lower.length === character.length ? lower : character;
+    const isSameLength = lower.length === character.length;
+    folded += isSameLength ? (FOLDED_LETTERS[lower] ?? lower) : character;
   }
   return folded;
 }

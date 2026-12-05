@@ -134,4 +134,41 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
       'https://wiki.test/a_(b)',
     );
   });
+
+  it.each([
+    'https://site.test/a)/b?token=SECRET#fragX',
+    'https://site.test/cb?note=a)b&token=SECRET#fragX',
+    'https://user:pw)12@site.test/x?q=SECRET#fragX',
+    'https://site.test/x(y)?q=SECRET)#fragX',
+    'https://site.test/x?q=SECRET))#fragX',
+  ])('drops query, fragment and credentials of %s', (url) => {
+    const cleaned = cleanLogText(`at ${url}`, NOTHING_TYPED);
+    expect(cleaned).not.toMatch(/SECRET|pw|fragX/u);
+    expect(cleaned.startsWith('at https://site.test/')).toBe(true);
+  });
+
+  it('keeps the closing parenthesis of a prose wrapper outside', () => {
+    expect(
+      cleanLogText('(see https://site.test/x?q=SECRET)', NOTHING_TYPED),
+    ).toBe('(see https://site.test/x)');
+    expect(
+      cleanLogText('(see https://site.test/x?q=SECRET).', NOTHING_TYPED),
+    ).toBe('(see https://site.test/x).');
+  });
+
+  it('leaves no marker of any URL with parentheses in every component', () => {
+    const pieces = ['a', ')', '(', 'b)', '(c', '()', '))'];
+    let seed = 12345;
+    const pick = (): string => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return pieces[seed % pieces.length] ?? 'a';
+    };
+    for (let round = 0; round < 300; round += 1) {
+      const url = `https://us${pick()}er:pw${pick()}@site.test/${pick()}x${pick()}?q=SECRET${pick()}&r=${pick()}#fragX${pick()}`;
+      for (const text of [url, `(see ${url})`, `see ${url}, then`]) {
+        const cleaned = cleanLogText(text, NOTHING_TYPED);
+        expect(cleaned, text).not.toMatch(/SECRET|pw|fragX/u);
+      }
+    }
+  });
 });

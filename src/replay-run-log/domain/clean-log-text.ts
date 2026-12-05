@@ -17,13 +17,21 @@ function countOf(text: string, character: string): number {
   return text.split(character).length - 1;
 }
 
+/**
+ * A `)` only wraps the URL when it ends the span and nothing opened it; any
+ * other character is part of the URL, so the reduction still sees its query,
+ * fragment and credentials and drops them.
+ */
+function isUnbalancedClose(url: string): boolean {
+  return url.endsWith(')') && countOf(url, ')') > countOf(url, '(');
+}
+
 /** The part of the span that belongs to the URL, and the wrapper after it. */
 function splitWrapper(span: string): readonly [url: string, wrapper: string] {
   let url = span;
   for (;;) {
     const trimmed = url.replace(TRAILING_WRAPPER, '');
-    const isUnbalanced = countOf(trimmed, ')') > countOf(trimmed, '(');
-    const next = isUnbalanced ? trimmed.slice(0, -1) : trimmed;
+    const next = isUnbalancedClose(trimmed) ? trimmed.slice(0, -1) : trimmed;
     if (next === url) break;
     url = next;
   }
