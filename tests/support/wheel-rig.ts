@@ -10,7 +10,6 @@ import {
 } from './load-input-preludes.ts';
 import type {
   Box,
-  Point,
   WheelPage,
   WheelProbeState,
   Wheeling,
@@ -33,6 +32,8 @@ export const FAR_DEADLINE_MS = 60_000;
 const STRICT_LOOKUP_MS = 10_000;
 export const GONE = new Error('The element to scroll is no longer in the page');
 export const PROBE_TIMEOUT_MS = 500;
+// Three protocol round trips of a few milliseconds each.
+const GLIDE_CALL_COST_MS = 12;
 
 export interface RigOptions {
   readonly fractions?: WheelProbeState['fractions'];
@@ -72,6 +73,11 @@ export interface RigOptions {
   readonly wheelCostMs?: number | ((index: number) => number);
   /** How long after its call returned a tick lands, or the tick with that index. */
   readonly landingLagMs?: number | ((index: number) => number);
+  /**
+   * What the protocol calls of the approach cost before it can tell whether its
+   * window is long enough (a session, the layout metrics and the detach).
+   */
+  readonly glideCostMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -259,18 +265,20 @@ export function rig(options: RigOptions = {}): WheelRig {
       measure: () =>
         Promise.resolve(options.hasBox === false ? null : LIST_BOX),
       visibleOf: () => Promise.resolve(VISIBLE),
-      glide: (_page, box, glideOptions) => {
+      glide: async (_page, box, glideOptions) => {
         glides.push({ box, deadline: glideOptions.deadline });
-        if (options.canGlide === false) return Promise.resolve(null);
-        // Like the real pointer path, which gives nothing for a window shorter
-        // than the floor of any motion.
+        if (options.canGlide === false) return null;
+        // Like the real pointer path, which reads the visible area through the
+        // protocol first and only then finds its window shorter than the floor
+        // of any motion.
+        await clock.sleep(options.glideCostMs ?? GLIDE_CALL_COST_MS);
         const { deadline } = glideOptions;
         if (
           deadline !== null &&
           deadline - clock.now() < constants.MOVE_FLOOR_MS
         )
-          return Promise.resolve(null);
-        return Promise.resolve<Point>({ x: box.x + 1, y: box.y + 1 });
+          return null;
+        return { x: box.x + 1, y: box.y + 1 };
       },
     },
     sleep: clock.sleep,

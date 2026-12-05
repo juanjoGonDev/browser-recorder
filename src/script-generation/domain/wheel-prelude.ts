@@ -126,11 +126,12 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
     // The ticks end a settle reserve before the deadline, so the last of them
     // has time to land inside the window. They are fitted first, with the
-    // floor of an approach kept aside; the approach then gets what the fitted
-    // ticks leave, and the fit is done again if it ran over.
+    // floor of an approach and the protocol calls it makes first kept aside; the
+    // approach then gets what the fitted ticks leave, and the fit is done again
+    // if it ran over.
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
-    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS);
+    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
     if (first === null) return;
     const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
     const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });

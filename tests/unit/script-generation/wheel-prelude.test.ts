@@ -291,7 +291,10 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       await short.lead(
         CHAIN,
         GOAL,
-        naturalSpan / 2 + constants.WHEEL_SETTLE_RESERVE_MS,
+        naturalSpan / 2 +
+          constants.WHEEL_SETTLE_RESERVE_MS +
+          constants.MOVE_FLOOR_MS +
+          constants.WHEEL_APPROACH_READ_MS,
       );
       const shortSpan =
         (short.wheels.at(-1)?.at ?? 0) - (short.wheels[0]?.at ?? 0);
@@ -445,6 +448,36 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       await subject.lead(CHAIN, GOAL, tightMs);
 
       expect(sentOf(subject)).toBe(GOAL[1]);
+    });
+
+    it('still ticks when the protocol calls of the approach use the whole reserve', async () => {
+      const subject = rig({ glideCostMs: constants.WHEEL_APPROACH_READ_MS });
+      const tightMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        constants.MOVE_FLOOR_MS +
+        constants.WHEEL_APPROACH_READ_MS +
+        9 * (constants.WHEEL_CALL_COST_MS + 12);
+
+      await subject.lead(CHAIN, GOAL, tightMs);
+
+      expect(sentOf(subject)).toBe(GOAL[1]);
+    });
+
+    it('sends no tick when the approach used more than the reserve, and the exact scrollTo ends the step', async () => {
+      const subject = rig({
+        glideCostMs: constants.WHEEL_APPROACH_READ_MS * 3,
+      });
+      const tightMs =
+        constants.WHEEL_SETTLE_RESERVE_MS +
+        constants.MOVE_FLOOR_MS +
+        constants.WHEEL_APPROACH_READ_MS +
+        9 * (constants.WHEEL_CALL_COST_MS + 12);
+
+      await subject.lead(CHAIN, GOAL, tightMs);
+      await subject.wheeling.finish(subject.page, CHAIN, GOAL);
+
+      expect(subject.wheels).toStrictEqual([]);
+      expect(subject.settled()).toStrictEqual(GOAL);
     });
 
     it('ends the last call before the end of the ticks, so the settle starts in time', async () => {
