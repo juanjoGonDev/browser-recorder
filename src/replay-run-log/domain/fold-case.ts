@@ -1,6 +1,3 @@
-/** Letters the case folding of a regex equates with another lowercase one. */
-const FOLDED_LETTERS: Readonly<Record<string, string>> = { ſ: 's', ς: 'σ' };
-
 const HIGH_SURROGATE_START = 0xd800;
 const HIGH_SURROGATE_END = 0xdbff;
 const LOW_SURROGATE_START = 0xdc00;
@@ -18,14 +15,23 @@ function isLowSurrogate(unit: number): boolean {
   return unit >= LOW_SURROGATE_START && unit <= LOW_SURROGATE_END;
 }
 
+/** `changed` when it keeps the length of `character`, otherwise `character`. */
+function sameLength(character: string, changed: string): string {
+  return changed.length === character.length ? changed : character;
+}
+
 /**
- * A letter whose lowercase form has another length stays as it is, so a
- * position in the folded text is a position in the original one.
+ * The lower case of the upper case, so letters that only share an upper case
+ * fold together, as Unicode simple case folding has them (`µ` and `μ`, `ſ`
+ * and `s`, `ς` and `σ`, `ϐ` and `β`); `ı` folds with `i` as well, one step
+ * past simple case folding, because a page that upper-cases a typed `ı` shows
+ * `I`. A form of another length is not taken, so a position in the folded
+ * text is a position in the original one.
  */
 function foldCharacter(character: string): string {
-  const lower = character.toLowerCase();
-  if (lower.length !== character.length) return character;
-  return FOLDED_LETTERS[lower] ?? lower;
+  const folded = sameLength(character, character.toUpperCase()).toLowerCase();
+  if (folded.length === character.length) return folded;
+  return sameLength(character, character.toLowerCase());
 }
 
 function foldedUnitsOf(first: number, next: number | undefined): string {

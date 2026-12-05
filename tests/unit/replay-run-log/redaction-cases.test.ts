@@ -134,3 +134,15 @@ describe('src/replay-run-log/domain/clean-log-text.ts typed values in a host', (
     ).toBe('see https://[redacted].test/x end');
   });
 });
+
+describe('src/replay-run-log/domain/clean-log-text.ts case folding', () => {
+  it.each([
+    ['µ-sensor-1', 'Μ-SENSOR-1'],
+    ['ıstanbul-Pw', 'ISTANBUL-PW'],
+    ['ᲀolk-Secret', 'ВOLK-SECRET'],
+  ])('blanks %s quoted in upper case as %s', (value, quoted) => {
+    expect(cleanLogText(`error ${quoted} end`, typed(value))).toBe(
+      'error [redacted] end',
+    );
+  });
+});
