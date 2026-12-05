@@ -10,7 +10,7 @@ export interface CertificateAssignment {
 export const MAX_CERTIFICATE_ORIGINS = 32;
 
 export type OriginsError =
-  'empty' | 'invalid-origin' | 'not-https' | 'too-many';
+  'empty' | 'invalid-origin' | 'not-https' | 'too-many' | 'wildcard-origin';
 
 export type ParsedOrigins =
   | { readonly isValid: true; readonly origins: readonly string[] }
@@ -18,7 +18,7 @@ export type ParsedOrigins =
 
 type OriginClassification =
   | { readonly origin: string }
-  | { readonly error: 'invalid-origin' | 'not-https' };
+  | { readonly error: 'invalid-origin' | 'not-https' | 'wildcard-origin' };
 
 const ORIGIN_SEPARATORS = /[\s,]+/u;
 
@@ -28,7 +28,7 @@ function classifyOrigin(text: string): OriginClassification {
   if (!URL.canParse(text)) return { error: 'invalid-origin' };
   const url = new URL(text);
   if (url.protocol !== 'https:') return { error: 'not-https' };
-  if (url.hostname.includes('*')) return { error: 'invalid-origin' };
+  if (url.hostname.includes('*')) return { error: 'wildcard-origin' };
   return { origin: url.origin };
 }
 

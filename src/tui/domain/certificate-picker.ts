@@ -19,6 +19,7 @@ const ORIGIN_MESSAGES: Readonly<Record<OriginsError, string>> = {
   'invalid-origin': 'An origin is not a valid URL.',
   'not-https': 'Origins must use https.',
   'too-many': 'At most 32 origins are allowed.',
+  'wildcard-origin': 'Wildcard hosts are not allowed: type each exact origin.',
 };
 
 export type AssignmentOutcome =

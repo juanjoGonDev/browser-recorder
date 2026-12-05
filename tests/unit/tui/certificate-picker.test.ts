@@ -122,6 +122,8 @@ describe('src/tui/domain/certificate-picker.ts', () => {
     it.each([
       ['http://insecure.test', /https/u],
       ['not a url', /valid/u],
+      ['https://*.corp.test', /wildcard hosts are not allowed/iu],
+      ['https://a.test https://app.*.test', /wildcard hosts are not allowed/iu],
       ['', /at least one origin/u],
     ])('refuses the origins %j with an inline message', (text, message) => {
       const outcome = resolveAssignment(picker(1, text));
