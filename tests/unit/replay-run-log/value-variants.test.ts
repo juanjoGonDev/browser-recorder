@@ -35,6 +35,35 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     expect(variantsOf('mypass://word')).not.toContain('mypass:');
   });
 
+  it('adds the part a reduction keeps before a query or a fragment', () => {
+    expect(variantsOf('MyPass#2024')).toContain('MyPass');
+    expect(variantsOf('XXXXSECRETXXXX?x=1')).toContain('XXXXSECRETXXXX');
+    expect(variantsOf('learn C# fast')).toStrictEqual(
+      expect.arrayContaining(['learn C', 'learn%20C']),
+    );
+  });
+
+  it('adds the part a reduction keeps after the credentials', () => {
+    expect(variantsOf('admin:Sup3rPw@intranet')).toContain('intranet');
+    expect(variantsOf('p@ss@host.test/a?q=1')).toContain('host.test/a');
+  });
+
+  it('adds every URL inside a value and its reduced forms', () => {
+    const value =
+      'Hook: https://u:p@site.test/QVX/https://v:w@b.test/z?q=1 end';
+    expect(variantsOf(value)).toStrictEqual(
+      expect.arrayContaining([
+        'https://u:p@site.test/QVX/https://v:w@b.test/z?q=1',
+        'https://site.test/QVX/https://v:w@b.test/z',
+        'https://site.test/QVX/https://b.test/z',
+      ]),
+    );
+  });
+
+  it('adds nothing for a value without a cut, credentials or URL', () => {
+    expect(variantsOf('plain-Value')).toStrictEqual(['plain-Value']);
+  });
+
   it('is total on a lone surrogate', () => {
     expect(variantsOf('abc\uD83D')).toContain('abc\uD83D');
   });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { reduceUrl } from '../../../src/shared/domain/reduce-url.ts';
 import {
   clickEvent,
   fillEvent,
@@ -76,6 +77,91 @@ describe('src/replay-run-log/domain/build-run-log.ts URL fields', () => {
     ).toContain('https://shop.test/a/[redacted]/z');
     expect(fieldsFor('mail', 'https://mail.example.test/inbox')).toContain(
       'https://[redacted].example.test/inbox',
+    );
+  });
+});
+
+describe('src/replay-run-log/domain/build-run-log.ts URL fields already shortened', () => {
+  /** The generated script prints reduced URLs, so the log may only see these. */
+  function shortenedFieldsFor(value: string, url: string): readonly string[] {
+    return urlFieldsOf(
+      logOf(
+        [fillEvent(value), gotoEvent(reduceUrl(url)), clickEvent()],
+        urlFields(reduceUrl(url)),
+      ),
+    );
+  }
+
+  it.each([
+    {
+      shape: 'a typed URL without its scheme',
+      value: HOOK.slice('https://'.length),
+      url: HOOK,
+      piece: 'XXXXSECRETXXXX',
+    },
+    {
+      shape: 'a path cut by the query',
+      value: 'XXXXSECRETXXXX?x=1',
+      url: HOOK,
+      piece: 'XXXXSECRETXXXX',
+    },
+    {
+      shape: 'a path cut by the fragment',
+      value: 'MyPass#2024',
+      url: 'https://app.test/reset/MyPass#2024',
+      piece: 'MyPass',
+    },
+    {
+      shape: 'an encoded path cut by the fragment',
+      value: 'learn C# fast',
+      url: 'https://shop.test/search/learn%20C#%20fast',
+      piece: 'learn',
+    },
+    {
+      shape: 'credentials cut from the host',
+      value: 'admin:Sup3rPw@intranet',
+      url: 'https://admin:Sup3rPw@intranet.test/home',
+      piece: 'intranet',
+    },
+    {
+      shape: 'a URL after a label',
+      value: `Hook: ${HOOK}`,
+      url: HOOK,
+      piece: 'XXXXSECRETXXXX',
+    },
+    {
+      shape: 'a URL after a space',
+      value: ` ${HOOK}`,
+      url: HOOK,
+      piece: 'XXXXSECRETXXXX',
+    },
+  ])('blanks what a reduction left of $shape', ({ value, url, piece }) => {
+    const fields = shortenedFieldsFor(value, url);
+    expect(fields.filter((field) => field.includes(piece))).toStrictEqual([]);
+    expect(fields.every((field) => /^(https:\/\/|\[)/u.test(field))).toBe(true);
+  });
+
+  it.each([
+    ['a query', HOOK],
+    ['a default port', HOOK.replace('.test/', '.test:443/')],
+    ['another port', HOOK.replace('.test/', '.test:8443/')],
+    ['credentials', HOOK.replace('://', '://admin:Sup3rPw@')],
+  ])('keeps no part of a typed URL with %s, raw or reduced', (_form, value) => {
+    for (const url of [value, reduceUrl(value)]) {
+      const fields = urlFieldsOf(
+        logOf([fillEvent(value), gotoEvent(url), clickEvent()], urlFields(url)),
+      );
+      expect(fields.join(' ')).not.toMatch(/XXXXSECRETXXXX|Sup3rPw|services/u);
+    }
+  });
+
+  it('blanks what a reduction left of a value in a message the script printed', () => {
+    const log = logOf([fillEvent('MyPass#2024')], {
+      errorMessage:
+        'Blocked by the site at https://app.test/reset/MyPass (403)',
+    });
+    expect(log.error?.message).toBe(
+      'Blocked by the site at https://app.test/reset/[redacted] (403)',
     );
   });
 });

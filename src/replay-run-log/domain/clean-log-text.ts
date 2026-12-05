@@ -1,5 +1,6 @@
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-import { reduceSpan, UNREADABLE_URL } from './reduce-url-span.ts';
+import { UNREADABLE_URL } from './reduce-nested-url.ts';
+import { reduceSpan } from './reduce-url-span.ts';
 import {
   REDACTED,
   blankRanges,
