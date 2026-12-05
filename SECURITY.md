@@ -72,16 +72,24 @@ vault](#client-certificates-and-the-vault), below.
   `recordings/<slug>/runs/<time>/`, as the page showed them. That can include
   anything visible on the page, such as account data or values the page echoed
   back. `run.json` never records what a step types (a step shows what it acts
-  on), and it reduces each address to origin and path. Free text in it, such as
-  an error message, has every typed value of 4 or more characters blanked (each line of a
-  multi-line value on its own, also inside an address and in the forms a browser
-  encodes it in a path; a host label equal to a typed value is blanked on its
-  own, so the rest of the address stays readable; a value is looked for in the
-  original text, so a value shaped like an address is blanked whole, and an
-  address a value overlaps outside its path and host label becomes `[url]`;
-  past a work budget of 4 million characters the free text is withheld
-  altogether and only statuses and counts are kept), but
-  a shorter typed value (a PIN, say) is not: blanking values that short would
+  on), and it reduces each address to origin and path. Every free-text field
+  (an error message, a warning, the output tail) and every address field (a
+  step's address, a navigation, a request, the block) has every typed value of
+  4 or more characters blanked: each line of a multi-line value on its own,
+  also in the forms a browser encodes it in and in what a reduction leaves of
+  it. Addresses are kept as they came until then, and a value is looked for in
+  that original text before the address is reduced, so a value shaped like an
+  address is blanked whole. A value in an address's credentials, query or
+  fragment is dropped with them; in its path it is blanked there; a host label
+  equal to a value is blanked on its own only in a plain lower-case ASCII host
+  that a browser keeps as written; a value anywhere else in an address (scheme,
+  port, any other host, across two parts, a nested address) turns the whole
+  address into `[url]`. Past a work budget of 3 million units, counted before
+  any redaction is done, every free-text and address field is withheld
+  altogether; the structured fields stay (outcome, step indexes, kinds and
+  statuses, timings, counts, HTTP statuses and methods, request failure codes,
+  the block's vendor and support ID, evidence file names). A
+  shorter typed value (a PIN, say) is not blanked: blanking values that short would
   also erase ordinary words and digits from the message, so such a value may
   appear if the engine or the script quotes it. The evidence files are not
   scrubbed at all. They live under the git-ignored `recordings/` folder: do not
