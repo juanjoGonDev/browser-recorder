@@ -32,6 +32,7 @@ export class SessionCapture {
   private timeline: Timeline;
   private dialog: DialogSignal | null = null;
   private requests: readonly string[] = [];
+  private isCrashNoticeRaised = false;
   private readonly handedOverOrigins: readonly string[];
 
   constructor(options: SessionCaptureOptions) {
@@ -47,6 +48,11 @@ export class SessionCapture {
     return this.dialog;
   }
 
+  /** A page crashed; the notice stays until the capture is replaced. */
+  get hasCrashedPage(): boolean {
+    return this.isCrashNoticeRaised;
+  }
+
   get certificateRequests(): readonly string[] {
     return this.requests;
   }
@@ -56,7 +62,8 @@ export class SessionCapture {
       case 'certificate-requested':
         return this.collectRequest(signal.origin);
       case 'page-crashed':
-        return 'none';
+        this.isCrashNoticeRaised = true;
+        return 'notice';
       case 'browser-closed':
         return 'ended';
       case 'dialog-opened':

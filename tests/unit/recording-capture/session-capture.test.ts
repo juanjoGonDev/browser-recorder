@@ -131,4 +131,42 @@ describe('src/recording-capture/application/session-capture.ts', () => {
       expect(session.durationMs(9000)).toBe(8000);
     });
   });
+
+  describe('a crashed page', () => {
+    const crash = { kind: 'page-crashed', pageId: 'page1' } as const;
+
+    it('starts with no notice', () => {
+      expect(capture().hasCrashedPage).toBe(false);
+    });
+
+    it('raises the notice without touching the timeline', () => {
+      const session = capture();
+      expect(session.apply(crash)).toBe('notice');
+      expect(session.hasCrashedPage).toBe(true);
+      expect(session.events).toEqual([]);
+    });
+
+    it('keeps the notice after a second crash, events and time', () => {
+      const session = capture();
+      session.apply(crash);
+      session.apply({ kind: 'page-crashed', pageId: 'page2' });
+      session.apply(domSignal(1500, clickPayload()));
+      expect(session.hasCrashedPage).toBe(true);
+      expect(session.elapsedMs(40_000)).toBe(39_000);
+    });
+
+    it('keeps capturing on the other pages', () => {
+      const session = capture();
+      session.apply(pageOpenedSignal(1100, 'page2'));
+      session.apply({ kind: 'page-crashed', pageId: 'page1' });
+      const change = session.apply(
+        domSignal(1500, clickPayload(), { pageId: 'page2' }),
+      );
+      expect(change).toBe('timeline');
+      expect(session.events).toMatchObject([
+        { kind: 'page-opened' },
+        { kind: 'click', pageId: 'page2' },
+      ]);
+    });
+  });
 });
