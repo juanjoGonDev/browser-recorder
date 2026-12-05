@@ -32,14 +32,46 @@ export function hideIdentifier(commonName: string): string {
   return commonName.replace(IDENTIFIER_PATTERN, '').trim();
 }
 
+/** The library cell as its parts, so a narrow cell can cut the label alone. */
+export interface RowCertificateParts {
+  readonly marker: string;
+  readonly label: string;
+  /** The status word, kept whole whenever the label can still be read. */
+  readonly suffix: string;
+  /** The status word when the full one would leave no room for the label. */
+  readonly shortSuffix: string;
+}
+
+const NO_SUFFIX = { suffix: '', shortSuffix: '' };
+
+export function rowCertificateParts(
+  certificate: LibraryCertificateView,
+): RowCertificateParts {
+  const { label, status } = certificate;
+  if (status === 'unknown') {
+    return { marker: '?', label: 'certificate status unknown', ...NO_SUFFIX };
+  }
+  if (status === 'missing' || label === null) {
+    return { marker: '!', label: 'certificate missing', ...NO_SUFFIX };
+  }
+  if (status === 'expired') {
+    return { marker: '!', label, suffix: ' (expired)', shortSuffix: ' (exp.)' };
+  }
+  if (status === 'expiring-soon') {
+    return {
+      marker: '!',
+      label,
+      suffix: ' (expiring soon)',
+      shortSuffix: ' (soon)',
+    };
+  }
+  return { marker: '✓', label, ...NO_SUFFIX };
+}
+
 /** The library row's certificate cell: a marker, and `!` when it needs action. */
 export function describeRowCertificate(
   certificate: LibraryCertificateView,
 ): string {
-  const { label, status } = certificate;
-  if (status === 'unknown') return '? certificate status unknown';
-  if (status === 'missing' || label === null) return '! certificate missing';
-  if (status === 'expired') return `! ${label} (expired)`;
-  if (status === 'expiring-soon') return `! ${label} (expiring soon)`;
-  return `✓ ${label}`;
+  const { marker, label, suffix } = rowCertificateParts(certificate);
+  return `${marker} ${label}${suffix}`;
 }

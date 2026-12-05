@@ -6,7 +6,12 @@ import { renderField } from '../field-view.ts';
 import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { formatTiming } from '../format.ts';
 import { cellWidth, spread } from '../layout.ts';
-import { columnHeader, entryRow, planColumns } from './library-rows.ts';
+import {
+  columnHeader,
+  entryRow,
+  planColumns,
+  wantedCertificateWidth,
+} from './library-rows.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
 import { listRowsOf } from '../screen-view.ts';
@@ -170,12 +175,6 @@ function emptyBody(screen: LibraryScreen, context: RenderContext): string[] {
   return [...withError, ...noticeLinesOf(screen, context)];
 }
 
-function hasCertificate(screen: LibraryScreen): boolean {
-  return screen.entries.some(
-    (entry) => entry.kind === 'valid' && entry.certificate !== undefined,
-  );
-}
-
 function heightOf(blocks: readonly BodyBlock[]): number {
   return blocks.reduce((total, block) => total + block.lines.length, 0);
 }
@@ -185,7 +184,10 @@ function listRowsFor(
   context: RenderContext,
   blockHeight: number,
 ): string[] {
-  const plan = planColumns(context.width, hasCertificate(screen));
+  const plan = planColumns(
+    context.width,
+    wantedCertificateWidth(screen.entries),
+  );
   const range = visibleRange(screen.cursor, {
     count: screen.entries.length,
     rows: Math.max(1, listRowsOf(context) - blockHeight),
@@ -199,7 +201,10 @@ function listRowsFor(
 }
 
 function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
-  const plan = planColumns(context.width, hasCertificate(screen));
+  const plan = planColumns(
+    context.width,
+    wantedCertificateWidth(screen.entries),
+  );
   const errorLines = longErrorOf(screen, context);
   const noticeLines = noticeLinesOf(
     screen,
