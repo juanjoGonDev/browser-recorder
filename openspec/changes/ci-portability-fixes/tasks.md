@@ -53,3 +53,27 @@
 - [x] 18. S2: the TUI says that wildcard hosts are not allowed for a wildcard origin, not "not a valid URL".
 - [x] 19. S3: design decision 22 of human-input-simulation records the next-offset bound on the plain-drag rest.
 - S4 (`WHEEL_APPROACH_LATE_MS` tuned for CI) stays as it is: out of scope.
+
+## Phase 4: round 3 (PR #22, Windows CI, branch `fix/wheel-ci-win`)
+
+CI run at head e7a8814, job "Test - win": the 900 ms case of
+`generated-script-wheel-compressed.test.ts` had one of six runs with no wheel
+tick (`[true, true, true, true, false, true]`). S4 of the round-2 verify had
+warned that `WHEEL_APPROACH_LATE_MS` was tuned on one machine.
+
+- [ ] 20. R3-1: `pointing.glide` takes `canJump`. When the window cannot hold
+      the floor of a motion it sends one direct move to the planned target
+      instead of answering null; without the option it still answers null.
+      RED: a unit test over a window below `MOVE_FLOOR_MS` (and a second one
+      for a failing move call, which still answers null).
+- [ ] 21. R3-2: the wheel approach adapts to the measured cost of the protocol
+      calls it has already made (late allowance grows with it) and never
+      depends on a 5 ms margin: the approach glides with `canJump`, and a
+      window that holds the ticks but not the approach floor jumps to the spot
+      instead of sending nothing. RED: deterministic rig tests with a slow
+      planning cost and with a slow protocol, both of which sent 0 ticks.
+- [ ] 22. R3-3: stability evidence: the integration test and the unit files
+      pass 10 of 10 under a simulated slow runner (CPU contention and a
+      skewed clock); goldens regenerated if the generated code changes.
+- [ ] 23. R3-4: docs: decision 11 and the constants table of
+      `human-input-simulation`, this change's design and apply-progress.
