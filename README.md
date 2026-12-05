@@ -198,7 +198,9 @@ types the way a person does, instead of jumping to the target:
 - **Typing.** A fill clicks into the field (unless a click or Tab just focused
   it), then types one key at a time with a skewed rhythm, short bursts and
   longer pauses after spaces and punctuation. The field always ends with the
-  exact recorded value. A line break is pressed as Shift+Enter in a textarea or
+  exact recorded value. A field that the page removes, or leaves by navigating,
+  once the last key went in (a one-time code that submits itself) counts as
+  filled, as it does for a plain fill. A line break is pressed as Shift+Enter in a textarea or
   a contenteditable and left to the closing fill in a single-line input, where
   the same chord would submit the form.
 

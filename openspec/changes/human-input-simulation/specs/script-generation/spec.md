@@ -171,3 +171,33 @@ A `hover` event MUST render as a call to a runtime helper that first approaches 
 - GIVEN a hover on a visible element
 - WHEN replayed
 - THEN a multi-point `mousemove` path ends inside the element before the hover is reported done
+
+### Requirement: Only navigating actions arm the navigation log
+
+A replayed step MUST re-arm the navigation log only when it can start a main-frame navigation, and only the log of the page it acts on, so a step on one tab never hides a navigation that another tab made. A step that cannot (`scroll` and `hover`) MUST NOT re-arm it, so a `wait-for-url` that follows still sees a navigation committed since the last navigating step. Follow-up steps (`wait-for-url`, `dialog`, `set-input-files`) keep not arming. A tab the person opens acts on no page that exists yet, so its step MUST NOT re-arm any log either; it keeps its pause. Every other step kind keeps arming the log of its own page, because it may submit, click through or otherwise navigate; an input step arms it right before its first acting event, as the `human-input-simulation` capability defines.
+(Previously: every other step kind re-armed the log of every page at once, a tab the person opened included)
+
+#### Scenario: Scroll between a click and a late wait-for-url
+- GIVEN a click that triggers a page-initiated navigation, a scroll recorded after it, and a `wait-for-url` for that navigation
+- WHEN the script is replayed and the navigation commits before the wait starts
+- THEN the scroll does not re-arm the log and the wait resolves instead of timing out
+
+#### Scenario: Hover between a click and a late wait-for-url
+- GIVEN a click that triggers a page-initiated navigation, a hover recorded after it, and a `wait-for-url` for that navigation
+- WHEN the script is replayed and the navigation commits before the wait starts
+- THEN the hover does not re-arm the log and the wait resolves instead of timing out
+
+#### Scenario: A click still arms
+- GIVEN a navigation committed before a click, followed by a `wait-for-url`
+- WHEN the script is replayed
+- THEN the click re-arms the log, the earlier navigation does not satisfy the wait, and the step fails naming the step after its timeout
+
+#### Scenario: A tab the person opens between a navigation and its wait
+- GIVEN a page that has navigated on its own, then a tab the person opens, then a `wait-for-url` on the first page for that navigation
+- WHEN the script is replayed
+- THEN the step of the new tab is rendered passive, re-arms no log, and the wait resolves
+
+#### Scenario: An action on another tab
+- GIVEN a navigation committed on one page, then a click on a second page, then a `wait-for-url` on the first page for that navigation
+- WHEN the script is replayed
+- THEN the click re-arms only the log of the second page and the wait on the first page resolves
