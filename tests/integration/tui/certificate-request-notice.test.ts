@@ -114,3 +114,31 @@ describe('src/tui certificate request notice (session over a fake terminal)', ()
     expect(app.lastFrame()).not.toContain('asked for a client certificate');
   });
 });
+
+describe('src/tui certificate request notice that leaves the Library unseen', () => {
+  it('shows a never-drawn notice when the Library is reopened, then the next key closes it', async () => {
+    const app = start();
+    app.fake.entries = [validEntry('demo', 'Demo')];
+    app.fake.live.savedCertificateRequests = ['https://secure.test'];
+    await app.settle();
+    app.terminal.press('return');
+    await app.settle();
+    app.terminal.type('Demo');
+    app.terminal.press('return');
+    await app.settle();
+    app.terminal.resize({ columns: 30, rows: 8 });
+    app.terminal.press('s');
+    await app.settle();
+    app.terminal.press('escape');
+    await app.settle();
+    app.terminal.resize({ columns: 80, rows: 24 });
+    await app.settle();
+    app.terminal.press('down');
+    app.terminal.press('return');
+    await app.settle();
+    expect(app.lastFrame()).toContain('asked for a client certificate');
+    app.terminal.press('z');
+    await app.settle();
+    expect(app.lastFrame()).not.toContain('asked for a client certificate');
+  });
+});

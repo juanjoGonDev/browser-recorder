@@ -108,7 +108,7 @@
 
 ## Round 5: verify round 4 findings W4-1 to W4-3, S-1 to S-7
 
-- [ ] 35. W4-1: a notice no frame has drawn survives every key that leaves the
+- [x] 35. W4-1: a notice no frame has drawn survives every key that leaves the
       Library. The app state holds it as `pendingCertificateNotice` when the
       screen leaves the Library, and the next Library screen shows it (not
       drawn yet). Unit tests cover Esc, `n`, Enter, `p` and `t` plus an

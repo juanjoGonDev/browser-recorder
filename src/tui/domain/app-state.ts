@@ -201,6 +201,8 @@ export interface AppState {
   readonly nowMs: number;
   /** Rows a scrollable list may use; follows the terminal size. */
   readonly listRows: number;
+  /** A notice no frame drew before the Library was left; the next Library shows it. */
+  readonly pendingCertificateNotice?: string | null;
   /** Shown on the setup screen and the main menu when relevant. */
   readonly linuxHint: string | null;
   /**
