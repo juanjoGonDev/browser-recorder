@@ -22,9 +22,27 @@ const KEY_MISSING = describeVaultFailure(
 const RECOVERY = 'import the certificates again.';
 const EPERM =
   "EPERM: operation not permitted, open '/Users/ana/Library/Application Support/browser-recorder/certificates/vault.json' while saving the label of the certificate";
-/** A body row whose text, before the right border, ends with the cut mark. */
-const isCut = (shown: readonly string[]): boolean =>
-  shown.some((line) => line.slice(0, -1).trimEnd().endsWith('…'));
+const endsWithMark = (line: string): boolean =>
+  line.slice(0, -1).trimEnd().endsWith('…');
+/**
+ * The error's own rows: from its `✖` row to the selected row or the bottom
+ * border. True when only its last row ends with the cut mark, so a clipped
+ * label never counts.
+ */
+function isCut(lines: readonly string[]): boolean {
+  const start = lines.findIndex((line) => line.includes('✖'));
+  if (start < 0) return false;
+  const rest = lines.slice(start);
+  const after = rest.findIndex(
+    (line, index) =>
+      index > 0 && (line.startsWith('│ ❯') || line.startsWith('╰')),
+  );
+  const rows = after < 0 ? rest : rest.slice(0, after);
+  return (
+    rows.slice(0, -1).every((row) => !endsWithMark(row)) &&
+    endsWithMark(rows.at(-1) ?? '')
+  );
+}
 const MINIMUM = { columns: 40, rows: 10 };
 /** 59 double-width characters: valid (at most 60) and 118 cells wide. */
 const DOUBLE_WIDTH_LABEL =

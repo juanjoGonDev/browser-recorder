@@ -8,7 +8,14 @@ import {
   type TuiAppDeps,
 } from '../../../src/composition/run-tui-app.ts';
 import { NOT_INTERACTIVE_MESSAGE } from '../../../src/tui/adapters/node-terminal.ts';
+import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
+import { initialState } from '../../../src/tui/domain/app-reducer.ts';
+import type { AppState } from '../../../src/tui/domain/app-state.ts';
+import { validEntry } from '../../support/tui-fixtures.ts';
 import type { TuiSessionDeps } from '../../../src/tui/application/tui-session.ts';
+
+/** A long error: the notice only fits from a few rows above the minimum. */
+const ICLOUD_ERROR = `EACCES: permission denied, scandir '/Users/ana/Library/Mobile Documents/com~apple~CloudDocs/Documentos/Gestión electrónica/browser-recorder/recordings/${'carpeta/'.repeat(8)}'`;
 
 class FakeStream extends EventEmitter {
   isTTY: boolean | undefined;
@@ -150,6 +157,41 @@ describe('src/composition/run-tui-app.ts', () => {
     const { deps, proc } = setup();
     await runTuiApp(deps);
     expect(proc.listenerCount('SIGHUP')).toBe(0);
+  });
+
+  it('wires a notice probe that agrees with the frame it draws at every size', async () => {
+    const { deps, sessions } = setup();
+    await runTuiApp(deps);
+    const [session] = sessions as readonly (TuiSessionDeps | undefined)[];
+    if (session === undefined) throw new Error('no session');
+    const state: AppState = {
+      ...initialState(),
+      screen: {
+        kind: 'library',
+        entries: [validEntry('demo', 'Demo'), validEntry('two', 'Two')],
+        cursor: { selected: 0, top: 0 },
+        mode: { kind: 'browse' },
+        error: ICLOUD_ERROR,
+        certificateNotice:
+          'https://secure.test asked for a client certificate.',
+        timing: RECORDED_TIMING,
+      },
+    };
+    const shown: boolean[] = [];
+    for (let rows = 8; rows <= 24; rows += 1) {
+      const size = { columns: 40, rows };
+      const frame = session.renderFrame(state, size);
+      const isShown = session.isNoticeDrawn(state, size);
+      expect(isShown, `rows ${String(rows)}`).toBe(
+        /secure|requested|asked|Import one/u.test(frame),
+      );
+      shown.push(isShown);
+    }
+    // Rows 8 and 9 are too small for any frame; the notice must also be
+    // missing, then show, in the sizes above them.
+    expect(shown.slice(2)).toContain(true);
+    expect(shown.slice(2)).toContain(false);
+    expect(session.isNoticeDrawn(state, { columns: 100, rows: 30 })).toBe(true);
   });
 
   it('draws colored frames only when the environment allows color', async () => {
