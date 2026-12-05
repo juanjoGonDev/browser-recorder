@@ -4,7 +4,7 @@
 
 ### Requirement: Recording keys and hints
 
-To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused) with the label of `p` reading `pause` while recording and `continue` while paused, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
 
 #### Scenario: Hints while recording
 - GIVEN a recording that is running
@@ -130,7 +130,7 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 
 ### Requirement: Page crash message
 
-When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and suggests pausing to start over (`p`, then `r`) or stopping and saving (`s`). The message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and suggests pausing to start over (`p`, then `r`) or stopping and saving (`s`). When the confirm or failure banner needs the rows (40x10), the crash notice yields to it. The message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
 
 #### Scenario: Crash message
 - GIVEN a recording with a crash notice

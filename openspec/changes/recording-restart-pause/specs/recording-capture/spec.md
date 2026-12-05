@@ -19,7 +19,7 @@ Every event MUST carry `offsetMs` from session start, measured with a monotonic 
 #### Scenario: Several pauses add up
 - GIVEN two pauses of 10 s and 20 s with 5 s of active time in between and 2 s before and after
 - WHEN the recording stops
-- THEN `durationMs` is 14000 ms
+- THEN `durationMs` is 9000 ms (2 s + 5 s + 2 s of active time; the paused 30 s never counts)
 
 #### Scenario: Stop while paused
 - GIVEN a recording paused at 4000 ms of active time and 60 s of wall time later the user presses `s`
@@ -59,7 +59,7 @@ The recording MUST support a pause that can be toggled. While paused the run MUS
 
 ### Requirement: Resume reconciles the pages
 
-When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened`; a page closed while paused gets one `page-closed`. A page that did not change gets nothing. A page that opened and closed while paused gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
+When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` (its URL is `about:blank`) followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page that did not change gets nothing. A page that opened and closed while paused gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
 
 #### Scenario: Navigation while paused
 - GIVEN a page recorded at `https://a.test/` that navigates to `https://a.test/next` and then `https://a.test/final` while paused

@@ -62,8 +62,13 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    then pick a browser and a profile (see below) and, if the site needs one, a
    certificate (see [Client certificates](#client-certificates)). A browser
    window opens; use it as you normally would.
-2. The timeline fills in live. Press `s` to stop and save, or `x` to discard.
-   Closing the browser window also saves and ends the recording.
+2. The timeline fills in live. Press `p` to pause (the header shows `PAUSED`,
+   nothing is recorded and the clock stops), then `p` again to continue. While
+   paused, `r` starts over after a `[y/N]` question: the browser is relaunched
+   with the same setup and the timeline is empty again. If that relaunch
+   fails, `r` tries again and `x` discards. Press `s` to stop and save, or `x`
+   to discard. If a page crashes, a notice says so: pause and start over, or
+   stop and save. Closing the browser window also saves and ends the recording.
 3. **Library**: pick a recording to replay, view its timeline, rename or delete
    it, or change its browser and profile.
 4. A replay opens a browser, runs the script and shows each step with how far
@@ -96,19 +101,19 @@ every cross-origin hop of a login chain stays its own step.
 
 ### Keys
 
-| Where                                   | Keys                                                                                                                                               |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                          |
-| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
-| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear         |
-| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                    |
-| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                  |
-| Recording                               | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
-| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
-| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
-| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
-| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
+| Where                                   | Keys                                                                                                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                 |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                 |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                           |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                         |
+| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                                                             |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                        |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                 |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                               |
 
 `NO_COLOR` turns colors off.
 

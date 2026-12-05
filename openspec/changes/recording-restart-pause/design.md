@@ -18,7 +18,7 @@ Restart, pause and the crash notice all live in `recording-capture/application`.
 | D8 | Pause gate | Pure functions in `application/timeline-pause.ts` over two new `Timeline` fields, `pause` and `resumedAtMs`. In-page capture is untouched | An in-page gate (multi-frame, coupled to CDP evaluate) |
 | D9 | While paused | DOM signals and native dialog answers are dropped without changing any state, so `lastActionAtMs` is untouched. `navigation`, `page-opened` and `page-closed` still go through `applySignal`, but `events` and `lastOffsetMs` are put back afterwards. Closing the last page still ends the run | Ignoring navigation (resume could not reconcile) |
 | D10 | Clock | Resume moves `t0` forward by the paused time. `elapsedMs(t, now)` uses `pause.pausedAtMs` while paused, so `durationMs` stays frozen on stop, on browser close and on SIGINT. `exit-after-saving.ts` does not change because it only calls `stop()` | A running total of paused time (two numbers to keep in sync) |
-| D11 | Reconcile | Pure `reconcilePages(recorded, current, offsetMs): RecordingEvent[]` in `domain/reconcile-pages.ts`. An open page whose URL changed gets a `goto`. A new page gets `page-opened` (`cause: 'user'`, which replays as `newPage()`), plus a `goto` when its URL is not `about:blank`. A page that closed gets `page-closed`. Closings come last, and all events carry the resume offset | Re-classifying buffered signals |
+| D11 | Reconcile | Pure `reconcilePages(recorded, current, offsetMs): RecordingEvent[]` in `domain/reconcile-pages.ts`. An open page whose URL changed gets a `goto`. A new page gets `page-opened` (`cause: 'user'`, which replays as `newPage()`, URL `about:blank`), then a `goto` when its current URL is not `about:blank`. The reconcile runs inside `resumeTimeline` (`timeline-pause.ts`), not in `SessionCapture`. `pause`/`resume` are no-ops while there is no browser, and `durationMs` is 0 then. A page that closed gets `page-closed`. Closings come last, and all events carry the resume offset | Re-classifying buffered signals |
 | D12 | Stale hovers | Drop a `hover` when `receivedAt - ageMs < resumedAtMs`. Only hovers carry an unbounded age | Applying it to every DOM kind (would drop real late reports) |
 | D13 | Dialogs | A dialog answered while paused clears the prompt and records nothing. This is decided at answer time, like every gated signal | Deciding at open time (needs extra state) |
 | D14 | Crash | `PageCrashSignal { kind: 'page-crashed', pageId }` joins `SessionSignal`. Like `certificate-requested`, it never reaches the timeline. `hasCrashedPage` stays set until a restart, stop or discard, and other pages keep capturing | A `PageSignal` variant (would need a timeline case) |
@@ -70,6 +70,7 @@ TUI changes:
 | `src/recording-capture/application/save-queue.ts` | Create | Saves moved out of `RecordingRun` |
 | `src/recording-capture/application/timeline-pause.ts` | Create | Gate, `t0` move, frozen elapsed, hover drop |
 | `src/recording-capture/domain/reconcile-pages.ts` | Create | `PageStates`, `reconcilePages` |
+| `src/recording-capture/application/recording-contracts.ts` | Create | `RecordingUpdate`, `LiveRecording`, `StartRecordingDeps`, request types and `DEFAULT_DISPLAY`, split out of `recording-session.ts`, which re-exports them (no circular import) |
 | `src/recording-capture/application/recording-session.ts` | Modify | Facade: `restart`/`pause`/`resume`, `attach`, `launchSession` |
 | `src/recording-capture/application/session-timeline.ts` | Modify | New fields; export `offsetFor`, `withEvents` |
 | `src/recording-capture/application/ports/browser-launcher.ts` | Modify | `PageCrashSignal` |
@@ -94,7 +95,7 @@ All tests use fakes or headless browsers. Vitest sets `BROWSER_RECORDER_HEADLESS
 | Application | restart order, empty draft, resets, stale browser ignored, failure then retry, stop during a restart, crash flag, dialog answered while paused | new `tests/support/recording-run-rig.ts` (the `begin()` harness from `recording-session.test.ts`, already at 672 lines, plus `createFakeLauncher` and a fake renewer) in new `recording-restart.test.ts` and `recording-pause.test.ts` |
 | Composition | renew/release counts; restart via `app-services-rig` (`createFakeProfiles`, `failNextPrepare`, `failNextLaunch`); a single trust and a single restore | new `renewable-plan.test.ts`, `recording-launch-restart.test.ts`; existing `recording-launch-server-trust.test.ts` stays green |
 | TUI | keys, reducers, render, flow, controller | `keymap`, `app-reducer`, `recording-screen`, `recording-flow`, `tui-controller` tests; `FakeLiveRecording` gains `restart`/`pause`/`resume` and `restartError`; test literals move to builders in `tests/support/tui-fixtures.ts` |
-| Integration | `page-crashed` emitted on `chrome://crash` | headless `patchright-browser-session.test.ts` |
+| Adapter | `page-crashed` emitted from a fake page `crash` event (headless `chrome://crash` gave no event and CDP `Page.crash` hung) | `tests/unit/recording-capture/page-crash-watch.test.ts` |
 
 ## Threat Matrix
 

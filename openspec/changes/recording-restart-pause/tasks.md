@@ -17,6 +17,14 @@ Change: `recording-restart-pause`. Delivery: ONE pull request, work packages are
 
 | R9 | (owner correction) Spec/proposal/design offered `r` while recording, hints `p r s x` | While recording `p` pause, `s`, `x`; `r` NOT available. While paused `p` continue, `r` start over (y/n confirm), `s`, `x`. Crash notice says to pause and start over or stop and save. After a successful restart the run is unpaused; after a failed restart `r` retries (no confirm) and `x` discards. The run's `restart()` stays callable in any state (UI gating only) | proposal scope 1/6 and success criteria, tui spec (keys, hints, confirm, crash), capture spec (restart requirement note), design D17 and TUI keys, tasks C1/C3/C5 |
 
+| R10 | Design file list: `recording-session.ts` holds the contracts | Contracts moved to `recording-capture/application/recording-contracts.ts`; `recording-session.ts` re-exports them (no circular import rule) | design file table (done) |
+| R11 | Reconcile in `SessionCapture`; new page `page-opened` plus `goto` | Reconcile lives in `resumeTimeline`; a reconciled new tab is `page-opened` with `about:blank` then `goto` to its URL (when not blank) | spec "Resume reconciles the pages", design D11 (done) |
+| R12 | `durationMs` frozen/updated by clock only | `durationMs` is 0 while there is no browser (restarting or failed), so `stop()` after a failed restart saves duration 0; `pause`/`resume` are no-ops then | capture spec, design D11 (done) |
+| R13 | Crash notice always visible; paused hints `s stop and save`, `x discard` | Crash notice yields to the confirm/failure banner at 40x10; paused hints shortened to `s save`, `x drop` | tui spec (done) |
+| R14 | Scenario "Several pauses add up" said 14000 ms | Active time 2 + 5 + 2 s = 9000 ms | capture spec (done) |
+| R15 | R6: failed launch plan released at restart error | Holder keeps the failed plan until the next `renew` or the final `release` (exactly once); spec reworded to "no later than the next restart or the end of the run" | capture spec (done) |
+| R16 | D1 headless `chrome://crash` integration test | Dropped: no crash event in headless, CDP `Page.crash` hangs; unit test with a fake page `crash` event | design test table (done) |
+
 Pause/crash/keys-by-state otherwise agree.
 
 ---
@@ -57,63 +65,63 @@ Files owned: `src/recording-capture/domain/reconcile-pages.ts`, `src/recording-c
 
 Lint plan up front: `RecordingRun` is ~275 lines, so A1 and A2 extract before any new behavior (300-line cap, 40-line functions, complexity 10, 3 params).
 
-- [ ] **A1** Extract `SaveQueue` (refactor, no behavior change).
+- [x] **A1** Extract `SaveQueue` (refactor, no behavior change).
   RED: `tests/recording-capture/application/save-queue.test.ts` (top-level `describe('SaveQueue')`): `schedule` debounces to one save (250 ms fake clock), two schedules inside the window save once with the latest take; `cancel()` drops a pending save; `idle()` resolves after an in-flight save; saves never overlap (second waits); `saveNow(recording)` bypasses the debounce and is awaited. GREEN: create `save-queue.ts` (`schedule(take)`, `cancel()`, `idle()`, `saveNow(recording)`), wire into `RecordingRun`. REFACTOR: delete the old save fields. Run `recording-session.test.ts` unchanged and green.
-- [ ] **A2** Extract `SessionCapture` (refactor, no behavior change).
+- [x] **A2** Extract `SessionCapture` (refactor, no behavior change).
   RED: `session-capture.test.ts`: `apply(signal)` returns `CaptureChange` (`'requests'` for a certificate request, `'timeline'` for an event, `'none'` for dropped, `'ended'` for last page closed / browser closed); `answerDialog(answer, nowMs)` clears the prompt and returns `'timeline'`; pending dialog and certificate request tracker live inside the capture; `elapsedMs(nowMs)` matches today's formula. GREEN: create `session-capture.ts` holding timeline, pending dialog, certificate requests; `RecordingRun` delegates and maps `CaptureChange` (`requests` -> save, `notice` -> publish, `timeline` -> save+publish, `ended` -> end()). REFACTOR: shrink `RecordingRun` well below 300 lines. Run `recording-session.test.ts`, `session-timeline*.test.ts`.
-- [ ] **A3** `reconcilePages` (pure domain).
+- [x] **A3** `reconcilePages` (pure domain).
   RED: `tests/recording-capture/domain/reconcile-pages.test.ts`: URL changed -> one `goto` to the last URL (2 navigations -> one goto); new page -> `page-opened` (`cause: 'user'`) plus `goto` only when URL is not `about:blank`; closed page -> `page-closed`; opened then closed -> nothing; unchanged -> `[]`; closings come last; every event carries the resume offset. GREEN: create `domain/reconcile-pages.ts` with `PageStates`, `reconcilePages(recorded, current, offsetMs)`. Triangulate with two pages. No IO.
-- [ ] **A4** `timeline-pause.ts` (gate, clock, stale hover).
+- [x] **A4** `timeline-pause.ts` (gate, clock, stale hover).
   Modify `session-timeline.ts`: add `pause`, `resumedAtMs` to `Timeline`; export `offsetFor`, `withEvents`. RED: `tests/recording-capture/application/timeline-pause.test.ts`: `pauseTimeline` freezes `pausedAtMs` and captures `recordedPages`; idempotent (second pause no change); `resumeTimeline` moves `t0` forward by paused time (30 s pause adds no gap; two pauses of 10 s and 20 s with 5 s active plus 2 s each side give `durationMs` 14000 via `elapsedMs`); `elapsedMs(t, now)` uses `pausedAtMs` while paused; `applyGatedSignal` drops DOM signals without touching `lastActionAtMs`; navigation/page-opened/page-closed go through `applySignal` but `events` and `lastOffsetMs` are restored; a hover with `receivedAt - ageMs < resumedAtMs` is dropped while a click is not (R2); no `wait-for-url` after a paused click; closing the last page while paused still ends. GREEN: create `timeline-pause.ts` (`pauseTimeline`, `resumeTimeline`, `applyGatedSignal`, `elapsedMs`). Triangulate the clock with a second pause cycle.
-- [ ] **A5** `SessionCapture.pause/resume` and `RecordingRun.pause/resume`.
+- [x] **A5** `SessionCapture.pause/resume` and `RecordingRun.pause/resume`.
   RED: `tests/recording-capture/application/recording-pause.test.ts` (uses the WP1 rig): no events and no draft write while paused; pause/resume idempotent; resume appends reconciliation events via A3 at the resume offset then saves; `update.isPaused` flips; stop while paused gives `durationMs` frozen at the pause start; browser closed while paused ends complete with frozen `durationMs`; certificate request while paused is still collected and saved; dialog answered while paused is answered in the browser and records nothing and is not deferred (R3), dialog opened while paused and answered after resume IS recorded; `schemaVersion` stays 2 and event fields unchanged; pause/resume are no-ops after the end. GREEN: `SessionCapture.pause(nowMs)`/`resume(nowMs)` and `RecordingRun` methods; remove the T1.3 stub.
-- [ ] **A6** `RecordingRun.restart` (launchSession shared, D3, D4, D5).
+- [x] **A6** `RecordingRun.restart` (launchSession shared, D3, D4, D5).
   Modify `recording-session.ts`: `launchSession(deps, request)` shared with `startRecording`, `attach(session)` with `this.browser === session` listener guard, `restart()`. RED: `tests/recording-capture/application/recording-restart.test.ts`: order of effects (detach old browser, cancel+await saves, quiet close, fresh capture, awaited empty-snapshot save, publish, `renew()`, launch with same request and new target, fresh capture again, attach, publish); keeps slug/name/start URL/browser/profile mode/`createdAt`; empty draft on disk before any new event; timeline/pending dialog/certificate requests and tracker reset (same origin saved again); clock restarts at launch (first event ~2 s, immediate-stop `durationMs` ~2 s); restart while paused ends unpaused; empty start URL opens blank page; certificate not unlocked again (renewer reused, vault untouched); stale browser signals ignored after restart; no-op after end; reuses a call already running; `stop()`/`discard()` wait for a running restart; launch failure: `restart()` rejects, `browser = null`, draft stays empty, no auto retry, `update` reports not paused and no crash; retry succeeds clears failure; retry fails again keeps exactly one attempt per call; five failures then a sixth is attempted without delay; discard after failure deletes draft; `stop()` after failure saves the empty snapshot (Ctrl+C path, R1) and ends. GREEN: implement. REFACTOR: extract helpers so every function stays at most 40 lines and file at most 300 (move launch helpers to a sibling file if needed).
-- [ ] **A7** Crash notice in `SessionCapture` (D14).
+- [x] **A7** Crash notice in `SessionCapture` (D14).
   RED: `session-capture.test.ts` additions: `page-crashed` signal sets `hasCrashedPage`, returns `'notice'`, never reaches the timeline; second crash keeps it; notice survives events and time; other pages keep capturing; crash while paused reports the notice and stores nothing; cleared by restart (also a failed one), stop and discard; `RecordingUpdate.hasCrashedPage` published. GREEN: implement, remove the T1.2 passthrough.
-- [ ] **A8** Commit groups (design order): (1) A1+A2 extractions, (2) A7 crash, (3) A3+A4+A5 pause, (4) A6 restart. Run touched tests + typecheck/lint/deps/deadcode.
+- [x] **A8** Commit groups (design order): (1) A1+A2 extractions, (2) A7 crash, (3) A3+A4+A5 pause, (4) A6 restart. Run touched tests + typecheck/lint/deps/deadcode.
 
 ### WP-B - composition (parallel-safe with A, C, D for B1-B2; B3 after A merges)
 
 Files owned: `src/composition/{renewable-plan,recording-launch,recording-views}.ts` and tests under `tests/composition/`. Does not touch `src/recording-capture/` or `src/tui/`.
 
-- [ ] **B1** `renewable-plan.ts` (D6).
+- [x] **B1** `renewable-plan.ts` (D6).
   RED: `tests/composition/renewable-plan.test.ts`: `renew()` quietly releases the current plan then calls `planner.forRecording(current.choice)` (not the form choice, stored browser change ignored); returns the new `LaunchTarget`; `release()` releases the current plan exactly once and is idempotent; `renew()` after `release()` rejects; a failed `forRecording` leaves nothing held and the next `renew` works; copy-of-real profile is copied again each renew; plans created = N+1, each released exactly once. GREEN: implement the holder implementing `LaunchTargetRenewer`.
-- [ ] **B2** `recording-views.ts` mapping.
+- [x] **B2** `recording-views.ts` mapping.
   RED: extend the existing recording-views test (or new `recording-views.test.ts`): `isPaused` and `hasCrashedPage` mapped from `RecordingUpdate`; `restart`, `pause`, `resume` pass through to the live recording; restart errors wrapped with `explainLaunchFailure` (locked profile message visible, no secrets, no real-profile path beyond existing messages). GREEN: implement.
-- [ ] **B3** `recording-launch.ts` wiring (depends on A6 merged).
+- [x] **B3** `recording-launch.ts` wiring (depends on A6 merged).
   RED: `tests/composition/recording-launch-restart.test.ts` through `app-services-rig` (`createFakeProfiles`, `failNextPrepare`, `failNextLaunch`): restart passes the renewer and reuses the prepared certificate; CA list trusted once before the first launch and restored exactly once after the last browser closed across two restarts then stop; discard after a restart restores once and releases the last plan once; browser closing by itself after a restart does the same; ending from the failed-restart state (stop via Ctrl+C or discard) restores once (R5); failed attempt's profile copy released (R6); two plans for one restart each released once; a never-restarted certificate recording behaves as before (`recording-launch-server-trust.test.ts` stays green). GREEN: build the `RenewablePlan` in `recording-launch.ts`, pass `renewer`, `release` reads the current plan, restart hook wraps errors.
 
 ### WP-C - TUI (parallel-safe; depends only on WP1)
 
 Files owned: `src/tui/**`, `tests/tui/**` and `tests/support/tui-fixtures.ts` additions beyond WP1. Lint plan: `tui-controller.ts` is at 288 lines, so C4 extracts first; keep `recording-screen.ts` under 300 by splitting banner/notice helpers into a sibling file.
 
-- [ ] **C1** Keymap and intents.
+- [x] **C1** Keymap and intents.
   RED: `tests/tui/domain/keymap.test.ts`: on the recording screen while recording `p` -> `toggle-pause`, `r` -> nothing, `s` stop, `x` discard-confirm; while paused `p` -> `toggle-pause`, `r` -> `request-restart`, `s`, `x` (R9); while `isConfirmingRestart` or `isConfirmingDiscard` only `y`/`n`/Escape/other cancel; after failure (`restartError !== null`) only `r` (retry, direct) and `x`; while `isRestarting` or stopping nothing maps. GREEN: `intent.ts`, `keymap.ts`.
-- [ ] **C2** Actions and reducers.
+- [x] **C2** Actions and reducers.
   RED: `app-reducer.test.ts`/reduce-recording tests: `request-restart` sets `isConfirmingRestart`; `cancel-restart` clears it with events/clock/pause unchanged (also while paused); `recording-restarting` sets `isRestarting`, clears confirm and timeline, `startedAtMs` reset; `recording-restarted` clears failure, crash notice and pause, resets clock; `recording-restart-failed{message}` sets `restartError`, `isRestarting` false, stays on recording screen; update with `isPaused` transitions sets `pausedAtMs` and resume moves `startedAtMs` forward (D16); `hasCrashedPage` follows the update; stop/discard unchanged; no screen navigation on any restart action. GREEN: `app-action.ts`, `reduce-recording.ts`, `app-reducer.ts`, `app-state.ts` defaults.
-- [ ] **C3** Render.
+- [x] **C3** Render.
   RED: `tests/tui/render/recording-screen.test.ts`: header `PAUSED` instead of `● REC`; elapsed frozen over 30 s of frames, continues after resume (~00:07); restart confirm line with consequence text and `[y/N]`, whole at 40x10; restarting banner with empty timeline; failure banner with wrapped message (cut with last row ending `…` when it does not fit; body not taller than frame at 40x10); crash notice names the crash and suggests pausing to start over or `s` (R9), stays with events listed; hints per state (recording `p s x` with `p` reading `pause`; paused `p` reads `continue`, `r` reads `start over`; failure `r` `x` only, per R1; fits 40 columns without dropping `s`/`x`); elapsed 0 while restarting or failed; render purity (two renders equal). GREEN: `recording-screen.ts` (+ helper file for banners/notices if needed).
-- [ ] **C4** Controller extraction (refactor first, no behavior change).
+- [x] **C4** Controller extraction (refactor first, no behavior change).
   Create `src/tui/application/recording-intents.ts` and move the recording handlers out of `tui-controller.ts`; `tui-controller.test.ts` and `recording-flow.test.ts` stay green.
-- [ ] **C5** Flow and routing.
+- [x] **C5** Flow and routing.
   RED: `recording-flow.test.ts`, `tui-controller.test.ts` (use `FakeLiveRecording`): `togglePause` calls `pause` or `resume` by state and syncs the clock first; `requestRestart` opens the confirm (only paused or after a failure, R9); `answerRestart(true)` dispatches `recording-restarting`, calls `restart()` once, then `recording-restarted`; rejection dispatches `recording-restart-failed` with the message and the screen stays; `r` after a failure retries without a confirm (R4); `y` while restart confirm routes to `answerRestart`, `y` while discard confirm routes to `answerDiscard`; keys ignored while restarting/stopping; discard from failure returns to the library; stop after a restart saves and shows the library; no password prompt or form shown on restart. GREEN: `recording-flow.ts`, `screen-router.ts`, `tui-controller.ts`.
-- [ ] **C6** Commit group "tui": run `pnpm vitest run tests/tui` plus typecheck/lint/deps/deadcode.
+- [x] **C6** Commit group "tui": run `pnpm vitest run tests/tui` plus typecheck/lint/deps/deadcode.
 
 ### WP-D - page-crash adapter and integration (parallel-safe; depends only on WP1)
 
 Files owned: `src/recording-capture/adapters/patchright-browser-session.ts` (and sibling wiring if needed), `tests/recording-capture/adapters/patchright-browser-session.test.ts`.
 
-- [ ] **D1** `watchCrash(page, life)`.
+- [x] **D1** `watchCrash(page, life)`.
   RED (headless integration, Vitest sets `BROWSER_RECORDER_HEADLESS=1`): navigating a page to `chrome://crash` emits one `page-crashed` signal with that page's id through the session's signal hub; a second page and a page opened later are watched too; other pages keep emitting normal signals; no signal after the session is closed (closing guard); no new window opens headed. Also a unit-level check with a fake page `crash` event if the headless crash is flaky (skip the Chromium case, never the unit). GREEN: add `watchCrash` called for every page (first and `context.on('page')`), emitting through the existing queue. No change to `.dependency-cruiser.json`.
 
 ## WP-E - Integration, docs and final checks (sequential, after A-D are merged)
 
-- [ ] **E1** Merge worktrees into the main worktree (`git merge` each branch, verify merged files exist, `git worktree remove`, `git branch -d`). Re-run all touched test files together (`pnpm vitest run tests/recording-capture tests/composition tests/tui`) and the B3 tests.
-- [ ] **E2** End-to-end wiring check: add one test in `tests/composition/` through `app-services-rig` + `FakeLiveRecording`-free path that presses nothing but calls the real views: pause, resume, restart (confirm-free retry after `failNextLaunch`), page-crashed notice reaches `RecordingUpdateView.hasCrashedPage`. RED first against the merged tree.
-- [ ] **E3** `README.md`: Recording step 2 text and the `Recording` key row: `p` pause/resume, `r` start over while paused (asks `[y/N]`), `s` stop and save, `x` discard (asks `[y/N]`); note that after a failed restart `r` retries and `x` discards. Keep all wording English.
-- [ ] **E4** Final spec/doc sweep: confirm `proposal.md`, both delta specs and `design.md` agree after T0.1; record any further reconciliation in apply-progress. No `SECURITY.md` change (Threat Matrix N/A: no new command, argument, env var, executable resolution or VCS automation).
-- [ ] **E5** Per-touched-file local checks: `pnpm typecheck`, `pnpm lint:strict`, `pnpm deps:check`, `pnpm deadcode`, `pnpm format`. The full `pnpm quality`, `pnpm test:coverage`, `pnpm build` are left to CI. Push only when the owner asks (AGENTS.md); no tags, no version bump.
+- [x] **E1** Merge worktrees into the main worktree (`git merge` each branch, verify merged files exist, `git worktree remove`, `git branch -d`). Re-run all touched test files together (`pnpm vitest run tests/recording-capture tests/composition tests/tui`) and the B3 tests.
+- [x] **E2** End-to-end wiring check: add one test in `tests/composition/` through `app-services-rig` + `FakeLiveRecording`-free path that presses nothing but calls the real views: pause, resume, restart (confirm-free retry after `failNextLaunch`), page-crashed notice reaches `RecordingUpdateView.hasCrashedPage`. RED first against the merged tree.
+- [x] **E3** `README.md`: Recording step 2 text and the `Recording` key row: `p` pause/resume, `r` start over while paused (asks `[y/N]`), `s` stop and save, `x` discard (asks `[y/N]`); note that after a failed restart `r` retries and `x` discards. Keep all wording English.
+- [x] **E4** Final spec/doc sweep: confirm `proposal.md`, both delta specs and `design.md` agree after T0.1; record any further reconciliation in apply-progress. No `SECURITY.md` change (Threat Matrix N/A: no new command, argument, env var, executable resolution or VCS automation).
+- [x] **E5** Per-touched-file local checks: `pnpm typecheck`, `pnpm lint:strict`, `pnpm deps:check`, `pnpm deadcode`, `pnpm format`. The full `pnpm quality`, `pnpm test:coverage`, `pnpm build` are left to CI. Push only when the owner asks (AGENTS.md); no tags, no version bump.
 
 ## Dependency summary
 
