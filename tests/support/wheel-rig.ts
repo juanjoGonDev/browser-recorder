@@ -105,6 +105,14 @@ export interface RigOptions {
    * frame. Replaces `glideRunMs` when the approach has a deadline.
    */
   readonly glideLateMs?: number;
+  /**
+   * What planning the path costs on a slow, cold host: charged right after the
+   * approach read its clock and before the glide compares what is left with
+   * the floor of a motion.
+   */
+  readonly glidePlanMs?: number;
+  /** What the one direct move of a jump costs. */
+  readonly jumpCostMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -115,6 +123,8 @@ export interface WheelRig {
   readonly log: string[];
   readonly wheels: { dx: number; dy: number; at: number }[];
   readonly glides: { box: Box; deadline: number | null }[];
+  /** When each direct move of a jump started. */
+  readonly jumps: number[];
   readonly finishes: {
     chain: readonly unknown[];
     position: readonly [number, number];
@@ -148,6 +158,7 @@ export function rig(options: RigOptions = {}): WheelRig {
   const log: string[] = [];
   const wheels: { dx: number; dy: number; at: number }[] = [];
   const glides: { box: Box; deadline: number | null }[] = [];
+  const jumps: number[] = [];
   const finishes: {
     chain: readonly unknown[];
     position: readonly [number, number];
@@ -171,6 +182,13 @@ export function rig(options: RigOptions = {}): WheelRig {
       else pending.push(tick);
     }
   };
+  const isBelowFloor = (deadline: number | null): boolean =>
+    deadline !== null && deadline - clock.now() < constants.MOVE_FLOOR_MS;
+  // Like the real pointer path, which fills its window when it has one.
+  const runMsOf = (deadline: number | null): number =>
+    deadline !== null && options.glideLateMs !== undefined
+      ? deadline + options.glideLateMs - clock.now()
+      : (options.glideRunMs ?? 0);
   const page: WheelPage = {
     mouse: {
       wheel: async (dx, dy) => {
@@ -317,19 +335,17 @@ export function rig(options: RigOptions = {}): WheelRig {
         // window shorter than the floor of any motion.
         if (glideOptions.visible == null)
           await clock.sleep(options.glideCostMs ?? VISIBLE_READ_MS);
+        await clock.sleep(options.glidePlanMs ?? 0);
         const { deadline } = glideOptions;
-        if (
-          deadline !== null &&
-          deadline - clock.now() < constants.MOVE_FLOOR_MS
-        )
-          return null;
-        const isFilling =
-          deadline !== null && options.glideLateMs !== undefined;
-        const runMs = isFilling
-          ? deadline + (options.glideLateMs ?? 0) - clock.now()
-          : (options.glideRunMs ?? 0);
-        await clock.sleep(runMs);
-        return { x: box.x + 1, y: box.y + 1 };
+        const spot = { x: box.x + 1, y: box.y + 1 };
+        if (isBelowFloor(deadline)) {
+          if (glideOptions.canJump !== true) return null;
+          jumps.push(clock.now());
+          await clock.sleep(options.jumpCostMs ?? constants.WHEEL_CALL_COST_MS);
+          return spot;
+        }
+        await clock.sleep(runMsOf(deadline));
+        return spot;
       },
     },
     sleep: clock.sleep,
@@ -366,6 +382,7 @@ export function rig(options: RigOptions = {}): WheelRig {
     log,
     wheels,
     glides,
+    jumps,
     finishes,
     lookups,
     reads,

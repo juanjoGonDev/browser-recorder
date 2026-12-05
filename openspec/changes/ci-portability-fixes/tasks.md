@@ -66,13 +66,13 @@ warned that `WHEEL_APPROACH_LATE_MS` was tuned on one machine.
       instead of answering null; without the option it still answers null.
       RED: a unit test over a window below `MOVE_FLOOR_MS` (and a second one
       for a failing move call, which still answers null).
-- [ ] 21. R3-2: the wheel approach adapts to the measured cost of the protocol
+- [x] 21. R3-2: the wheel approach adapts to the measured cost of the protocol
       calls it has already made (late allowance grows with it) and never
       depends on a 5 ms margin: the approach glides with `canJump`, and a
       window that holds the ticks but not the approach floor jumps to the spot
       instead of sending nothing. RED: deterministic rig tests with a slow
       planning cost and with a slow protocol, both of which sent 0 ticks.
-- [ ] 22. R3-3: stability evidence: the integration test and the unit files
+- [x] 22. R3-3: stability evidence: the integration test and the unit files
       pass 10 of 10 under a simulated slow runner (CPU contention and a
       skewed clock); goldens regenerated if the generated code changes.
 - [ ] 23. R3-4: docs: decision 11 and the constants table of

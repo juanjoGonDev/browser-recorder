@@ -515,8 +515,8 @@ describe('src/script-generation/domain/wheel-prelude.ts', () => {
       expect(sentOf(subject)).toBe(GOAL[1]);
     });
 
-    it('starts no approach and sends no tick when the read leaves too little of the window, and the exact scrollTo ends the step', async () => {
-      const subject = rig({ glideCostMs: slowReadMs * 3 });
+    it('starts no approach and sends no tick when the read leaves not even the ticks at their floor, and the exact scrollTo ends the step', async () => {
+      const subject = rig({ glideCostMs: slowReadMs * 5 });
       const tightMs =
         constants.WHEEL_SETTLE_RESERVE_MS +
         APPROACH_ASIDE_MS +
