@@ -22,3 +22,7 @@
   enough, it still needed 7 rows next to a two-line focused field.
 - Library list rows are now one block each, so `fitBody` can still shrink the
   list one row at a time.
+- [x] V3-4: cut a label over 28 characters inside the TUI legacy-provider message, so an unbroken 60-character label fits at 40x10 (RED first; the shared template is unchanged).
+- [x] V3-5: match the Windows home folder case-insensitively in `folderOf` (RED first).
+- [x] V3-6: pin the equal-rank tiebreak of `fitBody` (mutation `a.order - b.order` fails).
+- [x] V3-7: align the README exit-code list, say that quitting exits with 0, and add the troubleshooting row for the shortened legacy-provider message.

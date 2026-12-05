@@ -354,17 +354,18 @@ defaults).
 
 ### Troubleshooting
 
-| Message (shortened)                                                             | What to do                                                                  |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| The password does not open this certificate.                                    | Retype the password; it is the one set when the file was exported.          |
-| This file is not a .p12/.pfx certificate...                                     | Pick the file that contains the private key, not a `.cer` or `.crt`.        |
-| This certificate uses an encryption this Node.js cannot read.                   | Re-export it with AES-256, or use a Node.js build with the legacy provider. |
-| The macOS keychain could not be unlocked...                                     | Unlock the login keychain and try again.                                    |
-| No Secret Service is available...                                               | Install `libsecret-tools` and run a keyring such as GNOME Keyring.          |
-| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder shown (`~` is home) and import again.      |
-| The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.       |
-| The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                 |
-| Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.           |
+| Message (shortened)                                                             | What to do                                                                          |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The password does not open this certificate.                                    | Retype the password; it is the one set when the file was exported.                  |
+| This file is not a .p12/.pfx certificate...                                     | Pick the file that contains the private key, not a `.cer` or `.crt`.                |
+| This certificate uses an encryption this Node.js cannot read.                   | Re-export it with AES-256, or use a Node.js build with the legacy provider.         |
+| The macOS keychain could not be unlocked...                                     | Unlock the login keychain and try again.                                            |
+| No Secret Service is available...                                               | Install `libsecret-tools` and run a keyring such as GNOME Keyring.                  |
+| The vault key is gone from the ... / The certificate vault cannot be decrypted. | Delete the `certificates` folder shown (`~` is home) and import again.              |
+| The certificate "..." expired on ...                                            | Import the renewed certificate and assign it with `c` in the library.               |
+| The certificate assigned to "..." is no longer in the vault.                    | Assign another one with `c` in the library.                                         |
+| The certificate "..." needs the OpenSSL legacy provider...                      | The label is cut to 28 characters (ending in `…`); re-export the file with AES-256. |
+| Recording with a certificate is refused while DEBUG is set...                   | Rare, the TUI clears `DEBUG` itself. Start again without `DEBUG`.                   |
 
 Running an assigned `script.mjs` by hand: it waits for the certificate on its
 standard input and refuses to start without it (the message is
@@ -498,7 +499,8 @@ folder on every finished replay. The newest 10 runs of a recording are kept and
 older folders are deleted; moving or deleting a recording takes its runs along.
 Quitting the UI, `SIGINT`, `SIGTERM`, `SIGHUP` (closing the terminal) or a crash
 during a replay cancels it and still writes `run.json` before the process exits;
-the exit code is 130, 143, 129 and 1 respectively. `SIGKILL` cannot be handled
+the exit code is 0 for quitting the UI, and 130, 143, 129 and 1 for the other
+four respectively. `SIGKILL` cannot be handled
 and leaves no log. If the log cannot be built,
 the replay reports that the run log could not be saved, and old runs are still
 pruned.
