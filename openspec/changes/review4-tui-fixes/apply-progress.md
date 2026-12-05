@@ -121,6 +121,33 @@ certificate-messages tests run, then the file is restored.
   (clipped with `…`). The verify report calls it cosmetic.
 - S7: no change, as agreed.
 
+## Round 3 probes
+
+The round-2 Library probe, adapted to the forms (it no longer imports
+`fitNotice`), renders 159,348 Library frames on git-archive exports of 194aa6c
+and of this branch: 14 widths from 40 to 200 columns, 7 heights from 10 to 24
+rows, every mode, six errors and eight notices. It stays outside the repo.
+
+| Check                                                                                      | 194aa6c | round 3 |
+| ------------------------------------------------------------------------------------------ | ------- | ------- |
+| Selected row lost in browse mode (Enter acts on a hidden row)                              | 4,914   | 0       |
+| Rename field lost                                                                          | 504     | 0       |
+| A picker field that Enter saves lost                                                       | 9,180   | 0       |
+| Notice with no origin although the same rows hold one                                      | 10,962  | 0       |
+| Empty Library message or hint lost although they fit beside the error                      | 1,224   | 0       |
+| Body taller than the frame                                                                 | 2,280   | 0       |
+| Error clipped without a marker (the frame box clips the overflow)                          | 2,280   | 0       |
+| Error cut after its first rows with a visible `…`                                          | 0       | 4,512   |
+| A dropped or shortened block that the free rows could show (exact check, this branch only) | n/a     | 0       |
+
+By design, more frames now drop the column header (23,976 to 26,712) and the
+picker question (6,096 to 5,832, 912 of them new), because the targets of the
+next key outrank them. The selected row is still left out in 7,218 frames
+outside browse mode, where the target is the rename field, the delete question
+or a picker field. Lines wider than the body grow from 21,442 to 22,826: the
+picker profile line and note were already wider than a 40-column body (S6) and
+are now kept in more frames.
+
 ## Round 3 decisions
 
 - Invariants instead of cases. `fitBody` now takes ranked forms: a block steps
