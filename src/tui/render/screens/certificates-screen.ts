@@ -14,6 +14,7 @@ import {
 import {
   REQUIRED,
   SPACER,
+  TARGET_CUT_RANK,
   cuttableBlock,
   fitBody,
   type BodyBlock,
@@ -115,22 +116,37 @@ function usageText(count: number): string {
   return ` ${who}; their replays fail until another certificate is assigned.`;
 }
 
-function deleteLines(
+function deleteText(label: string, assignedCount: number): string {
+  return `Delete "${label}"?${usageText(assignedCount)} [y/N]`;
+}
+
+/** Cuts the label to one row; a space left before `…` would only be noise. */
+function cutLabel(label: string, room: number): string {
+  return clip(label, Math.max(1, room - DELETE_FRAME_CELLS)).replace(
+    / +…/u,
+    '…',
+  );
+}
+
+function deleteBlock(
   mode: Extract<CertificatesMode, { kind: 'confirm-delete' }>,
   context: RenderContext,
-): string[] {
+): BodyBlock {
   const { style } = context;
   const room = context.width - PROMPT_INDENT;
-  // The label is cut by display width so the question starts on one row and
-  // its `[y/N]` is never pushed out of the body, as in the Library.
-  const label = clip(
-    sanitize(mode.label),
-    Math.max(1, room - DELETE_FRAME_CELLS),
-  );
-  const text = `Delete "${label}"?${usageText(mode.assignedCount)} [y/N]`;
-  return wrapText(text, room).map(
-    (line) => `${' '.repeat(PROMPT_INDENT)}${style.warning(style.bold(line))}`,
-  );
+  const label = sanitize(mode.label);
+  const linesOf = (shown: string): string[] =>
+    wrapText(deleteText(shown, mode.assignedCount), room).map(
+      (line) =>
+        `${' '.repeat(PROMPT_INDENT)}${style.warning(style.bold(line))}`,
+    );
+  // The whole label wraps first; the one-row cut is only for when the rows
+  // run out, so `[y/N]` is never pushed out of the body.
+  return {
+    lines: linesOf(label),
+    rank: REQUIRED,
+    forms: [{ lines: linesOf(cutLabel(label, room)), rank: TARGET_CUT_RANK }],
+  };
 }
 
 function positionText(screen: CertificatesScreen, style: Style): string {
@@ -223,8 +239,10 @@ function listBody(
   context: RenderContext,
 ): string[] {
   const { mode } = screen;
-  const question =
-    mode.kind === 'confirm-delete' ? deleteLines(mode, context) : [];
+  const question: BodyBlock =
+    mode.kind === 'confirm-delete'
+      ? deleteBlock(mode, context)
+      : { lines: [], rank: REQUIRED };
   const error = wrappedErrorLines(screen.error, 0, context);
   const position = positionLine(screen, context);
   return fitBody(
@@ -234,9 +252,9 @@ function listBody(
         lines: [position],
         rank: mode.kind === 'rename' ? REQUIRED : POSITION_RANK,
       },
-      { lines: question, rank: REQUIRED },
+      question,
       cuttableBlock(error, context.width),
-      ...rowBlocks(screen, context, question.length + error.length),
+      ...rowBlocks(screen, context, question.lines.length + error.length),
     ],
     context.height,
   );
