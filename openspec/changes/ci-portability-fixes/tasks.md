@@ -48,7 +48,7 @@
 ## Phase 3: review pass 7 (verify round 2, branch `fix/human-input-r7`)
 
 - [x] 15. W1: a wheel target that is detached when the late-tick question is asked, and whose last seen position equals the expected point, counts as landed (deterministic unit test through a rig seam, no timing luck).
-- [ ] 16. W2: `apply-progress.md` exists, with a TDD table that has Safety Net and Triangulate columns for tasks 0-14 and these ones.
+- [x] 16. W2: `apply-progress.md` exists, with a TDD table that has Safety Net and Triangulate columns for tasks 0-14 and these ones.
 - [x] 17. S1: the certificate inspector accepts PEM with text outside the BEGIN/END blocks and a leading UTF-8 BOM, and still requires exactly one certificate.
 - [x] 18. S2: the TUI says that wildcard hosts are not allowed for a wildcard origin, not "not a valid URL".
 - [x] 19. S3: design decision 22 of human-input-simulation records the next-offset bound on the plain-drag rest.
