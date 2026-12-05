@@ -107,12 +107,12 @@ describe('src/replay-run-log/domain/clean-log-text.ts', () => {
     ).toBe('go https://site.test/cb');
   });
 
-  it('drops the credentials of a URL nested in the path of another', () => {
+  it('turns a URL nested in the path of another into a marker', () => {
     const cleaned = cleanLogText(
       'at https://a.test/r/https://user:pw@b.test/x?k=SECRET',
       NOTHING_TYPED,
     );
-    expect(cleaned).toBe('at https://a.test/r/https://b.test/x');
+    expect(cleaned).toBe('at https://a.test/r/[url]');
   });
 
   it('leaves the quotes and brackets that wrap a URL outside of it', () => {
@@ -185,10 +185,10 @@ describe('src/replay-run-log/domain/clean-log-text.ts cleanLogUrl', () => {
     expect(cleanLogUrl('data:text/html,<p>x</p>', NOTHING_TYPED)).toBe('data:');
   });
 
-  it('turns the whole field into a marker when a value crosses a part it keeps', () => {
+  it('blanks the piece a value shares a run with and turns text that is no URL into a marker', () => {
     expect(
       cleanLogUrl('https://app.test/reset/MyPass#2024', typed('MyPass#2024')),
-    ).toBe('[url]');
+    ).toBe('https://app.test/reset/[redacted]');
     expect(cleanLogUrl('not a URL', NOTHING_TYPED)).toBe('[url]');
   });
 
@@ -198,31 +198,31 @@ describe('src/replay-run-log/domain/clean-log-text.ts cleanLogUrl', () => {
 });
 
 describe('src/replay-run-log/domain/clean-log-text.ts nested URLs in any scheme', () => {
-  it('drops the credentials of a web URL nested in an about URL in a web URL', () => {
+  it('turns an about URL nested in a web URL into a marker', () => {
     expect(
       cleanLogText(
         'x https://a.test/about://h/https://user:pw@inner.test/x?q=1 y',
         NOTHING_TYPED,
       ),
-    ).toBe('x https://a.test/about:/https://inner.test/x y');
+    ).toBe('x https://a.test/[url] y');
     expect(
       cleanLogUrl(
         'https://a.test/about://h/https://user:pw@inner.test/x?q=1',
         NOTHING_TYPED,
       ),
-    ).toBe('https://a.test/about:/https://inner.test/x');
+    ).toBe('https://a.test/[url]');
   });
 
-  it('drops the credentials of a web URL nested in an about URL', () => {
+  it('turns a web URL nested in an about URL into a marker', () => {
     expect(
       cleanLogText(
         'x about://h/https://user:pw@inner.test/x?q=1',
         NOTHING_TYPED,
       ),
-    ).toBe('x about:/https://inner.test/x');
+    ).toBe('x about:/[url]');
     expect(
       cleanLogUrl('about:https://user:pw@inner.test/x?q=1#f', NOTHING_TYPED),
-    ).toBe('about:https://inner.test/x');
+    ).toBe('about:[url]');
   });
 });
 

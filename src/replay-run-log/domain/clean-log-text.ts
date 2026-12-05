@@ -1,6 +1,5 @@
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-import { UNREADABLE_URL } from './reduce-nested-url.ts';
-import { reduceSpan } from './reduce-url-span.ts';
+import { redactUrl } from './redact-url.ts';
 import {
   REDACTED,
   blankRanges,
@@ -8,6 +7,8 @@ import {
   type ValueRedactor,
 } from './redact-values.ts';
 import { findUrlSpans, type UrlSpan } from './url-spans.ts';
+
+export const UNREADABLE_URL = '[url]';
 
 /**
  * Markers stand in the text being built as single private-use characters, so
@@ -23,24 +24,24 @@ const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/u;
 /** The text being built from pieces of the original and markers. */
 class TextBuilder {
   private text = '';
-  private blankedUntil = -1;
+  private isAfterBlank = false;
 
   literal(piece: string): void {
     if (piece === '') return;
     const safe = CONTROL_CHARACTER.test(piece) ? sanitize(piece) : piece;
     this.text += safe.replaceAll(MARK_CHARACTERS, REPLACEMENT_CHARACTER);
-    this.blankedUntil = -1;
+    this.isAfterBlank = false;
   }
 
-  /** Blanks `[start, end)` of the original; touching blanks are one marker. */
-  blank(start: number, end: number): void {
-    if (start !== this.blankedUntil) this.text += REDACTED_MARK;
-    this.blankedUntil = end;
+  /** Blanks may follow each other; they are written as one marker. */
+  blank(): void {
+    if (!this.isAfterBlank) this.text += REDACTED_MARK;
+    this.isAfterBlank = true;
   }
 
   urlMarker(): void {
     this.text += URL_MARK;
-    this.blankedUntil = -1;
+    this.isAfterBlank = false;
   }
 
   result(): string {
@@ -75,43 +76,57 @@ class RangeCursor {
   }
 }
 
-function copyGap(
-  text: string,
-  gap: Range,
-  cursor: { ranges: RangeCursor; builder: TextBuilder },
-): void {
-  if (gap[0] >= gap[1]) return;
-  let position = gap[0];
-  for (const [start, end] of cursor.ranges.overlapping(gap[0], gap[1])) {
-    const from = Math.max(start, gap[0]);
-    cursor.builder.literal(text.slice(position, from));
-    const until = Math.min(end, gap[1]);
-    cursor.builder.blank(from, until);
-    position = until;
-  }
-  cursor.builder.literal(text.slice(position, gap[1]));
+interface Rebuild {
+  readonly text: string;
+  readonly redactor: ValueRedactor;
+  readonly ranges: RangeCursor;
+  readonly builder: TextBuilder;
 }
 
-function copySpan(
-  context: {
-    readonly text: string;
-    readonly redactor: ValueRedactor;
-    readonly ranges: RangeCursor;
-    readonly builder: TextBuilder;
-  },
-  span: UrlSpan,
-): void {
-  const { text, redactor, builder } = context;
-  const hits = context.ranges.overlapping(span.start, span.end);
-  const outcome = reduceSpan({ text, span, hits, redactor });
-  if (outcome.kind === 'blanked') builder.blank(span.start, span.end);
-  else if (outcome.kind === 'marker') builder.urlMarker();
-  else builder.literal(outcome.text);
+function copyGap(context: Rebuild, gap: Range): void {
+  const { text, builder } = context;
+  if (gap[0] >= gap[1]) return;
+  let position = gap[0];
+  for (const [start, end] of context.ranges.overlapping(gap[0], gap[1])) {
+    builder.literal(text.slice(position, Math.max(start, gap[0])));
+    builder.blank();
+    position = Math.min(end, gap[1]);
+  }
+  builder.literal(text.slice(position, gap[1]));
+}
+
+function isCovered(hits: readonly Range[], span: UrlSpan): boolean {
+  return hits.some(([start, end]) => start <= span.start && end >= span.end);
+}
+
+/**
+ * A URL a typed value covers is blanked with it; any other is rebuilt piece
+ * by piece (`redactUrl`), or is a marker when nothing of it is safe.
+ */
+function copySpan(context: Rebuild, span: UrlSpan): void {
+  const { text, builder } = context;
+  if (isCovered(context.ranges.overlapping(span.start, span.end), span)) {
+    builder.blank();
+    return;
+  }
+  const parts = redactUrl(
+    text.slice(span.start, span.end),
+    context.redactor.grams,
+  );
+  if (parts === null) {
+    builder.urlMarker();
+    return;
+  }
+  for (const part of parts) {
+    if ('text' in part) builder.literal(part.text);
+    else if (part.marker === 'redacted') builder.blank();
+    else builder.urlMarker();
+  }
 }
 
 /**
  * The text rebuilt from the original: outside URLs the secret ranges are
- * blanked, and a URL is reduced from its original characters.
+ * blanked, and a URL is rebuilt from the pieces of its original text.
  */
 function rebuild(
   text: string,
@@ -119,15 +134,20 @@ function rebuild(
   redactor: ValueRedactor,
 ): string {
   const ranges = new RangeCursor(redactor.find(text));
-  const builder = new TextBuilder();
+  const context: Rebuild = {
+    text,
+    redactor,
+    ranges,
+    builder: new TextBuilder(),
+  };
   let position = 0;
   for (const span of spans) {
-    copyGap(text, [position, span.start], { ranges, builder });
-    copySpan({ text, redactor, ranges, builder }, span);
+    copyGap(context, [position, span.start]);
+    copySpan(context, span);
     position = span.end;
   }
-  copyGap(text, [position, text.length], { ranges, builder });
-  return builder.result();
+  copyGap(context, [position, text.length]);
+  return context.builder.result();
 }
 
 function decodeMarks(text: string): string {
@@ -136,7 +156,7 @@ function decodeMarks(text: string): string {
     .replaceAll(URL_MARK, UNREADABLE_URL);
 }
 
-/** The rule both cleaners share; a last scan blanks what a reduction made of the rest. */
+/** The rule both cleaners share; a last scan blanks what the rebuild made of the rest. */
 function cleanSpans(
   text: string,
   spans: readonly UrlSpan[],
@@ -158,7 +178,7 @@ export function cleanLogText(text: string, redactor: ValueRedactor): string {
 /**
  * A field that holds one URL as it came (a navigation, a request, a block, a
  * step's address), cleaned by the same rule with the whole field as its span:
- * a scheme without `://` is reduced too, and text that is no URL is a marker.
+ * a scheme without `://` is read too, and text that is no URL is a marker.
  */
 export function cleanLogUrl(url: string, redactor: ValueRedactor): string {
   const spans = url === '' ? [] : [{ start: 0, end: url.length }];

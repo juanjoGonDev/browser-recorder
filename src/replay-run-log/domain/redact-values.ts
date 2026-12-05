@@ -4,11 +4,16 @@ import {
   canonicalUnits,
   type CanonicalText,
 } from './canonical-text.ts';
+import { createGramIndex, type GramIndex } from './gram-index.ts';
 import {
   createMultiPatternMatcher,
   type Range,
 } from './multi-pattern-matcher.ts';
-import { MIN_REDACTED_LENGTH, variantsOf } from './value-variants.ts';
+import {
+  MIN_REDACTED_LENGTH,
+  gramTextsOf,
+  variantsOf,
+} from './value-variants.ts';
 
 export type { Range } from './multi-pattern-matcher.ts';
 
@@ -32,26 +37,36 @@ export function collectTypedValues(
 
 /** The values of a run log, deduplicated, expanded and folded once. */
 export interface PreparedValues {
-  /** Every text a typed value can reach a log as, in canonical form. */
+  /** Every text a typed value can reach free text as, in canonical form. */
   readonly patterns: readonly Uint16Array[];
-  /** Their total length: the work of building the matcher. */
+  /** The typed values whose runs no URL piece may share, in canonical form. */
+  readonly grams: readonly Uint16Array[];
+  /** Their total length: the work of building the matcher and the index. */
   readonly length: number;
 }
 
+/** The canonical forms of `texts`, each once, shorter ones left out. */
+function canonicalForms(texts: ReadonlySet<string>): Uint16Array[] {
+  const forms: Uint16Array[] = [];
+  for (const text of texts) {
+    const units = canonicalUnits(text);
+    if (units.length >= MIN_REDACTED_LENGTH) forms.push(units);
+  }
+  return forms;
+}
+
 export function prepareValues(values: readonly string[]): PreparedValues {
-  const forms = new Set<string>();
+  const variants = new Set<string>();
+  const sources = new Set<string>();
   for (const value of new Set(values)) {
-    for (const variant of variantsOf(value)) forms.add(variant);
+    for (const variant of variantsOf(value)) variants.add(variant);
+    for (const source of gramTextsOf(value)) sources.add(source);
   }
-  const patterns: Uint16Array[] = [];
+  const patterns = canonicalForms(variants);
+  const grams = canonicalForms(sources);
   let length = 0;
-  for (const form of forms) {
-    const units = canonicalUnits(form);
-    if (units.length < MIN_REDACTED_LENGTH) continue;
-    patterns.push(units);
-    length += units.length;
-  }
-  return { patterns, length };
+  for (const form of [...patterns, ...grams]) length += form.length;
+  return { patterns, grams, length };
 }
 
 /** Finds and blanks the typed values of a run log. */
@@ -63,6 +78,8 @@ export interface ValueRedactor {
   find(text: string): readonly Range[];
   /** The text with every typed value blanked. */
   blank(text: string): string;
+  /** Every run of 4 characters of a typed value, for the pieces of a URL. */
+  readonly grams: GramIndex;
 }
 
 /** No half of a value is left: overlapping matches are blanked as one. */
@@ -96,6 +113,7 @@ function originalRanges(found: readonly Range[], text: CanonicalText): Range[] {
 const NOTHING_TYPED: ValueRedactor = {
   find: () => [],
   blank: (text) => text,
+  grams: createGramIndex([]),
 };
 
 /**
@@ -105,7 +123,7 @@ const NOTHING_TYPED: ValueRedactor = {
  * length limit: a text costs one scan.
  */
 export function createRedactor(prepared: PreparedValues): ValueRedactor {
-  if (prepared.patterns.length === 0) return NOTHING_TYPED;
+  if (prepared.length === 0) return NOTHING_TYPED;
   const matcher = createMultiPatternMatcher(prepared.patterns);
   const find = (text: string): readonly Range[] => {
     const canonical = canonicalText(text);
@@ -114,6 +132,7 @@ export function createRedactor(prepared: PreparedValues): ValueRedactor {
   return {
     find,
     blank: (text) => blankRanges(text, find(text)),
+    grams: createGramIndex(prepared.grams),
   };
 }
 

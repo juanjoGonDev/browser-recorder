@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   encodePath,
+  gramTextsOf,
   variantsOf,
 } from '../../../src/replay-run-log/domain/value-variants.ts';
 
@@ -60,49 +61,29 @@ describe('src/replay-run-log/domain/value-variants.ts', () => {
     expect(variantsOf('ab\ncdef')).toContain('ab\ncdef');
   });
 
-  it('adds the reduced form of a web URL, without the slash a parser adds', () => {
-    expect(variantsOf('https://u:p@hooks.test:443/a/b?x=1#f')).toContain(
-      'https://hooks.test/a/b',
-    );
-    expect(variantsOf('https://site.test?x=1')).toContain('https://site.test');
-    expect(variantsOf('mypass://word')).not.toContain('mypass:');
+  it('adds no form of a URL, which the run log reads piece by piece', () => {
+    expect(variantsOf('MyPass#2024')).toStrictEqual([
+      'MyPass#2024',
+      'MyPass%232024',
+    ]);
+    expect(variantsOf('admin:Sup3rPw@intranet')).not.toContain('intranet');
   });
 
-  it('adds the part a reduction keeps before a query or a fragment', () => {
-    expect(variantsOf('MyPass#2024')).toContain('MyPass');
-    expect(variantsOf('XXXXSECRETXXXX?x=1')).toContain('XXXXSECRETXXXX');
-    expect(variantsOf('learn C# fast')).toStrictEqual(
-      expect.arrayContaining(['learn C', 'learn%20C']),
-    );
+  it('drops the whitespace around a value and around each line', () => {
+    expect(variantsOf('  hunter2 \t')).toStrictEqual(['hunter2']);
+    expect(variantsOf(' first-secret \n\tsecond-secret ')).toStrictEqual([
+      'first-secret',
+      'second-secret',
+    ]);
   });
 
-  it('adds the part a reduction keeps after the credentials', () => {
-    expect(variantsOf('admin:Sup3rPw@intranet')).toContain('intranet');
-    expect(variantsOf('p@ss@host.test/a?q=1')).toContain('host.test/a');
-  });
-
-  it('adds every URL inside a value and its reduced forms', () => {
-    const value =
-      'Hook: https://u:p@site.test/QVX/https://v:w@b.test/z?q=1 end';
-    expect(variantsOf(value)).toStrictEqual(
-      expect.arrayContaining([
-        'https://u:p@site.test/QVX/https://v:w@b.test/z?q=1',
-        'https://site.test/QVX/https://v:w@b.test/z',
-        'https://site.test/QVX/https://b.test/z',
-      ]),
-    );
-  });
-
-  it('adds nothing for a value without a cut, credentials or URL', () => {
-    expect(variantsOf('plain-Value')).toStrictEqual(['plain-Value']);
-  });
-
-  it('adds the IDNA form of a short non-ASCII value, as a browser writes a host', () => {
-    expect(variantsOf('Café-Secret')).toContain('xn--caf-secret-d7a');
-    expect(variantsOf('bücher.test')).toContain('xn--bcher-kva.test');
-    expect(variantsOf(`ü${'a'.repeat(300)}`)).not.toContain(
-      expect.stringMatching(/^xn--/u),
-    );
+  it('indexes the trimmed value and the text its percent escapes stand for', () => {
+    expect(gramTextsOf(' nW22eemW3W ')).toStrictEqual(['nW22eemW3W']);
+    expect(gramTextsOf('%51VZJ.test')).toStrictEqual([
+      '%51VZJ.test',
+      'QVZJ.test',
+    ]);
+    expect(gramTextsOf(' abc ')).toStrictEqual([]);
   });
 
   it('writes the path form of every character as the URL parser does', () => {
