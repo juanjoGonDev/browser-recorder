@@ -219,7 +219,7 @@ class RecordingRun implements LiveRecording {
       pendingDialog: this.capture.pendingDialog,
       isClosed: this.isClosed,
       isPaused: false,
-      hasCrashedPage: false,
+      hasCrashedPage: !this.isClosed && this.capture.hasCrashedPage,
     };
     for (const listener of this.listeners) listener(update);
   }
