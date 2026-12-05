@@ -46,3 +46,8 @@ Cancelling a replay MUST NOT resolve before its `run.json` is written. The log M
 - GIVEN a typed value holding a lone surrogate and 10 older runs
 - WHEN the run ends
 - THEN `run.json` is written or a warning is returned, and at most 10 runs remain
+
+#### Scenario: Quit during a replay
+- GIVEN a running replay
+- WHEN only `cancel()` is awaited
+- THEN `run.json` exists with outcome `cancelled`
