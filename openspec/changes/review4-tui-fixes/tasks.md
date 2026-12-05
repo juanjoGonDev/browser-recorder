@@ -113,7 +113,7 @@
       screen leaves the Library, and the next Library screen shows it (not
       drawn yet). Unit tests cover Esc, `n`, Enter, `p` and `t` plus an
       integration test (save at 30x8, Esc, resize, reopen).
-- [ ] 36. W4-2 and S-6: the Certificates delete question wraps the whole label
+- [x] 36. W4-2 and S-6: the Certificates delete question wraps the whole label
       first and falls back to a label cut to one row (no space before `…`) only
       when the rows run out. `[y/N]` always stays.
 - [ ] 37. S-1: the rename window keeps at least the character before the

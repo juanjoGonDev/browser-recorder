@@ -315,7 +315,7 @@ function libraryTargets(screen: LibraryScreen): string[] {
 function certificatesTargets(screen: CertificatesScreen): string[] {
   if (screen.entries.length === 0) return [];
   if (screen.mode.kind === 'rename') return ['Rename: '];
-  return screen.mode.kind === 'confirm-delete' ? ['  Delete "'] : ['❯ '];
+  return screen.mode.kind === 'confirm-delete' ? ['  Delete'] : ['❯ '];
 }
 
 function missingTargets(

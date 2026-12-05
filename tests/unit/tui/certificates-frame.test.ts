@@ -183,6 +183,65 @@ describe('src/tui/render/screens/certificates-screen.ts at 40x10', () => {
     });
   });
 
+  describe('with free rows in the delete question', () => {
+    const base = 'MARIA DEL CARMEN FERNANDEZ-RODRIGUEZ GARCIA';
+    const duplicate = `${base} (2)`;
+    const deleteOf = (label: string): CertificatesMode => ({
+      kind: 'confirm-delete',
+      id: 'b',
+      label,
+      assignedCount: 0,
+    });
+    const textAt = (label: string, columns: number, rows: number): string =>
+      linesAt({
+        entries: ENTRIES,
+        mode: deleteOf(label),
+        error: null,
+        size: { columns, rows },
+      })
+        .join(' ')
+        .replace(/[│╭╮╰╯─]/gu, ' ')
+        .replace(/\s+/gu, ' ');
+
+    it('keeps the whole label, with its duplicate marker, when the question fits', () => {
+      expect(textAt(duplicate, 60, 24)).toContain(`Delete "${duplicate}"?`);
+      expect(textAt(duplicate, 80, 24)).toContain(`Delete "${duplicate}"?`);
+    });
+
+    it('keeps two labels that differ only at the end apart at 40x10', () => {
+      const first = textAt(base, 40, 10);
+      const second = textAt(duplicate, 40, 10);
+      expect(first).toContain('GARCIA"?');
+      expect(second).toContain('GARCIA (2)"?');
+    });
+
+    it('keeps a one-cell label of 27 to 60 characters whole', () => {
+      for (const length of [30, 40, 60]) {
+        const label = 'ABCD '.repeat(length / 5 + 1).slice(0, length - 1) + 'Z';
+        expect(textAt(label, 60, 24)).toContain(`Delete "${label}"?`);
+      }
+    });
+
+    it('cuts the label only when the rows run out, and never before the ellipsis space', () => {
+      const label = `${'請'.repeat(11)} ${'求'.repeat(47)}`;
+      const shown = linesAt({
+        entries: ENTRIES,
+        mode: {
+          kind: 'confirm-delete',
+          id: 'b',
+          label,
+          assignedCount: 3,
+        },
+        error: EPERM,
+        size: MINIMUM,
+      });
+      const text = shown.join(' ').replace(/[│╭╮╰╯─]/gu, ' ');
+      expect(text).toContain(`${'請'.repeat(11)}…"?`);
+      expect(text).not.toContain(' …"');
+      expect(text.replace(/\s+/gu, ' ')).toContain('[y/N]');
+    });
+  });
+
   it('keeps the end and the cursor of the rename field at 40x10', () => {
     const label =
       'RepresentanteLegalDeLaSociedadMercantilEjemploSLUnipersonal1';
