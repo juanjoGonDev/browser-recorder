@@ -10,7 +10,13 @@ function spansOf(text: string): string[] {
 }
 
 describe('src/replay-run-log/domain/url-spans.ts', () => {
-  it('takes a URL whole up to whitespace, a double quote, < or >', () => {
+  it('takes a URL whole up to whitespace, < or >, and a double quote inside it', () => {
+    expect(
+      spansOf('at https://xn---"v,ww-h2e.shop.test/p?q=1 end'),
+    ).toStrictEqual(['https://xn---"v,ww-h2e.shop.test/p?q=1']);
+    expect(spansOf('to "https://a"b.test/?q=1", waiting')).toStrictEqual([
+      'https://a"b.test/?q=1',
+    ]);
     expect(spansOf("see https://s.test/a'b`c?d=1#e now")).toStrictEqual([
       "https://s.test/a'b`c?d=1#e",
     ]);

@@ -5,11 +5,14 @@ export interface UrlSpan {
 }
 
 const SCHEME_SEPARATOR = '://';
-/** A serialized URL can hold `'` and a backtick raw, so only these end the span. */
-const SPAN_RUN = /[^\s"<>]*/uy;
+/**
+ * A serialized URL can hold `'`, a backtick and `"` raw (a host may hold a
+ * `"`), so only these end the span: its query can never be left behind.
+ */
+const SPAN_RUN = /[^\s<>]*/uy;
 const SCHEME_CHARACTER = /[a-z0-9+.-]/iu;
 const LETTER = /[a-z]/iu;
-const WRAPPER_CHARACTERS = new Set(Array.from("'`,.;:!?]}"));
+const WRAPPER_CHARACTERS = new Set(Array.from(`'"\`,.;:!?]}`));
 
 /** The index where the scheme before `separator` starts, or -1 when it has none. */
 function schemeStart(text: string, from: number, separator: number): number {
@@ -71,9 +74,9 @@ function urlEnd(text: string, start: number, end: number): number {
 }
 
 /**
- * The URLs of a text, each taken whole up to the next whitespace, `"`, `<` or
- * `>`. Found on the ORIGINAL text, so the indices are valid for the secret
- * ranges too.
+ * The URLs of a text, each taken whole up to the next whitespace, `<` or `>`,
+ * wrapper punctuation at its end left out. Found on the ORIGINAL text, so the
+ * indices are valid for the secret ranges too.
  */
 export function findUrlSpans(text: string): UrlSpan[] {
   const spans: UrlSpan[] = [];
