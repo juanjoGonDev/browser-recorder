@@ -140,9 +140,19 @@ describe('src/replay-run-log/domain/clean-log-text.ts case folding', () => {
     ['µ-sensor-1', 'Μ-SENSOR-1'],
     ['ıstanbul-Pw', 'ISTANBUL-PW'],
     ['ᲀolk-Secret', 'ВOLK-SECRET'],
+    ['Straße-Admin1', 'STRASSE-ADMIN1'],
+    ['Weiß-Kennwort', 'WEISS-KENNWORT'],
+    ['inci-secret', 'İNCİ-SECRET'],
+    ['İnci-Secret', 'i\u0307nci-secret'],
   ])('blanks %s quoted in upper case as %s', (value, quoted) => {
     expect(cleanLogText(`error ${quoted} end`, typed(value))).toBe(
       'error [redacted] end',
+    );
+  });
+
+  it('blanks a value whose surrounding whitespace the echo left out', () => {
+    expect(cleanLogText('searched nW22eemW3W.', typed(' nW22eemW3W \n'))).toBe(
+      'searched [redacted].',
     );
   });
 });
