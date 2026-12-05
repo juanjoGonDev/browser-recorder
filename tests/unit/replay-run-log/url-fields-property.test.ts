@@ -1,3 +1,5 @@
+import { domainToUnicode } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { reduceUrl } from '../../../src/shared/domain/reduce-url.ts';
@@ -105,6 +107,168 @@ function leaksOf(random: Random): string[] {
   }
   return leaks;
 }
+
+const SHAPE_RUNS = 300;
+const WORD_LETTERS = [...SECRET, ...Array.from('aeonm')];
+const WIDE_LETTERS = Array.from('éñЖ中Ωü');
+const DOT_ABOVE = '̇';
+/** A run that holds one of these came from the typed value, not from a template. */
+const IS_TYPED = /[qvxzjky789]|[^\u0000-\u007f]/u;
+
+/** NFKC and full case folding as JavaScript maps case, a backslash read as a URL parser reads it. */
+function folded(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toUpperCase()
+    .toLowerCase()
+    .replaceAll(DOT_ABOVE, '')
+    .replaceAll('\\', '/');
+}
+
+/** The field as a browser shows it: percent escapes and punycode labels decoded. */
+function shown(field: string): string {
+  return field
+    .replaceAll(/(?:%[\da-f]{2})+/giu, (escapes) => {
+      try {
+        return decodeURIComponent(escapes);
+      } catch {
+        return escapes;
+      }
+    })
+    .replaceAll(/xn--[\da-z-]+/giu, (label) => domainToUnicode(label) || label);
+}
+
+/** The runs of four characters of `value` a field keeps, as written or as shown. */
+function runsKept(field: string, value: string): string[] {
+  const kept = field.replaceAll(MARKER, '\u0000');
+  const views = [kept, shown(kept)].map(folded);
+  const typed = folded(value);
+  return Array.from(
+    { length: Math.max(0, typed.length - MIN_RUN + 1) },
+    (_, at) => typed.slice(at, at + MIN_RUN),
+  ).filter((run) => views.some((view) => view.includes(run)));
+}
+
+/** Every URL field and the error message of a run that typed `value` and went to `url`. */
+function fieldsAt(value: string, url: string): string[] {
+  const href = new URL(url).href;
+  return [href, reduceUrl(href)].flatMap((arrived) => {
+    const log = logOf([fillEvent(value), gotoEvent(arrived), clickEvent()], {
+      ...urlFields(arrived),
+      errorMessage: `page.goto failed at ${arrived}`,
+    });
+    return [...urlFieldsOf(log), log.error?.message ?? ''];
+  });
+}
+
+function word(random: Random, low: number, high: number): string {
+  return Array.from(
+    { length: between(random, low, high) },
+    () => WORD_LETTERS[Math.floor(random() * WORD_LETTERS.length)],
+  ).join('');
+}
+
+function wideWord(random: Random): string {
+  const ascii = word(random, 3, 8);
+  const at = between(random, 0, ascii.length);
+  const wide = WIDE_LETTERS[Math.floor(random() * WIDE_LETTERS.length)] ?? '';
+  return `${ascii.slice(0, at)}${wide}${ascii.slice(at)}`;
+}
+
+type Shape = (random: Random) => { value: string; url: string };
+
+function pick(random: Random, options: readonly string[]): string {
+  return options[Math.floor(random() * options.length)] ?? '';
+}
+
+/** The shapes of the round-2 verify report, each a value and the URL a browser makes of it. */
+const SHAPES: Record<string, Shape> = {
+  'A: a trailing space ends a path': (random) => {
+    const value = `${word(random, 6, 14)}${pick(random, [' ', '  '])}`;
+    return { value, url: `https://shop.test/u/${value}` };
+  },
+  'A: words with inner spaces': (random) => {
+    const value = `${word(random, 3, 6)} ${word(random, 3, 6)} `;
+    return { value, url: `https://shop.test/search/${value}` };
+  },
+  'B: a schemeless host with a default port': (random) => {
+    const port = pick(random, [':443', ':0443', ':']);
+    const value = `${word(random, 3, 8)}.${word(random, 3, 8)}.test${port}/${word(random, 3, 8)}`;
+    return { value, url: `https://${value}` };
+  },
+  'B: credentials and a default port': (random) => {
+    const value = `admin:${word(random, 6, 14)}@${word(random, 3, 8)}.test:443/${word(random, 3, 8)}`;
+    return { value, url: `https://${value}` };
+  },
+  'C: an @ in the path': (random) => {
+    const tail = pick(random, ['@', 'u/', 'users/a@']);
+    const value = `admin:${word(random, 6, 14)}@${word(random, 3, 8)}.test/${tail}${word(random, 3, 8)}`;
+    return { value, url: `https://${value}` };
+  },
+  'D: a typed URL, a default port and an @ in the path': (random) => {
+    const value = `https://admin@${word(random, 3, 8)}.test:443/${word(random, 2, 6)}@${word(random, 4, 8)}`;
+    return { value, url: value };
+  },
+  'E: a schemeless non-ASCII host': (random) => {
+    const value = `${wideWord(random)}.test/${word(random, 4, 8)}`;
+    return { value, url: `https://${value}` };
+  },
+  'E: a value that is part of a non-ASCII label': (random) => {
+    const value = wideWord(random);
+    return { value, url: `https://${value}-shop.test/p` };
+  },
+};
+
+describe('src/replay-run-log/domain/build-run-log.ts URL fields a parser normalizes', () => {
+  it.each([
+    ['a trailing space', 'nW22eemW3W ', 'https://shop.test/u/nW22eemW3W '],
+    ['inner spaces', 'my QVZJ secret ', 'https://shop.test/q/my QVZJ secret '],
+    ['a schemeless host', 'QVZJ.kyqv.test/KYQV', 'https://QVZJ.kyqv.test/KYQV'],
+    ['a default port', 'QVZJ.test:443/KYQV', 'https://QVZJ.test:443/KYQV'],
+    [
+      'an @ in the path',
+      'admin:pw@intranet.test/users/QVZJ@corp',
+      'https://admin:pw@intranet.test/users/QVZJ@corp',
+    ],
+    ['a partial IDN label', 'kzxñv7', 'https://abkzxñv7-shop.test/p'],
+    ['a leading backslash', '\\!ZQ', 'https://shop.test/p/\\!ZQ'],
+    [
+      'an upper-case echo of \u00df',
+      'QVZ\u00dfKY7',
+      'https://shop.test/u/QVZSSKY7',
+    ],
+    [
+      'a fullwidth host',
+      '\uff51\uff56\uff5a\uff4a',
+      'https://\uff51\uff56\uff5a\uff4a.test/p',
+    ],
+    ['an ASCII echo of \u0130', 'Q\u0130K7', 'https://shop.test/u/QIK7'],
+    ['a Turkish upper-case echo', 'QiZ7', 'https://shop.test/u/Q\u0130Z7'],
+  ])(
+    'keeps no run of a value with %s in any URL field',
+    (_shape, value, url) => {
+      const fields = fieldsAt(value, url);
+      expect(fields.flatMap((field) => runsKept(field, value))).toStrictEqual(
+        [],
+      );
+    },
+  );
+
+  it.each(Object.entries(SHAPES))(
+    `keeps no run of ${String(SHAPE_RUNS)} values of shape %s`,
+    (name, shape) => {
+      const random = randomFrom(SEED + name.length);
+      const leaks = Array.from({ length: SHAPE_RUNS }, () => {
+        const { value, url } = shape(random);
+        const kept = fieldsAt(value, url).flatMap((field) =>
+          runsKept(field, value).filter((run) => IS_TYPED.test(run)),
+        );
+        return kept.length === 0 ? [] : [`${value}: ${kept.join(' ')}`];
+      }).flat();
+      expect(leaks.slice(0, 3)).toStrictEqual([]);
+    },
+  );
+});
 
 describe('src/replay-run-log/domain/build-run-log.ts URL fields property', () => {
   it(`leaves no 4 characters of ${RUNS} typed values in a URL field, raw or already reduced`, () => {
