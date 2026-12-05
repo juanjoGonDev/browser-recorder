@@ -148,23 +148,25 @@ describe('src/script-generation/domain/script-prelude.ts', () => {
   });
 
   it('draws the same human delays twice for the same seed', async () => {
-    const body = `rt.start();
-       await rt.at(0); rt.mark(0);
-       await rt.at(0); rt.mark(1);
-       await rt.at(0); rt.mark(2);
-       rt.done();`;
-    const gaps = async (): Promise<number[]> => {
+    // The delays are what the runtime asks its sleep for, so no timer and no
+    // load of the machine takes part.
+    const body = `const waits = [];
+       const seeded = createRuntime(context, { sleep: async (ms) => { waits.push(ms); } });
+       seeded.start();
+       await seeded.at(0); seeded.mark(0);
+       await seeded.at(0); seeded.mark(1);
+       await seeded.at(0); seeded.mark(2);
+       console.log(JSON.stringify(waits));`;
+    const delays = async (): Promise<number[]> => {
       const result = await run(body, { env: HUMAN_ENV });
-      const marks = lines(result.stdout)
-        .filter((line) => line.startsWith('::step '))
-        .map((line) => Number(line.split(' ')[2]));
-      return [marks[1] - marks[0], marks[2] - marks[1]];
+      const line = lines(result.stdout).find((entry) => entry.startsWith('['));
+      return JSON.parse(line ?? '[]') as number[];
     };
-    const [first, second] = [await gaps(), await gaps()];
-    first.forEach((gap, index) => {
-      expect(Math.abs(gap - (second[index] ?? 0))).toBeLessThan(30);
-    });
-    expect(first.every((gap) => gap >= 40 && gap <= 120)).toBe(true);
+    const [first, second] = [await delays(), await delays()];
+
+    expect(first).toStrictEqual(second);
+    expect(first).toHaveLength(2);
+    expect(first.every((delay) => delay >= 50 && delay <= 100)).toBe(true);
   });
 
   it('reports a failure with the current step, the first line of its message and exit code 1', async () => {
