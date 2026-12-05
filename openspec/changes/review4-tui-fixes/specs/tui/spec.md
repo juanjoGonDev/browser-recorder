@@ -111,16 +111,28 @@ On a failed replay at 40x10 and 80x10, every failure row MUST be visible, whatev
 
 ### Requirement: Dropping a block never worsens the body
 
-When `fitBody` drops a block, it MUST put back every earlier-dropped block that fits again, highest rank first, so the body is never emptier than needed.
+When `fitBody` gives up a block, or a fuller form of it, it MUST put back, highest rank first, every block or fuller form given up earlier that fits again in the rows left, blank spacers excepted, so the body is never emptier than needed.
 
 #### Scenario: Tall notice
 - GIVEN a header, a status, an 8-row notice and two rows in 7 rows
 - WHEN the body is fitted
 - THEN the header and the status stay and the notice is gone
 
+#### Scenario: Fuller form put back
+- GIVEN a 6-row notice whose origins give way to forms of 4 and 3 rows, and a 5-row block that ranks above the origins and below the advice
+- WHEN the body is fitted in 9 rows, then in 6 rows
+- THEN in 9 rows the 5-row block stays beside the 4-row form; in 6 rows the 5-row block goes and the whole notice is put back
+
 ### Requirement: A long certificate notice keeps the library visible
 
-A certificate-request notice that does not fit beside the Library header, status and one row MUST be shortened to the rows left: the origins are cut first, the advice (importing under Certificates and assigning with `c`) stays whole. The column header, the status line and the selected row MUST stay visible while the notice shows. When an error is shown as well, the error MUST stay whole and the advice MUST stay whole; the position line, the column header and the other rows give way before either, and the selected row outlives the position line and the column header. The same holds for an empty Library. When the error and the advice together leave no row for the selected row, the selected row goes; when they are taller than the body, the advice goes, because the error is what the user must act on first (for example the six-row vault error at 40x10).
+A certificate-request notice MUST take part in fitting the Library body through ranked forms, and the fullest form that fits the rows really left MUST be shown:
+
+1. the whole notice;
+2. the origins cut with `…`, keeping as many origin characters as the rows hold, then the whole advice;
+3. the advice alone, after a `…`;
+4. one line that points to Certificates: the longest of `A site asked for a client certificate: see Certificates.`, `Certificate requested: see Certificates.` and `Cert requested: see Certificates.` that fits the width.
+
+"The advice is kept" means the advice in one of these forms: forms 1 to 3 carry the whole advice (`asked for a client certificate. Import one under Certificates, then assign it with c in the Library.`) and form 4 points to Certificates. In browse mode the selected row MUST stay visible, as the requirement "Self-refresh and live timeline" says ("long lists scroll with the selection visible"). Content gives way in this order: the other recording rows, the origins (forms 2 and 3), the column header, the position, then the advice shrinks to form 4. The notice is not drawn only when the required blocks (the selected row, the error and a status line that holds it) leave no row for form 4, for example the six-row vault error and the selected row at 40x10; any key still closes it. An error MUST stay whole unless the required blocks alone are taller than the body (see "Every fitted body keeps the target of the next key"). In an empty Library, "No recordings yet." and its hint MUST stay whenever they fit beside the error, and the notice takes the fullest form that fits around them.
 
 #### Scenario: Three AEAT origins at 40x10
 - GIVEN the notice for three `agenciatributaria.gob.es` origins at 40x10
@@ -132,24 +144,34 @@ A certificate-request notice that does not fit beside the Library header, status
 - WHEN the Library renders
 - THEN the notice, the column header and a recording row are visible
 
-#### Scenario: Notice beside a two-row error at 40x10
-- GIVEN the notice for `https://secure.test` and the error `Rename failed: the name is already used.` at 40x10
+#### Scenario: Notice beside a two-row error
+- GIVEN the notice for `https://secure.test` and the error `Rename failed: the name is already used.` at 40x10, 41x10, 42x10 and 45x10
 - WHEN the Library renders
-- THEN the whole error, `assign it with c in the Library.` and the selected row are visible
+- THEN the whole error, `assign it with c in the Library.` and the selected row are visible, and at 40x10 so is `https://secure.test`
 
 #### Scenario: Notice beside the vault error
-- GIVEN the notice for `https://secure.test` and the `key-missing` error at 50x10, 60x10, 70x10 and 80x10
+- GIVEN the notice for `https://secure.test` and the `key-missing` error at 40x10, 50x10, 60x10, 70x10 and 80x10
 - WHEN the Library renders
-- THEN `import the certificates again.` and `assign it with c in the Library.` are visible, and from 60 columns the selected row is too
+- THEN the whole error and the selected row are visible at every size; from 60 columns `assign it with c in the Library.` is too, at 50x10 `Certificate requested: see Certificates.` is, and at 40x10 the notice is not drawn
 
 #### Scenario: Empty library with an error and a notice
 - GIVEN an empty Library with an error and the notice at 40x10 and at 80x24
 - WHEN the Library renders
 - THEN the error and `assign it with c in the Library.` are visible
 
+#### Scenario: Empty library keeps its hint beside a long notice
+- GIVEN an empty Library at 40x10 with the notice for three `agenciatributaria.gob.es` origins
+- WHEN the Library renders
+- THEN `No recordings yet.`, `Press n to create` and `assign it with c in the Library.` are visible
+
+#### Scenario: Twelve origins beside a one-row error in an empty library
+- GIVEN an empty Library at 40x10 with the error `Could not read the recordings.` and the notice for twelve origins
+- WHEN the Library renders
+- THEN `No recordings yet.`, the whole error and `assign it with c in the Library.` are visible
+
 ### Requirement: Certificates list fits the frame
 
-The Certificates list MUST fit its body to the frame: an error MUST stay whole, ahead of the column header, the position and the rows, and the selected row MUST outlive the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
+The Certificates list MUST fit its body to the frame. What the next key acts on is required: the selected row in browse mode, the rename field in rename mode and the whole delete question in delete mode. An error MUST stay whole, ahead of the column header, the position and the other rows, unless the required blocks alone are taller than the body; then it keeps its first rows, at least one, and the last kept row ends with `…`. Outside browse mode the selected row outlives the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
 
 #### Scenario: Vault key missing at 40x10
 - GIVEN the Certificates screen at 40x10 with the `key-missing` error and no entries
@@ -160,6 +182,16 @@ The Certificates list MUST fit its body to the frame: an error MUST stay whole, 
 - GIVEN the same error with two entries, in browse mode and in rename mode
 - WHEN the frame renders
 - THEN `import the certificates again.` is visible, and the rename field too in rename mode
+
+#### Scenario: Error taller than the body
+- GIVEN two entries at 40x10 and an error taller than the body, in browse mode and in delete mode
+- WHEN the frame renders
+- THEN the selected row is visible in browse mode, the whole delete question in delete mode, and the error ends with `…` inside the body
+
+#### Scenario: Long error on an empty list
+- GIVEN no entries at 40x10 and an error taller than the body
+- WHEN the frame renders
+- THEN the start of the error is visible and its last shown row ends with `…`
 
 ### Requirement: Expiring-soon caution keeps its day count
 
@@ -191,7 +223,7 @@ A caution wider than the screen MUST keep its end, where the day count is, and c
 
 ### Requirement: Library certificate cell keeps what tells certificates apart
 
-The certificate cell of a Library row MUST grow with the terminal width when there is room. When it must cut, it MUST keep the status marker and the status word, and cut the middle of the label, keeping both its start and its end (a ` (2)` duplicate marker always stays, after the end of the label). Two entries whose statuses differ MUST render differently. Two entries whose labels differ MUST render differently whenever the cell is wide enough to show a character where they differ; the cut keeps the start and the end of the label, so two labels that differ only in the middle may look the same on a narrow cell. The cell never grows beyond the room the name column leaves comfortable.
+The certificate cell of a Library row MUST grow with the terminal width when there is room, and never beyond the room the name column leaves comfortable. When it must cut, it MUST keep the status marker, the status word and a ` (n)` duplicate marker whole. A label longer than the `w` cells left for it (after the duplicate marker, `w` of at least 3) MUST show exactly its first `ceil((w - 1) / 2)` cells, one `…` and its last `floor((w - 1) / 2)` cells. So two cut labels render differently exactly when they differ within those kept cells, and two labels that differ only between them render the same. Two entries whose statuses differ MUST render differently.
 
 #### Scenario: Near-identical labels at 80 columns
 - GIVEN `JUAN JOSE GARCIA LOPEZ - PERSONAL (2)` expired and `JUAN JOSE GARCIA LOPEZ - PERSONAL` expiring soon
@@ -202,3 +234,56 @@ The certificate cell of a Library row MUST grow with the terminal width when the
 - GIVEN `JUAN JOSE GARCIA LOPEZ - PERSONAL (2)` and `JUAN JOSE GARCIA LOPEZ - EMPRESA (2)`, both expired
 - WHEN the Library renders at 60, 70, 80, 100 and 120 columns
 - THEN the two certificate cells differ and both show `(2)`
+
+#### Scenario: Exact cut
+- GIVEN 3000 pairs of one-cell labels from a fixed seed, each longer than `w`, for `w` from 3 to 32
+- WHEN each label is cut to `w` cells
+- THEN two cut labels differ exactly when their first `ceil((w - 1) / 2)` or their last `floor((w - 1) / 2)` characters differ
+
+### Requirement: Every fitted body keeps the target of the next key
+
+Every body fitted to the frame (the Library, the empty Library, the Certificates list and the two forms) MUST hold these rules at every size from 40x10 up:
+
+- **Target visible.** What the next key acts on MUST be visible: the selected row in browse mode, the rename field in rename mode, the whole delete question with its `[y/N]` in delete mode, every Library picker field whose value Enter saves (focused or not), and the focused form field. In the Library delete question a long recording name is cut with `…` so `[y/N]` stays.
+- **No overflow.** The body MUST NOT be taller than the frame. When the required blocks alone are taller, the error (the lowest-value required text) is cut after its first rows, at least one, and the last kept row ends with a visible `…`. The target of the key is never cut.
+- **Nothing dropped that fits.** A block that was dropped or shortened MUST be shown, or shown fuller, whenever the rows left free can hold it; blank spacers excepted.
+
+#### Scenario: Selected row beside an error and a notice
+- GIVEN the Library at 40x10 with the error `EACCES: permission denied, scandir '/Users/ana/browser-recorder/recordings'` and the notice for `https://secure.test`
+- WHEN the Library renders
+- THEN `❯ Checkout AEAT` and the whole error are visible
+
+#### Scenario: Error taller than the body
+- GIVEN the Library at 40x10 with a 255-character rename error that quotes two paths, in browse mode and in rename mode
+- WHEN the Library renders
+- THEN the selected row (browse) or the rename field (rename) is visible, the error starts with `✖ EPERM` and its last shown row ends with `…`
+
+#### Scenario: Picker fields that Enter saves
+- GIVEN the change-browser picker focused on the browser and the assign-certificate picker focused on the origins, each beside a one-row error at 40x10
+- WHEN the Library renders
+- THEN the profile field and the certificate field are visible
+
+#### Scenario: Picker question
+- GIVEN the change-browser picker at 60x10 beside a three-sentence error
+- WHEN the Library renders
+- THEN `Browser for "Checkout AEAT"` is visible ahead of the selected row
+
+#### Scenario: Row that rename and delete act on
+- GIVEN the Library at 40x10 in rename and in delete mode with a five-row error
+- WHEN the Library renders
+- THEN the selected row is visible and the column header is not
+
+#### Scenario: Delete question with a long name
+- GIVEN a recording with a 78-character name in delete mode at 40x10
+- WHEN the Library renders
+- THEN `Delete "Presentación` and `…"? [y/N]` are visible
+
+#### Scenario: Form error taller than the body
+- GIVEN the import form focused on the password and the new recording form focused on the URL, at 40x10, with a permission error that quotes a 300-character path
+- WHEN the frame renders
+- THEN the focused field line is visible and the last body row of the error ends with `…`
+
+#### Scenario: Seeded frames
+- GIVEN 2000 Library and 800 Certificates frames from a fixed seed, 40 to 200 columns by 10 to 40 rows, with errors of one to nine rows, zero to twelve notice origins, an empty list, rename, delete and each picker focus
+- WHEN each frame renders
+- THEN every rule of this requirement holds, and the empty Library keeps its message and hint whenever they fit
