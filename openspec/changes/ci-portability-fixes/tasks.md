@@ -27,7 +27,7 @@
       `WHEEL_APPROACH_LATE_MS`).
 - [x] 11. S14: the wheel-compressed test title says what it asserts
       (since 96de4b4 the test requires every run to tick, as its title says).
-- [ ] 12. S15: `wheel-prelude.test.ts` is split so that each file's outermost
+- [x] 12. S15: `wheel-prelude.test.ts` is split so that each file's outermost
       `describe` names its module.
 - [x] 13. S16: the 1500 ms settled-list poll is justified or tightened (a
       single read after the late-tick wait; the settle test's upper bound came
