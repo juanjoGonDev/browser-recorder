@@ -79,17 +79,25 @@ function armWheelProbe(type, settings) {
     };
     record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
-  // An axis runs from minus its extent to zero when the layout flows against
-  // it: right to left, a vertical-rl block flow, a bottom-to-top inline flow
-  // in a vertical mode. An offset below zero says so as well, whatever the
-  // style.
+  // The page scrolls the way its body flows: the viewport takes the writing
+  // mode and the direction of the body, not those of the root element.
+  const flowStyleOf = (target) =>
+    getComputedStyle(target === document.scrollingElement ? (document.body ?? document.documentElement) : target);
+  // An axis runs from minus its extent to zero when the content flows against
+  // it: right to left inline, a vertical-rl block flow, a bottom-to-top inline
+  // flow in a vertical mode. A reversed flex direction flips its own axis once
+  // more, so a row-reverse box that flows right to left starts at zero again.
+  // An offset below zero says so as well, whatever the style.
   const startsBelowZero = (target) => {
-    const style = getComputedStyle(target === document.scrollingElement ? document.documentElement : target);
-    const mode = style.writingMode;
-    const isVertical = mode.startsWith('vertical') || mode.startsWith('sideways');
-    const isRtl = style.direction === 'rtl';
-    const isRightToLeftBlocks = mode === 'vertical-rl' || mode === 'sideways-rl';
-    return [(isRtl && !isVertical) || isRightToLeftBlocks || target.scrollLeft < 0, (isRtl && isVertical) || target.scrollTop < 0];
+    const style = flowStyleOf(target);
+    const isVertical = /^(vertical|sideways)/u.test(style.writingMode);
+    const isFlex = target !== document.scrollingElement && style.display.endsWith('flex');
+    const isRowReversed = isFlex && style.flexDirection === 'row-reverse';
+    const isColumnReversed = isFlex && style.flexDirection === 'column-reverse';
+    const isInlineReversed = (style.direction === 'rtl') !== isRowReversed;
+    const isBlockReversed = style.writingMode.endsWith('-rl') !== isColumnReversed;
+    const [isLeft, isUp] = isVertical ? [isBlockReversed, isInlineReversed] : [isInlineReversed, isBlockReversed];
+    return [isLeft || target.scrollLeft < 0, isUp || target.scrollTop < 0];
   };
   const accept = (target) => {
     record.target = target;
