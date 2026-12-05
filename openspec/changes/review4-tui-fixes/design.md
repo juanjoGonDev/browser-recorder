@@ -18,3 +18,16 @@ Round 4 decisions (rounds 1 to 3 are recorded in `apply-progress.md`).
 - **Rename field.** The prompt is laid out by one shared helper: the position
   gives way first, then the value start is cut with a leading `…`; the
   cursor is the last cell.
+
+## Round 5 decisions
+
+- **Pending notice.** `AppState.pendingCertificateNotice` holds a notice that
+  no frame drew when the screen leaves the Library by any action. The reducer
+  wrapper `carryNotice` sets it on leaving and seeds the next Library screen
+  with it (not drawn yet), then clears it. A key still closes a notice only
+  after a frame drew it.
+- **Delete label forms.** The Certificates delete question has two ranked
+  forms: the whole label wrapped, then the label cut to one row with no space
+  before `…`. `fitBody` falls back to the cut form only when rows run out.
+- **Rename window.** With the cursor left of the end, the window starts one
+  character before the cursor, so the character Backspace deletes is visible.

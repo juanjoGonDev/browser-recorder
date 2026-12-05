@@ -28,7 +28,7 @@ After a replay ends, whatever the outcome (success, failure, block, cancel), the
 
 ### Requirement: Certificate request notice after recording
 
-After a recording is saved, whether the user stopped it or the browser closed, and the saved recording has `certificateRequests`, the TUI MUST show a notice naming the persisted origins (the ones the save result exposes), in full whenever the frame has room for them. On a frame too small to show every origin beside the Library, the notice MAY cut the origins with `…`, as the requirement "A long certificate notice keeps the library visible" says; it MUST NOT name an origin that was not persisted. The notice MUST say, in English, that these sites asked for a client certificate, that the user should import a certificate under Certificates, and that the user should assign it with `c` in the Library. The notice MUST be dismissible with a key and MUST NOT block returning to the library or the main menu. A key closes the notice only after a frame has actually drawn it; a notice that no frame has drawn stays until one does. When there are no requests, nothing extra MUST be shown and the post-save flow MUST be identical to today. A failed save MUST NOT show the notice.
+After a recording is saved, whether the user stopped it or the browser closed, and the saved recording has `certificateRequests`, the TUI MUST show a notice naming the persisted origins (the ones the save result exposes), in full whenever the frame has room for them. On a frame too small to show every origin beside the Library, the notice MAY cut the origins with `…`, as the requirement "A long certificate notice keeps the library visible" says; it MUST NOT name an origin that was not persisted. The notice MUST say, in English, that these sites asked for a client certificate, that the user should import a certificate under Certificates, and that the user should assign it with `c` in the Library. The notice MUST be dismissible with a key and MUST NOT block returning to the library or the main menu. A key closes the notice only after a frame has actually drawn it; a notice that no frame has drawn stays until one does, even when a key leaves the Library first: the next time the Library is drawn it shows the notice. When there are no requests, nothing extra MUST be shown and the post-save flow MUST be identical to today. A failed save MUST NOT show the notice.
 
 #### Scenario: One origin
 - GIVEN a recording saved with `certificateRequests` `["https://secure.test"]`
@@ -62,8 +62,8 @@ After a recording is saved, whether the user stopped it or the browser closed, a
 
 #### Scenario: Notice not drawn yet
 - GIVEN a notice that the last frame did not draw because the frame was too small
-- WHEN a key is pressed
-- THEN the notice is kept, and the first frame that draws it makes it dismissible
+- WHEN a key is pressed, including a key that leaves the Library (Escape, `n`, Enter, `p`, `t`)
+- THEN the notice is kept, and the next Library frame that draws it makes it dismissible
 
 #### Scenario: Save failure
 - GIVEN a certificate failure and a save that fails
@@ -323,7 +323,7 @@ A certificate-request notice MUST take part in fitting the Library body through 
 
 ### Requirement: Certificates list fits the frame
 
-The Certificates list MUST fit its body to the frame. What the next key acts on is required: the selected row in browse mode, the rename field in rename mode and the whole delete question with its `[y/N]` in delete mode, where a long label is cut by display width with `…` so `[y/N]` stays. An error MUST stay whole, ahead of the column header, the position and the other rows, unless the required blocks alone are taller than the body; then it keeps its first rows, at least one, and the last kept row ends with `…`. Outside browse mode the selected row outlives the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
+The Certificates list MUST fit its body to the frame. What the next key acts on is required: the selected row in browse mode, the rename field in rename mode and the whole delete question with its `[y/N]` in delete mode, where the label is wrapped whole and, only when the rows run out, cut by display width with `…` (no space before it) so `[y/N]` stays. An error MUST stay whole, ahead of the column header, the position and the other rows, unless the required blocks alone are taller than the body; then it keeps its first rows, at least one, and the last kept row ends with `…`. Outside browse mode the selected row outlives the column header. When listing the vault failed, the empty state MUST NOT say "No certificates yet."
 
 #### Scenario: Vault key missing at 40x10
 - GIVEN the Certificates screen at 40x10 with the `key-missing` error and no entries
@@ -406,7 +406,7 @@ The certificate cell of a Library row MUST grow with the terminal width when the
 
 Every body fitted to the frame (the Library, the empty Library, the Certificates list and the two forms) MUST hold these rules at every size from 40x10 up:
 
-- **Target visible.** What the next key acts on MUST be visible: the selected row in browse mode, the rename field in rename mode (its edited end and its cursor, never only its `Rename: ` prefix), the whole delete question with its `[y/N]` in delete mode, every Library picker field whose value Enter saves (focused or not), and the focused form field. In the Library delete question a long recording name is cut with `…` so `[y/N]` stays. In the rename field the position text gives way first, then the start of a value too long for the row is cut with a leading `…`, so the edited end and the cursor stay visible (Library and Certificates).
+- **Target visible.** What the next key acts on MUST be visible: the selected row in browse mode, the rename field in rename mode (its edited end and its cursor, never only its `Rename: ` prefix), the whole delete question with its `[y/N]` in delete mode, every Library picker field whose value Enter saves (focused or not), and the focused form field. In the Library delete question a long recording name is cut with `…` so `[y/N]` stays. In the rename field the position text gives way first, then the start of a value too long for the row is cut with a leading `…`, so the edited end and the cursor stay visible, and with the cursor left of the end the character before it stays visible too (Library and Certificates).
 - **No overflow.** The body MUST NOT be taller than the frame. When the required blocks alone are taller, the error (the lowest-value required text) is cut after its first rows, at least one, and the last kept row ends with a visible `…`. The target of the key is never cut.
 - **Nothing dropped that fits.** A block that was dropped or shortened MUST be shown, or shown fuller, whenever the rows left free can hold it; blank spacers excepted.
 
