@@ -48,6 +48,11 @@ Round 1 evidence comes from the verify report's RED replay.
   room for the advice (7 body rows), so the error wins; the delta says so.
   The empty Library now goes through `fitBody` (new
   `src/tui/render/screens/library-empty-body.ts`) with an always-wrapped error.
+- W2 follow-up: promoting the advice alone made the selected row vanish in far
+  more error frames (the probe counted 7,176 against 960 before). The Library
+  now ranks the selected row above the column header and the position line, and
+  a status line that holds a prompt or an error above the notice, so only a
+  frame whose error and advice fill the body loses its row.
 - W6: Library rename mode wraps its error below the status line, as the
   Certificates rename does. The status line keeps its normal rank.
 - S2: MODIFIED blocks for `Real vault errors fit the minimum size` (a typed path

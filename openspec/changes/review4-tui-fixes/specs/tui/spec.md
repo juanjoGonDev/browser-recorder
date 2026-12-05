@@ -120,7 +120,7 @@ When `fitBody` drops a block, it MUST put back every earlier-dropped block that 
 
 ### Requirement: A long certificate notice keeps the library visible
 
-A certificate-request notice that does not fit beside the Library header, status and one row MUST be shortened to the rows left: the origins are cut first, the advice (importing under Certificates and assigning with `c`) stays whole. The column header, the status line and the selected row MUST stay visible while the notice shows. When an error is shown as well, the error MUST stay whole and the advice MUST stay whole; the column header, the status line and the rows give way before either. The same holds for an empty Library. Only when the error and the advice together are taller than the body does the advice go, because the error is what the user must act on first (for example the six-row vault error at 40x10).
+A certificate-request notice that does not fit beside the Library header, status and one row MUST be shortened to the rows left: the origins are cut first, the advice (importing under Certificates and assigning with `c`) stays whole. The column header, the status line and the selected row MUST stay visible while the notice shows. When an error is shown as well, the error MUST stay whole and the advice MUST stay whole; the position line, the column header and the other rows give way before either, and the selected row outlives the position line and the column header. The same holds for an empty Library. When the error and the advice together leave no row for the selected row, the selected row goes; when they are taller than the body, the advice goes, because the error is what the user must act on first (for example the six-row vault error at 40x10).
 
 #### Scenario: Three AEAT origins at 40x10
 - GIVEN the notice for three `agenciatributaria.gob.es` origins at 40x10
@@ -135,12 +135,12 @@ A certificate-request notice that does not fit beside the Library header, status
 #### Scenario: Notice beside a two-row error at 40x10
 - GIVEN the notice for `https://secure.test` and the error `Rename failed: the name is already used.` at 40x10
 - WHEN the Library renders
-- THEN the whole error and `assign it with c in the Library.` are visible
+- THEN the whole error, `assign it with c in the Library.` and the selected row are visible
 
 #### Scenario: Notice beside the vault error
 - GIVEN the notice for `https://secure.test` and the `key-missing` error at 50x10, 60x10, 70x10 and 80x10
 - WHEN the Library renders
-- THEN `import the certificates again.` and `assign it with c in the Library.` are visible
+- THEN `import the certificates again.` and `assign it with c in the Library.` are visible, and from 60 columns the selected row is too
 
 #### Scenario: Empty library with an error and a notice
 - GIVEN an empty Library with an error and the notice at 40x10 and at 80x24

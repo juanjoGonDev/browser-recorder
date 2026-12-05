@@ -53,16 +53,24 @@ describe('src/tui/render/screens/library-screen.ts notice beside an error', () =
       const text = frameWith(RENAME_ERROR, { columns, rows: 10 });
       expect(text).toContain(ADVICE_TAIL);
       expect(text).toContain('used.');
+      expect(text).toContain('❯ Checkout AEAT');
     });
   }
 
-  for (const columns of [50, 60, 70, 80]) {
+  for (const columns of [60, 70, 80]) {
     it(`keeps the advice and the whole vault error at ${String(columns)}x10`, () => {
       const text = frameWith(KEY_MISSING, { columns, rows: 10 });
       expect(text).toContain(ADVICE_TAIL);
       expect(text).toContain('import the certificates again.');
+      expect(text).toContain('❯ Checkout AEAT');
     });
   }
+
+  it('keeps the error and the advice before the selected row when they fill 50x10', () => {
+    const text = frameWith(KEY_MISSING, { columns: 50, rows: 10 });
+    expect(text).toContain('import the certificates again.');
+    expect(text).toContain(ADVICE_TAIL);
+  });
 
   it('keeps the whole vault error when it leaves no room for the notice at 40x10', () => {
     const text = frameWith(KEY_MISSING, { columns: 40, rows: 10 });

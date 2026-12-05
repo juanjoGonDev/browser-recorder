@@ -30,9 +30,14 @@ import { emptyLibraryBody } from './library-empty-body.ts';
 
 const RENAME_LABEL = 'Rename: ';
 const ROWS_RANK = 1;
-const HEADER_RANK = 3;
-const STATUS_RANK = 4;
+const HEADER_RANK = 2;
+/** The position alone goes right after the column header. */
+const POSITION_RANK = 3;
+/** The selected row outlives the column header: a header alone says nothing. */
+const SELECTED_ROW_RANK = 4;
 const NOTICE_RANK = 5;
+/** The status line while it holds a prompt or an error: the user answers it. */
+const PROMPT_RANK = 6;
 /** Column header, status line and one recording row stay beside a notice. */
 const KEPT_ROWS = 3;
 /** A notice asks for at least one row, so its advice is never left out. */
@@ -167,7 +172,7 @@ function listRowsFor(
   screen: LibraryScreen,
   context: RenderContext,
   blockHeight: number,
-): string[] {
+): BodyBlock[] {
   const plan = planColumns(
     context.width,
     wantedCertificateWidth(screen.entries),
@@ -176,12 +181,13 @@ function listRowsFor(
     count: screen.entries.length,
     rows: Math.max(1, listRowsOf(context) - blockHeight),
   });
-  return screen.entries.slice(range.start, range.end).map((entry, offset) =>
-    entryRow(entry, range.start + offset === screen.cursor.selected, {
-      context,
-      plan,
-    }),
-  );
+  return screen.entries.slice(range.start, range.end).map((entry, offset) => {
+    const isSelected = range.start + offset === screen.cursor.selected;
+    return {
+      lines: [entryRow(entry, isSelected, { context, plan })],
+      rank: isSelected ? SELECTED_ROW_RANK : ROWS_RANK,
+    };
+  });
 }
 
 function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
@@ -201,16 +207,15 @@ function libraryBody(screen: LibraryScreen, context: RenderContext): string[] {
     ...pickerBlocksOf(screen, context),
   ];
   const isErrorBelow = screen.mode.kind === 'browse' && errorLines.length > 0;
+  const hasPrompt =
+    screen.mode.kind !== 'browse' || (screen.error !== null && !isErrorBelow);
   const status = statusLine(screen, context, isErrorBelow);
   return fitBody(
     [
       { lines: [columnHeader(plan, context)], rank: HEADER_RANK },
-      { lines: [status], rank: STATUS_RANK },
+      { lines: [status], rank: hasPrompt ? PROMPT_RANK : POSITION_RANK },
       ...blocks,
-      ...listRowsFor(screen, context, heightOf(blocks)).map((row) => ({
-        lines: [row],
-        rank: ROWS_RANK,
-      })),
+      ...listRowsFor(screen, context, heightOf(blocks)),
     ],
     context.height,
   );
