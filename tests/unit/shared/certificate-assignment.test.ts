@@ -68,10 +68,10 @@ describe('src/shared/domain/certificate-assignment.ts', () => {
       });
     });
 
-    it('reports a wildcard entry as an invalid origin', () => {
+    it('reports a wildcard entry as a wildcard origin, not as an unparsable one', () => {
       expect(parseOriginsText('https://a.test https://*.corp.test')).toEqual({
         isValid: false,
-        error: 'invalid-origin',
+        error: 'wildcard-origin',
       });
     });
 
