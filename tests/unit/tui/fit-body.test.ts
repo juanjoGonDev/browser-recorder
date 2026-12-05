@@ -7,6 +7,12 @@ import {
   fitBody,
   type BodyBlock,
 } from '../../../src/tui/render/fit-body.ts';
+import {
+  randomFrom,
+  rungsOf,
+  wastedRowsBlock,
+  type Random,
+} from '../../support/fit-body-checks.ts';
 
 const FIELD_RANK = 4;
 const ORIGINS_RANK = 2;
@@ -15,23 +21,12 @@ const ADVICE_RANK = 6;
 const rowsOf = (count: number, name: string): string[] =>
   Array.from({ length: count }, (_, index) => `${name}${String(index)}`);
 
-/** mulberry32 with a fixed seed: the same block sets on every run. */
-function randomFrom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d_2b_79_f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
 const PROPERTY_SEED = 7;
 const PROPERTY_CASES = 4000;
 const MAX_BLOCKS = 9;
 const MAX_HEIGHT = 30;
 
-function randomBlock(random: () => number, index: number): BodyBlock {
+function randomBlock(random: Random, index: number): BodyBlock {
   const size = 1 + Math.floor(random() * 5);
   const lines = rowsOf(size, `b${String(index)}-`);
   const roll = random();
@@ -45,29 +40,6 @@ function randomBlock(random: () => number, index: number): BodyBlock {
     rank: Math.min(rank, 1 + Math.floor(random() * 6)),
   }));
   return { lines, rank, forms };
-}
-
-function rungsOf(block: BodyBlock): (readonly string[])[] {
-  const forms = (block.forms ?? []).map((form) => form.lines);
-  return [block.lines, ...(block.compact ? [block.compact] : []), ...forms];
-}
-
-/** A row count each block could still grow by within the free rows. */
-function growthViolation(
-  blocks: readonly BodyBlock[],
-  levels: readonly (number | null)[],
-  free: number,
-): string | null {
-  for (const [index, block] of blocks.entries()) {
-    const rungs = rungsOf(block);
-    const level = levels[index] ?? null;
-    const shown = level === null ? [] : (rungs[level] ?? []);
-    const fuller = level === null ? rungs.at(-1) : rungs[level - 1];
-    const isSpacer = block.lines.every((line) => line === '');
-    if (fuller === undefined || isSpacer) continue;
-    if (fuller.length - shown.length <= free) return `block ${String(index)}`;
-  }
-  return null;
 }
 
 /** A notice with forms of 6, 4, 3 and 1 rows, like the certificate one. */
@@ -323,12 +295,10 @@ describe('src/tui/render/fit-body.ts', () => {
       if (leastRequired <= height && lines.length > height) {
         failures.push(`run ${String(run)}: overflow`);
       }
-      const growth = growthViolation(
-        blocks,
-        chooseForms(blocks, height),
-        height - lines.length,
-      );
-      if (growth !== null) failures.push(`run ${String(run)}: ${growth}`);
+      const wasted = wastedRowsBlock(blocks, height);
+      if (wasted !== null) {
+        failures.push(`run ${String(run)}: block ${String(wasted)} could grow`);
+      }
     }
     expect(failures.slice(0, 3)).toEqual([]);
   });
