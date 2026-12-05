@@ -31,6 +31,17 @@ const KEY_MISSING =
 const ORIGINS_ERROR =
   'Enter at least one origin (for example https://portal.example.test).';
 const ALPHA = certificateView('a', 'Alpha');
+const LONG_PATH = `/Volumes/Backup/${'Certificados/2026/FNMT/'.repeat(12)}cert.p12`;
+const LONG_DENIED = `Permission denied reading ${LONG_PATH}.`;
+
+/** The frame stays 10 rows and a body row ends with the cut mark. */
+function isCutInside(text: string): boolean {
+  const rows = text.split('\n');
+  const isCut = rows.some((row) => row.slice(0, -1).trimEnd().endsWith('…'));
+  return (
+    rows.length === MINIMUM.rows && isCut && (rows.at(-2) ?? '').startsWith('╰')
+  );
+}
 
 function frame(state: AppState, size = MINIMUM): string {
   return renderApp(state, size, false).join('\n');
@@ -121,6 +132,13 @@ describe('src/tui/render/fit-body.ts through the import form at 40x10', () => {
     expect(text).toContain('import the certificates again.');
   });
 
+  it('cuts an error taller than the body with a marker and keeps the field', () => {
+    const shown = frame(importing(SOURCE_MODE, LONG_DENIED));
+    expect(flat(shown)).toContain('✖ Permission denied reading');
+    expect(shown.split('\n')[1]).toContain('▌');
+    expect(isCutInside(shown)).toBe(true);
+  });
+
   it('shows a long error of the label step', () => {
     const mode: CertificatesMode = {
       kind: 'import-label',
@@ -134,6 +152,13 @@ describe('src/tui/render/fit-body.ts through the import form at 40x10', () => {
 });
 
 describe('src/tui/render/screens/new-recording-screen.ts at 40x10', () => {
+  it('cuts an error taller than the body with a marker and keeps the field', () => {
+    const shown = frame(newRecording({ focus: 'url', error: LONG_DENIED }));
+    expect(flat(shown)).toContain('✖ Permission denied reading');
+    expect(shown.split('\n')[1]).toContain('▌');
+    expect(isCutInside(shown)).toBe(true);
+  });
+
   it('shows a one-line error and the focused name field', () => {
     const text = frame(
       newRecording({ focus: 'name', name: emptyField('Shop'), error: 'Boom.' }),
