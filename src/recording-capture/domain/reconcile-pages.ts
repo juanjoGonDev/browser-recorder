@@ -1,0 +1,83 @@
+import type {
+  PageId,
+  RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
+
+/** What one page looks like at one moment. */
+export interface PageState {
+  /** `null` when the page never reported a URL. */
+  readonly url: string | null;
+  readonly isOpen: boolean;
+  readonly openerPageId: PageId | null;
+}
+
+export type PageStates = ReadonlyMap<PageId, PageState>;
+
+const BLANK_URL = 'about:blank';
+
+function isBlank(url: string | null): boolean {
+  return url === null || url === BLANK_URL;
+}
+
+function hasNavigated(recordedUrl: string | null, currentUrl: string): boolean {
+  if (currentUrl === recordedUrl) return false;
+  return !(recordedUrl === null && isBlank(currentUrl));
+}
+
+function openingEvents(
+  pageId: PageId,
+  state: PageState,
+  offsetMs: number,
+): RecordingEvent[] {
+  const opened: RecordingEvent = {
+    kind: 'page-opened',
+    offsetMs,
+    pageId,
+    openerPageId: state.openerPageId,
+    cause: 'user',
+    url: BLANK_URL,
+  };
+  if (state.url === null || isBlank(state.url)) return [opened];
+  return [opened, { kind: 'goto', offsetMs, pageId, url: state.url }];
+}
+
+interface PageChange {
+  readonly pageId: PageId;
+  readonly recorded: PageState | undefined;
+  readonly current: PageState;
+}
+
+function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
+  const { pageId, recorded, current } = change;
+  if (!current.isOpen) return [];
+  if (recorded === undefined) return openingEvents(pageId, current, offsetMs);
+  const { url } = current;
+  if (url === null || !hasNavigated(recorded.url, url)) return [];
+  return [{ kind: 'goto', offsetMs, pageId, url }];
+}
+
+/**
+ * The events that bring a timeline recorded up to `recorded` in line with the
+ * pages `current`, all stamped at the resume offset. Closings come last so a
+ * page is never used after it was closed.
+ */
+export function reconcilePages(
+  recorded: PageStates,
+  current: PageStates,
+  offsetMs: number,
+): readonly RecordingEvent[] {
+  const entries = [...current];
+  const changes = entries.flatMap(([pageId, current]) =>
+    changeEvents({ pageId, recorded: recorded.get(pageId), current }, offsetMs),
+  );
+  const closings = entries
+    .filter(([pageId, state]) => {
+      return !state.isOpen && recorded.get(pageId)?.isOpen === true;
+    })
+    .map(([pageId]): RecordingEvent => ({
+      kind: 'page-closed',
+      offsetMs,
+      pageId,
+    }));
+  return [...changes, ...closings];
+}
