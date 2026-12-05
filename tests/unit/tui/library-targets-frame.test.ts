@@ -64,9 +64,28 @@ const text = (lines: readonly string[]): string =>
     .replace(/[│╭╮╰╯─]/gu, ' ')
     .replace(/\s+/gu, ' ');
 
-/** A body row whose text, before the right border, ends with the cut mark. */
-const isCut = (lines: readonly string[]): boolean =>
-  lines.some((line) => line.slice(0, -1).trimEnd().endsWith('…'));
+const endsWithMark = (line: string): boolean =>
+  line.slice(0, -1).trimEnd().endsWith('…');
+
+/**
+ * The error's own rows: from its `✖` row to the row that follows it (the
+ * selected row or the bottom border). True when only its last row ends with
+ * the cut mark, so a clipped row name or label never counts.
+ */
+function isCut(lines: readonly string[]): boolean {
+  const start = lines.findIndex((line) => line.includes('✖'));
+  if (start < 0) return false;
+  const rest = lines.slice(start);
+  const after = rest.findIndex(
+    (line, index) =>
+      index > 0 && (line.startsWith('│ ❯') || line.startsWith('╰')),
+  );
+  const rows = after < 0 ? rest : rest.slice(0, after);
+  return (
+    rows.slice(0, -1).every((row) => !endsWithMark(row)) &&
+    endsWithMark(rows.at(-1) ?? '')
+  );
+}
 
 const changeBrowser = (focus: 'browser' | 'profile'): LibraryMode => ({
   kind: 'change-browser',
@@ -137,6 +156,16 @@ describe('src/tui/render/screens/library-screen.ts action targets', () => {
       { columns: 100, rows: 10 },
     );
     expect(text(lines)).toContain('Ejemplo SL 2026▏');
+  });
+
+  it('drops the picker note before the question that names the recording', () => {
+    const error = 'Disk is busy. '.repeat(12);
+    const size = { columns: 60, rows: 10 };
+    const withNote = frame({ mode: assignCertificate('origins') }, size);
+    expect(text(withNote)).toContain('no longer in the vault.');
+    const lines = frame({ mode: assignCertificate('origins'), error }, size);
+    expect(text(lines)).toContain('Certificate for "Checkout AEAT"');
+    expect(text(lines)).not.toContain('no longer in the vault.');
   });
 
   it('keeps the unfocused profile that Enter saves', () => {
