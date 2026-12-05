@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAIN, GOAL, GONE, constants, rig } from '../../support/wheel-rig.ts';
+import {
+  CHAIN,
+  GOAL,
+  GONE,
+  PAST_THE_LANDING_WAIT_MS,
+  constants,
+  rig,
+} from '../../support/wheel-rig.ts';
 
 const DEADLINE_MS = 5000;
 // The read-back may wait this long for an element that went away: the pause
@@ -13,6 +20,35 @@ const LAST_TICK = GOAL[1] / 100 - 1;
 // a loaded page applied it only then (macOS CI).
 const lateLastTick = (index: number): number =>
   index === LAST_TICK ? DEADLINE_MS : 0;
+
+// Three notches of 100, 100 and 17 px, as in the wheel ticks replay.
+const SHORT_GOAL: readonly [number, number] = [0, 217];
+// Past the deadline and past the pause of the read-back, well inside the bound
+// a settle without a window gives a tick.
+const LANDS_AFTER_DEADLINE_MS = 150;
+// The call of a tick that returns this long before the deadline leaves no
+// room in the window for the next (a loaded host in the headless probe).
+const SLOW_CALL_ENDS_BEFORE_DEADLINE_MS = 17;
+
+// The tick with this index lands LANDS_AFTER_DEADLINE_MS past the deadline,
+// whenever its call returned: Chromium applied it only then. With isSlow its
+// call also returns just before the deadline.
+function tickLandingLate(
+  index: number,
+  isSlow = false,
+): ReturnType<typeof rig> {
+  const clock = { now: (): number => 0 };
+  const subject = rig({
+    wheelCostMs: (tick) =>
+      isSlow && tick === index
+        ? DEADLINE_MS - SLOW_CALL_ENDS_BEFORE_DEADLINE_MS - clock.now()
+        : constants.WHEEL_CALL_COST_MS,
+    landingLagMs: (tick) =>
+      tick === index ? DEADLINE_MS + LANDS_AFTER_DEADLINE_MS - clock.now() : 0,
+  });
+  clock.now = subject.clock.now;
+  return subject;
+}
 
 async function measuredFinish(subject: ReturnType<typeof rig>) {
   const before = subject.clock.now();
@@ -60,15 +96,13 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
     });
 
     it('applies it again with the short bound, not the strict one, when a late tick moved the element', async () => {
-      // The last tick lands after the exact scrollTo and before the read-back.
-      // It was still on its way when the settle ended, with the element in the
-      // page, so the first scrollTo has the short bound as well.
-      const lagMs =
-        constants.WHEEL_SETTLE_RESERVE_MS +
-        (LAST_TICK + 1) * constants.WHEEL_CALL_COST_MS -
-        1;
+      // The last tick lands after the finish stopped waiting for it, so after
+      // the exact scrollTo and before the read-back. It was still on its way
+      // when the settle ended, with the element in the page, so the first
+      // scrollTo has the short bound as well.
       const subject = rig({
-        landingLagMs: (index) => (index === LAST_TICK ? lagMs : 0),
+        landingLagMs: (index) =>
+          index === LAST_TICK ? PAST_THE_LANDING_WAIT_MS : 0,
       });
       await subject.lead(CHAIN, GOAL, DEADLINE_MS);
 
@@ -225,6 +259,45 @@ describe('src/script-generation/domain/wheel-prelude.ts finish', () => {
       await expect(
         subject.wheeling.finish(subject.page, CHAIN, GOAL),
       ).rejects.toBe(GONE);
+    });
+  });
+
+  describe('a tick the lead left on its way', () => {
+    async function replayOf(subject: ReturnType<typeof rig>) {
+      await subject.lead(CHAIN, SHORT_GOAL, DEADLINE_MS);
+      await subject.wheeling.finish(subject.page, CHAIN, SHORT_GOAL);
+    }
+
+    it('ends on the position when the last tick lands after the pause of the read-back', async () => {
+      const subject = tickLandingLate(2);
+
+      await replayOf(subject);
+
+      expect(subject.settled()).toStrictEqual([...SHORT_GOAL]);
+    });
+
+    it('ends on the position when the window dropped the last tick and the one before it lands that late', async () => {
+      const subject = tickLandingLate(1, true);
+
+      await replayOf(subject);
+
+      expect(subject.wheels).toHaveLength(2);
+      expect(subject.settled()).toStrictEqual([...SHORT_GOAL]);
+    });
+
+    it('waits for a tick that never lands no longer than a settle without a window would', async () => {
+      const subject = rig({
+        wheelCostMs: constants.WHEEL_CALL_COST_MS,
+        landingLagMs: (tick) => (tick === 2 ? Infinity : 0),
+      });
+      await subject.lead(CHAIN, SHORT_GOAL, DEADLINE_MS);
+
+      const before = subject.clock.now();
+      await subject.wheeling.finish(subject.page, CHAIN, SHORT_GOAL);
+
+      expect(subject.clock.now() - before).toBeLessThanOrEqual(
+        constants.WHEEL_SETTLE_MAX_MS + constants.WHEEL_READBACK_MS,
+      );
     });
   });
 });

@@ -3,6 +3,7 @@ import https from 'node:https';
 import net from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
+import { Duplex } from 'node:stream';
 import type { SecureVersion, TLSSocket } from 'node:tls';
 
 export const CERTIFICATE_FIXTURES = path.resolve(
@@ -23,33 +24,43 @@ export function certificateFixture(name: string): Buffer {
   return readFileSync(path.join(CERTIFICATE_FIXTURES, name));
 }
 
-function listen(
-  server: https.Server,
-  accepted: string[],
-): Promise<TestTlsServer> {
+function recordTlsClientErrors(server: https.Server): string[] {
   const tlsClientErrors: string[] = [];
   server.on('tlsClientError', (error) => {
     tlsClientErrors.push(
       (error as NodeJS.ErrnoException).code ?? error.message,
     );
   });
+  return tlsClientErrors;
+}
+
+/** Listens on a free local port and gives the https origin of it. */
+function listenLocally(server: net.Server): Promise<string> {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address() as AddressInfo;
-      resolve({
-        origin: `https://127.0.0.1:${String(port)}`,
-        accepted,
-        tlsClientErrors,
-        close: () =>
-          new Promise<void>((done) => {
-            server.close(() => {
-              done();
-            });
-            server.closeAllConnections();
-          }),
-      });
+      resolve(`https://127.0.0.1:${String(port)}`);
     });
   });
+}
+
+async function listen(
+  server: https.Server,
+  accepted: string[],
+): Promise<TestTlsServer> {
+  const tlsClientErrors = recordTlsClientErrors(server);
+  return {
+    origin: await listenLocally(server),
+    accepted,
+    tlsClientErrors,
+    close: () =>
+      new Promise<void>((done) => {
+        server.close(() => {
+          done();
+        });
+        server.closeAllConnections();
+      }),
+  };
 }
 
 const PAGE = '<!doctype html><title>mtls</title><p>hello</p>';
@@ -57,28 +68,41 @@ const PAGE = '<!doctype html><title>mtls</title><p>hello</p>';
 /** How long a connection the server closed keeps reading what the client still sends. */
 const LINGER_MS = 2000;
 
-interface LingeringFront {
-  readonly port: number;
-  close(): Promise<void>;
-}
-
-/** Relays one connection; once the server side ends, the client's late bytes are read and dropped. */
-function relay(client: Socket, upstream: Socket): void {
-  let isUpstreamDone = false;
+/**
+ * The TLS server's end of one client connection, kept in memory: what the
+ * server writes goes to the client, and once the server closes, the client
+ * gets a clean FIN while its late bytes are read and dropped.
+ */
+function lingeringEnd(client: Socket): Duplex {
+  let isServerDone = false;
   const linger = (): void => {
-    if (isUpstreamDone) return;
-    isUpstreamDone = true;
+    if (isServerDone) return;
+    isServerDone = true;
     client.end();
     setTimeout(() => client.destroy(), LINGER_MS).unref();
   };
-  client.on('data', (chunk) => {
-    if (!isUpstreamDone) upstream.write(chunk);
+  const end = new Duplex({
+    read: () => undefined,
+    write: (chunk: Buffer, _encoding, callback) => {
+      client.write(chunk);
+      callback();
+    },
+    final: (callback) => {
+      linger();
+      callback();
+    },
+    destroy: (error, callback) => {
+      linger();
+      callback(error);
+    },
   });
-  client.on('error', () => upstream.destroy());
-  client.on('close', () => upstream.destroy());
-  upstream.on('data', (chunk) => client.write(chunk));
-  upstream.on('end', linger);
-  upstream.on('error', linger);
+  client.on('data', (chunk) => {
+    if (!isServerDone) end.push(chunk);
+  });
+  client.on('end', () => end.push(null));
+  client.on('error', () => end.destroy());
+  client.on('close', () => end.destroy());
+  return end;
 }
 
 function closeFront(front: net.Server, clients: Set<Socket>): Promise<void> {
@@ -91,29 +115,36 @@ function closeFront(front: net.Server, clients: Set<Socket>): Promise<void> {
 }
 
 /**
- * A TCP front for the server on `port` that closes like a real web server
+ * Serves `server` through a TCP front that closes like a real web server
  * (a "lingering close"). Chromium sends its request right after its own
  * Finished (TLS 1.2 False Start, and TLS 1.3), so those bytes reach a server
  * that already refused the missing client certificate and closed. Its kernel
  * then answers with a reset, Chromium's write fails, and it reports a socket
  * error (seen on Linux CI) instead of reading the client-auth alert. Through
  * the front the alert arrives with a clean FIN and the late bytes are dropped.
+ *
+ * The TLS server runs on an in-memory end of each connection, never on a TCP
+ * connection of its own: its abortive close would reset that hop too, and
+ * Windows flushes the bytes a socket has not read yet when a reset arrives,
+ * so the alert was lost there and Chromium saw net::ERR_EMPTY_RESPONSE.
  */
-function startLingeringFront(port: number): Promise<LingeringFront> {
+async function serveLingering(
+  server: https.Server,
+  accepted: string[],
+): Promise<TestTlsServer> {
+  const tlsClientErrors = recordTlsClientErrors(server);
   const clients = new Set<Socket>();
   const front = net.createServer((client) => {
     clients.add(client);
     client.once('close', () => clients.delete(client));
-    relay(client, net.connect(port, '127.0.0.1'));
+    server.emit('connection', lingeringEnd(client));
   });
-  return new Promise((resolve) => {
-    front.listen(0, '127.0.0.1', () => {
-      resolve({
-        port: (front.address() as AddressInfo).port,
-        close: () => closeFront(front, clients),
-      });
-    });
-  });
+  return {
+    origin: await listenLocally(front),
+    accepted,
+    tlsClientErrors,
+    close: () => closeFront(front, clients),
+  };
 }
 
 export interface MtlsServerOptions {
@@ -126,12 +157,12 @@ export interface MtlsServerOptions {
    * rejects it inside the handshake.
    */
   readonly maxVersion?: SecureVersion;
-  /** Serves through a front that closes like a real server (see `startLingeringFront`). */
+  /** Serves through a front that closes like a real server (see `serveLingering`). */
   readonly shouldLingerOnClose?: boolean;
 }
 
 /** A mutual-TLS server that logs the common name of every client certificate it accepts. */
-export async function startMtlsServer(
+export function startMtlsServer(
   options: MtlsServerOptions = {},
 ): Promise<TestTlsServer> {
   const accepted: string[] = [];
@@ -153,17 +184,9 @@ export async function startMtlsServer(
       response.end(PAGE);
     },
   );
-  const direct = await listen(server, accepted);
-  if (options.shouldLingerOnClose !== true) return direct;
-  const front = await startLingeringFront(Number(new URL(direct.origin).port));
-  return {
-    ...direct,
-    origin: `https://127.0.0.1:${String(front.port)}`,
-    close: async () => {
-      await front.close();
-      await direct.close();
-    },
-  };
+  return options.shouldLingerOnClose === true
+    ? serveLingering(server, accepted)
+    : listen(server, accepted);
 }
 
 /**

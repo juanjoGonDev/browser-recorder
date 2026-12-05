@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAIN, GOAL, constants, rig } from '../../support/wheel-rig.ts';
+import {
+  CHAIN,
+  GOAL,
+  PAST_THE_LANDING_WAIT_MS,
+  constants,
+  rig,
+} from '../../support/wheel-rig.ts';
 
 describe('src/script-generation/domain/wheel-prelude.ts settle', () => {
   describe('the settle of a window that is already over', () => {
@@ -19,7 +25,8 @@ describe('src/script-generation/domain/wheel-prelude.ts settle', () => {
       return rig({
         wheelCostMs: (index) =>
           index === tickCount - 1 ? deadlineMs + afterDeadlineMs - sentAt : 0,
-        landingLagMs: landsAfterMs - afterDeadlineMs,
+        landingLagMs: (index) =>
+          index === tickCount - 1 ? landsAfterMs - afterDeadlineMs : 0,
       });
     }
 
@@ -36,7 +43,7 @@ describe('src/script-generation/domain/wheel-prelude.ts settle', () => {
     });
 
     it('reads once and leaves a late tick to the read-back', async () => {
-      const subject = lateTick(5, 20);
+      const subject = lateTick(5, 5 + PAST_THE_LANDING_WAIT_MS);
 
       await subject.lead(CHAIN, threeNotches, deadlineMs);
       const polls = subject.clock.sleeps.filter(
