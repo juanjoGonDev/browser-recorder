@@ -215,6 +215,11 @@ A recorded fill MUST be typed one key per character with skewed per-key delays, 
 - WHEN replayed in either mode
 - THEN the step counts as done without waiting for the timeout of the strict `fill`, no failure is reported and the next step stays on its offset
 
+#### Scenario: Popup that closes itself on its last key
+- GIVEN a fill of `123456` into a field of a popup that closes itself once it holds six characters, so the call of the last key or the read after it fails because the page is closed
+- WHEN replayed in either mode
+- THEN the step counts as done, no failure is reported, and a page that closed before the last key went in still fails the step
+
 #### Scenario: Field gone before typing ended
 - GIVEN a field that the page removes before the last key went in, or a typing that stopped at its deadline before the page removed the field
 - WHEN the step runs
