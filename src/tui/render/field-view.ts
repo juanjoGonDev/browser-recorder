@@ -15,7 +15,7 @@ export interface FieldSpec {
 /** Without color the cursor is a thin bar, so it stays visible under NO_COLOR. */
 const PLAIN_CURSOR = '▏';
 
-function withCursor(text: string, cursor: number, style: Style): string {
+export function withCursor(text: string, cursor: number, style: Style): string {
   const before = text.slice(0, cursor);
   const under = text.slice(cursor, cursor + 1);
   const after = text.slice(cursor + 1);

@@ -9,6 +9,7 @@ import type {
   ChangeBrowserMode,
   LibraryMode,
   LibraryScreen,
+  TextField,
 } from '../../../src/tui/domain/app-state.ts';
 import type { LibraryEntryView } from '../../../src/tui/domain/app-views.ts';
 import { BROWSER_REQUIRED_REASON } from '../../../src/tui/domain/browser-required.ts';
@@ -249,7 +250,13 @@ function certificatesModeOf(random: Random): CertificatesMode {
   const kind = pick(random, ['browse', 'rename', 'confirm-delete'] as const);
   if (kind === 'browse') return { kind };
   if (kind === 'rename') {
-    return { kind, id: 'a', field: emptyField('Representante legal') };
+    return {
+      kind,
+      id: 'a',
+      field: emptyField(
+        pick(random, ['Representante legal', LONG_NAME, DOUBLE_WIDTH_LABEL]),
+      ),
+    };
   }
   return {
     kind,
@@ -316,6 +323,18 @@ function missingTargets(
   targets: readonly string[],
 ): string[] {
   return targets.filter((target) => !startsWith(body, target));
+}
+
+const RENAME_TAIL_CELLS = 4;
+
+/** The edited end and the cursor of a rename field, when the mode is one. */
+function renameEndLost(
+  body: readonly string[],
+  mode: { readonly kind: string; readonly field?: TextField },
+): boolean {
+  if (mode.kind !== 'rename' || mode.field === undefined) return false;
+  const tail = Array.from(mode.field.value).slice(-RENAME_TAIL_CELLS).join('');
+  return !body.some((line) => line.includes(`${tail}▏`));
 }
 
 function hasWholePrompt(body: readonly string[]): boolean {
@@ -452,6 +471,9 @@ describe('src/tui/render/fit-body.ts invariants on real screens', () => {
     const failures = collect(LIBRARY, ({ body, screen }) => {
       const missing = missingTargets(body, libraryTargets(screen));
       if (missing.length > 0) return `target lost: ${missing.join(', ')}`;
+      if (screen.entries.length > 0 && renameEndLost(body, screen.mode)) {
+        return 'rename end or cursor lost';
+      }
       return screen.mode.kind === 'confirm-delete' && !hasWholePrompt(body)
         ? 'delete prompt lost [y/N]'
         : null;
@@ -463,6 +485,7 @@ describe('src/tui/render/fit-body.ts invariants on real screens', () => {
     const failures = collect(CERTIFICATES_SCREENS, ({ body, screen }) => {
       const missing = missingTargets(body, certificatesTargets(screen));
       if (missing.length > 0) return `target lost: ${missing.join(', ')}`;
+      if (renameEndLost(body, screen.mode)) return 'rename end or cursor lost';
       return screen.mode.kind === 'confirm-delete' && !hasWholePrompt(body)
         ? 'delete prompt lost [y/N]'
         : null;

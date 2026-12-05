@@ -94,7 +94,7 @@
 - [x] 31. W-B: the Certificates delete question cuts the label by display
       width with `…` so `[y/N]` stays at 40x10 and 41x10, with and without
       an error. The seeded layout property test gets double-width labels.
-- [ ] 32. W-C: the rename field keeps its edited end and cursor in the
+- [x] 32. W-C: the rename field keeps its edited end and cursor in the
       Library and in Certificates; the position gives way first, then the
       value start is cut with a leading `…`. Tests check end and cursor.
 - [ ] 33. W-E, S5, S7: a Certificates test pins the selected row over the
