@@ -114,7 +114,7 @@ Just before acting, the script MUST re-measure the target's box. It MUST pass th
 
 ### Requirement: Wheel scroll
 
-A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal and returns before the browser applies a tick, so the script MUST poll the scroll position in the existing isolated world, bounded in time, and in a recorded window MUST end the ticks early enough for the last one to land before the deadline; when the wheel does not fit with that margin it MUST be skipped. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo` and, after a wheel, MUST read the position back, looking the element up for no more than a short bound of its own, and apply it again when a late tick moved it, so the element ends at exactly the recorded position. A wheel that brought the element to the recorded position counts the step as done even when the page then removed the element in response to the scroll; an element that was gone before that position was reached MUST keep the strict failure of the plain `scrollTo`. The ticks MUST account for the time each `mouse.wheel` call takes, so a recorded wheel does not drop its last tick. No code MUST run in the page's main world.
+A recorded scroll step MUST move the pointer over a point where the wheel reaches the target (or its scrolling area) and then scroll with eased `mouse.wheel` bursts. Each tick MUST NOT exceed the remaining distance to the recorded position, so scrolling never chains into an outer scroller beyond it. Wheel has no completion signal and returns before the browser applies a tick, so the script MUST poll the scroll position in the existing isolated world, bounded in time, and in a recorded window MUST end the ticks early enough for the last one to land before the deadline; when the wheel does not fit with that margin it MUST be skipped. When no point of the target's visible box qualifies, or the wheel makes no progress, no wheel events MUST be sent or they MUST stop, and the outer page MUST stay unchanged. In every case the script MUST finish with the existing isolated-world `scrollTo` and, after a wheel, MUST read the position back, looking the element up for no more than a short bound of its own, and apply it again when a late tick moved it, so the element ends at exactly the recorded position. A wheel that brought the element to the recorded position counts the step as done even when the page then removed the element in response to the scroll; an element that was gone before that position was reached MUST keep the strict failure of the plain `scrollTo`. The ticks MUST account for the time each `mouse.wheel` call takes, so a recorded wheel does not drop its last tick. A scroller whose offset runs from minus its extent to zero (right to left, a vertical-rl flow, a reversed flex direction, or a page whose body flows that way) MUST be wheeled toward a goal below zero as well. No code MUST run in the page's main world.
 
 #### Scenario: Wheel reaches the position
 - GIVEN a scrollable list and a recorded scroll to y=900
@@ -156,6 +156,11 @@ A recorded scroll step MUST move the pointer over a point where the wheel reache
 - WHEN the step runs
 - THEN the read-back waits only its own short bound, and every later step stays within ±100 ms of its offset
 
+#### Scenario: Scroller that starts below zero
+- GIVEN a page whose body flows right to left, a column-reverse box and a row-reverse box, each at its start, and a recorded scroll below zero on each
+- WHEN replayed
+- THEN wheel events are sent toward the goal and each ends exactly on it
+
 #### Scenario: Shadow root target
 - GIVEN a recorded scroll inside an open shadow root
 - WHEN replayed
@@ -163,12 +168,12 @@ A recorded scroll step MUST move the pointer over a point where the wheel reache
 
 ### Requirement: Key-by-key typing
 
-A recorded fill MUST be typed one key per character with skewed per-key delays, bursts, and longer pauses after spaces and punctuation, in both `recorded` and `human` modes. Before typing, the script MUST focus the field with a motion click, unless the previous action step focused it already: the previous action step is a click on the same target, or a Tab press. The field MUST end with the exact recorded value, including characters that cannot be typed as a key. If the field cannot be typed (for example, it is not editable by keys, or a key call throws), the script MUST fall back to the existing `fill`. The password value, and every typed value, MUST appear in no stdout, stderr or marker that the input runtime writes, sensitive or not; the page address in the `::nav`, `::request` and `::block` markers, and the page evidence, belong to the page, which may put a typed value in a path, and the run log blanks typed values in addresses (SECURITY.md). Every replay MUST run with `DEBUG` and `DEBUG_FILE` cleared, so the engine's own call log prints no typed key. A line break of a recorded value MUST be pressed as Shift+Enter only in a field that has lines (a textarea or a contenteditable host); in a single-line input it is left to the closing fill. A field recorded as a password MUST follow the same key-by-key rhythm and the same privacy guarantees.
+A recorded fill MUST be typed one key per character with skewed per-key delays, bursts, and longer pauses after spaces and punctuation, in both `recorded` and `human` modes. Before typing, the script MUST focus the field with a motion click, unless the previous action step focused it already: the previous action step is a click on the same target, or a Tab press. The field MUST end with the exact recorded value, including characters that cannot be typed as a key. If the field cannot be typed (for example, it is not editable by keys, or a key call throws), the script MUST fall back to the existing `fill`. The password value, and every typed value, MUST appear in no stdout, stderr or marker that the input runtime writes, sensitive or not; the page address in the `::nav`, `::request` and `::block` markers, and the page evidence, belong to the page, which may put a typed value in a path, and the run log blanks typed values in addresses (SECURITY.md). Every replay MUST run with `DEBUG` and `DEBUG_FILE` cleared, so the engine's own call log prints no typed key. A line break of a recorded value MUST be pressed as Shift+Enter only in a field that has lines (a textarea or a contenteditable host); in a single-line input it is left to the closing fill. Every key that goes down MUST come up again, the last key of a recorded window too. A field that every key reached and that the page then removed, or left by navigating (a one-time code that submits itself), MUST count as filled, as it does for a plain `fill`; a field that went away before every key went in MUST keep the strict failure of the closing `fill`. A field recorded as a password MUST follow the same key-by-key rhythm and the same privacy guarantees.
 
 #### Scenario: One key event per character
 - GIVEN a fill with value `hola mundo`
 - WHEN replayed in recorded mode
-- THEN the page receives one keydown and one keyup per character and the field ends with `hola mundo`
+- THEN the page receives one keydown and one keyup per character, the last character included, and the field ends with `hola mundo`
 
 #### Scenario: Exact value with special characters
 - GIVEN a fill with value `a"b\n€`
@@ -205,9 +210,29 @@ A recorded fill MUST be typed one key per character with skewed per-key delays, 
 - WHEN replayed in either mode
 - THEN the value appears in no stdout or stderr line, marker, or evidence file
 
+#### Scenario: Field that submits itself on its last key
+- GIVEN a fill of `123456` into a field whose page navigates, or removes the field, once it holds six characters
+- WHEN replayed in either mode
+- THEN the step counts as done without waiting for the timeout of the strict `fill`, no failure is reported and the next step stays on its offset
+
+#### Scenario: Field gone before typing ended
+- GIVEN a field that the page removes before the last key went in, or a typing that stopped at its deadline before the page removed the field
+- WHEN the step runs
+- THEN the closing `fill` fails the step as it does without typing
+
+#### Scenario: Debug log cleared for every replay
+- GIVEN `DEBUG` or `DEBUG_FILE` set in the environment of the application, in any letter case
+- WHEN a replay starts, with or without a certificate
+- THEN the script runs with both blanked, every other variable unchanged
+
+#### Scenario: Line break by kind of field
+- GIVEN a fill of `a\nb` into a contenteditable, and the same fill into a single-line input inside a form
+- WHEN replayed in either mode
+- THEN the contenteditable gets one Shift+Enter and ends with `a\nb`, while the input gets no Enter chord, its form is not submitted and the closing `fill` ends the value
+
 ### Requirement: Recorded-mode budget
 
-In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. Typing and wheel scrolling MUST end at their own step's offset (capture stamps a fill with the offset of its last keystroke and a scroll with the offset of its last scroll event, so the motion starts earlier and finishes at the stamp). The pointer approach MUST also end at its step's offset, minus a small margin. Only a drag's carry, which capture stamps at the drop, MAY run past the offset: it is bounded by the next step's offset minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. Every lookup a lead makes for its target (the element, its frames and its box) MUST be bounded by what is left before the lead's deadline and MUST end at once when the replay fails, so a target that is not there yet delays nothing; when the window is below the floor of any motion, the lead is skipped. Step markers and error attribution MUST stay as before: a marker is never printed early, so a failure raised while a lead runs ahead of the marker is attributed to the previous step (to no step for the first one), and every strict action after the marker is attributed to its own step. The ±100 ms tolerance MUST hold.
+In `recorded` mode, the script MUST NOT delay any step past its recorded offset because of simulation. Typing and wheel scrolling MUST be planned to end at their own step's offset (capture stamps a fill with the offset of its last keystroke and a scroll with the offset of its last scroll event, so the motion starts earlier and finishes at the stamp), and the pointer approach at its step's offset minus a small margin. The step MUST NOT wait for any lead past its offset: on a slow page, what is left of a lead cut there MAY run on after the marker, and the step's strict action MUST wait for it, so the action never overlaps its own motion; that wait stays inside the ±100 ms tolerance. A replay failure that this rest of a lead meets MUST end the step before it arms the navigation wait or sends anything. Only a drag's carry, which capture stamps at the drop, is planned past the offset: it is bounded by the next step's offset minus a small margin. When the available time is shorter than the natural duration, the script MUST compress the motion proportionally down to a minimum. When even the minimum does not fit, the script MUST run the existing instant action (direct action, `fill`, `scrollTo`) for that step. Every lookup a lead makes for its target (the element, its frames and its box) MUST be bounded by what is left before the lead's deadline and MUST end at once when the replay fails, so a target that is not there yet delays nothing; a key call keeps at least its hold and its own round trips, so the key it pressed always comes up again. When the window is below the floor of any motion, the lead is skipped. Step markers and error attribution MUST stay as before: a marker is never printed early, so a failure raised while a lead runs ahead of the marker is attributed to the previous step (to no step for the first one), and every strict action after the marker is attributed to its own step. The ±100 ms tolerance MUST hold.
 
 #### Scenario: Step stays on its offset
 - GIVEN steps at 0, 1000 and 1500 ms with pointer actions
@@ -223,6 +248,16 @@ In `recorded` mode, the script MUST NOT delay any step past its recorded offset 
 - GIVEN a block or another replay failure that arrives while a lead waits or types
 - WHEN it is raised
 - THEN the step aborts at once, no further key, move or wheel tick is sent, and the error names the previous step
+
+#### Scenario: Rest of a cut lead
+- GIVEN a click whose pointer approach does not fit its window, because every pointer move of the page is slow
+- WHEN replayed in recorded mode
+- THEN the marker is printed within ±100 ms of the offset, the rest of the approach runs on after it, and the click follows that rest
+
+#### Scenario: Failure during the rest of a cut lead
+- GIVEN such a rest of an approach, and a replay failure that arrives while it runs, after the marker
+- WHEN it is raised
+- THEN the step aborts without arming the navigation wait, and the page receives no press, no click, no key and no wheel tick of the step after the failure
 
 #### Scenario: Compression of a pointer approach
 - GIVEN an approach whose gap since the previous step is shorter than its natural duration and whose moves are slow to send

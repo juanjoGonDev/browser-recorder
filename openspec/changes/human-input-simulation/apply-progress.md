@@ -257,16 +257,48 @@ Branch `fix/human-input-r5` from 9f65d0d; the commit list is in tasks.md, phase 
 
 ### TDD Cycle Evidence (Phase 12)
 
-| Task | Test file | Layer | RED | GREEN | Triangulate | Refactor |
-|---|---|---|---|---|---|---|
-| 12.1 C6 | `human-input-plain-drag.test.ts`, `pointer-prelude.test.ts` | Integration + Unit | marker +743 ms | within window | short lookup, kept point forgotten | none |
-| 12.3 W16 | `input-prelude.test.ts`, `generated-script-busy-click.test.ts` | Unit + Integration | 10 of 30 clicks over +100 (up to +104) | 0 of 30 | failure cancels the pace timer | `waitForLead` |
-| 12.4 B2-1 | `generated-script-wheel-compressed.test.ts`, `wheel-prelude.test.ts` | Integration + Unit | 0 of 8 runs sent ticks | ticks sent | span comparison kills mutant B3c | rig `glideCostMs` |
-| 12.5 B2-2 | `generate-script.test.ts`, `settle-prelude.test.ts` | Unit | no `isPassive` | passive tab | follow-up tab still arms | none |
-| 12.6 B2-4, S9, S10 | `human-input-wheel-rtl.test.ts`, `wheel-prelude*.test.ts`, `scroll-prelude.test.ts` | Integration + Unit | 0 wheels | wheels | `min` for vertical-rl and negative offset | `prepare`, `approach` |
-| 12.7 B2-5 | `render-input.test.ts`, `js-literal.test.ts` | Unit | 4 failures | pass | true, false, string, number | none |
-| 12.8 B2-6 | `prelude-limits.test.ts` | Unit | wheelOn 13, at 13, parseHandoff 17 | within 10 | no stale exemption | splits |
-| 12.10 S2, S3 | `replay-runner-debug.test.ts` | Unit | 5 failures | pass | upper, lower and mixed case | none |
-| 12.11 S4, S7 | `human-input-line-break.test.ts`, `typing-prelude.test.ts` | Integration + Unit | Shift+Enter in a single-line input | no break | textarea, contenteditable, input | `hasLines` |
-| 12.13 S11 | `script-prelude.test.ts`, `settle-prelude.test.ts` | Unit | timer dependent | 0 of 6 failures under load | none | none |
-| 12.14 flake | `human-input-wheel-typing.test.ts` | Integration | 1 of 20 failed | 0 of 20 | n/a | none |
+Safety Net (added in round 6, W19): round 5 did not record a per-file run before each change. Every modified test file was green in the full suite at 5ec8c9c, where the round-4 verify gate exited 0, and 5ec8c9c is an ancestor of 9f65d0d, the base of round 5. The column lists what each commit added and modified, from `git show --name-status`. The five goldens changed in every prelude commit and are left out. Corrections from round 6: the 12.6 `vertical-rl` triangulation had no test in round 5, and the 12.8 RED cell was missing the typing `lead`.
+
+| Task | Test file | Layer | Safety Net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 12.1 C6 | `human-input-plain-drag.test.ts`, `pointer-prelude.test.ts` | Integration + Unit | new: `human-input-plain-drag`; modified: `pointer-prelude` | marker +743 ms | within window | short lookup, kept point forgotten | none |
+| 12.3 W16 | `input-prelude.test.ts`, `generated-script-busy-click.test.ts` | Unit + Integration | new: `generated-script-busy-click`; modified: `input-prelude`, `wheel-prelude-failure` | 10 of 30 clicks over +100 (up to +104) | 0 of 30 | failure cancels the pace timer | `waitForLead` |
+| 12.4 B2-1 | `generated-script-wheel-compressed.test.ts`, `wheel-prelude.test.ts` | Integration + Unit | new: `generated-script-wheel-compressed`; modified: `wheel-prelude` | 0 of 8 runs sent ticks | ticks sent | span comparison kills mutant B3c | rig `glideCostMs` |
+| 12.5 B2-2 | `generate-script.test.ts`, `settle-prelude.test.ts` | Unit | modified: `generate-script`, `settle-prelude` | no `isPassive` | passive tab | follow-up tab still arms | none |
+| 12.6 B2-4, S9, S10 | `human-input-wheel-rtl.test.ts`, `wheel-prelude*.test.ts`, `scroll-prelude.test.ts`, `wheel-probe.test.ts` | Integration + Unit | new: `human-input-wheel-rtl`; modified: `wheel-probe`, `scroll-prelude`, `wheel-prelude`, `wheel-prelude-deadline` | 0 wheels | wheels | `min` for `#list` and `#rtl`, and a negative offset. Corrected: round 5 had no `vertical-rl` test. `wheel-probe-origin.test.ts` (round 6) now backs it: the `vertical-rl` box passes at the round-5 code, the `vertical-rl` body did not (S12) | `prepare`, `approach` |
+| 12.7 B2-5 | `render-input.test.ts`, `js-literal.test.ts` | Unit | modified: `render-input`, `js-literal` | 4 failures | pass | true, false, string, number | none |
+| 12.8 B2-6 | `prelude-limits.test.ts` | Unit | modified: `prelude-limits` | wheelOn 13, at 13, parseHandoff 17, typing `lead` 12 | within 10 | no stale exemption | splits |
+| 12.10 S2, S3 | `replay-runner-debug.test.ts` | Unit | new: `replay-runner-debug`; modified: `replay-runner`, `replay-runner-certificate`, `launch-replay` | 5 failures | pass | upper, lower and mixed case | none |
+| 12.11 S4, S7 | `human-input-line-break.test.ts`, `typing-prelude.test.ts` | Integration + Unit | new: `human-input-line-break`; modified: `typing-prelude`, `typing-prelude-failure`, `script-prelude-fill`, `wheel-prelude` | Shift+Enter in a single-line input | no break | textarea, contenteditable, input | `hasLines` |
+| 12.13 S11 | `script-prelude.test.ts`, `settle-prelude.test.ts` | Unit | modified: `script-prelude`, `settle-prelude` | timer dependent | 0 of 6 failures under load | none | none |
+| 12.14 flake | `human-input-wheel-typing.test.ts` | Integration | modified: `human-input-wheel-typing` | 1 of 20 failed | 0 of 20 | n/a | none |
+
+## Phase 13: remediation round 6
+
+Branch `fix/human-input-r6` from 2f7e398. The commit list is in tasks.md, phase 13. On the owner's instruction the full gate is left to CI. Locally, only the touched test files ran, headless, with `BROWSER_RECORDER_SCRATCH_SWEPT=1`. The pre-commit hook (ESLint, typecheck, build) ran on every commit.
+
+### TDD Cycle Evidence (Phase 13)
+
+Safety Net: the existing tests of each touched file ran in the same run as the RED, and only the new tests failed. Counts are from that run.
+
+| Task | Test file | Layer | Safety Net | RED | GREEN | Triangulate | Refactor |
+|---|---|---|---|---|---|---|---|
+| 13.1 C8 | `input-prelude.test.ts`, `human-input-leftover-failure.test.ts` | Unit + Integration | `input-prelude`: 40 passed with the 4 new failures (44); integration file new | unit: 4 of 4 kinds failed with `promise resolved "undefined" instead of rejecting`. Integration: `expected [ 'strict click after the failure' ] to strictly equal []`, and, with the landing wait, 3 press events (down, up, click) | 44 of 44; integration 3 of 3 runs | a cut lead that ended before the failure still acts; failure test for click, fill, scroll and drag | `rethrowLeftover` moved out of `makePlan` (40-line limit) |
+| 13.2 N1 | `typing-prelude.test.ts`, `human-input-recorded-typing.test.ts` | Unit + Integration | `typing-prelude`: 38 passed with the 1 new failure (39) | probe `["keydown:A","keyup:A","keydown:d","keyup:d","keydown:a"]`, no `keyup:a`. Unit: the last key bound was missing `"a"`. Integration: `keyup:o`, `keyup:a`, `keyup:c` missing in 5 of 5 runs (`hola mundo`, `Ada`, `abc`) | 1 of 1, 3 runs | three values, last key before the deadline | none |
+| 13.3 C9 | `typing-prelude.test.ts`, `typing-prelude-failure.test.ts`, `human-input-self-submitting-field.test.ts` | Unit + Integration | 41 passed with the 3 new failures (44, two files). `script-prelude-fill` caught the change (6 failures: its fake field had no `count`) and was fixed | unit: `Error: not found`, `Timeout 30000ms exceeded`, wrong call order. Integration: 4 of 4 failed with `locator.fill: Timeout 3000ms exceeded`. With C9 but without N1, 2 recorded runs still failed, which exposed N1 | 116 then 126 passed across the six typing files; integration 4 of 4 | removed field and navigation; recorded and human; field gone before the last key stays a failure; field still there with another value still fills; an unguarded `count()` fails `ends the check for a field that went away at once` | `isGoneAfterTyping` |
+| 13.4 S12 | `wheel-probe-origin.test.ts`, `human-input-wheel-origin.test.ts` | Integration | both files new; `wheel-probe.test.ts` green in the GREEN run (36 of 36 over two files) | 6 of 12 failed (column-reverse, row-reverse, row-reverse rtl, column-reverse vertical-rl, rtl body, vertical-rl body). Human mode: `expected 0 to be greater than 0` wheels, 3 of 3 | 12 of 12; 3 of 3 | flips that cancel (row-reverse rtl, column-reverse vertical-rl), a box already below zero, an rtl root, a plain box and page | `startsBelowZero`, `flowStyleOf` |
+| 13.5 S18 | `render-input.test.ts` | Unit | `js-literal` green in the same run; `render-input`: only the 2 new tests failed | `Expected: "Expected checked of the event at index 0 to be a boolean"`, `Received: "Expected checked to be a boolean"` (index 0 and 3) | 65 of 65 | index 0 and 3 | `renderCheck` |
+| 13.6 S14 | `generated-script-busy-click.test.ts` | Integration | test-only change | n/a (assertion tightened, product unchanged) | 1 of 1 | never early, ceiling 250 ms | none |
+| 13.7 S16 | `settle-prelude.test.ts` | Unit | test-only change | n/a (upper bound restored) | 31 of 31 | none | none |
+| 13.8 S15 | `create-app-services.test.ts`, `create-app-services-replay.test.ts` | Integration | 48 tests before the split | n/a (move only) | 48 tests after, over two files | n/a | split |
+
+### Notes
+
+- N1: Patchright `keyboard.press` waits out the hold inside the call with `progress.wait`. When the call times out there, it skips the key up. A recorded fill ends its typing at the lead deadline, so the bound of its last key was about its hold, and the key stayed down. `KEY_RELEASE_MS` gives every key call at least its hold plus 50 ms. The last key can therefore end past the lead deadline: by its round trips in practice, and by at most 50 ms. Only the part beyond `LEAD_END_MARGIN_MS` (25 ms) reaches past the offset. The step stops waiting for the lead at its offset anyway, so the marker stays on time, and the rest of the lead runs on before the action (decision 19).
+- C9: the owner decided. A navigation that starts while the field is read makes the read wait until its own bound (`KEY_TIMEOUT_MS`), so the finish can take about 1 s longer in that race. The second `count()` then counts the fill as done.
+- S12 cause: Chromium takes the writing mode and direction of the viewport from the body, not from the root element. The probe read the root element. In a flex container, `row-reverse` flips the inline axis and `column-reverse` flips the block axis, and each flip cancels an rtl or vertical-rl flip.
+- S19: kept. See tasks.md 13.9.
+- S16: the 1500 ms poll of `human-input-wheel-typing.test.ts` is in the CI fixer's area. It ends as soon as the list reaches its goal, so it cannot hide a list that a late tick left away from the goal. It can only hide a settle that is slower than the step, and the settle unit test bounds that again (13.7).
+- Handed to the CI fixer: the wheel-compressed test title (S14), the 827-line `wheel-prelude.test.ts` (S15) and the poll above (S16).
+- S20 was skipped on instruction: the plain-drag `rest` is in the CI fixer's area.
+- Phase 11 rows 11.8 to 11.15 stay "not captured separately". A RED cannot be observed after the fact, and rebuilding one from history would not be real evidence.

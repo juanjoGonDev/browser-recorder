@@ -19,8 +19,11 @@ const REPLAYS = 10;
 const TOLERANCE_MS = 100;
 // A starved machine (a full parallel suite) can push one marker a few
 // milliseconds past the tolerance on its own. The bug put 10 of 30 over it, so
-// at most two outliers still tell the two apart.
+// at most two outliers still tell the two apart. An outlier may run late by a
+// starved scheduler's slice, never by a whole long task of the page on top of
+// the tolerance, which is what a lead that holds the marker costs.
 const MAX_OUTLIERS = 2;
+const OUTLIER_CEILING_MS = 250;
 const SCROLL_GOAL_PX = 217;
 const FIRST_SCROLL_MS = 1000;
 const SCROLL_TO_CLICK_MS = 700;
@@ -111,7 +114,7 @@ describe('recorded clicks after a scroll on a page with long main-thread tasks',
   }
 
   it(
-    'keeps every click marker within the tolerance',
+    'keeps all but at most two of thirty click markers within the tolerance, never early and none past the outlier ceiling',
     async () => {
       const late: number[] = [];
       for (let replay = 0; replay < REPLAYS; replay += 1)
@@ -120,6 +123,8 @@ describe('recorded clicks after a scroll on a page with long main-thread tasks',
       expect(late).toHaveLength(REPLAYS * PAIRS);
       const outliers = late.filter((ms) => !(ms <= TOLERANCE_MS));
       expect(outliers.length).toBeLessThanOrEqual(MAX_OUTLIERS);
+      expect(Math.min(...late)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...late)).toBeLessThanOrEqual(OUTLIER_CEILING_MS);
     },
     RUN_TIMEOUT_MS,
   );
