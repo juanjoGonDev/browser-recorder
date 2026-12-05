@@ -65,6 +65,28 @@ describe('tests/support/fixture-server.ts', () => {
     expect(server.reports()).toEqual(['a b', 'c']);
   });
 
+  it('answers every page only after the page delay, a report at once', async () => {
+    const delayMs = 200;
+    const server = await start({ pageDelayMs: delayMs });
+    const startedAt = performance.now();
+    const page = await fetch(server.urlFor('button.html'));
+    const pageMs = performance.now() - startedAt;
+    const reportedAt = performance.now();
+    await fetch(`${server.baseUrl}/__report?state=quick`);
+
+    expect(await page.text()).toContain('data-testid="save-button"');
+    expect(pageMs).toBeGreaterThanOrEqual(delayMs - 5);
+    expect(performance.now() - reportedAt).toBeLessThan(delayMs / 2);
+  });
+
+  it('answers a page at once without a page delay', async () => {
+    const server = await start();
+    const startedAt = performance.now();
+    await fetch(server.urlFor('button.html'));
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  });
+
   it('counts a delayed report only when it answers it', async () => {
     const delayMs = 200;
     const server = await start({ reportDelayMs: delayMs });

@@ -10,21 +10,21 @@ import { recordingOf } from '../../support/golden-recordings.ts';
 import { runNodeModule } from '../../support/run-node-module.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
-// A scroll of 820 px at this seed needs 635 ms of ticks, more than the window
-// of a scroll at 700 or 900 ms (the page loads in about 50 ms), so the plan has
-// to be compressed. Before the visible-area read of the approach was budgeted,
-// no tick was ever sent in these windows (0 of 8 runs, verify B2-1) because the
-// protocol calls of the approach used up the floor of the window.
+// A scroll of 820 px at this seed needs 635 ms of ticks, more than a window of
+// 700 or 900 ms holds, so the plan has to be compressed. Before the visible-area
+// read of the approach was budgeted, no tick was ever sent in these windows (0
+// of 8 runs, verify B2-1) because the protocol calls of the approach used up
+// the floor of the window.
 const SEED = '12345';
 const GOAL_PX = 820;
-const OFFSETS_MS = [700, 900] as const;
+const WINDOWS_MS = [700, 900] as const;
 const READ_AFTER_MS = 800;
-const RUNS_PER_OFFSET = 6;
-// Under a full parallel suite a page can load so late that the window is below
-// the floor and the plan rightly skips the wheel (all runs of a group were
-// skipped once). The bug this guards sent no tick in any run (0 of 8), so one
-// run with ticks out of six is enough to tell the two apart.
-const MIN_RUNS_WITH_TICKS = 1;
+const RUNS_PER_WINDOW = 6;
+// The window opens at a key press that comes after the page has loaded on any
+// runner. Opened at the start, a slow first navigation ate the 700 ms window:
+// no run ticked on Windows CI, nor locally with every page arriving 200 ms late.
+const PAGE_DELAY_MS = 200;
+const PRESS_AT_MS = 1000;
 const RUN_TIMEOUT_MS = 240_000;
 
 const DEEP: Target = {
@@ -50,7 +50,7 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
   let scratch: string;
 
   beforeAll(async () => {
-    server = await startFixtureServer();
+    server = await startFixtureServer({ pageDelayMs: PAGE_DELAY_MS });
     scratch = createScratchDir('wheel-compressed-');
   });
   afterAll(async () => {
@@ -58,7 +58,8 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  async function replayAt(scrollAtMs: number): Promise<Report> {
+  async function replayWithin(windowMs: number): Promise<Report> {
+    const scrollAtMs = PRESS_AT_MS + windowMs;
     server.clearReports();
     const events: RecordingEvent[] = [
       {
@@ -74,6 +75,13 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
         offsetMs: 0,
         pageId: 'page1',
         url: server.urlFor('scroll-shadow.html'),
+      },
+      {
+        kind: 'press',
+        offsetMs: PRESS_AT_MS,
+        pageId: 'page1',
+        target: null,
+        key: 'Shift',
       },
       {
         kind: 'scroll',
@@ -105,15 +113,16 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
     return JSON.parse(text) as Report;
   }
 
-  it.each(OFFSETS_MS)(
-    'sends wheel ticks in every run and still ends exactly on the goal (scroll at %i ms)',
-    async (scrollAtMs) => {
+  it.each(WINDOWS_MS)(
+    'sends wheel ticks in every run and still ends exactly on the goal (window of %i ms)',
+    async (windowMs) => {
       const reports: Report[] = [];
-      for (let run = 0; run < RUNS_PER_OFFSET; run += 1)
-        reports.push(await replayAt(scrollAtMs));
+      for (let run = 0; run < RUNS_PER_WINDOW; run += 1)
+        reports.push(await replayWithin(windowMs));
 
-      const ticked = reports.filter((report) => report.wheels > 0);
-      expect(ticked.length).toBeGreaterThanOrEqual(MIN_RUNS_WITH_TICKS);
+      expect(reports.map((report) => report.wheels > 0)).toStrictEqual(
+        reports.map(() => true),
+      );
       expect(reports.map((report) => report.deep)).toStrictEqual(
         reports.map(() => [0, GOAL_PX]),
       );
