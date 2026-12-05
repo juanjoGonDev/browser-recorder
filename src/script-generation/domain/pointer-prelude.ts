@@ -55,17 +55,23 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
     }
   }
 
-  // Moves the page's pointer to an inner point of the box. Null when there is
-  // no motion: the area is unknown, nothing is visible, or no time is left. A
-  // caller that already read the visible area hands it in, and nothing is read.
-  async function glide(page, box, { random, deadline, canOvershoot, slowdown, visible: known = null }) {
-    const visible = known ?? (await readVisible(page));
-    if (visible === null) return null;
-    const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
-    const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
-    if (fitted === null) return null;
+  // One direct move to the target: for a window that cannot hold the floor of a
+  // motion, when the pointer still has to be over the spot.
+  async function jump(page, target) {
     try {
-      await runMoves(page, fitted, deadline !== null);
+      await guard(page.mouse.move(target.x, target.y));
+    } catch (error) {
+      rethrowFailure(error);
+      positions.delete(page);
+      return null;
+    }
+    positions.set(page, target);
+    return target;
+  }
+
+  async function travel(page, fitted, isWindowed) {
+    try {
+      await runMoves(page, fitted, isWindowed);
     } catch (error) {
       rethrowFailure(error);
       positions.delete(page);
@@ -73,6 +79,22 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
     }
     positions.set(page, fitted.target);
     return fitted.target;
+  }
+
+  // Moves the page's pointer to an inner point of the box. Null when there is
+  // no motion: the area is unknown, nothing is visible, or no time is left. A
+  // caller that already read the visible area hands it in, and nothing is read.
+  // A caller that needs the pointer over the box whatever the window may let
+  // the motion shrink to one direct move (canJump) once the window is below
+  // the floor of any path.
+  async function glide(page, box, options) {
+    const { random, deadline, canOvershoot, slowdown } = options;
+    const visible = options.visible ?? (await readVisible(page));
+    if (visible === null) return null;
+    const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
+    const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
+    if (fitted !== null) return travel(page, fitted, deadline !== null);
+    return plan !== null && options.canJump === true ? jump(page, plan.target) : null;
   }
 
   // The point is kept only while it is still inside the box, because a box

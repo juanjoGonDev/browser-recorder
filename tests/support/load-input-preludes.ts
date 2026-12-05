@@ -303,6 +303,7 @@ export interface Pointing {
       readonly deadline: number | null;
       readonly canOvershoot: boolean;
       readonly slowdown: number;
+      readonly canJump?: boolean;
     },
   ) => Promise<Point | null>;
   readonly measure: (
@@ -490,6 +491,7 @@ export interface WheelSettings {
         readonly canOvershoot: boolean;
         readonly slowdown: number;
         readonly visible?: Visible | null;
+        readonly canJump?: boolean;
       },
     ) => Promise<Point | null>;
   };

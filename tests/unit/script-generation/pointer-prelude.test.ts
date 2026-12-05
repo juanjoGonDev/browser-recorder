@@ -634,6 +634,72 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
     });
   });
 
+  describe('glide in a window below the floor of a motion', () => {
+    const shortWindowMs = 20;
+    const glideOptions = (overrides: object = {}) => ({
+      random: seededRandom(5),
+      deadline: shortWindowMs,
+      canOvershoot: false,
+      slowdown: 1,
+      ...overrides,
+    });
+
+    it('answers null and moves nothing by default', async () => {
+      const subject = rig();
+
+      const landed = await subject.pointing.glide(
+        subject.page(),
+        BUTTON,
+        glideOptions(),
+      );
+
+      expect(landed).toBeNull();
+      expect(subject.moves).toStrictEqual([]);
+    });
+
+    it('sends one direct move to the target inside the box when it may jump', async () => {
+      const subject = rig();
+      const page = subject.page();
+
+      const landed = await subject.pointing.glide(
+        page,
+        BUTTON,
+        glideOptions({ canJump: true }),
+      );
+
+      expect(subject.moves).toHaveLength(1);
+      expect(landed).toStrictEqual(subject.moves[0]);
+      expect(landed !== null && isInside(landed, BUTTON)).toBe(true);
+      expect(subject.pointing.stateOf(page)).toStrictEqual(landed);
+    });
+
+    it('answers null after a failing jump and forgets the pointer', async () => {
+      const subject = rig({ shouldFailMove: true });
+      const page = subject.page();
+
+      const landed = await subject.pointing.glide(
+        page,
+        BUTTON,
+        glideOptions({ canJump: true }),
+      );
+
+      expect(landed).toBeNull();
+      expect(subject.pointing.stateOf(page)).toBeUndefined();
+    });
+
+    it('still glides along a path when the window holds the floor', async () => {
+      const subject = rig();
+
+      await subject.pointing.glide(
+        subject.page(),
+        BUTTON,
+        glideOptions({ canJump: true, deadline: null }),
+      );
+
+      expect(subject.moves.length).toBeGreaterThan(1);
+    });
+  });
+
   describe('visibleOf', () => {
     it('answers the layout viewport of the page and detaches', async () => {
       const subject = rig();
