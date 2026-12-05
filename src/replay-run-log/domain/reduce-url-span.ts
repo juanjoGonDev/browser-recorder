@@ -1,9 +1,7 @@
 import { REDACTED, type Range, type ValueRedactor } from './redact-values.ts';
-import { reduceUrlText } from './reduce-nested-url.ts';
+import { nestedUrlStart, reduceUrlText } from './reduce-nested-url.ts';
 import { webRegions, type Region, type WebRegions } from './url-regions.ts';
-import { findSchemeStart, type UrlSpan } from './url-spans.ts';
-
-const SCHEME_SEPARATOR = '://';
+import type { UrlSpan } from './url-spans.ts';
 
 /** What a URL span becomes: text, or a marker when nothing of it is safe. */
 export type SpanOutcome =
@@ -74,11 +72,6 @@ function isCovered(hits: readonly Range[], span: UrlSpan): boolean {
   return hits.some(([start, end]) => start <= span.start && end >= span.end);
 }
 
-function hasNestedUrl(spanText: string): boolean {
-  const from = spanText.indexOf(SCHEME_SEPARATOR) + SCHEME_SEPARATOR.length;
-  return findSchemeStart(spanText, from) !== -1;
-}
-
 function reduceHit(context: SpanContext): SpanOutcome {
   const { text, span, hits, redactor } = context;
   const regions = webRegions(text, span);
@@ -86,7 +79,7 @@ function reduceHit(context: SpanContext): SpanOutcome {
   if (plan === null) return MARKER;
   const isRewritten = plan.pathHits.length > 0 || plan.isHostHit;
   const spanText = text.slice(span.start, span.end);
-  if (isRewritten && hasNestedUrl(spanText)) return MARKER;
+  if (isRewritten && nestedUrlStart(spanText) !== -1) return MARKER;
   const reduced = reduceUrlText(blankPath(text, span, plan));
   return textOf(plan.isHostHit ? redactor.blank(reduced) : reduced);
 }

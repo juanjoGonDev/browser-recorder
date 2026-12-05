@@ -196,3 +196,26 @@ describe('src/replay-run-log/domain/clean-log-text.ts cleanLogUrl', () => {
     expect(cleanLogUrl('', typed('anything'))).toBe('');
   });
 });
+
+describe('src/replay-run-log/domain/clean-log-text.ts nested URLs in any scheme', () => {
+  it('drops the credentials of a web URL nested in an about URL in a web URL', () => {
+    expect(
+      cleanLogText(
+        'x https://a.test/about://h/https://user:pw@inner.test/x?q=1 y',
+        NOTHING_TYPED,
+      ),
+    ).toBe('x https://a.test/about:/https://inner.test/x y');
+  });
+
+  it('drops the credentials of a web URL nested in an about URL', () => {
+    expect(
+      cleanLogText(
+        'x about://h/https://user:pw@inner.test/x?q=1',
+        NOTHING_TYPED,
+      ),
+    ).toBe('x about:/https://inner.test/x');
+    expect(
+      cleanLogUrl('about:https://user:pw@inner.test/x?q=1#f', NOTHING_TYPED),
+    ).toBe('about:https://inner.test/x');
+  });
+});
