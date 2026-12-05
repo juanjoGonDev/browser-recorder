@@ -9,11 +9,13 @@ export const wheelProbePrelude = String.raw`// Where a wheel would reach the ele
 // element is the page's own scroller. Answers fractions of the element's box,
 // so the caller can map them onto the box Patchright reports. The target and
 // the answer stay under a symbol of the window until the probe is released.
-// It also answers how far the target can scroll on each axis, so a wheel never
-// aims past it and chains into the scroller behind.
+// It also answers how far the target can scroll on each axis and where each
+// axis starts (zero, or minus the extent for a right-to-left or vertical-rl
+// scroller), so a wheel never aims past either end and chains into the scroller
+// behind.
 function armWheelProbe(type, settings) {
   const candidateFractions = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75], [0.25, 0.75]];
-  const state = { isFound: false, fractions: [], error: '', max: null };
+  const state = { isFound: false, fractions: [], error: '', max: null, min: null };
   const record = { state, handler: null, target: null, onScroll: null, scrollNode: null, lastSeen: null };
   const parentOf = (node) => {
     const root = node.getRootNode();
@@ -77,11 +79,26 @@ function armWheelProbe(type, settings) {
     };
     record.scrollNode.addEventListener('scroll', record.onScroll, true);
   };
+  // An axis runs from minus its extent to zero when the layout flows against
+  // it: right to left, a vertical-rl block flow, a bottom-to-top inline flow
+  // in a vertical mode. An offset below zero says so as well, whatever the
+  // style.
+  const startsBelowZero = (target) => {
+    const style = getComputedStyle(target === document.scrollingElement ? document.documentElement : target);
+    const mode = style.writingMode;
+    const isVertical = mode.startsWith('vertical') || mode.startsWith('sideways');
+    const isRtl = style.direction === 'rtl';
+    const isRightToLeftBlocks = mode === 'vertical-rl' || mode === 'sideways-rl';
+    return [(isRtl && !isVertical) || isRightToLeftBlocks || target.scrollLeft < 0, (isRtl && isVertical) || target.scrollTop < 0];
+  };
   const accept = (target) => {
     record.target = target;
     state.isFound = true;
     state.fractions = clearFractions(target);
-    state.max = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
+    const extent = [Math.max(0, target.scrollWidth - target.clientWidth), Math.max(0, target.scrollHeight - target.clientHeight)];
+    const isBelow = startsBelowZero(target);
+    state.max = extent;
+    state.min = extent.map((size, axis) => (isBelow[axis] ? -size : 0));
     watchScrolls(target);
   };
   window[Symbol.for(type)] = record;

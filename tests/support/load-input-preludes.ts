@@ -215,6 +215,8 @@ export interface WheelProbeState {
   readonly error: string;
   /** How far the target scrolls on each axis; null when unknown. */
   readonly max?: readonly [number, number] | null;
+  /** Where the range of each axis starts: zero, or minus the extent when it runs from negative to zero. */
+  readonly min?: readonly [number, number] | null;
 }
 
 /** The isolated-world functions of the wheel probe, to run in a real page. */
@@ -355,6 +357,11 @@ export interface TypingLocator {
     chord: string,
     options: { readonly delay: number; readonly timeout: number },
   ) => Promise<void>;
+  /** The elements of this locator that the other one also matches. */
+  readonly and: (other: unknown) => { readonly count: () => Promise<number> };
+  readonly page: () => {
+    readonly locator: (selector: string) => unknown;
+  };
 }
 
 export interface TypingSettings {
@@ -479,8 +486,6 @@ export interface WheelSettings {
     ) => Promise<Point | null>;
   };
   readonly sleep: (ms: number) => Promise<void>;
-  /** A timer that runs beside the work it bounds, never in its sequence. */
-  readonly timeout: (ms: number) => Promise<void>;
   readonly now: () => number;
   readonly guard: <T>(promise: Promise<T>) => Promise<T>;
   readonly isFailed: () => boolean;
@@ -516,6 +521,7 @@ export interface WheelModule {
       | 'WHEEL_SETTLE_RESERVE_MS'
       | 'WHEEL_READBACK_MS'
       | 'WHEEL_CALL_COST_MS'
+      | 'WHEEL_APPROACH_READ_MS'
       | 'WHEEL_READBACK_LOOKUP_MS'
       | 'WHEEL_POLL_MS'
       | 'WHEEL_STALL_BURSTS'
@@ -529,7 +535,7 @@ export interface WheelModule {
 export function loadWheelPrelude(): WheelModule {
   return evaluate(
     `${inputBudgetPrelude}\n${wheelPlanPrelude}\n${wheelProbePrelude}\n${wheelPrelude}`,
-    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, MOVE_FLOOR_MS } }',
+    '{ createWheeling, constants: { LEAD_END_MARGIN_MS, WHEEL_SETTLE_MAX_MS, WHEEL_STABLE_MS, WHEEL_SETTLE_RESERVE_MS, WHEEL_READBACK_MS, WHEEL_CALL_COST_MS, WHEEL_APPROACH_READ_MS, WHEEL_READBACK_LOOKUP_MS, WHEEL_POLL_MS, WHEEL_STALL_BURSTS, MOVE_FLOOR_MS } }',
   ) as WheelModule;
 }
 
@@ -557,6 +563,9 @@ export interface InputSettings {
     readonly isFailed: () => boolean;
   };
   readonly deadlineFor: (offsetMs: number) => number;
+  /** A timer that runs beside the work it bounds, never in its sequence. */
+  readonly timeout: (ms: number) => Promise<void>;
+  readonly now: () => number;
 }
 
 export interface Input {

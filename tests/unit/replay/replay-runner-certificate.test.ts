@@ -89,11 +89,9 @@ describe('startReplay with a client certificate', () => {
     expect(visible).not.toContain(PFX);
   });
 
-  it('leaves an unassigned spawn without flag, debug blanks or stdin writes', () => {
+  it('leaves an unassigned spawn without the flag or stdin writes', () => {
     const { requests, writes } = begin();
     expect(requests[0]?.args).toStrictEqual(['/r/script.mjs']);
-    expect(requests[0]?.env).not.toHaveProperty('DEBUG');
-    expect(requests[0]?.env).not.toHaveProperty('DEBUG_FILE');
     expect(writes).toStrictEqual([]);
   });
 });

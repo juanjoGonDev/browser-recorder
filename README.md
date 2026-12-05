@@ -198,7 +198,9 @@ types the way a person does, instead of jumping to the target:
 - **Typing.** A fill clicks into the field (unless a click or Tab just focused
   it), then types one key at a time with a skewed rhythm, short bursts and
   longer pauses after spaces and punctuation. The field always ends with the
-  exact recorded value.
+  exact recorded value. A line break is pressed as Shift+Enter in a textarea or
+  a contenteditable and left to the closing fill in a single-line input, where
+  the same chord would submit the form.
 
 In recorded mode the approach, the wheel and the typing happen inside the time
 the person had before the step, so the step still lands on its recorded offset;
@@ -208,7 +210,8 @@ target that is not on the page yet never delays the step. In human mode the moti
 part of the step. All of it is best effort: if a motion cannot run, the same
 strict action as always runs, so a replay never fails because of it. The same
 seed repeats the same motion. It works the same headless: it sends real input
-events and opens no window.
+events and opens no window. A replay clears `DEBUG` and `DEBUG_FILE` for the
+script, because the engine's debug log would print every typed key.
 
 The tuning constants live in the generated runtime
 (`src/script-generation/domain/`): `MOVE_MIN_MS` and `MOVE_MAX_MS` (pointer

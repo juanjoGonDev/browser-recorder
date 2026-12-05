@@ -156,7 +156,7 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
   });
 
   describe('the generic probe', () => {
-    function probeRig() {
+    function probeRig(failingCall?: string) {
       const log: string[] = [];
       const session: FakeScrollSession = {
         send: (method, params) => {
@@ -176,6 +176,9 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
             String(params?.['functionDeclaration']),
           )?.[1];
           log.push(`${name ?? '?'}@${String(params?.['executionContextId'])}`);
+          if (name === failingCall) {
+            return Promise.reject(new Error('context destroyed'));
+          }
           return Promise.resolve({ result: { value: name } });
         },
         detach: () => {
@@ -238,6 +241,34 @@ describe('src/script-generation/domain/scroll-prelude.ts', () => {
         'readProbe@7',
         'readProbe@8',
       ]);
+    });
+
+    it('releases the probe in every world, then rethrows, when a read fails after arming', async () => {
+      const { scrolling, session, log, target } = probeRig('readProbe');
+      function releaseProbe(): void {}
+
+      await expect(
+        scrolling.probeElement(session, [target], {
+          ...probe,
+          release: releaseProbe,
+        }),
+      ).rejects.toThrow(/context destroyed/u);
+
+      expect(
+        log.filter((entry) => entry.startsWith('releaseProbe')),
+      ).toStrictEqual(['releaseProbe@7', 'releaseProbe@8']);
+    });
+
+    it('leaves a probe with no release alone when a read fails', async () => {
+      const { scrolling, session, log, target } = probeRig('readProbe');
+
+      await expect(
+        scrolling.probeElement(session, [target], probe),
+      ).rejects.toThrow(/context destroyed/u);
+
+      expect(log.filter((entry) => entry.startsWith('release'))).toStrictEqual(
+        [],
+      );
     });
 
     describe('the timeout of each lookup', () => {

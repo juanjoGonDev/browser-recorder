@@ -6,7 +6,7 @@
 // but the failure of the replay only means there is no wheel. Plain JavaScript
 // inside a string, like the rest of the prelude: no backticks and no
 // dollar-brace. Needs the input budget, wheel plan and wheel probe preludes.
-export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, timeout, now, guard, isFailed }) {
+export const wheelPrelude = String.raw`function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   const call = (where, fn, args) => scrolling.callInWorld(where, fn, args);
   // What the lead of the scroll in progress found: whether a tick was sent and
   // where the settle saw the element last. A lead that was cut short keeps
@@ -26,9 +26,15 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
       const [world] = await scrolling.worldsOf(session);
       const type = 'br-wheel-' + globalThis.crypto.randomUUID();
       await call({ session, world }, armWheelProbe, [type, settings]);
-      return { type, worlds: [world], world, state: await call({ session, world }, readWheelProbe, [type]) };
+      const probe = { type, worlds: [world], world };
+      try {
+        return { ...probe, state: await call({ session, world }, readWheelProbe, [type]) };
+      } catch (error) {
+        await release(session, probe);
+        throw error;
+      }
     }
-    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, args: [settings], lookupMs });
+    const { type, worlds, states } = await scrolling.probeElement(session, chain, { arm: armWheelProbe, read: readWheelProbe, release: releaseWheelProbe, args: [settings], lookupMs });
     const index = states.findIndex((state) => state.isFound);
     return index < 0 ? null : { type, worlds, world: worlds[index], state: states[index] };
   }
@@ -51,9 +57,11 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   // bursts that move nothing mean this box does not take the wheel. Answers
   // where the element ends once every tick has landed, or null when that is
   // not known (no position, or a box that does not take the wheel).
-  async function sendTicks({ page, session, probe }, { plan, deadline, own }) {
+  // The position the plan starts from is the one the lead read when it began:
+  // reading it again would make a busy page spend the time the first tick is
+  // due in, and the single tick of a short scroll would be dropped.
+  async function sendTicks({ page, session, probe }, { plan, deadline, own, start }) {
     let due = now();
-    const start = await positionOf(session, probe);
     let seen = start;
     let sent = [0, 0];
     let stalls = 0;
@@ -62,8 +70,11 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
       await waitUntil(due);
       // The last tick is due at the deadline itself, so only later is late.
       if (deadline !== null && now() > deadline) break;
-      await guard(page.mouse.wheel(tick.dx, tick.dy));
+      // Set before the call returns: a tick in flight may land after the exact
+      // scrollTo, and then the read-back has to run. Costs one read-back when
+      // the call fails before it sends anything.
       own.hasTicked = true;
+      await guard(page.mouse.wheel(tick.dx, tick.dy));
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
       if (!tick.isBurstEnd) continue;
       const next = await positionOf(session, probe);
@@ -107,38 +118,57 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
   }
 
   // The wheel aims at the goal within what the target can scroll: a tick past
-  // its end would chain into the scroller behind it. The exact scrollTo that
-  // closes the step clamps by itself and does the rest.
-  function reachableGoal(goal, max) {
+  // its end would chain into the scroller behind it. An axis runs from its
+  // start to the start plus the extent; the start is zero, or minus the extent
+  // for a right-to-left scroller. The exact scrollTo that closes the step
+  // clamps by itself and does the rest.
+  function reachableGoal(goal, { min, max }) {
     if (!max) return goal;
-    return [clamp(goal[0], 0, max[0]), clamp(goal[1], 0, max[1])];
+    const low = min ?? [0, 0];
+    return [clamp(goal[0], low[0], low[0] + max[0]), clamp(goal[1], low[1], low[1] + max[1])];
   }
 
-  async function wheelOn({ page, chain, session, probe }, { goal, random, approachRandom, deadline, own }) {
+  // What the wheel needs before it moves: where the element is, the ticks that
+  // lead it to the goal, and the box the pointer goes to. Null when there is
+  // nothing to send.
+  async function prepare({ page, chain, session, probe }, { goal, random, deadline }) {
     const here = await positionOf(session, probe);
-    if (here === null) return;
-    const reach = reachableGoal(goal, probe.state.max);
+    if (here === null) return null;
+    const reach = reachableGoal(goal, probe.state);
     const plan = planWheel({ dx: Math.round(reach[0] - here[0]), dy: Math.round(reach[1] - here[1]) }, random);
-    const area = plan === null ? null : await areaOf(page, chain, deadline);
-    if (area === null) return;
+    if (plan === null) return null;
+    const area = await areaOf(page, chain, deadline);
+    if (area === null) return null;
     const [shareX, shareY] = probe.state.fractions[Math.floor(random() * probe.state.fractions.length)];
     const spot = { x: area.x + shareX * area.width, y: area.y + shareY * area.height };
-    const around = { x: spot.x - 1, y: spot.y - 1, width: 2, height: 2 };
-    // The ticks end a settle reserve before the deadline, so the last of them
-    // has time to land inside the window. They are fitted first, with the
-    // floor of an approach kept aside; the approach then gets what the fitted
-    // ticks leave, and the fit is done again if it ran over.
-    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const around = { x: spot.x - WHEEL_SPOT_BOX_PX / 2, y: spot.y - WHEEL_SPOT_BOX_PX / 2, width: WHEEL_SPOT_BOX_PX, height: WHEEL_SPOT_BOX_PX };
+    return { here, plan, around };
+  }
+
+  // The pointer goes to the spot, and the ticks are fitted to what is left. They
+  // are fitted first with the floor of an approach and the protocol calls it
+  // makes first kept aside; the approach then gets what the fitted ticks leave,
+  // and the fit is done again if it ran over. Null when nothing fits.
+  async function approach(page, { around, plan, ticksEnd, random }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
-    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS);
-    if (first === null) return;
+    const first = fitWheel(plan, roomMs === null ? null : roomMs - MOVE_FLOOR_MS - WHEEL_APPROACH_READ_MS);
+    if (first === null) return null;
     const approachDeadline = ticksEnd === null ? null : ticksEnd - wheelSpanMs(first);
-    const landed = await pointing.glide(page, around, { random: approachRandom, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
-    const fitted = landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1 });
+    return landed === null ? null : fitWheel(first, ticksEnd === null ? null : ticksEnd - now());
+  }
+
+  // The ticks end a settle reserve before the deadline, so the last of them has
+  // time to land inside the window.
+  async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
+    const found = await prepare(target, { goal, random, deadline });
+    if (found === null) return;
+    const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
+    const fitted = await approach(target.page, { around: found.around, plan: found.plan, ticksEnd, random: approachRandom });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks({ page, session, probe }, { plan: fitted, deadline: ticksEnd, own });
-    own.settledAt = await settle(session, probe, { deadline, expected });
+    const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
+    own.settledAt = await settle(target.session, target.probe, { deadline, expected });
   }
 
   // The probe is released on every path once armed, also when the target has
@@ -153,30 +183,20 @@ export const wheelPrelude = String.raw`function createWheeling({ scrolling, poin
     }
   }
 
-  // Waits for work but not past the limit. What is left of it runs on, and its
-  // failure is nobody's any more.
-  function within(work, limit) {
-    work.catch(() => {});
-    if (limit === null) return work;
-    return Promise.race([work, timeout(Math.max(limit - now(), 0))]);
-  }
-
   // The part of a scroll that runs ahead of the step's marker. Every lookup of
   // the element is bounded by what is left before the deadline and raced against
   // the failure signal, so an element that is not there yet delays nothing; with
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
-  // In a recorded window the whole lead, the release of the probe and the detach
-  // of the session included, ends by the deadline plus the end margin, which is
-  // the step's own offset: a page with long tasks makes each call wait.
+  // The plan stops waiting for the lead at the step's offset; what is left runs
+  // on, and its late findings are written to its own outcome record.
   async function lead(page, chain, { goal, random, approachRandom, deadline }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
     const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
-    const limit = deadline === null ? null : deadline + LEAD_END_MARGIN_MS;
     try {
-      await guard(within(scrolling.withSession({ page, chain, lookupMs }, run), limit));
+      await guard(scrolling.withSession({ page, chain, lookupMs }, run));
     } catch (error) {
       if (isFailed()) throw error;
     }

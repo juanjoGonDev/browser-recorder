@@ -15,6 +15,7 @@ export interface FakeScrollContext {
 export interface Probe {
   readonly arm: (...args: never[]) => unknown;
   readonly read: (...args: never[]) => unknown;
+  readonly release?: (...args: never[]) => unknown;
   readonly args: readonly unknown[];
   readonly lookupMs: () => number;
 }

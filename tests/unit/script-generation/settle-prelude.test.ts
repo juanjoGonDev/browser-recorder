@@ -265,6 +265,17 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
       expect(text).toContain('Timed out');
     });
 
+    it('keeps a hop that page already made when a tab the person opened comes next', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(100, { isPassive: true });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
     it('arms only the page of an input step, when its action runs', async () => {
       const text = await outcome(`
         const first = fakePage('${SITE}');
@@ -328,21 +339,27 @@ describe('src/script-generation/domain/settle-prelude.ts settle', () => {
   });
 
   it('waits for a pending request plus the quiet window', async () => {
+    // Measured against the instant the request finished, on the clock the
+    // settle itself uses, so the load of the machine cannot move the result.
     const text = await outcome(`
       rt.start();
       const pending = request('https://site.test/api');
       context.emit('request', pending);
-      setTimeout(() => context.emit('requestfinished', pending), 120);
-      const before = performance.now();
+      let finishedAt = 0;
+      setTimeout(() => {
+        finishedAt = performance.now();
+        context.emit('requestfinished', pending);
+      }, 120);
       const result = await rt.settle();
-      console.log(JSON.stringify({ result, took: performance.now() - before }));`);
-    const { result, took } = JSON.parse(text) as {
+      console.log(JSON.stringify({ result, finishedAt, afterFinish: performance.now() - finishedAt }));`);
+    const { result, finishedAt, afterFinish } = JSON.parse(text) as {
       result: unknown;
-      took: number;
+      finishedAt: number;
+      afterFinish: number;
     };
     expect(result).toStrictEqual({ isQuiet: true, pendingCount: 0 });
-    expect(took).toBeGreaterThanOrEqual(120 + QUIET_WINDOW_MS);
-    expect(took).toBeLessThan(SETTLE_CAP_MS);
+    expect(finishedAt).toBeGreaterThan(0);
+    expect(afterFinish).toBeGreaterThanOrEqual(QUIET_WINDOW_MS);
   });
 
   it('counts a failed request as finished', async () => {

@@ -85,6 +85,17 @@
           true,
         );
       }
+      // `?busyEveryMs=200&busyMs=150` keeps the page busy on its own: a task of
+      // `busyMs` starts every `busyEveryMs`, as a heavy page does.
+      if (load.has('busyEveryMs')) {
+        setInterval(
+          () => {
+            const end = performance.now() + Number(load.get('busyMs'));
+            while (performance.now() < end);
+          },
+          Number(load.get('busyEveryMs')),
+        );
+      }
       const baseline = new Set(Object.getOwnPropertyNames(window));
       // How many wheel ticks reached the page, so a test can tell that a
       // replay really wheeled and did not only jump.

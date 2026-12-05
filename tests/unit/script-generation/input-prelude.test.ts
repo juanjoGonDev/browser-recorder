@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { concurrentClock } from '../../support/concurrent-clock.ts';
 import {
   loadInputPrelude,
   seededRandom,
@@ -12,6 +13,8 @@ const START_MS = 5000;
 const CARRY_END_MARGIN_MS = 50;
 const POSITION: Point = { x: 11, y: 6 };
 const DROP_POSITION: Point = { x: 21, y: 9 };
+const LEAD_END_MARGIN_MS = 25;
+const FAR_MS = 5000;
 
 interface RigOptions {
   readonly isHuman?: boolean;
@@ -20,11 +23,22 @@ interface RigOptions {
   readonly failsOn?: string;
   readonly shouldApproachThrow?: boolean;
   readonly isApproachHanging?: boolean;
+  /** How long every lead of a part takes; Infinity never ends. */
+  readonly leadCostMs?: number;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
   readonly isFailed?: () => boolean;
 }
 
 function rig(options: RigOptions = {}) {
+  const clock = concurrentClock();
+  const stamps = new Map<string, number>();
+  const leadCost = (): Promise<void> => {
+    const cost = options.leadCostMs;
+    if (cost === undefined) return Promise.resolve();
+    return cost === Infinity
+      ? new Promise<never>(() => undefined)
+      : clock.sleep(cost);
+  };
   const log: string[] = [];
   const ordinals: string[] = [];
   const approachOptions: { deadline: number | null; canOvershoot: boolean }[] =
@@ -52,6 +66,7 @@ function rig(options: RigOptions = {}) {
     (name: string) =>
     (...args: object[]): Promise<void> => {
       log.push(name);
+      stamps.set(name, clock.now());
       calls.push({ name, args });
       return failIf(name);
     };
@@ -77,6 +92,7 @@ function rig(options: RigOptions = {}) {
     ) => {
       log.push('approach');
       leadFlags.push(leadOptions.isPointerMoved);
+      const cost = leadCost();
       if (options.isApproachHanging === true) {
         return new Promise<never>(() => undefined);
       }
@@ -87,9 +103,9 @@ function rig(options: RigOptions = {}) {
         deadline: leadOptions.deadline,
         canOvershoot: leadOptions.canOvershoot,
       });
-      return Promise.resolve({
+      return cost.then(() => ({
         position: options.position === undefined ? POSITION : options.position,
-      });
+      }));
     },
     rest: (_locator: unknown, _deadline: number | null) => {
       log.push('rest');
@@ -118,7 +134,7 @@ function rig(options: RigOptions = {}) {
         `typing.lead:${String(leadOptions.deadline)}:${String(leadOptions.isFocused)}`,
       );
       leadOptions.arm();
-      return Promise.resolve();
+      return leadCost();
     },
     finish: (_locator: unknown, value: string) => {
       log.push(`typing.finish:${value}`);
@@ -133,7 +149,7 @@ function rig(options: RigOptions = {}) {
       log.push(
         `wheel.lead:${String(leadOptions.deadline)}:${JSON.stringify(leadOptions.goal)}`,
       );
-      return Promise.resolve();
+      return leadCost();
     },
     finish: (_page: unknown, _chain: unknown, position: unknown) => {
       log.push(`wheel.finish:${JSON.stringify(position)}`);
@@ -164,8 +180,12 @@ function rig(options: RigOptions = {}) {
       isFailed: options.isFailed ?? (() => false),
     },
     deadlineFor: (offsetMs) => START_MS + offsetMs,
+    timeout: clock.sleep,
+    now: clock.now,
   });
   return {
+    clock,
+    stamps,
     input,
     log,
     ordinals,
@@ -177,6 +197,8 @@ function rig(options: RigOptions = {}) {
     page,
   };
 }
+
+type Subject = ReturnType<typeof rig>;
 
 async function run(
   plan: InputPlan,
@@ -554,6 +576,71 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
         args: [],
       });
       expect(subject.log.at(-1)).toBe('up');
+    });
+  });
+
+  describe('a recorded lead that runs past its window', () => {
+    const leadKinds = [
+      [
+        'click',
+        (subject: Subject) => subject.input.click(subject.locator('button')),
+      ],
+      [
+        'fill',
+        (subject: Subject) => subject.input.fill(subject.locator('field'), 'x'),
+      ],
+      ['scroll', (subject: Subject) => subject.input.scroll({}, [], [0, 100])],
+    ] as const;
+    const windowEndMs = 100;
+
+    it.each(leadKinds)(
+      'stops the %s step waiting for it at the deadline plus the end margin',
+      async (_kind, plan) => {
+        const subject = rig({ leadCostMs: Infinity });
+
+        await subject.clock.run(plan(subject).lead(windowEndMs));
+
+        expect(subject.clock.now()).toBe(windowEndMs + LEAD_END_MARGIN_MS);
+      },
+    );
+
+    it.each(leadKinds)(
+      'does not cut a %s lead short that ends in time',
+      async (_kind, plan) => {
+        const subject = rig({ leadCostMs: windowEndMs - 40 });
+
+        await subject.clock.run(plan(subject).lead(windowEndMs));
+
+        expect(subject.clock.now()).toBe(windowEndMs - 40);
+      },
+    );
+
+    it('lets perform wait for what is left of the lead before it acts', async () => {
+      const subject = rig({ leadCostMs: FAR_MS });
+      const plan = subject.input.click(subject.locator('button'));
+      plan.setArming(true);
+      await subject.clock.run(plan.lead(windowEndMs));
+
+      await subject.clock.run(plan.perform());
+
+      expect(subject.stamps.get('button.click')).toBe(FAR_MS);
+    });
+
+    it('swallows the failure of a lead that nobody waits for any more', async () => {
+      const subject = rig({ leadCostMs: FAR_MS, shouldApproachThrow: true });
+      const plan = subject.input.click(subject.locator('button'));
+      await subject.clock.run(plan.lead(windowEndMs));
+
+      await expect(subject.clock.run(plan.perform())).resolves.toBeUndefined();
+    });
+
+    it('waits for the whole lead in human mode, where there is no window', async () => {
+      const subject = rig({ isHuman: true, leadCostMs: FAR_MS });
+      const plan = subject.input.click(subject.locator('button'));
+
+      await subject.clock.run(plan.perform());
+
+      expect(subject.stamps.get('button.click')).toBe(FAR_MS);
     });
   });
 

@@ -29,9 +29,9 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   }
 
   // The box in main-frame coordinates, also for a target inside an iframe.
-  async function measure(locator, deadline) {
+  async function measure(locator, deadline, capMs = BOX_TIMEOUT_MS) {
     try {
-      return await guard(locator.boundingBox({ timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) }));
+      return await guard(locator.boundingBox({ timeout: boundedMs(capMs, deadline, now) }));
     } catch (error) {
       rethrowFailure(error);
       return null;
@@ -137,9 +137,11 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   }
 
   // Where the pointer is after a plain action ended on the centre of this box:
-  // the drag of the engine moves it there.
+  // the drag of the engine moves it there. This is bookkeeping after the
+  // action, so the lookup is short: a box that is not there any more was
+  // removed by the page in response, and waiting for it would hold the next step.
   async function rest(locator, deadline) {
-    const box = await measure(locator, deadline);
+    const box = await measure(locator, deadline, AFTER_ACTION_LOOKUP_MS);
     if (box === null) positions.delete(locator.page());
     else positions.set(locator.page(), centreOf(box));
   }

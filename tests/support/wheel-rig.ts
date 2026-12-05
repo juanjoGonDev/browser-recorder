@@ -3,13 +3,13 @@ import { expect } from 'vitest';
 import type { ConcurrentClock } from './concurrent-clock.ts';
 import { concurrentClock } from './concurrent-clock.ts';
 import {
+  loadInputPrelude,
   loadWheelPrelude,
   seededRandom,
   virtualTime,
 } from './load-input-preludes.ts';
 import type {
   Box,
-  Point,
   WheelPage,
   WheelProbeState,
   Wheeling,
@@ -17,6 +17,7 @@ import type {
 } from './load-input-preludes.ts';
 
 export const { createWheeling, constants } = loadWheelPrelude();
+const { createInput } = loadInputPrelude();
 
 export const VISIBLE = { width: 1280, height: 720 };
 export const LIST_BOX: Box = { x: 100, y: 200, width: 300, height: 120 };
@@ -31,6 +32,8 @@ export const FAR_DEADLINE_MS = 60_000;
 const STRICT_LOOKUP_MS = 10_000;
 export const GONE = new Error('The element to scroll is no longer in the page');
 export const PROBE_TIMEOUT_MS = 500;
+// Three protocol round trips of a few milliseconds each.
+const GLIDE_CALL_COST_MS = 12;
 
 export interface RigOptions {
   readonly fractions?: WheelProbeState['fractions'];
@@ -47,6 +50,8 @@ export interface RigOptions {
   readonly isReadBackGone?: boolean;
   /** What the probe reports as the farthest the element scrolls, per axis. */
   readonly maxReach?: [number, number];
+  /** Where each axis starts, when it runs from minus its extent to zero. */
+  readonly minReach?: [number, number];
   /** The farthest the element can scroll on the vertical axis. */
   readonly maxScroll?: number;
   readonly readBackFailure?: Error;
@@ -70,6 +75,13 @@ export interface RigOptions {
   readonly wheelCostMs?: number | ((index: number) => number);
   /** How long after its call returned a tick lands, or the tick with that index. */
   readonly landingLagMs?: number | ((index: number) => number);
+  /**
+   * What the protocol calls of the approach cost before it can tell whether its
+   * window is long enough (a session, the layout metrics and the detach).
+   */
+  readonly glideCostMs?: number;
+  /** How long the pointer motion itself takes once the approach started. */
+  readonly glideRunMs?: number;
   readonly isFailed?: () => boolean;
   readonly guard?: <T>(promise: Promise<T>) => Promise<T>;
 }
@@ -161,6 +173,7 @@ export function rig(options: RigOptions = {}): WheelRig {
     fractions,
     error: '',
     max: options.maxReach ?? null,
+    min: options.minReach ?? null,
   });
   const applyScroll = (
     chain: readonly unknown[],
@@ -257,27 +270,51 @@ export function rig(options: RigOptions = {}): WheelRig {
       measure: () =>
         Promise.resolve(options.hasBox === false ? null : LIST_BOX),
       visibleOf: () => Promise.resolve(VISIBLE),
-      glide: (_page, box, glideOptions) => {
+      glide: async (_page, box, glideOptions) => {
         glides.push({ box, deadline: glideOptions.deadline });
-        if (options.canGlide === false) return Promise.resolve(null);
-        // Like the real pointer path, which gives nothing for a window shorter
-        // than the floor of any motion.
+        if (options.canGlide === false) return null;
+        // Like the real pointer path, which reads the visible area through the
+        // protocol first and only then finds its window shorter than the floor
+        // of any motion.
+        await clock.sleep(options.glideCostMs ?? GLIDE_CALL_COST_MS);
         const { deadline } = glideOptions;
         if (
           deadline !== null &&
           deadline - clock.now() < constants.MOVE_FLOOR_MS
         )
-          return Promise.resolve(null);
-        return Promise.resolve<Point>({ x: box.x + 1, y: box.y + 1 });
+          return null;
+        await clock.sleep(options.glideRunMs ?? 0);
+        return { x: box.x + 1, y: box.y + 1 };
       },
     },
     sleep: clock.sleep,
-    timeout: concurrent === null ? () => NEVER : concurrent.sleep,
     now: clock.now,
     guard: options.guard ?? ((promise) => promise),
     isFailed: options.isFailed ?? (() => false),
   };
   const wheeling = createWheeling(settings);
+  // A lead runs the way the runtime runs it: as the lead of a scroll plan, which
+  // stops waiting for it at its offset.
+  const input = createInput({
+    pointing: {},
+    typing: {},
+    wheeling,
+    timing: {
+      isHuman: false,
+      inputRandom: (_ordinal, purpose) =>
+        seededRandom(purpose === 'WHEEL' ? 3 : 4),
+      advanceLegacyKeyDraws: () => undefined,
+    },
+    hovering: { hover: () => Promise.resolve() },
+    settling: { arm: () => undefined },
+    failing: {
+      guard: settings.guard,
+      isFailed: settings.isFailed,
+    },
+    deadlineFor: (offsetMs) => offsetMs,
+    timeout: concurrent === null ? () => NEVER : concurrent.sleep,
+    now: clock.now,
+  });
   return {
     wheeling,
     page,
@@ -300,12 +337,7 @@ export function rig(options: RigOptions = {}): WheelRig {
       goal: readonly [number, number] = GOAL,
       deadline: number | null = null,
     ) => {
-      const led = wheeling.lead(page, chain, {
-        goal,
-        random: seededRandom(3),
-        approachRandom: seededRandom(4),
-        deadline,
-      });
+      const led = input.scroll(page, chain, goal).lead(deadline);
       return concurrent === null ? led : concurrent.run(led);
     },
   };

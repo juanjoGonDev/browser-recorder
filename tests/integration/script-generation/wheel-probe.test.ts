@@ -156,6 +156,15 @@ describe('the wheel probe functions in a real isolated world', () => {
     expect(state.max).toStrictEqual(reach);
   });
 
+  it('reports a range that starts at zero for a left-to-right element and at minus its extent for a right-to-left one', async () => {
+    const left = await probeElement('#list');
+    const right = await probeElement('#rtl');
+
+    expect(left.min).toStrictEqual([0, 0]);
+    expect(right.min).toStrictEqual([-1300, 0]);
+    expect(right.max).toStrictEqual([1300, 0]);
+  });
+
   it('finds clear points inside an open shadow root', async () => {
     const state = await probeElement('#shadow-list');
 

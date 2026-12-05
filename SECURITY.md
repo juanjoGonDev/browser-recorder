@@ -60,12 +60,17 @@ vault](#client-certificates-and-the-vault), below.
   `Page.getLayoutMetrics`, over a short-lived protocol session. Wheel progress
   is read in a DevTools isolated world, never in the page's own world, and no
   `Runtime` or `Console` domain is enabled. The read-back after a wheel uses the
-  same technique with a short lookup bound, and the scroll listener it keeps on
-  the scrolled element also lives in the isolated world and stores only a
-  position. The input runtime never prints, logs or
+  same technique with a short lookup bound, and the scroll listener it keeps
+  (a capture listener on the window, or on the shadow root that holds the
+  element, removed when the wheel ends) also lives in the isolated world and
+  stores only a position. The input runtime never prints, logs or
   puts a typed value in an error: a failure names the step and the action
   only, and the `::error` marker carries the first line of the engine's message,
-  never its call log, which quotes the values an action was given. (The run log is separate: its free text may quote short values, as
+  never its call log, which quotes the values an action was given. Patchright's
+  own `DEBUG` log would print each typed key, so every replay runs with `DEBUG`
+  and `DEBUG_FILE` cleared, in any letter case. The promise covers what the input
+  runtime writes: the address in a `::nav`, `::request` or `::block` marker is the
+  page's own and may hold a value that the page put in its path. (The run log is separate: its free text may quote short values, as
   described below.)
 - **Run logs hold page evidence in plaintext.** A failed replay saves a
   screenshot and the HTML of each open tab under

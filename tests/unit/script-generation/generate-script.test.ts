@@ -257,7 +257,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     const follow = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?(?:, \{ page: page\d+ \})?\);/gu,
+        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?(?:, \{ (?:page: page\d+|isPassive: true) \})?\);/gu,
       ),
     ].map((match) => [
       Number(match[1]),
@@ -300,7 +300,10 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
 
     expect(script).toContain('await rt.at(0, { page: page1 });');
-    expect(script).toContain('await rt.at(100);');
+    // A tab the person opens acts on no page that exists: it arms nothing, so it
+    // cannot hide a navigation another page already made.
+    expect(script).toContain('await rt.at(100, { isPassive: true });');
+    expect(script).not.toContain('await rt.at(100);');
     expect(script).toContain('await rt.at(200, { page: page2 });');
     expect(script).toContain('await rt.at(300, { isFollowUp: true });');
     expect(script).toContain('await rt.at(400, { page: page2 });');

@@ -15,6 +15,9 @@ const RECORDED_ENV = {
   BROWSER_RECORDER_TIMING: 'recorded',
   BROWSER_RECORDER_HUMAN_DELAY: '',
   BROWSER_RECORDER_RUN_DIR: '',
+  // Blanked for every replay, so the engine logs no typed key (S3).
+  DEBUG: '',
+  DEBUG_FILE: '',
 };
 
 interface FakeProcess extends SpawnedProcess {
@@ -238,6 +241,8 @@ describe('startReplay', () => {
       BROWSER_RECORDER_RUN_DIR: '',
       BROWSER_RECORDER_TIMING: 'human',
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
+      DEBUG: '',
+      DEBUG_FILE: '',
     });
   });
 

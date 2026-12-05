@@ -21,6 +21,7 @@ const BUTTON: Box = { x: 900, y: 400, width: 120, height: 40 };
 const VIEWPORT = { clientWidth: 1280, clientHeight: 720 };
 const TRIAL_TIMEOUT_MS = 250;
 const BOX_TIMEOUT_MS = 1000;
+const AFTER_ACTION_LOOKUP_MS = 50;
 
 interface Rig {
   readonly pointing: ReturnType<typeof createPointing>;
@@ -447,6 +448,17 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
 
       expect(afterBox).toStrictEqual({ x: 960, y: 420 });
       expect(subject.pointing.stateOf(page)).toBeUndefined();
+    });
+
+    it('measures the box a plain drag ended on with a short lookup, since the page may have removed it', async () => {
+      const subject = rig();
+
+      await subject.pointing.rest(
+        subject.locator([BUTTON], subject.page()),
+        null,
+      );
+
+      expect(subject.boxTimeouts).toStrictEqual([AFTER_ACTION_LOOKUP_MS]);
     });
   });
 

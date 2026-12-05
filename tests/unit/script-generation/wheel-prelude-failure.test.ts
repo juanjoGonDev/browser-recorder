@@ -82,7 +82,6 @@ function wheelingWith(hanging: Hanging) {
       glide: () => Promise.resolve({ x: 101, y: 201 }),
     },
     sleep,
-    timeout: () => new Promise<never>(() => undefined),
     now: () => 0,
     guard: signal.guard,
     isFailed: signal.isFailed,

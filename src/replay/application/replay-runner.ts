@@ -15,6 +15,7 @@ import {
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
+import { isEnvironmentNameIn } from '../../shared/domain/environment-names.ts';
 import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
 import type {
   ProcessSpawner,
@@ -62,8 +63,21 @@ const RUN_DIR_ENV = 'BROWSER_RECORDER_RUN_DIR';
 const ABORT_LINE = 'abort\n';
 /** A script may absorb SIGTERM: quitting must still end in a bounded time. */
 const DEFAULT_FORCE_KILL_GRACE_MS = 2000;
-// Debug logging of the engine would print the certificate and its password.
-const DEBUG_OFF_ENV = { DEBUG: '', DEBUG_FILE: '' };
+// Debug logging of the engine would print the certificate and its password, and
+// every key a script types. It is blanked for every replay, in whatever letters
+// the parent or the launch environment spells the name.
+const DEBUG_NAMES: ReadonlySet<string> = new Set(['DEBUG', 'DEBUG_FILE']);
+
+function debugOffEnvironment(
+  ...sources: readonly Readonly<Record<string, string | undefined>>[]
+): Record<string, string> {
+  const spelled = sources
+    .flatMap((source) => Object.keys(source))
+    .filter((name) => isEnvironmentNameIn(DEBUG_NAMES, name));
+  return Object.fromEntries(
+    [...DEBUG_NAMES, ...spelled].map((name) => [name, '']),
+  );
+}
 
 /**
  * The run folder, timing and the headless flag come after the launch
@@ -82,7 +96,7 @@ function spawnEnvironment(
       deps.parentEnv ?? {},
     ),
     ...(request.isHeadless ? { [HEADLESS_ENV]: '1' } : {}),
-    ...(request.certificate === undefined ? {} : DEBUG_OFF_ENV),
+    ...debugOffEnvironment(deps.parentEnv ?? {}, request.launchEnv),
   };
 }
 

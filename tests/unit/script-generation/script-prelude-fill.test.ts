@@ -37,6 +37,9 @@ function field({ dropsEuro = false, failsRead = false } = {}) {
       ops.push('press:' + chord);
       text += '\\n';
     },
+    // A textarea: the only kind of field that takes a line break key.
+    page: () => ({ locator: (selector) => selector }),
+    and: () => ({ count: async () => 1 }),
     inputValue: async () => { if (failsRead) throw new Error('no value'); return text; },
     read: () => text,
   };

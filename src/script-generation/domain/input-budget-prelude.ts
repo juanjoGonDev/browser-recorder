@@ -10,6 +10,7 @@ const BOX_TIMEOUT_MS = 1000;
 const TRIAL_TIMEOUT_MS = 250;
 const PROBE_TIMEOUT_MS = 500;
 const CARRY_END_MARGIN_MS = 50;
+const AFTER_ACTION_LOOKUP_MS = 50;
 
 // How much of a natural duration fits a window: all of it when there is no
 // window or it is long enough, otherwise the share that does.

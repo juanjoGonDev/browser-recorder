@@ -133,6 +133,7 @@ function createScrolling(context, { elementTimeoutMs }) {
   // Arms a probe in every world, has Patchright dispatch one composed event at
   // the last element of the chain, then reads every world. The probe's own
   // functions decide what the world does with the event and what it reports.
+  // An optional release undoes the arming when a read fails.
   async function probeElement(session, chain, probe) {
     const type = 'br-probe-' + globalThis.crypto.randomUUID();
     const worlds = await worldsOf(session);
@@ -148,9 +149,21 @@ function createScrolling(context, { elementTimeoutMs }) {
       dispatchError = error;
     }
     const states = [];
-    for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
+    try {
+      for (const world of worlds) states.push(await call({ session, world }, probe.read, [type]));
+    } catch (error) {
+      await releaseAll(session, { type, worlds, release: probe.release });
+      throw error;
+    }
     if (dispatchError) throw dispatchError;
     return { type, worlds, states };
+  }
+
+  // A probe that keeps something in the page (a listener) is released in every
+  // world when its read fails, since the caller never learns its type.
+  async function releaseAll(session, { type, worlds, release }) {
+    if (!release) return;
+    for (const world of worlds) await call({ session, world }, release, [type]).catch(() => {});
   }
 
   async function scrollElement(session, chain, { position: [left, top], lookupMs }) {

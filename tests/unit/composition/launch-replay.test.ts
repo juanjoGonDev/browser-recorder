@@ -88,6 +88,8 @@ describe('src/composition/launch-replay.ts', () => {
         BROWSER_RECORDER_RUN_DIR: '',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
+        DEBUG: '',
+        DEBUG_FILE: '',
       },
     });
   });
