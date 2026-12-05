@@ -30,7 +30,8 @@ Phase 2, review pass 5:
 - A5-2: a wildcard origin (`https://*.corp.test`) is accepted as a
   certificate assignment, but Patchright never matches it.
 - A5-3: the AIA test server binds a fixed port that collides across parallel
-  checkouts.
+  checkouts. The committed leaf names that port, so the bind waits for it and
+  then fails with a message that names the cause.
 
 ## Approach
 
