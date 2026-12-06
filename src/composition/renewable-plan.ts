@@ -7,6 +7,14 @@ export interface RenewablePlan extends LaunchTargetRenewer {
   release(): Promise<void>;
 }
 
+function isSameChoice(left: LaunchPlan['choice'], right: LaunchPlan['choice']) {
+  return (
+    left.browserId === right.browserId &&
+    left.profileMode === right.profileMode &&
+    left.sourceProfile === right.sourceProfile
+  );
+}
+
 /** Releasing is cleanup: it must never turn a good run into a failure. */
 async function releaseQuietly(plan: LaunchPlan | null): Promise<void> {
   if (plan === null) return;
@@ -38,6 +46,10 @@ export function createRenewablePlan(
         );
       await drop();
       const next = await planner.forRecording(choice);
+      if (!isSameChoice(next.choice, choice)) {
+        await releaseQuietly(next);
+        throw new Error('The recording restart browser choice changed.');
+      }
       current = next;
       return next.target;
     },

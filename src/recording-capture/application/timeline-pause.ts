@@ -26,7 +26,10 @@ export function pauseTimeline(timeline: Timeline, nowMs: number): Timeline {
   if (timeline.pause !== null) return timeline;
   return {
     ...timeline,
-    pause: { pausedAtMs: nowMs, recordedPages: pageStatesOf(timeline) },
+    pause: {
+      pausedAtMs: nowMs,
+      recordedPages: pageStatesOf(timeline),
+    },
   };
 }
 

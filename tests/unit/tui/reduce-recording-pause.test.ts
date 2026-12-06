@@ -22,6 +22,19 @@ const EVENT: RecordingEvent = {
   url: 'https://example.test/',
 };
 
+const NEW_EVENT: RecordingEvent = {
+  kind: 'goto',
+  offsetMs: 20,
+  pageId: 'page1',
+  url: 'https://example.test/restarted',
+};
+
+const NEW_DIALOG = {
+  dialogType: 'confirm',
+  message: 'Continue?',
+  defaultValue: '',
+} as const;
+
 function at(screen: RecordingScreen, nowMs: number): AppState {
   return { ...initialState(), screen, nowMs };
 }
@@ -103,23 +116,36 @@ describe('src/tui/domain/reduce-recording.ts pause and restart', () => {
     });
   });
 
-  it('clears the failure, the crash notice and the pause when the restart succeeds', () => {
-    const restarting = recordingScreen({
-      isRestarting: true,
+  it('preserves capture state published before restart completion', () => {
+    const before = recordingScreen({
+      events: [EVENT],
       pausedAtMs: 400,
-      hasCrashedPage: true,
       startedAtMs: 100,
+      hasCrashedPage: true,
     });
-    const screen = reduce(at(restarting, 1200), {
+    const restarting = reduce(at(before, 900), {
+      type: 'recording-restarting',
+    });
+    expect(restarting).toMatchObject({ events: [], isRestarting: true });
+    const updated = reduce(at(restarting, 1000), {
+      type: 'recording-updated',
+      update: recordingUpdateView({
+        events: [NEW_EVENT],
+        pendingDialog: NEW_DIALOG,
+        hasCrashedPage: true,
+      }),
+    });
+    const screen = reduce(at(updated, 1200), {
       type: 'recording-restarted',
     });
     expect(screen).toMatchObject({
       isRestarting: false,
       restartError: null,
-      hasCrashedPage: false,
+      hasCrashedPage: true,
       pausedAtMs: null,
       startedAtMs: 1200,
-      events: [],
+      events: [NEW_EVENT],
+      pendingDialog: NEW_DIALOG,
     });
   });
 

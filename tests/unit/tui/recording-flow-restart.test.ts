@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createAppStore } from '../../../src/tui/application/app-store.ts';
 import type { KeyPress } from '../../../src/tui/application/ports/terminal.ts';
 import { createTuiController } from '../../../src/tui/application/tui-controller.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import type { RecordingScreen } from '../../../src/tui/domain/app-state.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
@@ -31,6 +32,13 @@ function setup() {
 
 type Harness = ReturnType<typeof setup>;
 
+const EVENT: RecordingEvent = {
+  kind: 'goto',
+  offsetMs: 10,
+  pageId: 'page1',
+  url: 'https://example.test/before-restart',
+};
+
 async function startRecording(harness: Harness): Promise<void> {
   await harness.controller.start();
   await harness.press(named('return'));
@@ -38,10 +46,16 @@ async function startRecording(harness: Harness): Promise<void> {
   await harness.press(named('return'));
 }
 
-async function startPaused(harness: Harness): Promise<void> {
+async function startPaused(
+  harness: Harness,
+  events: readonly RecordingEvent[] = [],
+): Promise<void> {
   await startRecording(harness);
+  if (events.length > 0) {
+    harness.fake.live.emit(recordingUpdateView({ events }));
+  }
   await harness.press(char('p'));
-  harness.fake.live.emit(recordingUpdateView({ isPaused: true }));
+  harness.fake.live.emit(recordingUpdateView({ events, isPaused: true }));
 }
 
 describe('src/tui/application/recording-flow.ts pause and restart', () => {
@@ -87,7 +101,8 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
 
   it('restarts once on y and shows the recording running again', async () => {
     const harness = setup();
-    await startPaused(harness);
+    await startPaused(harness, [EVENT]);
+    expect(harness.recording().events).toEqual([EVENT]);
     harness.clock.advance(9000);
     await harness.press(char('r'), char('y'));
     expect(harness.fake.live.restartCount).toBe(1);

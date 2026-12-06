@@ -12,6 +12,11 @@ import {
 } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
+import {
+  emptyReplayHistory,
+  replayTraversalSteps,
+} from '../domain/replay-history.ts';
+import type { ReplayHistory } from '../domain/replay-history.ts';
 import { stampOffset } from '../domain/stamp-offset.ts';
 import {
   dialogToEvent,
@@ -26,6 +31,7 @@ import type {
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
+import { withReplayHistory } from './replay-history-events.ts';
 
 interface PageNavigation {
   readonly url: string | null;
@@ -35,6 +41,7 @@ interface PageNavigation {
   readonly lastActionAtMs: number | null;
   /** URL the tab was opened with; its first navigation to it is not news. */
   readonly openedUrl: string | null;
+  readonly replayHistory: ReplayHistory;
 }
 
 /** A pause in progress: when it began and what the timeline recorded then. */
@@ -79,6 +86,7 @@ const NO_NAVIGATION: PageNavigation = {
   lastNavigationAtMs: null,
   lastActionAtMs: null,
   openedUrl: null,
+  replayHistory: emptyReplayHistory(),
 };
 
 export function createTimeline(t0: number): Timeline {
@@ -117,7 +125,16 @@ export function withEvents(
     (latest, event) => Math.max(latest, event.offsetMs),
     timeline.lastOffsetMs,
   );
-  return { ...timeline, events: appended, lastOffsetMs };
+  return {
+    ...timeline,
+    navigation: withReplayHistory({
+      navigation: timeline.navigation,
+      events,
+      isPaused: timeline.pause !== null,
+    }),
+    events: appended,
+    lastOffsetMs,
+  };
 }
 
 function withPageAction(
@@ -158,6 +175,14 @@ function navigationSteps(
   signal: NavigationSignal,
   previous: PageNavigation,
 ): readonly NavigationStep[] {
+  const replaySteps = replayTraversalSteps({
+    history: previous.replayHistory,
+    navigationType: signal.navigationType,
+    previousLiveIndex: previous.entryIndex,
+    liveIndex: signal.entryIndex,
+    url: signal.url,
+  });
+  if (replaySteps !== null) return replaySteps;
   const isOpeningUrl =
     previous.openedUrl === signal.url && signal.navigationType === 'navigate';
   if (isOpeningUrl) return [];
@@ -197,6 +222,7 @@ function applyNavigation(
     lastNavigationAtMs: signal.receivedAt,
     lastActionAtMs: previous.lastActionAtMs,
     openedUrl: null,
+    replayHistory: previous.replayHistory,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);
   return withEvents({ ...timeline, navigation }, events);

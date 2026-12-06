@@ -17,12 +17,14 @@ interface Rig {
   readonly plans: { readonly plan: LaunchPlan; releases: number }[];
   readonly requested: BrowserChoice[];
   failNextPlan(): void;
+  returnChoiceForNextPlan(choice: BrowserChoice): void;
 }
 
 function createRig(releaseError: Error | null = null): Rig {
   const plans: Rig['plans'] = [];
   const requested: BrowserChoice[] = [];
   let shouldFail = false;
+  let nextChoice: BrowserChoice | null = null;
   const planner: LaunchPlanner = {
     forRecording: (choice) => {
       requested.push(choice);
@@ -31,8 +33,10 @@ function createRig(releaseError: Error | null = null): Rig {
         return Promise.reject(new Error('profile locked'));
       }
       const entry = { releases: 0 };
+      const planChoice = nextChoice ?? choice;
+      nextChoice = null;
       const plan: LaunchPlan = {
-        choice,
+        choice: planChoice,
         target: {
           executablePath: '/x',
           userDataDir: `/copy-${String(plans.length)}`,
@@ -59,6 +63,9 @@ function createRig(releaseError: Error | null = null): Rig {
     failNextPlan: () => {
       shouldFail = true;
     },
+    returnChoiceForNextPlan: (choice) => {
+      nextChoice = choice;
+    },
   };
 }
 
@@ -76,6 +83,20 @@ describe('src/composition/renewable-plan.ts', () => {
     expect(rig.requested).toEqual([chosen]);
     expect(target.userDataDir).toBe('/copy-1');
     expect(releasesOf(rig)).toEqual([1, 0]);
+  });
+
+  it('releases and rejects a renewed plan that resolves to another browser', async () => {
+    const rig = createRig();
+    const initial = await rig.planner.forRecording(chosen);
+    const holder = createRenewablePlan(rig.planner, initial);
+    rig.returnChoiceForNextPlan({
+      browserId: 'bundled',
+      profileMode: 'ephemeral',
+      sourceProfile: null,
+    });
+
+    await expect(holder.renew()).rejects.toThrow('browser choice changed');
+    expect(releasesOf(rig)).toEqual([1, 1]);
   });
 
   it('releases every plan exactly once across renews and release', async () => {

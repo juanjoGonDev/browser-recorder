@@ -571,10 +571,27 @@ The recording MUST support a pause that can be toggled. While paused the run MUS
 
 When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` (its URL is `about:blank`) followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page that did not change gets nothing. A page that opened and closed while paused gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
 
+If reconciliation or history traversal while paused makes a live Back/Forward destination absent from replay-visible history in the same direction, the traversal MUST use destination navigation (`goto`). That destination then becomes a replay-visible entry. Native `go-back`/`go-forward` events MUST be kept when replay-visible history contains the live destination in the same direction.
+
 #### Scenario: Navigation while paused
 - GIVEN a page recorded at `https://a.test/` that navigates to `https://a.test/next` and then `https://a.test/final` while paused
 - WHEN the recording resumes
 - THEN exactly one `goto` to `https://a.test/final` is appended
+
+#### Scenario: Back enters an omitted history entry
+- GIVEN a page at `/a` navigates to `/b` and `/c` while paused and resumes with one `goto /c`
+- WHEN the user goes Back to `/b`
+- THEN destination navigation to `/b` is recorded instead of a `go-back` that would reach `/a` during replay
+
+#### Scenario: History remains aligned after one navigation
+- GIVEN a page at `/a` navigates once to `/b` while paused and resumes
+- WHEN the user goes Back to `/a`
+- THEN `go-back` is recorded
+
+#### Scenario: Existing history is traversed while paused
+- GIVEN a page with recorded history `/a`, `/b`, `/c` goes Back to `/b` while paused and resumes
+- WHEN the user goes Forward to `/c`
+- THEN destination navigation to `/c` is recorded because the resume `goto /b` changed replay history
 
 #### Scenario: Tab opened while paused
 - GIVEN a new page that opens while paused
@@ -640,7 +657,7 @@ Client certificate requests detected while paused MUST still be collected under 
 
 ### Requirement: Restart the recording
 
-The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset the timeline, the pending dialog, the collected certificate requests and their save tracker; overwrite the draft at once with an empty snapshot (no events, no `certificateRequests`) so the old events are not on disk; restart the elapsed clock at zero; and start unpaused. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress. The run does not require a pause to restart; the TUI offers the restart key only while the recording is paused or after a failed restart.
+The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset the timeline, the pending dialog, the collected certificate requests and their save tracker; overwrite the draft at once with an empty snapshot (no events, no `certificateRequests`) so the old events are not on disk; restart the elapsed clock at zero; and start unpaused. Renewal MUST NOT silently resolve the original browser choice to another browser: a changed choice MUST release its new plan and fail the restart. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress. The run does not require a pause to restart; the TUI offers the restart key only while the recording is paused or after a failed restart.
 
 #### Scenario: Restart keeps the identity
 - GIVEN a recording `demo` with 5 events, URL `https://a.test/`, browser chrome and a certificate
@@ -686,6 +703,11 @@ The recording MUST support a restart that discards everything captured and recor
 - GIVEN a recording whose profile mode is a copy of a real profile
 - WHEN it restarts
 - THEN the previous copy is released and a new copy is made from the real profile before the new browser opens; the real profile is never modified
+
+#### Scenario: Browser choice changes during renewal
+- GIVEN a recording started with Chrome and Chrome is unavailable when it restarts
+- WHEN renewal resolves the request to bundled Chromium
+- THEN the new plan is released and the restart fails without changing the browser choice saved for the recording
 
 #### Scenario: Not available after the end
 - GIVEN a recording that has ended

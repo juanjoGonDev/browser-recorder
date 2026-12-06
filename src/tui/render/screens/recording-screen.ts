@@ -34,6 +34,9 @@ function elapsedMs(screen: RecordingScreen, nowMs: number): number {
 
 function status(screen: RecordingScreen, context: RenderContext): string {
   const { style } = context;
+  if (screen.restartError !== null) {
+    return style.danger(style.bold('FAILED'));
+  }
   return screen.pausedAtMs === null
     ? `${style.danger('●')} ${style.bold('REC')}`
     : style.warning(style.bold('PAUSED'));
@@ -69,7 +72,9 @@ function stateBanner(
   const dialog = screen.pendingDialog;
   if (screen.isStopping) return [style.muted('Saving the recording…')];
   if (screen.isRestarting) return [style.muted('Starting over…')];
-  if (screen.isConfirmingRestart) return restartConfirmLines(context);
+  if (screen.isConfirmingRestart) {
+    return restartConfirmLines(context, maxRows);
+  }
   if (screen.isConfirmingDiscard) {
     return [style.warning(style.bold('Discard this recording? [y/N]'))];
   }

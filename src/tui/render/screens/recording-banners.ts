@@ -9,6 +9,7 @@ const CONTINUATION_INDENT = '  ';
 const ELLIPSIS = '…';
 const CONFIRM_RESTART =
   'Start over? The events recorded so far are discarded. [y/N]';
+const COMPACT_CONFIRM_RESTART = 'Restart; discard events? [y/N]';
 const CRASH_NOTICE = 'A page crashed: pause and start over, or stop and save.';
 
 /** Keeps the first `maxRows` rows; a cut leaves `…` on the last one. */
@@ -22,11 +23,15 @@ function cutRows(rows: readonly string[], maxRows: number, width: number) {
 }
 
 /** The restart confirm, wrapped so it stays whole on a narrow screen. */
-export function restartConfirmLines(context: RenderContext): string[] {
+export function restartConfirmLines(
+  context: RenderContext,
+  maxRows: number,
+): string[] {
   const { style, width } = context;
-  return wrapText(CONFIRM_RESTART, width).map((line) =>
-    style.warning(style.bold(line)),
-  );
+  const fullLines = wrapText(CONFIRM_RESTART, width);
+  const prompt =
+    fullLines.length <= maxRows ? CONFIRM_RESTART : COMPACT_CONFIRM_RESTART;
+  return wrapText(prompt, width).map((line) => style.warning(style.bold(line)));
 }
 
 /** The last restart failure, wrapped and cut to the rows it may use. */

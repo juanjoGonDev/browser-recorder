@@ -981,7 +981,7 @@ While the recording is paused the screen MUST show a `PAUSED` banner, and the el
 
 ### Requirement: Restart confirm
 
-While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Return or Escape MUST cancel with nothing changed: events, clock and pause state stay as they were. Any other key MUST be ignored and the confirm stays open, exactly like the discard confirm. The confirm MUST fit 40x10 whole with its `[y/N]`.
+While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. `y` MUST start the restart; `n`, Return or Escape MUST cancel with nothing changed: events, clock and pause state stay as they were. Any other key MUST be ignored and the confirm stays open, exactly like the discard confirm. The full confirm MUST fit 40x10 when its row budget allows it; if warnings leave only one banner row, a concise prompt that still names restart and discarded events MUST keep `[y/N]` visible.
 
 #### Scenario: Confirm shown
 - GIVEN a paused recording
@@ -1008,6 +1008,11 @@ While paused, `r` MUST open a confirm line that names the consequence in English
 - WHEN the frame renders
 - THEN the whole confirm with `[y/N]` is visible
 
+#### Scenario: Confirm with warnings and one banner row
+- GIVEN a 40x10 frame with multiple warnings and one banner row left for the confirm
+- WHEN the frame renders
+- THEN a concise restart/discard prompt and `[y/N]` remain visible
+
 #### Scenario: Confirm while paused
 - GIVEN a paused recording
 - WHEN `r` is pressed and then `n`
@@ -1020,7 +1025,7 @@ While paused, `r` MUST open a confirm line that names the consequence in English
 
 ### Requirement: Restart progress and failure on screen
 
-While a restart relaunches the browser the screen MUST say so and show an empty timeline. On success the screen stays, with an empty timeline, the clock restarted, the recording running unpaused and no banner or crash message. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view and MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
 
 #### Scenario: Restart in progress
 - GIVEN the restart confirmed
@@ -1030,12 +1035,17 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 #### Scenario: Restart succeeded
 - GIVEN the relaunch finishes
 - WHEN the next frame renders
-- THEN the timeline is empty, the clock is near `00:00` and no `PAUSED` or crash message is shown
+- THEN the timeline is empty unless new capture events were already published, the clock is near `00:00`, and no `PAUSED` or old crash message is shown
+
+#### Scenario: Replacement capture updates before completion
+- GIVEN the replacement browser publishes events, a pending dialog, or a crash notice while attaching
+- WHEN restart completion arrives
+- THEN the new capture state remains visible and the old timeline stays cleared
 
 #### Scenario: Restart failed
 - GIVEN the relaunch failed with a locked profile
 - WHEN the frame renders
-- THEN the failure message and the hints for `r` and `x` are visible and the screen is still the recording screen
+- THEN the failure status and message, plus the hints for `r` and `x`, are visible and the screen is still the recording screen
 
 #### Scenario: Retry from the failure
 - GIVEN the failure screen

@@ -109,10 +109,7 @@ export function recordingRestarted(state: AppState): AppState {
     ...screen,
     isRestarting: false,
     restartError: null,
-    hasCrashedPage: false,
     pausedAtMs: null,
-    pendingDialog: null,
-    events: [],
     startedAtMs: state.nowMs,
   }));
 }

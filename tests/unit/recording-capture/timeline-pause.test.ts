@@ -157,6 +157,99 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       expect(resumed.pause).toBeNull();
     });
 
+    it('uses the destination when Back enters history omitted during a pause', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        navigationSignal(2500, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(2600, 'https://a.test/c', { entryIndex: 2 }),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const backed = feed(resumed, [
+        navigationSignal(3100, 'https://a.test/b', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+
+      expect(backed.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/b',
+      });
+    });
+
+    it('keeps Back when one paused navigation leaves replay history aligned', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        navigationSignal(2500, 'https://a.test/b', { entryIndex: 1 }),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const backed = feed(resumed, [
+        navigationSignal(3100, 'https://a.test/', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+        }),
+      ]);
+
+      expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
+    });
+
+    it('uses the destination after traversing existing history while paused', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 4000), [
+        navigationSignal(4500, 'https://a.test/b', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+      const resumed = resumeTimeline(paused, 5000);
+      const forwarded = feed(resumed, [
+        navigationSignal(5100, 'https://a.test/c', {
+          navigationType: 'back_forward',
+          entryIndex: 2,
+        }),
+      ]);
+
+      expect(forwarded.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/c',
+      });
+    });
+
+    it('keeps Back when paused traversal returns to aligned history', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 4000), [
+        navigationSignal(4500, 'https://a.test/b', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+        navigationSignal(4600, 'https://a.test/c', {
+          navigationType: 'back_forward',
+          entryIndex: 2,
+        }),
+      ]);
+      const resumed = resumeTimeline(paused, 5000);
+      const backed = feed(resumed, [
+        navigationSignal(5100, 'https://a.test/b', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+
+      expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
+    });
+
     it('appends page-opened and page-closed for tabs changed while paused', () => {
       const start = feed(createTimeline(T0), [
         pageOpenedSignal(1100, 'page2', 'https://b.test/'),

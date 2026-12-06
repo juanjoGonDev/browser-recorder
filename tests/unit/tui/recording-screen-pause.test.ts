@@ -82,6 +82,20 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(text).toContain('[y/N]');
   });
 
+  it('keeps the answer visible with several warnings at the smallest size', () => {
+    const asking = recordingScreen({
+      pausedAtMs: 1,
+      isConfirmingRestart: true,
+      warnings: [
+        'Chrome is unavailable; using bundled Chromium',
+        'The selected browser profile could not be copied',
+      ],
+      events: clicks(30),
+    });
+    const text = frame(asking).join('\n');
+    expect(text).toContain('[y/N]');
+  });
+
   it('shows a restarting banner, an empty timeline and elapsed zero', () => {
     const restarting = recordingScreen({
       isRestarting: true,
@@ -106,6 +120,15 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(view).toContain('locked');
     expect(view).toContain('00:00.000');
     expect(hintKeys(failed)).toEqual(['r', 'x']);
+  });
+
+  it('does not show REC or PAUSED after a restart failure', () => {
+    const firstLine = bodyOf(
+      recordingScreen({ restartError: 'launch failed' }),
+    ).split('\n')[0];
+    expect(firstLine).toContain('FAILED');
+    expect(firstLine).not.toContain('REC');
+    expect(firstLine).not.toContain('PAUSED');
   });
 
   it('cuts a long failure with an ellipsis and never grows the frame at 40x10', () => {
