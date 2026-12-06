@@ -1,14 +1,17 @@
 import { reconcilePages } from '../domain/reconcile-pages.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
-import {
-  invalidateReplayMappings,
-  replayIndexForEntryId,
-} from '../domain/replay-history.ts';
-import type { ReplayHistory } from '../domain/replay-history.ts';
+import { invalidateReplayMappings } from '../domain/replay-history.ts';
+import { changedEntriesDuringPause } from './replay-history-events.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
-import { applySignal, offsetFor, withEvents } from './session-timeline.ts';
+import {
+  applySignal,
+  isUnrelatedNativeTraversal,
+  offsetFor,
+  withEvents,
+} from './session-timeline.ts';
+import { wasReceivedWhilePaused } from './session-timeline-state.ts';
 import type { Timeline } from './session-timeline.ts';
-import type { PageNavigation } from './session-timeline-state.ts';
+import type { PauseState } from './session-timeline-state.ts';
 import type { PageId } from '../../shared/domain/recording-event.ts';
 
 /** The page states the timeline tracks, as they are right now. */
@@ -22,9 +25,23 @@ function pageStatesOf(timeline: Timeline): PageStates {
           url: navigation?.url ?? navigation?.openedUrl ?? null,
           isOpen: record.isOpen,
           openerPageId: record.openerPageId,
+          ...(navigation?.openingCause === 'action' ? { cause: 'action' } : {}),
         },
       ];
     }),
+  );
+}
+
+function pendingTriggersAfterResume(
+  pause: PauseState,
+  currentPages: PageStates,
+): ReadonlySet<PageId> {
+  return new Set(
+    [...pause.triggeredPageIds].filter(
+      (pageId) =>
+        !pause.navigatedPageIds.has(pageId) &&
+        currentPages.get(pageId)?.isOpen !== false,
+    ),
   );
 }
 
@@ -70,18 +87,19 @@ export function resumeTimeline(timeline: Timeline, nowMs: number): Timeline {
     offsetMs,
     forceGotoPageIds: new Set(changedHistory.keys()),
   });
-  const pendingPausedNavigationTriggers = new Set(
-    [...pause.triggeredPageIds].filter(
-      (pageId) =>
-        !pause.navigatedPageIds.has(pageId) &&
-        currentPages.get(pageId)?.isOpen !== false,
-    ),
+  const pendingPausedNavigationTriggers = pendingTriggersAfterResume(
+    pause,
+    currentPages,
   );
   const resumed: Timeline = {
     ...timeline,
     navigation,
     t0: timeline.t0 + (nowMs - pause.pausedAtMs),
     pause: null,
+    completedPauses: [
+      ...timeline.completedPauses,
+      { pausedAtMs: pause.pausedAtMs, resumedAtMs: nowMs },
+    ],
     pendingPausedNavigationTriggers,
     resumedAtMs: nowMs,
   };
@@ -140,6 +158,22 @@ function rememberPausedTrigger(
     : rememberPausedNavigationTrigger(timeline, signal.pageId);
 }
 
+function rememberDelayedPausedTrigger(
+  timeline: Timeline,
+  signal: Extract<PageSignal, { kind: 'dom' }>,
+): Timeline {
+  const isPassive =
+    signal.payload.kind === 'hover' || signal.payload.kind === 'scroll';
+  if (isPassive) return timeline;
+  return {
+    ...timeline,
+    pendingPausedNavigationTriggers: new Set([
+      ...timeline.pendingPausedNavigationTriggers,
+      signal.pageId,
+    ]),
+  };
+}
+
 function trackPausedNavigation(
   timeline: Timeline,
   signal: Extract<PageSignal, { kind: 'navigation' }>,
@@ -147,119 +181,50 @@ function trackPausedNavigation(
   const tracked = trackOnly(timeline, signal);
   const pause = tracked.pause;
   if (pause === null) return tracked;
-  const changedHistoryEntries = changedEntriesDuringPause(
-    timeline,
+  const changedHistoryEntries = changedEntriesDuringPause({
+    navigation: timeline.navigation,
     signal,
-    pause.changedHistoryEntries,
-  );
+    changed: pause.changedHistoryEntries,
+  });
   return {
     ...tracked,
     pause: {
       ...pause,
-      navigatedPageIds: new Set([...pause.navigatedPageIds, signal.pageId]),
+      navigatedPageIds: isUnrelatedNativeTraversal(signal)
+        ? pause.navigatedPageIds
+        : new Set([...pause.navigatedPageIds, signal.pageId]),
       changedHistoryEntries,
     },
   };
 }
 
-function isTraversalOrReload(
-  signal: Extract<PageSignal, { kind: 'navigation' }>,
-): boolean {
-  return (
-    signal.navigationType === 'reload' ||
-    signal.navigationType === 'back_forward' ||
-    signal.navigationType === 'traverse'
-  );
-}
-
-function allMappedEntryIds(history: ReplayHistory): number[] {
-  return history.entries.flatMap((entry) =>
-    entry.liveEntryId === null ? [] : [entry.liveEntryId],
-  );
-}
-
-function entryIdsAfter(history: ReplayHistory, index: number): number[] {
-  return history.entries
-    .slice(index + 1)
-    .flatMap((entry) =>
-      entry.liveEntryId === null ? [] : [entry.liveEntryId],
-    );
-}
-
-function forwardEntryIds(
-  history: ReplayHistory,
-  previousEntryId: number | null,
-): number[] {
-  if (previousEntryId === null) return allMappedEntryIds(history);
-  const index = replayIndexForEntryId(history, previousEntryId);
-  return index === null
-    ? allMappedEntryIds(history)
-    : entryIdsAfter(history, index);
-}
-
-function replacedSameEntry(
-  signal: Extract<PageSignal, { kind: 'navigation' }>,
-  previous: PageNavigation,
-  entryId: number,
-): Set<number> {
-  return signal.url === previous.url ? new Set() : new Set([entryId]);
-}
-
-function entriesReplacedBy(
-  signal: Extract<PageSignal, { kind: 'navigation' }>,
-  previous: PageNavigation | undefined,
-  history: ReplayHistory,
-): Set<number> {
-  if (isTraversalOrReload(signal)) return new Set();
-  const liveEntryId = signal.entryId ?? null;
-  const previousId = previous?.entryId ?? null;
-  if (liveEntryId === null) return new Set(allMappedEntryIds(history));
-  if (liveEntryId === previousId && previous !== undefined) {
-    return replacedSameEntry(signal, previous, liveEntryId);
-  }
-  return new Set([...forwardEntryIds(history, previousId), liveEntryId]);
-}
-
-function changedEntriesDuringPause(
-  timeline: Timeline,
-  signal: Extract<PageSignal, { kind: 'navigation' }>,
-  changed: ReadonlyMap<PageId, ReadonlySet<number>>,
-): ReadonlyMap<PageId, ReadonlySet<number>> {
-  const previous = timeline.navigation.get(signal.pageId);
-  if (isTraversalOrReload(signal)) return changed;
-  if (
-    previous?.entryId === (signal.entryId ?? null) &&
-    previous.url === signal.url
-  ) {
-    return changed;
-  }
-  const changedIds = entriesReplacedBy(
-    signal,
-    previous,
-    previous?.replayHistory ?? { entries: [], currentIndex: -1 },
-  );
-  const updated = new Map(changed);
-  updated.set(
-    signal.pageId,
-    new Set([...(updated.get(signal.pageId) ?? []), ...changedIds]),
-  );
-  return updated;
-}
-
-/**
- * Folds one signal into the timeline unless a pause or a stale hover gates it.
- * While paused only the page structure is followed, so the resume can tell
- * what changed; a closed last page still ends the run.
- */
-export function applyGatedSignal(
+function gateDomSignal(
   timeline: Timeline,
   signal: PageSignal,
-): Timeline {
-  if (timeline.pause === null) {
-    return isStaleHover(timeline, signal)
-      ? timeline
-      : applySignal(timeline, signal);
+): Timeline | null {
+  if (
+    signal.kind !== 'dom' ||
+    !wasReceivedWhilePaused(timeline, signal.receivedAt)
+  ) {
+    return null;
   }
+  return timeline.pause === null
+    ? rememberDelayedPausedTrigger(timeline, signal)
+    : rememberPausedTrigger(timeline, signal);
+}
+
+function wasReceivedBeforeActivePause(
+  timeline: Timeline,
+  signal: PageSignal,
+): boolean {
+  return (
+    timeline.pause !== null &&
+    signal.kind === 'dom' &&
+    signal.receivedAt < timeline.pause.pausedAtMs
+  );
+}
+
+function applyPausedSignal(timeline: Timeline, signal: PageSignal): Timeline {
   switch (signal.kind) {
     case 'navigation':
       return trackPausedNavigation(timeline, signal);
@@ -274,4 +239,26 @@ export function applyGatedSignal(
     case 'browser-closed':
       return timeline;
   }
+}
+
+/**
+ * Folds one signal into the timeline unless a pause or a stale hover gates it.
+ * While paused only the page structure is followed, so the resume can tell
+ * what changed; a closed last page still ends the run.
+ */
+export function applyGatedSignal(
+  timeline: Timeline,
+  signal: PageSignal,
+): Timeline {
+  const gatedDom = gateDomSignal(timeline, signal);
+  if (gatedDom !== null) return gatedDom;
+  if (wasReceivedBeforeActivePause(timeline, signal)) {
+    return applySignal(timeline, signal);
+  }
+  if (timeline.pause === null) {
+    return isStaleHover(timeline, signal)
+      ? timeline
+      : applySignal(timeline, signal);
+  }
+  return applyPausedSignal(timeline, signal);
 }

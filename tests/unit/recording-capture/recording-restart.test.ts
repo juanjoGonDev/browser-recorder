@@ -193,13 +193,16 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       harness.browser.emit({ kind: 'page-crashed', pageId: 'page1' });
       harness.failures.didFailNext = true;
 
-      await expect(harness.live.restart()).rejects.toThrow('disk full');
+      await expect(harness.live.restart()).rejects.toThrow(
+        'The empty restart snapshot could not be saved: disk full',
+      );
 
       expect(harness.updates.at(-1)).toMatchObject({
         events: [],
         hasCrashedPage: false,
         isClosed: false,
       });
+      expect(lastSave(harness).events).toHaveLength(5);
       expect(harness.renewer.renewCount()).toBe(0);
     });
 

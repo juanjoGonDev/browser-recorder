@@ -189,12 +189,13 @@ export function renderRecordingScreen(
   context: RenderContext,
 ): ScreenView {
   const warningRows = warningLines(screen.warnings, context);
-  const warningBudget =
-    screen.restartError !== null
-      ? Math.max(0, context.height - HEADER_ROWS - 1)
-      : screen.isRestarting
-        ? Math.max(0, context.height - HEADER_ROWS - 2)
-        : warningRows.length;
+  const hasPriorityBanner =
+    screen.restartError !== null || screen.isConfirmingRestart;
+  const warningBudget = hasPriorityBanner
+    ? Math.max(0, context.height - HEADER_ROWS - 1)
+    : screen.isRestarting
+      ? Math.max(0, context.height - HEADER_ROWS - 2)
+      : warningRows.length;
   const compactWarnings = compactWarningRows({
     warnings: screen.warnings,
     warningRows,

@@ -89,3 +89,13 @@ While restart is in progress, warnings MUST be compacted enough to keep the `Sta
 - GIVEN a recording restart in progress with four or more warnings
 - WHEN the screen is rendered in a compact frame
 - THEN warning rows compact and `Starting over…` remains visible
+
+### Requirement: Restart confirmation remains visible with warnings
+
+When warning rows would leave no room for a restart confirmation, the TUI MUST compact only enough warning rows to preserve one confirmation row. When all warning rows and the confirmation fit, the TUI MUST retain every warning row.
+
+#### Scenario: Four warnings and restart confirmation in a short frame
+- GIVEN a paused recording with four one-row warnings and restart confirmation open
+- WHEN the screen renders at 36x7
+- THEN the confirmation answer remains visible within the frame
+- AND warnings compact only as much as required

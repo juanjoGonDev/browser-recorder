@@ -1,7 +1,6 @@
 import {
   classifyNavigation,
   classifyPageOpenCause,
-  isActionRecent,
 } from '../domain/classify-navigation.ts';
 import type { NavigationStep } from '../domain/classify-navigation.ts';
 import {
@@ -40,6 +39,13 @@ type DomSignal = Extract<PageSignal, { kind: 'dom' }>;
 type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
 type PageOpenedSignal = Extract<PageSignal, { kind: 'page-opened' }>;
 
+export function isUnrelatedNativeTraversal(signal: NavigationSignal): boolean {
+  const isNativeTraversal =
+    signal.navigationType === 'back_forward' ||
+    signal.navigationType === 'traverse';
+  return isNativeTraversal && !signal.isPageInitiated;
+}
+
 /** Pointer travel and scrolling never cause a navigation by themselves. */
 const PASSIVE_KINDS: ReadonlySet<string> = new Set(['hover', 'scroll']);
 
@@ -63,6 +69,7 @@ const NO_NAVIGATION: PageNavigation = {
   lastActionAtMs: null,
   openedUrl: null,
   wasOpenedByAction: false,
+  openingCause: 'user',
   replayHistory: emptyReplayHistory(),
 };
 
@@ -102,21 +109,16 @@ function stepToEvent(
 function pausedTriggerSteps(
   timeline: Timeline,
   signal: NavigationSignal,
-  previous: PageNavigation,
 ): readonly NavigationStep[] | null {
   const hasPendingTrigger =
     timeline.pause === null &&
     timeline.pendingPausedNavigationTriggers.has(signal.pageId);
-  const actionAt = previous.lastActionAtMs;
-  const isRecentAction =
-    timeline.resumedAtMs !== null &&
-    actionAt !== null &&
-    actionAt >= timeline.resumedAtMs &&
-    isActionRecent(actionAt, signal.receivedAt);
+  const isBrowserStartedReload =
+    signal.navigationType === 'reload' && !signal.isPageInitiated;
   if (
     !hasPendingTrigger ||
-    isRecentAction ||
-    signal.navigationType === 'reload'
+    isUnrelatedNativeTraversal(signal) ||
+    isBrowserStartedReload
   ) {
     return null;
   }
@@ -138,7 +140,7 @@ function navigationSteps(
     url: signal.url,
   });
   if (replaySteps !== null) return replaySteps;
-  const pausedSteps = pausedTriggerSteps(timeline, signal, previous);
+  const pausedSteps = pausedTriggerSteps(timeline, signal);
   if (pausedSteps !== null) return pausedSteps;
   const isOpeningUrl =
     previous.openedUrl === signal.url && signal.navigationType === 'navigate';
@@ -199,6 +201,7 @@ function applyNavigation(
     lastActionAtMs: previous.lastActionAtMs,
     openedUrl: null,
     wasOpenedByAction: false,
+    openingCause: previous.openingCause,
     replayHistory: replayHistoryAfterNavigation({
       history: previous.replayHistory,
       previousEntryId: previous.entryId,
@@ -210,13 +213,13 @@ function applyNavigation(
     }),
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);
+  const pendingPausedNavigationTriggers = isUnrelatedNativeTraversal(signal)
+    ? timeline.pendingPausedNavigationTriggers
+    : withoutPendingTrigger(timeline, signal.pageId);
   const next = {
     ...timeline,
     navigation,
-    pendingPausedNavigationTriggers: withoutPendingTrigger(
-      timeline,
-      signal.pageId,
-    ),
+    pendingPausedNavigationTriggers,
   };
   const isWaitedReload =
     signal.navigationType === 'reload' &&
@@ -244,6 +247,7 @@ function applyPageOpened(
     ...NO_NAVIGATION,
     openedUrl: signal.url,
     wasOpenedByAction: cause === 'action',
+    openingCause: cause,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, opened);
   const pages = registerPage(

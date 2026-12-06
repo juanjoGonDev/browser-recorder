@@ -76,6 +76,29 @@ describe('src/recording-capture/domain/replay-history.ts', () => {
     ]);
   });
 
+  it('rebinds an ID without leaving a stale mapping at an earlier position', () => {
+    const first = recordReplayStep(
+      emptyReplayHistory(),
+      { id: 41, url: 'https://a.test/first' },
+      { kind: 'goto', url: 'https://a.test/first' },
+    );
+    const second = recordReplayStep(
+      first,
+      { id: 42, url: 'https://a.test/second' },
+      { kind: 'goto', url: 'https://a.test/second' },
+    );
+    const rebound = recordReplayStep(
+      second,
+      { id: 41, url: 'https://a.test/second' },
+      { kind: 'goto', url: 'https://a.test/second' },
+    );
+
+    expect(rebound.entries.map((entry) => entry.liveEntryId)).toEqual([
+      null,
+      41,
+    ]);
+  });
+
   it('falls back to the destination when traversal entry identity is unknown', () => {
     expect(
       replayTraversalSteps({

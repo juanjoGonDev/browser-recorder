@@ -341,17 +341,17 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
       const resumed = resumeTimeline(paused, 3000);
       const after = feed(resumed, [
-        domSignal(3500, clickPayload()),
+        domSignal(4500, clickPayload()),
         navigationSignal(5001, 'https://a.test/destination', {
           entryIndex: 1,
           isPageInitiated: true,
         }),
       ]);
 
-      expect(after.events.slice(-2)).toMatchObject([
-        { kind: 'click' },
-        { kind: 'goto', url: 'https://a.test/destination' },
-      ]);
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/destination',
+      });
     });
 
     it('re-arms the trigger after another paused click follows navigation', () => {
@@ -388,11 +388,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       const start = feed(createTimeline(T0), [
         navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
       ]);
-      const paused = feed(pauseTimeline(start, 2000), [
-        domSignal(2100, clickPayload()),
-      ]);
-      const resumed = resumeTimeline(paused, 3000);
-      const after = feed(resumed, [
+      const after = feed(start, [
         domSignal(3500, clickPayload()),
         navigationSignal(4000, 'https://a.test/destination', {
           entryIndex: 1,
@@ -424,6 +420,101 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       expect(reloaded.events.at(-1)).toMatchObject({ kind: 'reload' });
     });
 
+    it('replays a same-URL page-initiated reload caused by a paused trigger', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        domSignal(2100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const reloaded = feed(resumed, [
+        navigationSignal(3100, 'https://a.test/start', {
+          navigationType: 'reload',
+          entryIndex: 0,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(reloaded.events).toHaveLength(2);
+      expect(reloaded.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/start',
+        offsetMs: 1100,
+      });
+    });
+
+    it('keeps a pending trigger through an unrelated native Back', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/a', {
+          entryIndex: 0,
+          entryId: 80,
+        }),
+        navigationSignal(2200, 'https://a.test/b', {
+          entryIndex: 1,
+          entryId: 81,
+        }),
+      ]);
+      const paused = feed(pauseTimeline(start, 3000), [
+        domSignal(3100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 4000);
+      const backed = feed(resumed, [
+        navigationSignal(4100, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+          entryId: 80,
+        }),
+      ]);
+      const after = feed(backed, [
+        navigationSignal(5001, 'https://a.test/c', {
+          entryIndex: 1,
+          entryId: 82,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/c',
+      });
+    });
+
+    it('keeps a pending trigger through an unrelated Back during the pause', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/a', {
+          entryIndex: 0,
+          entryId: 80,
+        }),
+        navigationSignal(2200, 'https://a.test/b', {
+          entryIndex: 1,
+          entryId: 81,
+        }),
+      ]);
+      const paused = feed(pauseTimeline(start, 3000), [
+        domSignal(3100, clickPayload()),
+        navigationSignal(3200, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+          entryId: 80,
+        }),
+      ]);
+      const resumed = resumeTimeline(paused, 4000);
+      const after = feed(resumed, [
+        navigationSignal(5001, 'https://a.test/c', {
+          entryIndex: 1,
+          entryId: 82,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/c',
+      });
+    });
+
     it('appends page-opened and page-closed for tabs changed while paused', () => {
       const start = feed(createTimeline(T0), [
         pageOpenedSignal(1100, 'page2', 'https://b.test/'),
@@ -441,8 +532,28 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
     });
 
     it('appends nothing when no page changed', () => {
-      const paused = pauseTimeline(createTimeline(T0), 2000);
-      expect(resumeTimeline(paused, 9000).events).toEqual([]);
+      const recorded = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/'),
+      ]);
+      const paused = pauseTimeline(recorded, 2000);
+      expect(resumeTimeline(paused, 9000).events).toEqual(recorded.events);
+    });
+
+    it('retains the recorded-action cause for a popup opened while paused', () => {
+      const start = feed(createTimeline(T0), [domSignal(1500, clickPayload())]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        pageOpenedSignal(2100, 'page2', 'about:blank'),
+        navigationSignal(2200, 'https://a.test/popup', {
+          pageId: 'page2',
+          entryIndex: 0,
+        }),
+      ]);
+
+      expect(resumeTimeline(paused, 3000).events.at(-2)).toMatchObject({
+        kind: 'page-opened',
+        pageId: 'page2',
+        cause: 'action',
+      });
     });
 
     it('records no wait-for-url after a click that happened while paused', () => {

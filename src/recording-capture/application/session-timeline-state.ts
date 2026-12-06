@@ -25,6 +25,8 @@ export interface PageNavigation {
   readonly openedUrl: string | null;
   /** Replay obtains this page from the action that opened it. */
   readonly wasOpenedByAction: boolean;
+  /** Opening cause persists after the popup's first navigation. */
+  readonly openingCause: 'action' | 'user';
   readonly replayHistory: ReplayHistory;
 }
 
@@ -36,6 +38,11 @@ export interface PauseState {
   readonly navigatedPageIds: ReadonlySet<PageId>;
   /** Live entries replaced or discarded while capture was paused. */
   readonly changedHistoryEntries: ReadonlyMap<PageId, ReadonlySet<number>>;
+}
+
+export interface CompletedPauseInterval {
+  readonly pausedAtMs: number;
+  readonly resumedAtMs: number;
 }
 
 /** Everything the session derives from the signals received so far. */
@@ -51,6 +58,8 @@ export interface Timeline {
   readonly hasEnded: boolean;
   /** Set while paused; signals are gated until the resume. */
   readonly pause: PauseState | null;
+  /** Receipt-time intervals retained for signals delayed behind async work. */
+  readonly completedPauses: readonly CompletedPauseInterval[];
   /** Paused actions whose later navigation still needs a recorded trigger. */
   readonly pendingPausedNavigationTriggers: ReadonlySet<PageId>;
   /** When the last pause ended; hovers traced before it are stale. */
@@ -73,9 +82,24 @@ export function createTimeline(t0: number): Timeline {
     navigation: new Map(),
     hasEnded: false,
     pause: null,
+    completedPauses: [],
     pendingPausedNavigationTriggers: new Set(),
     resumedAtMs: null,
   };
+}
+
+/** Whether receipt time falls inside an active or completed pause interval. */
+export function wasReceivedWhilePaused(
+  timeline: Timeline,
+  receivedAt: number,
+): boolean {
+  if (timeline.pause !== null && receivedAt >= timeline.pause.pausedAtMs) {
+    return true;
+  }
+  return timeline.completedPauses.some(
+    ({ pausedAtMs, resumedAtMs }) =>
+      receivedAt >= pausedAtMs && receivedAt < resumedAtMs,
+  );
 }
 
 export function offsetFor(

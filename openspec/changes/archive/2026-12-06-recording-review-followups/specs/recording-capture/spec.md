@@ -8,7 +8,11 @@ Replay-visible history MUST map each live entry's stable CDP navigation-entry ID
 
 A `wait-for-url` that replaces the current live entry MUST preserve the replay cursor. A new live entry MUST be included in replay history even when the page emits no timeline event, including same-URL `pushState`; a same-entry URL replacement MUST update the current URL without adding a position. During a pause, the timeline MUST track discarded or replaced live entries even when the final URL is unchanged; resume MUST invalidate their stale replay mappings while keeping mappings for entries that remain in live history. When replay creates a page from an action, the first live entry for its opening URL MUST be mapped even though no separate navigation event is recorded. User-created pages MUST continue to open blank in replay.
 
-When a paused DOM action or dialog answer may have triggered a navigation, the trigger context MUST remain pending across unrelated recorded actions until the navigation is handled or the page closes. Answering a dialog while paused, including a native dialog-close answer, MUST remain unrecorded and mark its page as a pending navigation trigger. Each new paused action MUST re-arm that page's trigger even if an earlier action already caused a navigation during the same pause. A delayed navigation that cannot be represented by the replay-visible history MUST be recorded as destination navigation. Aligned Back/Forward traversals and browser-started reloads MUST retain their native steps; navigation attributable to a recent recorded action MUST retain `wait-for-url`.
+When a paused DOM action or dialog answer may have triggered a navigation, the trigger context MUST remain pending across unrelated recorded actions and unrelated native Back/Forward traversals until the navigation is handled or the page closes. A pending trigger MUST take precedence over a recent unrelated action when classifying a delayed page-initiated navigation; it MUST be recorded as destination navigation rather than `wait-for-url`. A page-initiated same-URL reload that fulfills a pending trigger MUST be replayable; a browser-started reload MUST retain its native `reload` step. When no paused trigger is pending, navigation attributable to a recent recorded action MUST retain `wait-for-url`. Answering a dialog while paused, including a native dialog-close answer, MUST remain unrecorded and mark its page as a pending navigation trigger. Each new paused action MUST re-arm that page's trigger even if an earlier action already caused a navigation during the same pause.
+
+The pause gate MUST use when a page signal was received, not when asynchronous frame or locator work later delivers it. A DOM action received during a pause MUST remain unrecorded after resume and MUST retain its pending navigation-trigger context; an action received after resume MUST still be recorded.
+
+When resume reconciles a page opened by a recorded action during the pause, its `page-opened` event MUST preserve `cause: action` so replay obtains the popup from that action. A page opened without a recorded action MUST retain `cause: user` and replay blank.
 
 #### Scenario: Action-triggered reload
 - GIVEN replay-visible history `/start`, `/a`, `/b`
@@ -133,3 +137,42 @@ Answering a dialog while paused MUST remain unrecorded and MUST mark the answeri
 - GIVEN a page navigates after an earlier paused action
 - WHEN another action is received on that page before resume
 - THEN the later trigger remains pending for a subsequent navigation
+
+#### Scenario: Pending trigger survives unrelated native traversal
+- GIVEN a paused click has a delayed navigation pending after resume
+- WHEN an unrelated browser Back is recorded before that navigation commits
+- THEN the pending trigger remains and the later destination is recorded as `goto`
+
+#### Scenario: Pending trigger survives a recent unrelated action
+- GIVEN a paused click has a delayed navigation pending after resume
+- WHEN another recorded action occurs on that page before the delayed navigation commits
+- THEN the destination is recorded as `goto` rather than waiting for the omitted click
+
+#### Scenario: Page-initiated reload fulfills a paused trigger
+- GIVEN a paused action causes the page to reload its current URL after resume
+- WHEN the page-initiated reload commits
+- THEN the same-URL navigation is replayable as a destination step
+- AND a browser-started reload remains a `reload` event
+
+#### Scenario: Queued paused click arrives after resume
+- GIVEN a click is received while paused but locator work delays delivery
+- WHEN the click is delivered after resume
+- THEN it remains unrecorded and its navigation trigger remains pending
+- AND a click received after resume is recorded
+
+#### Scenario: Recorded-action popup opens during pause
+- GIVEN a recorded click opens a popup after the user pauses
+- WHEN resume reconciles the popup
+- THEN its `page-opened` event retains `cause: action`
+- AND an untriggered user-opened page retains `cause: user`
+
+#### Scenario: Rebinding clears duplicate stable IDs
+- GIVEN one live-entry ID is present in an earlier replay position
+- WHEN the current position is rebound to that ID
+- THEN that ID maps only to the current replay position
+
+#### Scenario: Failed empty-draft save preserves last successful disk draft
+- GIVEN the reset publishes an empty live capture after a prior successful save
+- WHEN the empty-snapshot save fails
+- THEN restart rejects before renewal and the live capture stays empty
+- AND the last successful persisted draft remains unchanged on disk

@@ -120,11 +120,13 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
   it('keeps the screen and reports the failure when the restart rejects', async () => {
     const harness = setup();
     await startPaused(harness);
-    harness.fake.live.restartError = new Error('launch failed');
+    harness.fake.live.restartError = new Error(
+      'The empty restart snapshot could not be saved: disk full',
+    );
     await harness.press(char('r'), char('y'));
     expect(harness.recording()).toMatchObject({
       isRestarting: false,
-      restartError: 'launch failed',
+      restartError: 'The empty restart snapshot could not be saved: disk full',
     });
   });
 

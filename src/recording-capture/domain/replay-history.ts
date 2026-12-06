@@ -37,11 +37,14 @@ function replaceCurrent(
 ): ReplayHistory {
   const current = history.entries[history.currentIndex];
   if (current === undefined) return history;
-  const entries = history.entries.map((item, index) =>
-    index === history.currentIndex
-      ? { liveEntryId: entry.id, url: entry.url }
-      : item,
-  );
+  const entries = history.entries.map((item, index) => {
+    if (index === history.currentIndex) {
+      return { liveEntryId: entry.id, url: entry.url };
+    }
+    return entry.id !== null && item.liveEntryId === entry.id
+      ? { ...item, liveEntryId: null }
+      : item;
+  });
   return { ...history, entries };
 }
 

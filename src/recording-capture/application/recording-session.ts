@@ -42,6 +42,11 @@ function launchSession(
   });
 }
 
+function restartSnapshotFailure(error: unknown): Error {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new Error(`The empty restart snapshot could not be saved: ${detail}`);
+}
+
 /** One live session: owns the capture, the debounced saves, restarts and the end. */
 class RecordingRun implements LiveRecording {
   private capture: SessionCapture;
@@ -105,8 +110,8 @@ class RecordingRun implements LiveRecording {
   }
 
   /**
-   * Starts over with the same setup. A failure leaves the run alive with no
-   * browser and an empty draft, so the caller can try again or discard.
+   * Starts over with the same setup. A failure leaves the live capture empty
+   * and the run without a browser, so the caller can try again or discard.
    */
   restart(): Promise<void> {
     if (this.outcome !== null) return Promise.resolve();
@@ -135,7 +140,12 @@ class RecordingRun implements LiveRecording {
     await previous?.close().catch(() => undefined);
     this.capture = this.freshCapture();
     this.publish();
-    await this.saves.saveNow(this.snapshot('recording'));
+    const emptySnapshot = this.snapshot('recording');
+    try {
+      await this.saves.saveNow(emptySnapshot);
+    } catch (error) {
+      throw restartSnapshotFailure(error);
+    }
     const renewed = await this.deps.renewer.renew();
     this.request = { ...this.request, target: renewed.target };
     this.publish(renewed.warnings);

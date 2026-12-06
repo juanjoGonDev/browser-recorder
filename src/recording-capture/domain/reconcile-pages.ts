@@ -9,6 +9,8 @@ export interface PageState {
   readonly url: string | null;
   readonly isOpen: boolean;
   readonly openerPageId: PageId | null;
+  /** Replay must use the recorded action for an action-opened popup. */
+  readonly cause?: 'action' | 'user';
 }
 
 export type PageStates = ReadonlyMap<PageId, PageState>;
@@ -34,7 +36,7 @@ function openingEvents(
     offsetMs,
     pageId,
     openerPageId: state.openerPageId,
-    cause: 'user',
+    cause: state.cause ?? 'user',
     url: BLANK_URL,
   };
   if (state.url === null || isBlank(state.url)) return [opened];

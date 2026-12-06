@@ -14,6 +14,7 @@ import {
   rememberPausedNavigationTrigger,
   resumeTimeline,
 } from './timeline-pause.ts';
+import { wasReceivedWhilePaused } from './session-timeline-state.ts';
 
 /**
  * What a signal changed, so the run knows what to do next: `requests` saves,
@@ -148,10 +149,14 @@ export class SessionCapture {
   }
 
   private record(signal: PageSignal): CaptureChange {
+    const wasReceivedDuringPause =
+      signal.kind === 'dom' &&
+      wasReceivedWhilePaused(this.timeline, signal.receivedAt);
     const next = applyGatedSignal(this.timeline, signal);
     if (next === this.timeline) return 'none';
     this.timeline = next;
     if (next.hasEnded) return 'ended';
+    if (wasReceivedDuringPause) return 'none';
     return next.pause === null ? 'timeline' : 'none';
   }
 }

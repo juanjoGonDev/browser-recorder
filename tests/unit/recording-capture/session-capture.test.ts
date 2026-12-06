@@ -4,6 +4,7 @@ import { SessionCapture } from '../../../src/recording-capture/application/sessi
 import {
   clickPayload,
   domSignal,
+  navigationSignal,
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
@@ -30,6 +31,26 @@ describe('src/recording-capture/application/session-capture.ts', () => {
       const session = capture();
       expect(session.apply(domSignal(1500, clickPayload()))).toBe('timeline');
       expect(session.events).toMatchObject([{ kind: 'click', offsetMs: 500 }]);
+    });
+
+    it('drops a queued click received during pause but keeps its navigation trigger', () => {
+      const session = capture();
+      session.pause(2000);
+      session.resume(3000);
+
+      expect(session.apply(domSignal(2100, clickPayload()))).toBe('none');
+      expect(session.events).toEqual([]);
+      session.apply(
+        navigationSignal(4000, 'https://a.test/destination', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+      );
+
+      expect(session.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/destination',
+      });
     });
 
     it('reports a requests change for a new certificate request, once', () => {

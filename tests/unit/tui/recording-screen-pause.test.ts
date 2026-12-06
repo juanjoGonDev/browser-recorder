@@ -98,6 +98,29 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(text).toContain('[y/N]');
   });
 
+  it('compacts only excess warnings to keep confirmation visible at 36x7', () => {
+    const asking = recordingScreen({
+      pausedAtMs: 1,
+      isConfirmingRestart: true,
+      warnings: [
+        'Browser warning one',
+        'Browser warning two',
+        'Browser warning three',
+        'Browser warning four',
+      ],
+    });
+    const body = renderRecordingScreen(
+      asking,
+      plainContext({ width: 36, height: 7 }),
+    ).body;
+    const text = body.join('\n');
+
+    expect(body.length).toBeLessThanOrEqual(7);
+    expect(text).toContain('[y/N]');
+    expect(text).toContain('Browser warning one');
+    expect(text).toContain('2 warnings hidden');
+  });
+
   it('shows a restarting banner, an empty timeline and elapsed zero', () => {
     const restarting = recordingScreen({
       isRestarting: true,
