@@ -40,10 +40,11 @@ export function createSaveQueue(
     },
     cancel,
     idle: () => tail,
-    saveNow: async (recording) => {
+    saveNow: (recording) => {
       cancel();
-      await tail;
-      await sink.save(recording);
+      const write = tail.then(() => sink.save(recording));
+      tail = write.catch(() => undefined);
+      return write;
     },
   };
 }

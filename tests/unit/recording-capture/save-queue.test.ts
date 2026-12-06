@@ -193,6 +193,30 @@ describe('src/recording-capture/application/save-queue.ts', () => {
       ]);
     });
 
+    it('serializes overlapping immediate writes and keeps idle pending', async () => {
+      const { sink, started } = slowSink();
+      const queue = createSaveQueue(sink, DEBOUNCE_MS);
+      const first = queue.saveNow(recordingNamed('first'));
+      const second = queue.saveNow(recordingNamed('second'));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(started.map((entry) => entry.recording.name)).toEqual(['first']);
+      let isIdle = false;
+      void queue.idle().then(() => {
+        isIdle = true;
+      });
+      started[0]?.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started.map((entry) => entry.recording.name)).toEqual([
+        'first',
+        'second',
+      ]);
+      expect(isIdle).toBe(false);
+      started[1]?.finish();
+      await Promise.all([first, second, queue.idle()]);
+      expect(isIdle).toBe(true);
+    });
+
     it('reports a failed save to the caller and keeps the queue usable', async () => {
       let shouldFail = true;
       const saved: string[] = [];

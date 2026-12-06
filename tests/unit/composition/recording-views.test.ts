@@ -149,6 +149,24 @@ describe('src/composition/recording-views.ts', () => {
       ]);
     });
 
+    it('keeps the same dialog view across unrelated recording updates', () => {
+      const { fake, view } = viewWith(() => []);
+      const seen: RecordingUpdateView[] = [];
+      const pendingDialog = {
+        kind: 'dialog-opened' as const,
+        receivedAt: 100,
+        pageId: 'page1' as const,
+        dialogType: 'prompt' as const,
+        message: 'Name?',
+        defaultValue: 'default',
+      };
+      view.subscribe((update) => seen.push(update));
+      fake.emit({ ...open, pendingDialog });
+      fake.emit({ ...open, pendingDialog, hasCrashedPage: true });
+
+      expect(seen[1]?.pendingDialog).toBe(seen[0]?.pendingDialog);
+    });
+
     it('passes pause, resume and restart to the live recording', async () => {
       const calls: Calls = { restarts: 0, pauses: 0, resumes: 0 };
       const { live } = fakeLive(calls);

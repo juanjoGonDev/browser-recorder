@@ -8,8 +8,9 @@ import type {
   RecordingUpdateView,
 } from '../tui/domain/app-views.ts';
 
-function toDialogView(update: RecordingUpdate): DialogView | null {
-  const dialog = update.pendingDialog;
+function toDialogView(
+  dialog: RecordingUpdate['pendingDialog'],
+): DialogView | null {
   if (dialog?.kind !== 'dialog-opened') return null;
   return {
     dialogType: dialog.dialogType,
@@ -21,10 +22,11 @@ function toDialogView(update: RecordingUpdate): DialogView | null {
 export function toRecordingUpdateView(
   update: RecordingUpdate,
   certificateRequests: readonly string[],
+  pendingDialog = toDialogView(update.pendingDialog),
 ): RecordingUpdateView {
   return {
     events: update.events,
-    pendingDialog: toDialogView(update),
+    pendingDialog,
     isClosed: update.isClosed,
     isPaused: update.isPaused,
     hasCrashedPage: update.hasCrashedPage,
@@ -63,14 +65,20 @@ export function toLiveRecordingView(
   hooks: RecordingViewHooks,
   warnings: readonly string[],
 ): LiveRecordingView {
+  let sourceDialog: RecordingUpdate['pendingDialog'] = null;
+  let dialogView: DialogView | null = null;
   return {
     warnings,
     subscribe: (listener) =>
       live.subscribe((update) => {
+        if (update.pendingDialog !== sourceDialog) {
+          sourceDialog = update.pendingDialog;
+          dialogView = toDialogView(sourceDialog);
+        }
         const requests = update.isClosed
           ? hooks.savedCertificateRequests()
           : [];
-        listener(toRecordingUpdateView(update, requests));
+        listener(toRecordingUpdateView(update, requests, dialogView));
       }),
     respondToDialog: (response) => live.respondToDialog(response),
     stop: async () => {

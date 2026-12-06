@@ -1,4 +1,3 @@
-import { appendEvent } from '../domain/coalesce-events.ts';
 import {
   classifyNavigation,
   classifyPageOpenCause,
@@ -6,72 +5,34 @@ import {
 import type { NavigationStep } from '../domain/classify-navigation.ts';
 import {
   closePage,
-  createPageRegistry,
   hasOpenPages,
   registerPage,
 } from '../domain/page-registry.ts';
-import type { PageRegistry } from '../domain/page-registry.ts';
-import type { PageStates } from '../domain/reconcile-pages.ts';
 import {
   emptyReplayHistory,
   replayTraversalSteps,
 } from '../domain/replay-history.ts';
-import type { ReplayHistory } from '../domain/replay-history.ts';
-import { stampOffset } from '../domain/stamp-offset.ts';
 import {
   dialogToEvent,
   domSignalToEvent,
-} from '../domain/to-recording-event.ts';
-import type {
-  DialogAnswer,
-  DialogInput,
 } from '../domain/to-recording-event.ts';
 import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
-import { withReplayHistory } from './replay-history-events.ts';
-
-interface PageNavigation {
-  readonly url: string | null;
-  readonly entryIndex: number | null;
-  readonly lastNavigationAtMs: number | null;
-  /** Receipt time of the last action performed on this page itself. */
-  readonly lastActionAtMs: number | null;
-  /** URL the tab was opened with; its first navigation to it is not news. */
-  readonly openedUrl: string | null;
-  readonly replayHistory: ReplayHistory;
-}
-
-/** A pause in progress: when it began and what the timeline recorded then. */
-export interface PauseState {
-  readonly pausedAtMs: number;
-  readonly recordedPages: PageStates;
-}
-
-/** Everything the session derives from the signals received so far. */
-export interface Timeline {
-  readonly t0: number;
-  readonly events: readonly RecordingEvent[];
-  readonly lastOffsetMs: number;
-  /** Receipt time of the last click, key or other page-changing action. */
-  readonly lastActionAtMs: number | null;
-  readonly pages: PageRegistry;
-  readonly navigation: ReadonlyMap<PageId, PageNavigation>;
-  /** The last page closed: nothing more can be recorded. */
-  readonly hasEnded: boolean;
-  /** Set while paused; signals are gated until the resume. */
-  readonly pause: PauseState | null;
-  /** When the last pause ended; hovers traced before it are stale. */
-  readonly resumedAtMs: number | null;
-}
-
-export interface DialogAnswerInput {
-  readonly dialog: DialogInput;
-  readonly answer: DialogAnswer;
-  readonly nowMs: number;
-}
+import type {
+  DialogAnswerInput,
+  PageNavigation,
+  Timeline,
+} from './session-timeline-state.ts';
+import { offsetFor, withEvents } from './session-timeline-state.ts';
+export type { DialogAnswerInput, Timeline } from './session-timeline-state.ts';
+export {
+  createTimeline,
+  offsetFor,
+  withEvents,
+} from './session-timeline-state.ts';
 
 type DomSignal = Extract<PageSignal, { kind: 'dom' }>;
 type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
@@ -79,6 +40,18 @@ type PageOpenedSignal = Extract<PageSignal, { kind: 'page-opened' }>;
 
 /** Pointer travel and scrolling never cause a navigation by themselves. */
 const PASSIVE_KINDS: ReadonlySet<string> = new Set(['hover', 'scroll']);
+
+function withoutPendingTrigger(
+  timeline: Timeline,
+  pageId: PageId,
+): ReadonlySet<PageId> {
+  if (!timeline.pendingPausedNavigationTriggers.has(pageId)) {
+    return timeline.pendingPausedNavigationTriggers;
+  }
+  const pending = new Set(timeline.pendingPausedNavigationTriggers);
+  pending.delete(pageId);
+  return pending;
+}
 
 const NO_NAVIGATION: PageNavigation = {
   url: null,
@@ -88,54 +61,6 @@ const NO_NAVIGATION: PageNavigation = {
   openedUrl: null,
   replayHistory: emptyReplayHistory(),
 };
-
-export function createTimeline(t0: number): Timeline {
-  return {
-    t0,
-    events: [],
-    lastOffsetMs: 0,
-    lastActionAtMs: null,
-    pages: createPageRegistry(),
-    navigation: new Map(),
-    hasEnded: false,
-    pause: null,
-    resumedAtMs: null,
-  };
-}
-
-export function offsetFor(
-  timeline: Timeline,
-  receivedAt: number,
-  ageMs: number,
-): number {
-  return stampOffset({
-    receivedAt,
-    t0: timeline.t0,
-    ageMs,
-    previousOffsetMs: timeline.lastOffsetMs,
-  });
-}
-
-export function withEvents(
-  timeline: Timeline,
-  events: readonly RecordingEvent[],
-): Timeline {
-  const appended = events.reduce(appendEvent, timeline.events);
-  const lastOffsetMs = events.reduce(
-    (latest, event) => Math.max(latest, event.offsetMs),
-    timeline.lastOffsetMs,
-  );
-  return {
-    ...timeline,
-    navigation: withReplayHistory({
-      navigation: timeline.navigation,
-      events,
-      isPaused: timeline.pause !== null,
-    }),
-    events: appended,
-    lastOffsetMs,
-  };
-}
 
 function withPageAction(
   timeline: Timeline,
@@ -156,6 +81,9 @@ function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   const next = {
     ...timeline,
     lastActionAtMs,
+    pendingPausedNavigationTriggers: isAction
+      ? withoutPendingTrigger(timeline, signal.pageId)
+      : timeline.pendingPausedNavigationTriggers,
     navigation: isAction
       ? withPageAction(timeline, signal)
       : timeline.navigation,
@@ -175,6 +103,10 @@ function navigationSteps(
   signal: NavigationSignal,
   previous: PageNavigation,
 ): readonly NavigationStep[] {
+  const hasPausedTrigger =
+    timeline.pause === null &&
+    timeline.pendingPausedNavigationTriggers.has(signal.pageId);
+  if (hasPausedTrigger) return [{ kind: 'goto', url: signal.url }];
   const replaySteps = replayTraversalSteps({
     history: previous.replayHistory,
     navigationType: signal.navigationType,
@@ -225,7 +157,18 @@ function applyNavigation(
     replayHistory: previous.replayHistory,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);
-  return withEvents({ ...timeline, navigation }, events);
+  const next = {
+    ...timeline,
+    navigation,
+    pendingPausedNavigationTriggers: withoutPendingTrigger(
+      timeline,
+      signal.pageId,
+    ),
+  };
+  const isWaitedReload =
+    signal.navigationType === 'reload' &&
+    events.some((event) => event.kind === 'wait-for-url');
+  return withEvents(next, events, isWaitedReload ? signal.pageId : undefined);
 }
 
 function applyPageOpened(
@@ -256,13 +199,18 @@ function applyPageClosed(
   receivedAt: number,
 ): Timeline {
   const pages = closePage(timeline.pages, pageId);
-  if (!hasOpenPages(pages)) return { ...timeline, pages, hasEnded: true };
+  const next = {
+    ...timeline,
+    pages,
+    pendingPausedNavigationTriggers: withoutPendingTrigger(timeline, pageId),
+  };
+  if (!hasOpenPages(pages)) return { ...next, hasEnded: true };
   const event: RecordingEvent = {
     kind: 'page-closed',
     offsetMs: offsetFor(timeline, receivedAt, 0),
     pageId,
   };
-  return withEvents({ ...timeline, pages }, [event]);
+  return withEvents(next, [event]);
 }
 
 /**

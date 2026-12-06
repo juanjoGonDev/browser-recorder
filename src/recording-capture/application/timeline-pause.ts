@@ -29,6 +29,8 @@ export function pauseTimeline(timeline: Timeline, nowMs: number): Timeline {
     pause: {
       pausedAtMs: nowMs,
       recordedPages: pageStatesOf(timeline),
+      triggeredPageIds: new Set(timeline.pendingPausedNavigationTriggers),
+      navigatedPageIds: new Set(),
     },
   };
 }
@@ -42,15 +44,20 @@ export function resumeTimeline(timeline: Timeline, nowMs: number): Timeline {
   const { pause } = timeline;
   if (pause === null) return timeline;
   const offsetMs = offsetFor(timeline, pause.pausedAtMs, 0);
-  const catchUp = reconcilePages(
-    pause.recordedPages,
-    pageStatesOf(timeline),
-    offsetMs,
+  const currentPages = pageStatesOf(timeline);
+  const catchUp = reconcilePages(pause.recordedPages, currentPages, offsetMs);
+  const pendingPausedNavigationTriggers = new Set(
+    [...pause.triggeredPageIds].filter(
+      (pageId) =>
+        !pause.navigatedPageIds.has(pageId) &&
+        currentPages.get(pageId)?.isOpen !== false,
+    ),
   );
   const resumed: Timeline = {
     ...timeline,
     t0: timeline.t0 + (nowMs - pause.pausedAtMs),
     pause: null,
+    pendingPausedNavigationTriggers,
     resumedAtMs: nowMs,
   };
   return withEvents(resumed, catchUp);
@@ -79,6 +86,39 @@ function trackOnly(timeline: Timeline, signal: PageSignal): Timeline {
   };
 }
 
+function rememberPausedTrigger(
+  timeline: Timeline,
+  signal: Extract<PageSignal, { kind: 'dom' }>,
+): Timeline {
+  const pause = timeline.pause;
+  const isPassive =
+    signal.payload.kind === 'hover' || signal.payload.kind === 'scroll';
+  if (pause === null || isPassive) return timeline;
+  return {
+    ...timeline,
+    pause: {
+      ...pause,
+      triggeredPageIds: new Set([...pause.triggeredPageIds, signal.pageId]),
+    },
+  };
+}
+
+function trackPausedNavigation(
+  timeline: Timeline,
+  signal: Extract<PageSignal, { kind: 'navigation' }>,
+): Timeline {
+  const tracked = trackOnly(timeline, signal);
+  const pause = tracked.pause;
+  if (pause === null) return tracked;
+  return {
+    ...tracked,
+    pause: {
+      ...pause,
+      navigatedPageIds: new Set([...pause.navigatedPageIds, signal.pageId]),
+    },
+  };
+}
+
 /**
  * Folds one signal into the timeline unless a pause or a stale hover gates it.
  * While paused only the page structure is followed, so the resume can tell
@@ -95,10 +135,12 @@ export function applyGatedSignal(
   }
   switch (signal.kind) {
     case 'navigation':
+      return trackPausedNavigation(timeline, signal);
     case 'page-opened':
     case 'page-closed':
       return trackOnly(timeline, signal);
     case 'dom':
+      return rememberPausedTrigger(timeline, signal);
     case 'dialog-opened':
     case 'dialog-closed':
     case 'browser-closed':

@@ -124,8 +124,8 @@ class RecordingRun implements LiveRecording {
     await this.saves.idle();
     await previous?.close().catch(() => undefined);
     this.capture = this.freshCapture();
-    await this.saves.saveNow(this.snapshot('recording'));
     this.publish();
+    await this.saves.saveNow(this.snapshot('recording'));
     const target = await this.deps.renewer.renew();
     this.request = { ...this.request, target };
     const session = await launchSession(this.deps, this.request);
@@ -179,6 +179,7 @@ class RecordingRun implements LiveRecording {
       return recording;
     } finally {
       await this.closeBrowser();
+      await this.releaseLaunchTarget();
       this.markClosed();
     }
   }
@@ -188,6 +189,7 @@ class RecordingRun implements LiveRecording {
     this.saves.cancel();
     await this.saves.idle();
     await this.closeBrowser();
+    await this.releaseLaunchTarget();
     this.markClosed();
     return null;
   }
@@ -200,6 +202,10 @@ class RecordingRun implements LiveRecording {
   private async closeBrowser(): Promise<void> {
     // The browser may already be gone; closing it again is not an error.
     await this.browser?.close().catch(() => undefined);
+  }
+
+  private async releaseLaunchTarget(): Promise<void> {
+    await this.deps.renewer.release().catch(() => undefined);
   }
 
   private snapshot(status: Recording['status']): Recording {

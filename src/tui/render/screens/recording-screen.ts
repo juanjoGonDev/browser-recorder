@@ -106,7 +106,7 @@ function banner(
   if (!screen.hasCrashedPage || screen.isStopping || screen.isRestarting) {
     return lines;
   }
-  const notice = crashNoticeLines(context);
+  const notice = crashNoticeLines(context, maxRows);
   return lines.length + notice.length <= maxRows
     ? [...notice, ...lines]
     : lines;
@@ -151,6 +151,7 @@ function eventRows(
   rows: number,
 ): string[] {
   const { events } = screen;
+  if (rows <= 0) return [];
   if (events.length === 0) {
     return [
       context.style.muted('Waiting for your first action in the browser…'),
@@ -173,7 +174,7 @@ export function renderRecordingScreen(
   const headerRows = HEADER_ROWS + screen.warnings.length;
   const maxBanner = Math.max(1, context.height - headerRows - 1);
   const bannerLines = banner(screen, context, maxBanner);
-  const rows = Math.max(1, context.height - headerRows - bannerLines.length);
+  const rows = Math.max(0, context.height - headerRows - bannerLines.length);
   return {
     title: 'Recording',
     body: [

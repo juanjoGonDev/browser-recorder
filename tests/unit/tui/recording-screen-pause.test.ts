@@ -65,6 +65,8 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     });
     const view = bodyOf(asking);
     expect(view).toContain('Start over');
+    expect(view).toContain('same setup');
+    expect(view).toContain('discarded');
     expect(view).toContain('[y/N]');
     expect(hintKeys(asking)).toEqual(['y', 'n']);
   });
@@ -168,6 +170,35 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(lines).toHaveLength(SMALL.rows);
     expect(lines.at(-1)).toContain('s stop and save');
     expect(lines.at(-1)).toContain('x discard');
+  });
+
+  it('keeps a compact crash notice when warnings leave one banner row', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      warnings: ['one', 'two', 'three', 'four', 'five'],
+      events: clicks(1),
+    });
+    const body = renderRecordingScreen(
+      crashed,
+      plainContext({ width: 40, height: 10 }),
+    ).body;
+
+    expect(body.join('\n')).toContain('Page crashed');
+    expect(body.length).toBeLessThanOrEqual(10);
+  });
+
+  it('lets the empty placeholder yield when a failure needs the last row', () => {
+    const failed = recordingScreen({
+      restartError: 'launch failed',
+      warnings: ['one', 'two', 'three'],
+    });
+    const body = renderRecordingScreen(
+      failed,
+      plainContext({ width: 40, height: 7 }),
+    ).body;
+
+    expect(body.join('\n')).toContain('launch failed');
+    expect(body.length).toBeLessThanOrEqual(7);
   });
 
   it('labels the hints for each state', () => {

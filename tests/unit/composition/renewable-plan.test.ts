@@ -112,6 +112,30 @@ describe('src/composition/renewable-plan.ts', () => {
     expect(releasesOf(rig)).toEqual([1, 1, 1]);
   });
 
+  it('makes overlapping final releases await the same cleanup', async () => {
+    const rig = createRig();
+    const planned = await rig.planner.forRecording(chosen);
+    let finishRelease: (() => void) | undefined;
+    const pendingRelease = new Promise<void>((resolve) => {
+      finishRelease = resolve;
+    });
+    const initial = { ...planned, release: () => pendingRelease };
+    const holder = createRenewablePlan(rig.planner, initial);
+    const first = holder.release();
+    const second = holder.release();
+    let isFinished = false;
+    void second.then(() => {
+      isFinished = true;
+    });
+    await Promise.resolve();
+
+    expect(second).toBe(first);
+    expect(isFinished).toBe(false);
+    finishRelease?.();
+    await second;
+    expect(isFinished).toBe(true);
+  });
+
   it('rejects a renew after release', async () => {
     const rig = createRig();
     const holder = createRenewablePlan(

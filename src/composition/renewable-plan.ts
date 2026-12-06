@@ -33,6 +33,7 @@ export function createRenewablePlan(
   let current: LaunchPlan | null = initial;
   const choice = initial.choice;
   let isReleased = false;
+  let finalRelease: Promise<void> | null = null;
   const drop = async (): Promise<void> => {
     const held = current;
     current = null;
@@ -53,9 +54,10 @@ export function createRenewablePlan(
       current = next;
       return next.target;
     },
-    release: async () => {
+    release: () => {
       isReleased = true;
-      await drop();
+      finalRelease ??= drop();
+      return finalRelease;
     },
   };
 }

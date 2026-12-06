@@ -51,7 +51,7 @@ The system MUST record reload, go-back and go-forward as distinct events and MUS
 - Not page-initiated (browser-started: typed URL, `goto`, reload from the browser): reload-type navigations MUST be recorded as `reload`; other navigations follow the time-window rule below.
 - No page signal (cause not captured, for example a top-frame navigation started inside an out-of-process iframe): the time-window rule below applies unchanged.
 
-Same-document navigations (history push or replace, fragment change) remain classified by time. Back and forward remain `go-back` and `go-forward`. Recordings saved before this change keep their steps unchanged; `schemaVersion` stays 2.
+Same-document navigations (history push or replace, fragment change) remain classified by time. Back and forward remain `go-back` and `go-forward`. Replay history MUST map each known live history index to its current replay entry: when a new entry reuses an index, earlier mappings for that index MUST be invalidated after forward-history truncation. A page-initiated reload represented by `wait-for-url` MUST NOT append a replay-history position because reload adds no browser entry. Recordings saved before this change keep their steps unchanged; `schemaVersion` stays 2.
 
 #### Scenario: Reload
 - GIVEN the page is at `https://a.test/x`
@@ -62,6 +62,16 @@ Same-document navigations (history push or replace, fragment change) remain clas
 - GIVEN history `/a` then `/b`
 - WHEN the user goes back then forward
 - THEN events `go-back` then `go-forward` are stored, and no `wait-for-url` duplicates them
+
+#### Scenario: Action-triggered reload preserves replay history
+- GIVEN replay-visible history `/start`, `/a`, `/b`
+- WHEN an action-triggered reload of `/b` is stored as `wait-for-url`
+- THEN the replay position stays at `/b` and Back records one `go-back` to `/a`
+
+#### Scenario: Reused live index invalidates the earlier mapping
+- GIVEN a browser assigns a live history index that was mapped to an older entry
+- WHEN a distinct new entry takes that index
+- THEN replay traversal cannot resolve that index to the stale entry
 
 #### Scenario: Action-triggered navigation without a page signal (time-window fallback)
 - GIVEN a click causes a main-frame navigation within 1000 ms (a redirect within 1500 ms of the previous navigation counts the same) and the page did not request that navigation
@@ -221,7 +231,7 @@ Before a click on target T the system MUST emit `hover` only for (1) the outermo
 
 ### Requirement: Interrupted recording safety
 
-The system MUST persist `recording.json` on Ctrl+C, browser or last-page close, and shortly after each event (saves are debounced by 250 ms so a typing burst writes once) via atomic write (temp file then rename).
+The system MUST persist `recording.json` on Ctrl+C, browser or last-page close, and shortly after each event (saves are debounced by 250 ms so a typing burst writes once) via atomic write (temp file then rename). All writes MUST be serialized: `saveNow()` MUST queue after prior writes, return its own error, and leave the queue usable; `idle()` MUST wait for every queued write. Ending the run MUST await final launch-plan cleanup before publishing that it is closed.
 
 #### Scenario: Ctrl+C
 - GIVEN a recording with 5 events
@@ -237,6 +247,11 @@ The system MUST persist `recording.json` on Ctrl+C, browser or last-page close, 
 - GIVEN a write fails between temp write and rename
 - WHEN the file is read next
 - THEN the previous valid `recording.json` is intact
+
+#### Scenario: Concurrent immediate writes
+- GIVEN two `saveNow()` writes overlap while the first is pending
+- WHEN the first write finishes
+- THEN the second starts afterward and `idle()` remains pending until it finishes
 
 ### Requirement: Sensitive input flag
 
@@ -569,7 +584,7 @@ The recording MUST support a pause that can be toggled. While paused the run MUS
 
 ### Requirement: Resume reconciles the pages
 
-When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` (its URL is `about:blank`) followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page that did not change gets nothing. A page that opened and closed while paused gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
+When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` (its URL is `about:blank`) followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page that did not change gets nothing. A page that opened and closed while paused gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL. A DOM action while paused MUST remain unrecorded; if its navigation commits after resume before another recorded action on that page, the commit MUST be recorded as `goto` because replay has no trigger to wait for. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
 
 If reconciliation or history traversal while paused makes a live Back/Forward destination absent from replay-visible history in the same direction, the traversal MUST use destination navigation (`goto`). That destination then becomes a replay-visible entry. Native `go-back`/`go-forward` events MUST be kept when replay-visible history contains the live destination in the same direction.
 
@@ -577,6 +592,11 @@ If reconciliation or history traversal while paused makes a live Back/Forward de
 - GIVEN a page recorded at `https://a.test/` that navigates to `https://a.test/next` and then `https://a.test/final` while paused
 - WHEN the recording resumes
 - THEN exactly one `goto` to `https://a.test/final` is appended
+
+#### Scenario: Paused trigger commits after resume
+- GIVEN a click is received while paused and its navigation commits after resume
+- WHEN the commit is recorded before another action on that page
+- THEN one `goto` to the committed URL is stored, not a `wait-for-url` without its trigger
 
 #### Scenario: Back enters an omitted history entry
 - GIVEN a page at `/a` navigates to `/b` and `/c` while paused and resumes with one `goto /c`
@@ -657,7 +677,7 @@ Client certificate requests detected while paused MUST still be collected under 
 
 ### Requirement: Restart the recording
 
-The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset the timeline, the pending dialog, the collected certificate requests and their save tracker; overwrite the draft at once with an empty snapshot (no events, no `certificateRequests`) so the old events are not on disk; restart the elapsed clock at zero; and start unpaused. Renewal MUST NOT silently resolve the original browser choice to another browser: a changed choice MUST release its new plan and fail the restart. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress. The run does not require a pause to restart; the TUI offers the restart key only while the recording is paused or after a failed restart.
+The recording MUST support a restart that discards everything captured and records again with the same setup. A restart MUST: keep the recording's slug, name, start URL, browser, profile mode and `createdAt`; close the running browser first and release the profile copy of that run; open a new browser with a fresh profile (a copy-of-real profile is copied again from the real profile on each restart); reuse the already prepared certificate without unlocking the vault again and without asking for the password; reset and publish the timeline, pending dialog, collected certificate requests and their save tracker before awaiting the empty-snapshot save; overwrite the draft with no events or `certificateRequests` before renewal, so the old events are not on disk before a new browser launches; restart the elapsed clock at zero; and start unpaused. Renewal MUST NOT silently resolve the original browser choice to another browser: a changed choice MUST release its new plan and fail the restart. A start URL that is empty MUST open a blank page, as the first launch does. The run MUST stay active and the TUI MUST stay on the recording screen. The page ids, the dialog registry and the navigation state are per browser session and MUST NOT carry over. Restart MUST NOT be available once the recording has ended or while a stop or another restart is in progress. The run does not require a pause to restart; the TUI offers the restart key only while the recording is paused or after a failed restart.
 
 #### Scenario: Restart keeps the identity
 - GIVEN a recording `demo` with 5 events, URL `https://a.test/`, browser chrome and a certificate
@@ -755,7 +775,7 @@ When the new browser cannot start (profile locked, timeout, browser missing, any
 
 ### Requirement: Certificate trust and plan release per run
 
-Across restarts, the trust the run set up for the certificate (the CA restore of "Server trust completion for certificate recordings") MUST be restored exactly once, when the run ends (stop, browser closed, discard or failure to recover), not at each restart and not twice. Each launch plan, the first and one per restart, MUST be released exactly once: the plan of a run is released when it is closed for a restart, and the last plan when the run ends. The prepared certificate MUST stay in memory only for the run and be released with the run. An unrelated recording without a certificate MUST behave as before.
+Across restarts, the trust the run set up for the certificate (the CA restore of "Server trust completion for certificate recordings") MUST be restored exactly once, when the run ends (stop, browser closed, discard or failure to recover), not at each restart and not twice. Each launch plan, the first and one per restart, MUST be released exactly once: the plan of a run is released when it is closed for a restart, and the last plan when the run ends. Concurrent final release callers MUST wait for the same cleanup completion; the run MUST publish its closed update only after the final plan cleanup finishes. The prepared certificate MUST stay in memory only for the run and be released with the run. An unrelated recording without a certificate MUST behave as before.
 
 #### Scenario: Restore once across restarts
 - GIVEN a certificate recording restarted twice and then stopped

@@ -215,6 +215,34 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       ]);
       expect(kinds(timeline)).toEqual(['goto', 'click', 'wait-for-url']);
     });
+
+    it('does not add an entry for an action-triggered reload', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+        domSignal(1200, clickPayload()),
+        navigationSignal(1300, 'https://a.test/a', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+        domSignal(1400, clickPayload()),
+        navigationSignal(1500, 'https://a.test/b', {
+          entryIndex: 2,
+          isPageInitiated: true,
+        }),
+        domSignal(1600, clickPayload()),
+        navigationSignal(1700, 'https://a.test/b', {
+          navigationType: 'reload',
+          entryIndex: 2,
+          isPageInitiated: true,
+        }),
+        navigationSignal(1800, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+
+      expect(kinds(timeline).slice(-2)).toEqual(['wait-for-url', 'go-back']);
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {

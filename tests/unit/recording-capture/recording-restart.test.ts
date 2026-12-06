@@ -174,6 +174,21 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       expect(harness.updates.at(-1)?.hasCrashedPage).toBe(false);
     });
 
+    it('publishes the reset before an empty-draft save can fail', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.emit({ kind: 'page-crashed', pageId: 'page1' });
+      harness.failures.didFailNext = true;
+
+      await expect(harness.live.restart()).rejects.toThrow('disk full');
+
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        hasCrashedPage: false,
+        isClosed: false,
+      });
+      expect(harness.renewer.renewCount()).toBe(0);
+    });
+
     it('ignores everything the old browser says afterwards', async () => {
       const harness = await withFiveEvents();
       await harness.live.restart();
@@ -206,6 +221,29 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
   });
 
   describe('concurrency', () => {
+    it('waits for final plan cleanup before completing stop', async () => {
+      const harness = await begin();
+      let finishRelease: (() => void) | undefined;
+      const pendingRelease = new Promise<void>((resolve) => {
+        finishRelease = resolve;
+      });
+      const release = vi
+        .spyOn(harness.renewer, 'release')
+        .mockReturnValue(pendingRelease);
+      const stopping = harness.live.stop();
+      let isStopped = false;
+      void stopping.then(() => {
+        isStopped = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const isCleanupPending = release.mock.calls.length === 1 && !isStopped;
+      finishRelease?.();
+      await stopping;
+
+      expect(isCleanupPending).toBe(true);
+      expect(harness.updates.at(-1)?.isClosed).toBe(true);
+    });
+
     it('does nothing after the recording ended', async () => {
       const harness = await begin();
       await harness.live.stop();

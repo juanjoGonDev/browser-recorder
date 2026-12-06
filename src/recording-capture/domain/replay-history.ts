@@ -65,7 +65,11 @@ function appendEntry(
   liveIndex: number | null,
 ): ReplayHistory {
   const entries = history.liveEntryIndexes.slice(0, history.currentIndex + 1);
-  const liveEntryIndexes = [...entries, liveIndex];
+  const replaced =
+    liveIndex === null
+      ? entries
+      : entries.map((entry) => (entry === liveIndex ? null : entry));
+  const liveEntryIndexes = [...replaced, liveIndex];
   return { liveEntryIndexes, currentIndex: liveEntryIndexes.length - 1 };
 }
 

@@ -8,7 +8,7 @@ import { wrapText } from '../wrap-text.ts';
 const CONTINUATION_INDENT = '  ';
 const ELLIPSIS = '…';
 const CONFIRM_RESTART =
-  'Start over? The events recorded so far are discarded. [y/N]';
+  'Start over with the same setup? The events recorded so far are discarded. [y/N]';
 const COMPACT_CONFIRM_RESTART = 'Restart; discard events? [y/N]';
 const CRASH_NOTICE = 'A page crashed: pause and start over, or stop and save.';
 
@@ -50,8 +50,17 @@ export function restartFailureLines(
   );
 }
 
-export function crashNoticeLines(context: RenderContext): string[] {
+export function crashNoticeLines(
+  context: RenderContext,
+  maxRows: number,
+): string[] {
   const { style, width } = context;
+  if (maxRows <= 0) return [];
+  if (maxRows === 1) {
+    return [
+      style.warning(clip('Page crashed: p pause, r restart, s save', width)),
+    ];
+  }
   const room = width - CONTINUATION_INDENT.length;
   return wrapText(CRASH_NOTICE, room).map((line, index) =>
     style.warning(index === 0 ? `! ${line}` : `${CONTINUATION_INDENT}${line}`),

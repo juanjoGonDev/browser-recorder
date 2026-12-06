@@ -91,8 +91,9 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
     it('drops DOM signals and leaves the action clock untouched', () => {
       const paused = pauseTimeline(createTimeline(T0), 2000);
       const after = feed(paused, [domSignal(2500, clickPayload())]);
-      expect(after).toBe(paused);
+      expect(after.events).toEqual([]);
       expect(after.lastActionAtMs).toBeNull();
+      expect(after.pause?.triggeredPageIds).toEqual(new Set(['page1']));
     });
 
     it('drops a dialog the browser answered itself', () => {
@@ -280,6 +281,24 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
       const resumed = resumeTimeline(paused, 3000);
       expect(kinds(resumed)).toEqual(['goto']);
+    });
+
+    it('uses a destination after a paused click commits after resume', () => {
+      const paused = feed(pauseTimeline(createTimeline(T0), 2000), [
+        domSignal(2400, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const after = feed(resumed, [
+        navigationSignal(3100, 'https://a.test/next', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/next',
+      });
     });
   });
 

@@ -100,6 +100,7 @@ export function createFakeRenewer(
   return {
     targets,
     renewCount: () => count,
+    release: () => Promise.resolve(),
     failNextRenew: (error) => {
       nextError = error;
     },

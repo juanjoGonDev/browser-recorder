@@ -4,12 +4,22 @@
 
 ### Requirement: Restart progress and failure on screen
 
-After a restart succeeds, completion MUST preserve any events, pending dialog, or crash notice already published by the replacement capture; the old capture state is cleared when restart begins. After a restart failure, the header MUST NOT claim `REC` or `PAUSED` while no browser is running.
+The fresh empty capture state MUST be published before its empty-draft save is awaited, clearing the old capture's events and crash notice even if that save fails. After a restart succeeds, completion MUST preserve any events, pending dialog, or crash notice already published by the replacement capture. After a restart failure, the header MUST NOT claim `REC` or `PAUSED` while no browser is running.
+
+#### Scenario: Reset state published before empty-save failure
+- GIVEN a crashed recording whose empty restart snapshot cannot be saved
+- WHEN restart fails
+- THEN the failure screen does not restore the old crash notice
 
 #### Scenario: Replacement capture updates before restart completes
 - GIVEN a replacement browser publishes events or a pending dialog while attaching
 - WHEN restart completion is reduced
 - THEN the newly published capture state remains visible
+
+#### Scenario: Replacement capture crash before restart completion
+- GIVEN the replacement capture reports a crash before restart completion
+- WHEN restart completion is reduced
+- THEN the replacement crash notice remains visible
 
 #### Scenario: Restart failed status
 - GIVEN a restart failed and no browser is running
