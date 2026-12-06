@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BrowserContext, Page } from 'patchright';
+import type { BrowserContext, CDPSession, Page } from 'patchright';
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 
@@ -12,6 +12,8 @@ vi.mock('../../../src/recording-capture/adapters/page-wiring.ts', () => ({
 
 const { startPatchrightSession } =
   await import('../../../src/recording-capture/adapters/patchright-browser-session.ts');
+const { trackNavigation } =
+  await import('../../../src/recording-capture/adapters/navigation-tracker.ts');
 
 interface FakePage {
   readonly page: Page;
@@ -56,6 +58,58 @@ async function startSession(firstPage: Page) {
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
+interface HistoryEntry {
+  readonly id: number;
+  readonly url: string;
+}
+
+interface HistorySnapshot {
+  readonly currentIndex: number;
+  readonly entries: readonly HistoryEntry[];
+}
+
+function delayedHistoryCdp() {
+  const events = new EventEmitter();
+  let historyReadCount = 0;
+  let resolveFirst: (history: HistorySnapshot) => void = () => undefined;
+  const send = (method: string): Promise<unknown> => {
+    if (method === 'Page.enable') return Promise.resolve({});
+    if (method === 'Page.getFrameTree') {
+      return Promise.resolve({ frameTree: { frame: { id: 'main' } } });
+    }
+    historyReadCount += 1;
+    if (historyReadCount === 1) {
+      return new Promise<HistorySnapshot>((resolve) => {
+        resolveFirst = resolve;
+      });
+    }
+    return Promise.resolve({
+      currentIndex: 1,
+      entries: [
+        { id: 1, url: 'https://a.test/first' },
+        { id: 2, url: 'https://a.test/second' },
+      ],
+    });
+  };
+  return {
+    cdp: Object.assign(events, { send }) as unknown as CDPSession,
+    events,
+    historyReadCount: () => historyReadCount,
+    resolveFirst: (history: HistorySnapshot) => {
+      resolveFirst(history);
+    },
+  };
+}
+
+function announceNavigation(events: EventEmitter, url: string): void {
+  events.emit('Page.frameStartedNavigating', {
+    frameId: 'main',
+    url,
+    navigationType: 'differentDocument',
+  });
+  events.emit('Page.frameNavigated', { frame: { url } });
+}
+
 describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
   it('reports a crash of the first page', async () => {
     const first = fakePage();
@@ -77,6 +131,73 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     const crashes = signals.filter((signal) => signal.kind === 'page-crashed');
     expect(crashes).toEqual([
       { kind: 'page-crashed', pageId: opened?.pageId ?? 'missing' },
+    ]);
+  });
+});
+
+describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
+  it('leaves the position unknown when the current history URL is a later commit', async () => {
+    const fake = delayedHistoryCdp();
+    const reports: {
+      url: string;
+      entryIndex: number | null;
+      entryId: number | null;
+    }[] = [];
+    await trackNavigation(fake.cdp, {
+      now: () => 0,
+      onNavigation: ({ url, entryIndex, entryId }) =>
+        reports.push({ url, entryIndex, entryId }),
+      sleep: () => Promise.resolve(),
+    });
+
+    announceNavigation(fake.events, 'https://a.test/first');
+    await tick();
+    fake.resolveFirst({
+      currentIndex: 1,
+      entries: [
+        { id: 1, url: 'https://a.test/first' },
+        { id: 2, url: 'https://a.test/later' },
+      ],
+    });
+    await tick();
+    await tick();
+
+    expect(reports).toEqual([
+      { url: 'https://a.test/first', entryIndex: null, entryId: null },
+    ]);
+  });
+
+  it('does not map an earlier commit to a later history snapshot', async () => {
+    const fake = delayedHistoryCdp();
+    const reports: {
+      url: string;
+      entryIndex: number | null;
+      entryId: number | null;
+    }[] = [];
+    await trackNavigation(fake.cdp, {
+      now: () => 0,
+      onNavigation: ({ url, entryIndex, entryId }) =>
+        reports.push({ url, entryIndex, entryId }),
+      sleep: () => Promise.resolve(),
+    });
+
+    announceNavigation(fake.events, 'https://a.test/first');
+    await tick();
+    expect(fake.historyReadCount()).toBe(1);
+    announceNavigation(fake.events, 'https://a.test/second');
+    fake.resolveFirst({
+      currentIndex: 1,
+      entries: [
+        { id: 1, url: 'https://a.test/first' },
+        { id: 2, url: 'https://a.test/second' },
+      ],
+    });
+    await tick();
+    await tick();
+
+    expect(reports).toEqual([
+      { url: 'https://a.test/first', entryIndex: null, entryId: null },
+      { url: 'https://a.test/second', entryIndex: 1, entryId: 2 },
     ]);
   });
 });

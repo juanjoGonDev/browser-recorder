@@ -5,7 +5,7 @@
 - Recording event kinds and `schemaVersion` stay unchanged.
 - An empty restart snapshot is saved before launch-target renewal.
 - Confirmation and failure banners outrank a crash notice when rows conflict.
-- Existing requested-browser choice and fresh-profile behavior remain unchanged.
+- Existing requested-browser choice and profile-mode behavior remain unchanged: managed profiles persist across restarts, copied real profiles are copied again, and ephemeral profiles are fresh.
 - Tests and coverage thresholds stay unchanged; worker concurrency is the only CI reliability setting adjusted.
 
 ## Decisions
@@ -30,6 +30,14 @@
 18. Restart publishes an empty in-memory reset before saving it and does not renew after a failed reset save. The last successful persisted draft remains intact on disk when the sink rejects the empty write; documentation distinguishes persisted state from the live reset. Never delete the old draft to simulate a successful save.
 19. Restart confirmation keeps at least one visible row when warning rows would otherwise overflow; retain all warning rows when the confirmation already fits.
 20. The unchanged-page resume test seeds a recorded event and asserts the exact event remains, rather than expecting an empty list from an empty setup.
+21. A history snapshot taken after a navigation commit is usable only when it can be tied to that report. If a later commit races the read, both the index and stable ID are unknown so replay falls back to the destination.
+22. Receipt time, not queue-delivery time, determines whether every page signal belongs before, during, or after a pause. Completed pause durations after a signal's receipt are removed when deriving its active-time offset.
+23. A paused trigger is consumed only by a navigation that can fulfill it. Browser-started reloads, native traversals, and independent same-URL History API entries preserve it; the new live history entry is still tracked.
+24. Popup cause is attributed to a recent recorded action on its opener, never to a stale action in another page or an unrecorded paused action. Reconciliation must not add a `goto` that replaces an action-opened popup's POST result; it adds one only for a later independent URL change.
+25. `wait-for-url` keeps its normalized event URL for replay matching, while replay-history entries store the actual live page URL including path parameters.
+26. Paused restart remains reachable while a dialog is pending: `r` for non-prompt dialogs and `Ctrl+R` for prompts. Save/discard shortcuts remain disabled while any dialog is pending and this exception is documented.
+27. A crash notice reserves at least one visible bounded row after dialog lines and warning compaction; the frame-level test checks the final clipped frame, not only the unbounded screen body.
+28. The symlink test uses a local target even when the checkout itself is on a UNC path; generic helper behavior must not request a junction for a UNC target.
 
 ## Verification
 

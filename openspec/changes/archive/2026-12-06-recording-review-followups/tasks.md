@@ -20,3 +20,16 @@
 18. [x] Pin failed empty-snapshot save behavior and reconcile specs: live state resets, renewal waits for save, and the last successful disk draft is not discarded if persistence fails.
 19. [x] Reserve restart-confirmation space only when needed; seed the no-change resume test with a prior event.
 20. [x] Run focused tests plus full quality, coverage and build; record CI/review evidence, restore the archived OpenSpec path, and verify the PR remains at or below 100 changed paths.
+21. [x] Add failing regressions for ambiguous navigation-history reads, receipt-time gating of native dialog answers and pre-pause queued signals, delayed-event offsets after a completed pause, and pending-trigger preservation across unrelated reload/same-URL history changes.
+22. [x] Fix navigation identity and pause attribution so ambiguous history is unknown, delayed signals use receipt-time pause/origin state, and only a causal navigation consumes a paused trigger.
+23. [x] Add failing popup/history regressions for action-opened POST results, opener-specific popup cause, and preserving actual URLs in replay history; clarify managed-profile restart behavior.
+24. [x] Fix popup reconciliation and replay-history URL bookkeeping without changing the recording schema or destroying managed profile data.
+25. [x] Add failing keymap/frame regressions for restart with pending dialogs and crash-notice visibility beside dialogs and warnings; correct certificate/dialog test timing fixtures.
+26. [x] Fix paused-dialog recovery controls and reserve enough bounded rows for compact crash guidance; make the symlink test independent of a UNC checkout path.
+27. [ ] Update README and canonical specs, run focused suites and full quality/coverage/build, investigate the macOS CI failure, and verify the PR remains at or below 100 changed paths before push/review.
+
+## Verification log (2026-12-07)
+
+- `pnpm quality`, `pnpm test:coverage` (98.15% statements, 94.15% branches) and `pnpm build` pass.
+- The previously failing `human-input-pointer.test.ts` passes locally (12/12); post-push macOS CI is still required.
+- Changed paths remain at 100; remote CI and CodeRabbit review are pending.

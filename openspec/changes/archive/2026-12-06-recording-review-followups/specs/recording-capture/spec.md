@@ -176,3 +176,16 @@ Answering a dialog while paused MUST remain unrecorded and MUST mark the answeri
 - WHEN the empty-snapshot save fails
 - THEN restart rejects before renewal and the live capture stays empty
 - AND the last successful persisted draft remains unchanged on disk
+
+### Requirement: Review race fixes preserve pause and navigation identity
+
+Page signals are classified by receipt time even if queued work processes them later. A dialog-close answer received while paused is not stored, but keeps its page as a pending navigation trigger. Ambiguous CDP history snapshots produce unknown entry identity; actual page URLs, including path parameters, are stored in replay history while normalized `wait-for-url` values remain in the event.
+
+#### Scenario: Action-opened popup stays tied to its action
+- GIVEN a popup opened by a recorded action while the run is paused
+- WHEN resume reconciles the popup at the URL produced by that action
+- THEN the popup keeps `cause: action` and no redundant `goto` is appended
+
+### Requirement: Managed profiles survive recording restart
+
+A managed profile remains persistent across restart. A copied real profile is copied again for the new session, and an ephemeral profile starts empty; restart does not delete managed user data.

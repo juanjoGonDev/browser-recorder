@@ -170,6 +170,8 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
     it('collects another origin the same way after a pause too', async () => {
       const harness = await pausedAt(1000);
       harness.browser.emit({ kind: 'certificate-requested', origin: SECURE });
+      harness.clock.advance(1000);
+      harness.live.resume();
       harness.browser.emit({
         kind: 'certificate-requested',
         origin: 'https://other.test',
@@ -221,7 +223,9 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
 
     it('records a dialog opened while paused and answered after the resume', async () => {
       const harness = await pausedAt(1000);
+      harness.clock.advance(500);
       harness.browser.emit({ ...opened, receivedAt: START_MS + 1500 });
+      harness.clock.advance(500);
       harness.live.resume();
       await harness.live.respondToDialog(answer);
       expect(kinds(harness)).toEqual(['dialog']);

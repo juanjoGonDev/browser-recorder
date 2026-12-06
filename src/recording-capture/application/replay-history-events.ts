@@ -1,8 +1,15 @@
+import { isActionRecent } from '../domain/classify-navigation.ts';
+import type {
+  NavigationHistory,
+  NavigationInput,
+  NavigationStep,
+} from '../domain/classify-navigation.ts';
 import {
   initialReplayEntry,
   recordImplicitEntry,
   recordReplayStep,
   replayIndexForEntryId,
+  replayNavigationSteps,
 } from '../domain/replay-history.ts';
 import type {
   LiveHistoryEntry,
@@ -12,8 +19,113 @@ import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import type { NavigationStep } from '../domain/classify-navigation.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
+
+export interface PendingNavigationContext {
+  readonly navigation: NavigationInput;
+  readonly history: NavigationHistory;
+  readonly isPaused: boolean;
+  readonly resumedAtMs: number | null;
+}
+
+export interface NavigationStepsInput extends PendingNavigationContext {
+  readonly replayHistory: ReplayHistory;
+  readonly previousLiveEntryId: number | null;
+  readonly liveEntryId: number | null;
+  readonly hasPendingTrigger: boolean;
+  readonly wasOpenedByAction: boolean;
+  readonly openedUrl: string | null;
+}
+
+function hasRecordedActionAfterResume(
+  input: PendingNavigationContext,
+): boolean {
+  const { history, navigation, isPaused, resumedAtMs } = input;
+  const actionAtMs = history.lastPageActionAtMs;
+  if (
+    isPaused ||
+    actionAtMs === null ||
+    resumedAtMs === null ||
+    actionAtMs < resumedAtMs
+  ) {
+    return false;
+  }
+  return (
+    navigation.isPageInitiated || isActionRecent(actionAtMs, navigation.nowMs)
+  );
+}
+
+function isSameUrlHistoryChange(input: PendingNavigationContext): boolean {
+  const { navigation, history } = input;
+  const isHistoryChange =
+    navigation.navigationType === 'push' ||
+    navigation.navigationType === 'replace';
+  return isHistoryChange && navigation.url === history.currentUrl;
+}
+
+function isUnrelatedTraversal(input: PendingNavigationContext): boolean {
+  const { navigation } = input;
+  const isNativeTraversal =
+    navigation.navigationType === 'back_forward' ||
+    navigation.navigationType === 'traverse';
+  return isNativeTraversal && !navigation.isPageInitiated;
+}
+
+function isBrowserStartedReload(input: PendingNavigationContext): boolean {
+  const { navigation } = input;
+  return navigation.navigationType === 'reload' && !navigation.isPageInitiated;
+}
+
+export function preservesPendingNavigationTrigger(
+  input: PendingNavigationContext,
+): boolean {
+  return (
+    isUnrelatedTraversal(input) ||
+    isBrowserStartedReload(input) ||
+    (isSameUrlHistoryChange(input) && !hasRecordedActionAfterResume(input))
+  );
+}
+
+export function isOpeningNavigation(input: {
+  readonly navigationType: NavigationInput['navigationType'];
+  readonly url: string;
+  readonly openedUrl: string | null;
+  readonly wasOpenedByAction: boolean;
+}): boolean {
+  return (
+    input.navigationType === 'navigate' &&
+    (input.wasOpenedByAction || input.openedUrl === input.url)
+  );
+}
+
+export function navigationStepsFor(
+  input: NavigationStepsInput,
+): readonly NavigationStep[] {
+  const hasRecordedAction = hasRecordedActionAfterResume(input);
+  const hasIndependentSameUrlChange =
+    input.hasPendingTrigger &&
+    isSameUrlHistoryChange(input) &&
+    !hasRecordedAction;
+  const shouldForceGoto =
+    input.hasPendingTrigger &&
+    !hasRecordedAction &&
+    !preservesPendingNavigationTrigger(input);
+  return replayNavigationSteps({
+    navigation: input.navigation,
+    navigationHistory: input.history,
+    history: input.replayHistory,
+    previousLiveEntryId: input.previousLiveEntryId,
+    liveEntryId: input.liveEntryId,
+    hasIndependentSameUrlChange,
+    shouldForceGoto,
+    isOpeningNavigation: isOpeningNavigation({
+      navigationType: input.navigation.navigationType,
+      url: input.navigation.url,
+      openedUrl: input.openedUrl,
+      wasOpenedByAction: input.wasOpenedByAction,
+    }),
+  });
+}
 
 interface PauseNavigationEntry {
   readonly entryId: number | null;
@@ -104,7 +216,7 @@ export function withReplayHistory<T extends ReplayTrackedNavigation>({
         current.replayHistory,
         {
           id: current.entryId,
-          url: 'url' in step ? step.url : (current.url ?? ''),
+          url: current.url ?? ('url' in step ? step.url : ''),
         },
         step,
       ),

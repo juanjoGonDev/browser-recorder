@@ -78,6 +78,9 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
       kind: 'respond-dialog',
       action: 'dismiss',
     });
+    expect(press(dialog, char('r'))).toEqual({ kind: 'request-restart' });
+    expect(press(dialog, char('s'))).toBeNull();
+    expect(press(dialog, char('x'))).toBeNull();
   });
 
   it('resumes with Ctrl+P without consuming prompt text', () => {
@@ -91,9 +94,14 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
     });
 
     expect(press(prompt, control('p'))).toEqual({ kind: 'toggle-pause' });
+    expect(press(prompt, control('r'))).toEqual({ kind: 'request-restart' });
     expect(press(prompt, char('p'))).toEqual({
       kind: 'edit-text',
       edit: { kind: 'insert', text: 'p' },
+    });
+    expect(press(prompt, char('r'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'r' },
     });
   });
 

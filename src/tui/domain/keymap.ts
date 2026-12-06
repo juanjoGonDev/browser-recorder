@@ -70,11 +70,13 @@ const DIALOG_KEYS: KeyTable = { a: ACCEPT, d: DISMISS };
 const PAUSED_DIALOG_KEYS: KeyTable = {
   ...DIALOG_KEYS,
   p: { kind: 'toggle-pause' },
+  r: { kind: 'request-restart' },
 };
 const PROMPT_KEYS: KeyTable = { return: ACCEPT, escape: DISMISS };
 const PAUSED_PROMPT_KEYS: KeyTable = {
   ...PROMPT_KEYS,
   'ctrl+p': { kind: 'toggle-pause' },
+  'ctrl+r': { kind: 'request-restart' },
 };
 const TIMELINE_KEYS: KeyTable = { ...LIST_KEYS, escape: BACK };
 const RUNNING_REPLAY_KEYS: KeyTable = {

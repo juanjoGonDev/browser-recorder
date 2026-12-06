@@ -131,7 +131,7 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     };
     const view = renderRecordingScreen(screen, plainContext());
 
-    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'a', 'd']);
+    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'r', 'a', 'd']);
   });
 
   it('shows the typed answer of a prompt dialog', () => {
@@ -165,6 +165,7 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     expect(view.body.join('\n')).toContain('Answer: p▏');
     expect(view.hints.map((hint) => hint.key)).toEqual([
       'ctrl+p',
+      'ctrl+r',
       'enter',
       'esc',
     ]);

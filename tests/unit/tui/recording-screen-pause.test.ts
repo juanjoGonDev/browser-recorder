@@ -219,11 +219,12 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     });
     const body = renderRecordingScreen(
       crashed,
-      plainContext({ width: 40, height: 10 }),
+      plainContext({ width: 36, height: 7 }),
     ).body;
+    const lines = frame(crashed);
 
-    expect(body.join('\n')).toContain('Page crashed');
-    expect(body.length).toBeLessThanOrEqual(10);
+    expect(lines.join('\n')).toContain('Page crashed');
+    expect(body.length).toBeLessThanOrEqual(7);
   });
 
   it('uses restart and save keys in the compact notice while paused', () => {
@@ -236,10 +237,36 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     const body = renderRecordingScreen(
       crashed,
       plainContext({ width: 36, height: 7 }),
-    ).body.join('\n');
+    ).body;
+    const lines = frame(crashed);
 
-    expect(body).toContain('Page crashed: r restart, s save');
-    expect(body).not.toContain('p pause');
+    expect(lines.join('\n')).toContain('Page crashed: r restart, s save');
+    expect(lines.join('\n')).not.toContain('p pause');
+    expect(body.length).toBeLessThanOrEqual(7);
+  });
+
+  it('keeps the compact crash notice visible beside a prompt and warnings', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+      promptText: { value: 'Juan', cursor: 4 },
+      warnings: ['one', 'two', 'three', 'four', 'five'],
+      events: clicks(1),
+    });
+    const body = renderRecordingScreen(
+      crashed,
+      plainContext({ width: 36, height: 7 }),
+    ).body;
+    const lines = frame(crashed);
+
+    expect(lines.join('\n')).toContain('Page crashed');
+    expect(lines.join('\n')).toContain('prompt dialog');
+    expect(body.length).toBeLessThanOrEqual(7);
   });
 
   it('uses paused actions in the full crash notice too', () => {

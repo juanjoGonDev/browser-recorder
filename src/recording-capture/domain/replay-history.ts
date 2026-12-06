@@ -1,4 +1,10 @@
-import type { NavigationStep, NavigationType } from './classify-navigation.ts';
+import { classifyNavigation } from './classify-navigation.ts';
+import type {
+  NavigationHistory,
+  NavigationInput,
+  NavigationStep,
+  NavigationType,
+} from './classify-navigation.ts';
 
 export interface ReplayHistoryEntry {
   readonly liveEntryId: number | null;
@@ -192,6 +198,43 @@ export function replayTraversalSteps({
   return nativeTraversalSteps({ history, liveEntryId, liveDelta, url });
 }
 
+export interface ReplayNavigationStepsInput {
+  readonly navigation: NavigationInput;
+  readonly navigationHistory: NavigationHistory;
+  readonly history: ReplayHistory;
+  readonly previousLiveEntryId: number | null;
+  readonly liveEntryId: number | null;
+  readonly hasIndependentSameUrlChange: boolean;
+  readonly shouldForceGoto: boolean;
+  readonly isOpeningNavigation: boolean;
+}
+
+export function replayNavigationSteps({
+  navigation,
+  navigationHistory,
+  history,
+  previousLiveEntryId,
+  liveEntryId,
+  hasIndependentSameUrlChange,
+  shouldForceGoto,
+  isOpeningNavigation,
+}: ReplayNavigationStepsInput): readonly NavigationStep[] {
+  if (hasIndependentSameUrlChange) return [];
+  const replaySteps = replayTraversalSteps({
+    history,
+    navigationType: navigation.navigationType,
+    previousLiveIndex: navigationHistory.previousEntryIndex,
+    liveIndex: navigation.entryIndex,
+    previousLiveEntryId,
+    liveEntryId,
+    url: navigation.url,
+  });
+  if (replaySteps !== null) return replaySteps;
+  if (shouldForceGoto) return [{ kind: 'goto', url: navigation.url }];
+  if (isOpeningNavigation) return [];
+  return classifyNavigation(navigation, navigationHistory);
+}
+
 function recordGoto(
   history: ReplayHistory,
   entry: LiveHistoryEntry,
@@ -206,12 +249,11 @@ function recordGoto(
 function recordWaitForUrl(
   history: ReplayHistory,
   entry: LiveHistoryEntry,
-  url: string,
 ): ReplayHistory {
   const currentEntryId = history.entries[history.currentIndex]?.liveEntryId;
   return entry.id !== null && currentEntryId === entry.id
-    ? replaceCurrent(history, { ...entry, url })
-    : appendEntry(history, { ...entry, url });
+    ? replaceCurrent(history, entry)
+    : appendEntry(history, entry);
 }
 
 export function recordReplayStep(
@@ -223,7 +265,7 @@ export function recordReplayStep(
     case 'goto':
       return recordGoto(history, entry, step.url);
     case 'wait-for-url':
-      return recordWaitForUrl(history, entry, step.url);
+      return recordWaitForUrl(history, entry);
     case 'go-back':
       return moveIndex(history, -1);
     case 'go-forward':

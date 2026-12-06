@@ -1,7 +1,9 @@
 import { appendEvent } from '../domain/coalesce-events.ts';
+import type { NavigationStep } from '../domain/classify-navigation.ts';
 import { createPageRegistry } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
+import { emptyReplayHistory } from '../domain/replay-history.ts';
 import type { ReplayHistory } from '../domain/replay-history.ts';
 import { stampOffset } from '../domain/stamp-offset.ts';
 import type {
@@ -12,7 +14,30 @@ import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import { withReplayHistory } from './replay-history-events.ts';
+import type { PageSignal } from './ports/browser-launcher.ts';
+import {
+  navigationStepsFor,
+  replayHistoryAfterNavigation,
+  withReplayHistory,
+} from './replay-history-events.ts';
+
+type PageRecord =
+  PageRegistry extends ReadonlyMap<PageId, infer Record> ? Record : never;
+type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
+
+export const NO_NAVIGATION: PageNavigation = {
+  url: null,
+  entryIndex: null,
+  entryId: null,
+  lastNavigationAtMs: null,
+  lastActionAtMs: null,
+  openedUrl: null,
+  wasOpenedByAction: false,
+  openingCause: 'user',
+  openingUrl: null,
+  actionOpenedUrl: null,
+  replayHistory: emptyReplayHistory(),
+};
 
 export interface PageNavigation {
   readonly url: string | null;
@@ -27,6 +52,10 @@ export interface PageNavigation {
   readonly wasOpenedByAction: boolean;
   /** Opening cause persists after the popup's first navigation. */
   readonly openingCause: 'action' | 'user';
+  /** URL reported when the browser first opened the page. */
+  readonly openingUrl: string | null;
+  /** First URL produced by an action-opened popup. */
+  readonly actionOpenedUrl: string | null;
   readonly replayHistory: ReplayHistory;
 }
 
@@ -72,6 +101,126 @@ export interface DialogAnswerInput {
   readonly nowMs: number;
 }
 
+function stepToEvent(
+  step: NavigationStep,
+  base: { readonly offsetMs: number; readonly pageId: PageId },
+): RecordingEvent {
+  return 'url' in step ? { ...base, ...step } : { ...base, kind: step.kind };
+}
+
+export function navigationEvents(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): RecordingEvent[] {
+  const base = {
+    offsetMs: offsetFor(timeline, signal.receivedAt, 0),
+    pageId: signal.pageId,
+  };
+  const steps = navigationStepsFor({
+    navigation: {
+      navigationType: signal.navigationType,
+      url: signal.url,
+      entryIndex: signal.entryIndex,
+      nowMs: signal.receivedAt,
+      isPageInitiated: signal.isPageInitiated,
+    },
+    history: {
+      lastActionAtMs: timeline.lastActionAtMs,
+      lastPageActionAtMs: previous.lastActionAtMs,
+      lastNavigationAtMs: previous.lastNavigationAtMs,
+      currentUrl: previous.url,
+      previousEntryIndex: previous.entryIndex,
+    },
+    isPaused: timeline.pause !== null,
+    resumedAtMs: timeline.resumedAtMs,
+    replayHistory: previous.replayHistory,
+    previousLiveEntryId: previous.entryId,
+    liveEntryId: signal.entryId ?? null,
+    hasPendingTrigger:
+      timeline.pause === null &&
+      timeline.pendingPausedNavigationTriggers.has(signal.pageId),
+    wasOpenedByAction: previous.wasOpenedByAction,
+    openedUrl: previous.openedUrl,
+  });
+  return steps.map((step) => stepToEvent(step, base));
+}
+
+function pageOpeningDetails(navigation: PageNavigation | undefined) {
+  return {
+    ...(navigation?.openingCause === 'action'
+      ? { cause: 'action' as const }
+      : {}),
+    ...(navigation?.openingUrl == null
+      ? {}
+      : { openingUrl: navigation.openingUrl }),
+    ...(navigation?.actionOpenedUrl == null
+      ? {}
+      : { actionOpenedUrl: navigation.actionOpenedUrl }),
+  };
+}
+
+function pageStateOf(timeline: Timeline, pageId: PageId, record: PageRecord) {
+  const navigation = timeline.navigation.get(pageId);
+  return {
+    url: navigation?.url ?? navigation?.openedUrl ?? null,
+    isOpen: record.isOpen,
+    openerPageId: record.openerPageId,
+    ...pageOpeningDetails(navigation),
+  };
+}
+
+export function pageStatesOf(timeline: Timeline): PageStates {
+  return new Map(
+    [...timeline.pages].map(([pageId, record]) => [
+      pageId,
+      pageStateOf(timeline, pageId, record),
+    ]),
+  );
+}
+
+export interface PageNavigationAfterSignalInput {
+  readonly previous: PageNavigation;
+  readonly signal: NavigationSignal;
+  readonly events: readonly RecordingEvent[];
+  readonly isPaused: boolean;
+  readonly isOpeningUrl: boolean;
+}
+
+export function pageNavigationAfterSignal({
+  previous,
+  signal,
+  events,
+  isPaused,
+  isOpeningUrl,
+}: PageNavigationAfterSignalInput): PageNavigation {
+  return {
+    url: signal.url,
+    entryIndex: signal.entryIndex,
+    entryId: signal.entryId ?? null,
+    lastNavigationAtMs: signal.receivedAt,
+    lastActionAtMs: previous.lastActionAtMs,
+    openedUrl: null,
+    wasOpenedByAction: false,
+    openingCause: previous.openingCause,
+    openingUrl: previous.openingUrl,
+    actionOpenedUrl:
+      previous.actionOpenedUrl ??
+      (previous.wasOpenedByAction && signal.navigationType === 'navigate'
+        ? signal.url
+        : null),
+    replayHistory: replayHistoryAfterNavigation({
+      history: previous.replayHistory,
+      previousEntryId: previous.entryId,
+      wasOpenedByAction: previous.wasOpenedByAction,
+      entry: { id: signal.entryId ?? null, url: signal.url },
+      isPaused,
+      hasEvents: events.length > 0,
+      isOpeningUrl,
+    }),
+  };
+}
+
 export function createTimeline(t0: number): Timeline {
   return {
     t0,
@@ -102,6 +251,16 @@ export function wasReceivedWhilePaused(
   );
 }
 
+function originAtReceipt(timeline: Timeline, receivedAt: number): number {
+  const completedPauseMs = timeline.completedPauses
+    .filter(({ pausedAtMs }) => pausedAtMs >= receivedAt)
+    .reduce(
+      (total, { pausedAtMs, resumedAtMs }) => total + resumedAtMs - pausedAtMs,
+      0,
+    );
+  return timeline.t0 - completedPauseMs;
+}
+
 export function offsetFor(
   timeline: Timeline,
   receivedAt: number,
@@ -109,7 +268,7 @@ export function offsetFor(
 ): number {
   return stampOffset({
     receivedAt,
-    t0: timeline.t0,
+    t0: originAtReceipt(timeline, receivedAt),
     ageMs,
     previousOffsetMs: timeline.lastOffsetMs,
   });

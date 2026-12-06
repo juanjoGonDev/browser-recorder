@@ -99,3 +99,11 @@ When warning rows would leave no room for a restart confirmation, the TUI MUST c
 - WHEN the screen renders at 36x7
 - THEN the confirmation answer remains visible within the frame
 - AND warnings compact only as much as required
+
+### Requirement: Paused restart remains reachable with a pending dialog
+
+While paused, restart MUST use `r` for a non-prompt dialog and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered and README MUST document the exception.
+
+### Requirement: Crash guidance fits its bounded frame
+
+A crash notice MUST be allocated after pending-dialog rows are subtracted from the banner budget. Warning compaction MUST reserve at least one row for compact crash guidance, and the final framed screen MUST show that guidance without exceeding its height.

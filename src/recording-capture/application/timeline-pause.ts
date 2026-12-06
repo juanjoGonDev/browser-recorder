@@ -5,32 +5,15 @@ import { changedEntriesDuringPause } from './replay-history-events.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
 import {
   applySignal,
-  isUnrelatedNativeTraversal,
   offsetFor,
+  preservesPendingNavigationTrigger,
+  pageStatesOf,
   withEvents,
 } from './session-timeline.ts';
 import { wasReceivedWhilePaused } from './session-timeline-state.ts';
 import type { Timeline } from './session-timeline.ts';
 import type { PauseState } from './session-timeline-state.ts';
 import type { PageId } from '../../shared/domain/recording-event.ts';
-
-/** The page states the timeline tracks, as they are right now. */
-function pageStatesOf(timeline: Timeline): PageStates {
-  return new Map(
-    [...timeline.pages].map(([pageId, record]) => {
-      const navigation = timeline.navigation.get(pageId);
-      return [
-        pageId,
-        {
-          url: navigation?.url ?? navigation?.openedUrl ?? null,
-          isOpen: record.isOpen,
-          openerPageId: record.openerPageId,
-          ...(navigation?.openingCause === 'action' ? { cause: 'action' } : {}),
-        },
-      ];
-    }),
-  );
-}
 
 function pendingTriggersAfterResume(
   pause: PauseState,
@@ -160,11 +143,12 @@ function rememberPausedTrigger(
 
 function rememberDelayedPausedTrigger(
   timeline: Timeline,
-  signal: Extract<PageSignal, { kind: 'dom' }>,
+  signal: PageSignal,
 ): Timeline {
-  const isPassive =
-    signal.payload.kind === 'hover' || signal.payload.kind === 'scroll';
-  if (isPassive) return timeline;
+  const isPassiveDom =
+    signal.kind === 'dom' &&
+    (signal.payload.kind === 'hover' || signal.payload.kind === 'scroll');
+  if (isPassiveDom) return timeline;
   return {
     ...timeline,
     pendingPausedNavigationTriggers: new Set([
@@ -190,7 +174,11 @@ function trackPausedNavigation(
     ...tracked,
     pause: {
       ...pause,
-      navigatedPageIds: isUnrelatedNativeTraversal(signal)
+      navigatedPageIds: preservesPendingNavigationTrigger(
+        timeline,
+        signal,
+        timeline.navigation.get(signal.pageId),
+      )
         ? pause.navigatedPageIds
         : new Set([...pause.navigatedPageIds, signal.pageId]),
       changedHistoryEntries,
@@ -198,15 +186,22 @@ function trackPausedNavigation(
   };
 }
 
-function gateDomSignal(
+function gateReceiptPausedSignal(
   timeline: Timeline,
   signal: PageSignal,
 ): Timeline | null {
+  const shouldRememberTrigger =
+    signal.kind === 'dom' || signal.kind === 'dialog-closed';
   if (
-    signal.kind !== 'dom' ||
+    !shouldRememberTrigger ||
     !wasReceivedWhilePaused(timeline, signal.receivedAt)
   ) {
     return null;
+  }
+  if (signal.kind === 'dialog-closed') {
+    return timeline.pause === null
+      ? rememberDelayedPausedTrigger(timeline, signal)
+      : rememberPausedNavigationTrigger(timeline, signal.pageId);
   }
   return timeline.pause === null
     ? rememberDelayedPausedTrigger(timeline, signal)
@@ -218,10 +213,33 @@ function wasReceivedBeforeActivePause(
   signal: PageSignal,
 ): boolean {
   return (
-    timeline.pause !== null &&
-    signal.kind === 'dom' &&
-    signal.receivedAt < timeline.pause.pausedAtMs
+    timeline.pause !== null && signal.receivedAt < timeline.pause.pausedAtMs
   );
+}
+
+function applyPrePauseSignal(timeline: Timeline, signal: PageSignal): Timeline {
+  const pause = timeline.pause;
+  if (pause === null) return applySignal(timeline, signal);
+  const hasPendingTrigger = timeline.pendingPausedNavigationTriggers.has(
+    signal.pageId,
+  );
+  const recorded = applySignal({ ...timeline, pause: null }, signal);
+  const navigatedPageIds = new Set(pause.navigatedPageIds);
+  if (
+    signal.kind === 'navigation' &&
+    hasPendingTrigger &&
+    !recorded.pendingPausedNavigationTriggers.has(signal.pageId)
+  ) {
+    navigatedPageIds.add(signal.pageId);
+  }
+  return {
+    ...recorded,
+    pause: {
+      ...pause,
+      recordedPages: pageStatesOf(recorded),
+      navigatedPageIds,
+    },
+  };
 }
 
 function applyPausedSignal(timeline: Timeline, signal: PageSignal): Timeline {
@@ -250,10 +268,10 @@ export function applyGatedSignal(
   timeline: Timeline,
   signal: PageSignal,
 ): Timeline {
-  const gatedDom = gateDomSignal(timeline, signal);
-  if (gatedDom !== null) return gatedDom;
+  const gatedSignal = gateReceiptPausedSignal(timeline, signal);
+  if (gatedSignal !== null) return gatedSignal;
   if (wasReceivedBeforeActivePause(timeline, signal)) {
-    return applySignal(timeline, signal);
+    return applyPrePauseSignal(timeline, signal);
   }
   if (timeline.pause === null) {
     return isStaleHover(timeline, signal)

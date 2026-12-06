@@ -877,3 +877,24 @@ When a page of the recorded browser crashes, the capture MUST raise a crash sign
 - GIVEN a paused recording
 - WHEN a page crashes
 - THEN the notice is reported and no event is stored
+
+### Requirement: Pause signals use receipt-time identity
+
+Signals received before a pause but processed after it MUST be recorded as pre-pause signals for every page-signal kind and MUST update the reconciliation baseline so resume does not duplicate them. Signals received during a pause MUST stay tracking-only. A native dialog-close answer received while paused MUST remain unrecorded but retain its page as a pending navigation trigger, including when async delivery occurs after resume. Delayed signal offsets MUST use the session origin that was in effect at receipt time, accounting for completed pauses after receipt but not active pauses.
+
+### Requirement: Navigation identities and paused triggers stay unambiguous
+
+If a later navigation commit can race a history snapshot, the system MUST associate an entry index and ID only when the snapshot is unambiguous for that commit; otherwise both MUST be `null` and replay MUST use destination navigation. A `wait-for-url` event MUST keep its normalized replay URL, but the history entry MUST retain the actual live page URL. A pending paused-action trigger MUST survive an independent same-URL push/replace, a browser-started reload, and unrelated native Back/Forward; it is consumed only by the navigation that fulfills it or when the page closes.
+
+### Requirement: Restart respects profile mode
+
+Restart MUST use the same selected profile mode without deleting persistent user data: managed profiles retain their state, copied real profiles are copied again, and ephemeral profiles are empty.
+
+#### Scenario: Managed profile persists through restart
+- GIVEN a recording using a managed profile with browser state
+- WHEN the recording restarts
+- THEN the managed profile state is retained and a new browser session opens
+
+### Requirement: Action-opened popup reconciliation preserves its trigger
+
+An action-opened popup reconciled after resume MUST retain `cause: action` and MUST NOT receive a `goto` that replaces the URL produced by the recorded action. A `goto` is added only when reconciliation must reproduce a later independent URL change.

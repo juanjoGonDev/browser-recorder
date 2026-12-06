@@ -117,7 +117,11 @@ function banner(
   ) {
     return lines;
   }
-  const notice = crashNoticeLines(context, maxRows, screen.pausedAtMs !== null);
+  const notice = crashNoticeLines(
+    context,
+    maxRows - lines.length,
+    screen.pausedAtMs !== null,
+  );
   return lines.length + notice.length <= maxRows
     ? [...notice, ...lines]
     : lines;
@@ -142,19 +146,29 @@ function hintsFor(screen: RecordingScreen): KeyHint[] {
     ];
   }
   if (screen.pendingDialog?.dialogType === 'prompt') {
-    const resume =
-      screen.pausedAtMs === null ? [] : [{ key: 'ctrl+p', label: 'continue' }];
+    if (screen.pausedAtMs !== null) {
+      return [
+        { key: 'ctrl+p', label: 'go' },
+        { key: 'ctrl+r', label: 'reset' },
+        { key: 'enter', label: 'yes' },
+        { key: 'esc', label: 'no' },
+      ];
+    }
     return [
-      ...resume,
       { key: 'enter', label: 'accept' },
       { key: 'esc', label: 'dismiss' },
     ];
   }
   if (screen.pendingDialog !== null) {
-    const resume =
-      screen.pausedAtMs === null ? [] : [{ key: 'p', label: 'continue' }];
+    if (screen.pausedAtMs !== null) {
+      return [
+        { key: 'p', label: 'continue' },
+        { key: 'r', label: 'restart' },
+        { key: 'a', label: 'accept' },
+        { key: 'd', label: 'dismiss' },
+      ];
+    }
     return [
-      ...resume,
       { key: 'a', label: 'accept' },
       { key: 'd', label: 'dismiss' },
     ];
@@ -184,22 +198,46 @@ function eventRows(
   );
 }
 
+function hasVisibleCrashNotice(screen: RecordingScreen): boolean {
+  return (
+    screen.hasCrashedPage &&
+    !screen.isStopping &&
+    !screen.isRestarting &&
+    screen.restartError === null &&
+    !screen.isConfirmingDiscard &&
+    !screen.isConfirmingRestart
+  );
+}
+
+function warningBudget(
+  screen: RecordingScreen,
+  warningRows: readonly string[],
+  height: number,
+): number {
+  if (screen.restartError !== null || screen.isConfirmingRestart) {
+    return Math.max(0, height - HEADER_ROWS - 1);
+  }
+  if (screen.isRestarting) return Math.max(0, height - HEADER_ROWS - 2);
+  if (!hasVisibleCrashNotice(screen)) return warningRows.length;
+  const dialogRows =
+    screen.pendingDialog?.dialogType === 'prompt'
+      ? 2
+      : screen.pendingDialog === null
+        ? 0
+        : 1;
+  return Math.max(0, height - HEADER_ROWS - dialogRows - 2);
+}
+
 export function renderRecordingScreen(
   screen: RecordingScreen,
   context: RenderContext,
 ): ScreenView {
   const warningRows = warningLines(screen.warnings, context);
-  const hasPriorityBanner =
-    screen.restartError !== null || screen.isConfirmingRestart;
-  const warningBudget = hasPriorityBanner
-    ? Math.max(0, context.height - HEADER_ROWS - 1)
-    : screen.isRestarting
-      ? Math.max(0, context.height - HEADER_ROWS - 2)
-      : warningRows.length;
+  const maxWarningRows = warningBudget(screen, warningRows, context.height);
   const compactWarnings = compactWarningRows({
     warnings: screen.warnings,
     warningRows,
-    budget: warningBudget,
+    budget: maxWarningRows,
     context,
   });
   const headerRows = HEADER_ROWS + compactWarnings.length;

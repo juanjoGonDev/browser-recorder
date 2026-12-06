@@ -23,6 +23,8 @@ The next review found additional edge cases in pending paused-navigation trigger
 
 Keep the existing scroll quiet window and single-scroll behavior assertion. No recording schema or event-kind changes are introduced.
 
+This follow-up also closes the latest review's verified race and bounded-rendering findings. Managed profiles remain persistent by contract; restart freshness applies to the browser session and to copied/ephemeral profiles, not to deleting managed user data. Keep the existing PR at or below CodeRabbit's 100-file limit.
+
 ## Impact
 
 Replays will preserve browser history identity even after Chromium shifts or prunes indexes, and will not wait for omitted paused triggers. Restart will retain the certificate caution while replacing stale browser warnings. A pending dialog remains open when capture resumes. CI will run the same tests and coverage thresholds; the existing scroll debounce and one-event assertion remain unchanged after the macOS rerun passed. No recording schema or event-kind changes are introduced.

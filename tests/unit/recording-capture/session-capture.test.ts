@@ -209,6 +209,41 @@ describe('src/recording-capture/application/session-capture.ts', () => {
         false,
       );
     });
+
+    it('does not record a native answer delivered after its receipt-time pause', () => {
+      const session = capture();
+      session.apply(
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+      );
+      session.pause(2000);
+      session.resume(3000);
+
+      expect(
+        session.apply({
+          kind: 'dialog-closed',
+          receivedAt: 2500,
+          pageId: 'page1',
+          dialogType: 'confirm',
+          message: 'Continue?',
+          action: 'accept',
+          promptText: null,
+        }),
+      ).toBe('notice');
+      expect(session.events.some((event) => event.kind === 'dialog')).toBe(
+        false,
+      );
+      session.apply(
+        navigationSignal(4000, 'https://a.test/destination', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+      );
+
+      expect(session.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/destination',
+      });
+    });
   });
 
   describe('elapsedMs and durationMs', () => {

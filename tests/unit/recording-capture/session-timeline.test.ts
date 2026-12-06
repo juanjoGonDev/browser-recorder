@@ -194,6 +194,23 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       ]);
     });
 
+    it('keeps the actual URL in history when the wait event strips path parameters', () => {
+      const actualUrl = 'https://a.test/account;jsessionid=secret/profile;v=2';
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/start'),
+        domSignal(2000, clickPayload()),
+        navigationSignal(2200, actualUrl, { isPageInitiated: true }),
+      ]);
+
+      expect(timeline.events.at(-1)).toMatchObject({
+        kind: 'wait-for-url',
+        url: 'https://a.test/account/profile',
+      });
+      expect(
+        timeline.navigation.get('page1')?.replayHistory.entries.at(-1)?.url,
+      ).toBe(actualUrl);
+    });
+
     it('records a goto for the same signal when the page did not start it', () => {
       const timeline = run([
         navigationSignal(2000, 'https://a.test/login'),

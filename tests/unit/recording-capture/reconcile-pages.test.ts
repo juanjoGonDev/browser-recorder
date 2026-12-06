@@ -85,6 +85,44 @@ describe('src/recording-capture/domain/reconcile-pages.ts', () => {
   });
 
   describe('opened pages', () => {
+    it('does not goto an action popup URL already produced by its opening action', () => {
+      const popup = {
+        url: 'https://a.test/post-result',
+        isOpen: true,
+        openerPageId: 'page1',
+        cause: 'action',
+        openingUrl: 'about:blank',
+        actionOpenedUrl: 'https://a.test/post-result',
+      } as PageState;
+
+      expect(reconcile(states([]), states([['page2', popup]]))).toEqual([
+        {
+          kind: 'page-opened',
+          pageId: 'page2',
+          openerPageId: 'page1',
+          cause: 'action',
+          url: 'about:blank',
+          offsetMs: OFFSET,
+        },
+      ]);
+    });
+
+    it('goes to a later URL change after an action opened the popup', () => {
+      const popup = {
+        url: 'https://a.test/later',
+        isOpen: true,
+        openerPageId: 'page1',
+        cause: 'action',
+        openingUrl: 'about:blank',
+        actionOpenedUrl: 'https://a.test/post-result',
+      } as PageState;
+
+      expect(reconcile(states([]), states([['page2', popup]]))).toMatchObject([
+        { kind: 'page-opened', cause: 'action' },
+        { kind: 'goto', url: 'https://a.test/later' },
+      ]);
+    });
+
     it('adds page-opened by the user and a goto for a page with a URL', () => {
       const recorded = states([['page1', open('https://a.test/')]]);
       const current = states([

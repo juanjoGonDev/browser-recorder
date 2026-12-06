@@ -11,6 +11,11 @@ const chosen: BrowserChoice = {
   profileMode: 'copy-of-real',
   sourceProfile: 'Default',
 };
+const managedChoice: BrowserChoice = {
+  browserId: 'chrome',
+  profileMode: 'managed',
+  sourceProfile: null,
+};
 
 interface Rig {
   readonly planner: LaunchPlanner;
@@ -43,7 +48,10 @@ function createRig(releaseError: Error | null = null): Rig {
         choice: planChoice,
         target: {
           executablePath: '/x',
-          userDataDir: `/copy-${String(plans.length)}`,
+          userDataDir:
+            choice.profileMode === 'managed'
+              ? '/managed-profile'
+              : `/copy-${String(plans.length)}`,
           browserArgs: [],
           shouldUseRealKeychain: false,
         },
@@ -90,6 +98,17 @@ describe('src/composition/renewable-plan.ts', () => {
     expect(rig.requested).toEqual([chosen]);
     expect(target.userDataDir).toBe('/copy-1');
     expect(releasesOf(rig)).toEqual([1, 0]);
+  });
+
+  it('keeps the managed profile directory across a recording restart', async () => {
+    const rig = createRig();
+    const first = await rig.planner.forRecording(managedChoice);
+    const holder = createRenewablePlan(rig.planner, first);
+
+    const renewed = await holder.renew();
+
+    expect(rig.requested).toEqual([managedChoice, managedChoice]);
+    expect(renewed.target.userDataDir).toBe(first.target.userDataDir);
   });
 
   it('returns warnings from the fresh plan with its target', async () => {

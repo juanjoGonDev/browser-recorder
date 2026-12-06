@@ -1129,6 +1129,8 @@ An unrelated recording update MUST NOT replace an unchanged pending dialog's vie
 
 While paused, the TUI MUST allow resuming even when a JavaScript dialog is pending. The resume key MUST be distinct from accept/dismiss and from prompt text entry: use `p` for a non-prompt dialog and `Ctrl+P` for a prompt. Resuming MUST leave the pending dialog and typed prompt text intact.
 
+While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception.
+
 #### Scenario: Resume with a pending prompt
 - GIVEN a paused recording with a pending prompt and typed answer
 - WHEN the user resumes with `Ctrl+P`
@@ -1138,6 +1140,25 @@ While paused, the TUI MUST allow resuming even when a JavaScript dialog is pendi
 - GIVEN a paused recording with a pending alert or confirm dialog
 - WHEN the user resumes with `p`
 - THEN capture resumes while accept and dismiss remain available
+
+#### Scenario: Restart with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user restarts with `Ctrl+R`
+- THEN restart is requested without changing the prompt answer
+
+#### Scenario: Restart with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user restarts with `r`
+- THEN restart is requested while accept and dismiss remain available
+
+### Requirement: Crash notice fits with dialogs and warnings
+
+When a crash notice has priority over the current recording state, its banner budget MUST account for rows already used by a pending dialog. Warning compaction MUST reserve enough space for at least one compact crash-notice row, and the final framed screen MUST keep the notice visible without exceeding its allocated height.
+
+#### Scenario: Crash notice with dialog and warnings
+- GIVEN a crashed recording with a pending prompt and enough warnings to fill the frame
+- WHEN the 40x10 frame renders
+- THEN the prompt and a compact crash notice remain visible and the body stays within the frame
 
 ### Requirement: Restart does not leave the recording screen
 

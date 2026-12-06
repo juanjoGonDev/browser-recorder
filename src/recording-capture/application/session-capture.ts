@@ -150,7 +150,7 @@ export class SessionCapture {
 
   private record(signal: PageSignal): CaptureChange {
     const wasReceivedDuringPause =
-      signal.kind === 'dom' &&
+      (signal.kind === 'dom' || signal.kind === 'dialog-closed') &&
       wasReceivedWhilePaused(this.timeline, signal.receivedAt);
     const next = applyGatedSignal(this.timeline, signal);
     if (next === this.timeline) return 'none';

@@ -90,13 +90,19 @@ const UNKNOWN_HISTORY_POSITION: HistoryPosition = {
 async function historyPositionOf(
   cdp: CDPSession,
   sleep: (ms: number) => Promise<void>,
+  expectedUrl: string,
 ): Promise<HistoryPosition> {
   for (let attempt = 1; attempt <= HISTORY_READ_ATTEMPTS; attempt += 1) {
     try {
       const history = await cdp.send('Page.getNavigationHistory');
+      const current = history.entries[history.currentIndex];
+      if (current === undefined) {
+        return { entryIndex: history.currentIndex, entryId: null };
+      }
+      if (current.url !== expectedUrl) return UNKNOWN_HISTORY_POSITION;
       return {
         entryIndex: history.currentIndex,
-        entryId: history.entries[history.currentIndex]?.id ?? null,
+        entryId: current.id,
       };
     } catch {
       if (attempt < HISTORY_READ_ATTEMPTS) await sleep(HISTORY_READ_RETRY_MS);
@@ -149,15 +155,19 @@ function createPairing(mainFrameId: string) {
 function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
   const sleep = deps.sleep ?? realSleep;
   let previous: Promise<void> = Promise.resolve();
+  let latestSequence = 0;
   return (url, navigationType, isPageInitiated) => {
     if (NOT_REPORTED.test(url)) return;
     const receivedAt = deps.now();
+    const sequence = ++latestSequence;
     const reported = previous.then(async () => {
-      const position = await historyPositionOf(cdp, sleep);
+      const position = await historyPositionOf(cdp, sleep, url);
+      const committedPosition =
+        sequence === latestSequence ? position : UNKNOWN_HISTORY_POSITION;
       deps.onNavigation({
         url,
         navigationType,
-        ...position,
+        ...committedPosition,
         receivedAt,
         isPageInitiated,
       });
