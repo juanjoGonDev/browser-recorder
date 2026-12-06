@@ -18,6 +18,28 @@ export function emptyReplayHistory(): ReplayHistory {
   return { liveEntryIndexes: [], currentIndex: -1 };
 }
 
+export function initialReplayEntry(
+  history: ReplayHistory,
+  liveIndex: number | null,
+): ReplayHistory {
+  if (liveIndex === null || history.liveEntryIndexes.length > 0) return history;
+  return { liveEntryIndexes: [liveIndex], currentIndex: 0 };
+}
+
+export function invalidateReplayMappings(
+  history: ReplayHistory,
+  liveIndexes: ReadonlySet<number>,
+): ReplayHistory {
+  const liveEntryIndexes = history.liveEntryIndexes.map((index) =>
+    index !== null && liveIndexes.has(index) ? null : index,
+  );
+  if (
+    liveEntryIndexes.every((index, i) => index === history.liveEntryIndexes[i])
+  )
+    return history;
+  return { ...history, liveEntryIndexes };
+}
+
 function replayIndexFor(
   history: ReplayHistory,
   liveIndex: number,
@@ -89,7 +111,14 @@ export function recordReplayStep(
 ): ReplayHistory {
   switch (step.kind) {
     case 'goto':
+      return appendEntry(history, liveIndex);
     case 'wait-for-url':
+      if (
+        liveIndex !== null &&
+        history.liveEntryIndexes[history.currentIndex] === liveIndex
+      ) {
+        return history;
+      }
       return appendEntry(history, liveIndex);
     case 'go-back':
       return moveIndex(history, -1);

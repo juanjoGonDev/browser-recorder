@@ -38,6 +38,17 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
   });
 
   describe('a successful restart', () => {
+    it('publishes warnings from the renewed profile plan', async () => {
+      const harness = await begin();
+      harness.renewer.setWarnings(['Brave is running again']);
+
+      await harness.live.restart();
+
+      expect(harness.updates).toContainEqual(
+        expect.objectContaining({ warnings: ['Brave is running again'] }),
+      );
+    });
+
     it('keeps the identity and hands the new target to the same launch', async () => {
       const harness = await withFiveEvents();
       const first = harness.launches[0];
@@ -47,6 +58,9 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
         ...first,
         target: harness.renewer.targets[0],
       });
+      expect(harness.renewer.targets[0]?.userDataDir).not.toBe(
+        first.target.userDataDir,
+      );
       const recording = await harness.live.stop();
       expect(recording).toMatchObject({
         name: 'Checkout flow',

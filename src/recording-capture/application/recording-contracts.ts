@@ -25,6 +25,7 @@ export interface RecordingUpdate {
   readonly isClosed: boolean;
   readonly isPaused: boolean;
   readonly hasCrashedPage: boolean;
+  readonly warnings?: readonly string[];
 }
 
 export interface LiveRecording {

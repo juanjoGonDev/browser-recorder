@@ -561,6 +561,36 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       expect(harness.browser.respond).toHaveBeenCalledTimes(1);
       expect(harness.updates).toEqual([]);
     });
+
+    it('ignores a dialog response from the browser replaced during its await', async () => {
+      const harness = await begin();
+      harness.browser.emit(opened);
+      let finishResponse: (() => void) | undefined;
+      harness.browser.respond.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishResponse = resolve;
+          }),
+      );
+      const response = harness.live.respondToDialog({
+        action: 'accept',
+        promptText: 'old answer',
+      });
+      await harness.live.restart();
+      const replacementDialog = {
+        ...opened,
+        receivedAt: START_MS + 200,
+        message: 'New browser?',
+      };
+      harness.fake.browsers[1]?.emit(replacementDialog);
+      finishResponse?.();
+      await response;
+
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        pendingDialog: replacementDialog,
+      });
+    });
   });
 
   describe('discard', () => {

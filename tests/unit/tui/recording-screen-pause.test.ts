@@ -187,6 +187,67 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(body.length).toBeLessThanOrEqual(10);
   });
 
+  it('uses restart and save keys in the compact notice while paused', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      pausedAtMs: 1,
+      warnings: ['one', 'two', 'three', 'four', 'five'],
+      events: clicks(1),
+    });
+    const body = renderRecordingScreen(
+      crashed,
+      plainContext({ width: 36, height: 7 }),
+    ).body.join('\n');
+
+    expect(body).toContain('Page crashed: r restart, s save');
+    expect(body).not.toContain('p pause');
+  });
+
+  it('uses paused actions in the full crash notice too', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      pausedAtMs: 1,
+    });
+    const body = renderRecordingScreen(
+      crashed,
+      plainContext({ width: 40, height: 10 }),
+    )
+      .body.join(' ')
+      .replace(/\s+/gu, ' ');
+
+    expect(body).toContain('start over, or stop and save');
+    expect(body).not.toContain('pause');
+  });
+
+  it('keeps every running recovery key in a 36-column compact notice', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      warnings: ['one', 'two', 'three', 'four', 'five'],
+      events: clicks(1),
+    });
+    const body = renderRecordingScreen(
+      crashed,
+      plainContext({ width: 36, height: 7 }),
+    ).body.join('\n');
+
+    expect(body).toContain('Page crashed: p → r restart, s save');
+  });
+
+  it('lets restart failure guidance take priority over a crash notice', () => {
+    const failed = recordingScreen({
+      hasCrashedPage: true,
+      restartError: 'launch failed',
+    });
+    const view = renderRecordingScreen(
+      failed,
+      plainContext({ width: 40, height: 10 }),
+    );
+
+    expect(view.body.join('\n')).toContain('launch failed');
+    expect(view.body.join('\n')).not.toContain('A page crashed');
+    expect(hintKeys(failed)).toEqual(['r', 'x']);
+  });
+
   it('lets the empty placeholder yield when a failure needs the last row', () => {
     const failed = recordingScreen({
       restartError: 'launch failed',
@@ -199,6 +260,18 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
 
     expect(body.join('\n')).toContain('launch failed');
     expect(body.length).toBeLessThanOrEqual(7);
+  });
+
+  it('keeps a restart failure visible with four warnings at 40x10', () => {
+    const failed = recordingScreen({
+      restartError: 'launch failed',
+      warnings: ['one', 'two', 'three', 'four'],
+    });
+    const lines = frame(failed);
+
+    expect(lines).toHaveLength(SMALL.rows);
+    expect(lines.join('\n')).toContain('launch failed');
+    expect(lines.join('\n')).toContain('2 warnings hidden');
   });
 
   it('labels the hints for each state', () => {

@@ -2,17 +2,17 @@
 
 ## Evidence
 
-- The PR CI failure and an unrestricted local pre-push coverage run failed only timing-sensitive browser tests under concurrent load. The local pre-push failures were `generated-script-busy-click`, `generated-script-wheel-compressed`, and `human-input-vanishing-target`.
-- Those failures were not consistent when isolated. More importantly, unrestricted execution failed three tests while `VITEST_MAX_WORKERS=4` full runs passed, identifying worker contention as the common cause rather than a product regression.
+- Four-worker GitHub run `47664682125` passed quality, package, Linux, release validation, PR title and CodeQL. Windows failed timing-sensitive busy-click, busy-wheel and compressed-wheel assertions; macOS failed busy-click. Four workers still caused cross-test browser contention.
+- The tests and their tolerances are unchanged; worker limits are local/Linux 2 and Windows/macOS CI 1.
 
 ## Implementation
 
-- Added a repository test first; it failed because `vitest.config.ts` did not set a default `maxWorkers`.
-- Set a named four-worker default in the shared Vitest config and added the repository-quality requirement. The configured tests and coverage thresholds are unchanged.
+- The repository config test was written first and failed against the previous 4-worker default and slower-CI behavior.
+- `vitest.config.ts` now selects the bounded default; `openspec/specs/repository-quality/spec.md` records the limit.
 
 ## Verification
 
-- Focused config test: RED (`undefined` instead of `4`), then GREEN.
-- `pnpm quality` with `VITEST_MAX_WORKERS` unset: passed, 445 files, 5,288 tests passed (30 skipped).
-- `pnpm test:coverage` with `VITEST_MAX_WORKERS` unset: passed; 98.22% statements, 94.30% branches, 98.40% functions, 99.10% lines.
+- Focused config test passed with the default and simulated non-Linux CI.
+- `pnpm quality`: passed — 445 test files passed, 6 skipped; 5,306 tests passed, 30 skipped.
+- `CI=true pnpm test:coverage` with `VITEST_MAX_WORKERS` unset: passed using the Windows one-worker config. Coverage: 98.20% statements, 94.32% branches, 98.40% functions, 99.11% lines.
 - `pnpm build`: passed.

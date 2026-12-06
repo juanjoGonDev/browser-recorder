@@ -42,7 +42,11 @@ function status(screen: RecordingScreen, context: RenderContext): string {
     : style.warning(style.bold('PAUSED'));
 }
 
-function header(screen: RecordingScreen, context: RenderContext): string[] {
+function header(
+  screen: RecordingScreen,
+  context: RenderContext,
+  warnings: readonly string[],
+): string[] {
   const { style, width, nowMs } = context;
   const count = pluralize(screen.events.length, 'event');
   const elapsed = formatOffset(elapsedMs(screen, nowMs));
@@ -58,7 +62,7 @@ function header(screen: RecordingScreen, context: RenderContext): string[] {
   return [
     spread(left, `${elapsed}  ${count}`, width),
     spread(summary, note, width),
-    ...warningLines(screen.warnings, context),
+    ...warnings,
     rule(context),
   ];
 }
@@ -103,10 +107,17 @@ function banner(
   maxRows: number,
 ): string[] {
   const lines = stateBanner(screen, context, maxRows);
-  if (!screen.hasCrashedPage || screen.isStopping || screen.isRestarting) {
+  if (
+    !screen.hasCrashedPage ||
+    screen.isStopping ||
+    screen.isRestarting ||
+    screen.restartError !== null ||
+    screen.isConfirmingDiscard ||
+    screen.isConfirmingRestart
+  ) {
     return lines;
   }
-  const notice = crashNoticeLines(context, maxRows);
+  const notice = crashNoticeLines(context, maxRows, screen.pausedAtMs !== null);
   return lines.length + notice.length <= maxRows
     ? [...notice, ...lines]
     : lines;
@@ -171,17 +182,51 @@ export function renderRecordingScreen(
   screen: RecordingScreen,
   context: RenderContext,
 ): ScreenView {
-  const headerRows = HEADER_ROWS + screen.warnings.length;
+  const warningRows = warningLines(screen.warnings, context);
+  const warningBudget =
+    screen.restartError === null
+      ? warningRows.length
+      : Math.max(0, context.height - HEADER_ROWS - 1);
+  const compactWarnings = compactWarningRows({
+    warnings: screen.warnings,
+    warningRows,
+    budget: warningBudget,
+    context,
+  });
+  const headerRows = HEADER_ROWS + compactWarnings.length;
   const maxBanner = Math.max(1, context.height - headerRows - 1);
   const bannerLines = banner(screen, context, maxBanner);
   const rows = Math.max(0, context.height - headerRows - bannerLines.length);
   return {
     title: 'Recording',
     body: [
-      ...header(screen, context),
+      ...header(screen, context, compactWarnings),
       ...eventRows(screen, context, rows),
       ...bannerLines,
     ],
     hints: hintsFor(screen),
   };
+}
+
+interface CompactWarningRowsInput {
+  readonly warnings: readonly string[];
+  readonly warningRows: readonly string[];
+  readonly budget: number;
+  readonly context: RenderContext;
+}
+
+function compactWarningRows({
+  warnings,
+  warningRows,
+  budget,
+  context,
+}: CompactWarningRowsInput): string[] {
+  if (warningRows.length <= budget) return [...warningRows];
+  if (budget === 0) return [];
+  const visibleCount = budget - 1;
+  const hiddenCount = warnings.length - visibleCount;
+  return [
+    ...warningRows.slice(0, visibleCount),
+    ...warningLines([`${pluralize(hiddenCount, 'warning')} hidden`], context),
+  ];
 }

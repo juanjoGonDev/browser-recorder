@@ -243,6 +243,34 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
       expect(kinds(timeline).slice(-2)).toEqual(['wait-for-url', 'go-back']);
     });
+
+    it('keeps Back to one step after a recorded click replaces the current entry', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+        domSignal(1200, clickPayload()),
+        navigationSignal(1300, 'https://a.test/a', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+        domSignal(1400, clickPayload()),
+        navigationSignal(1500, 'https://a.test/b', {
+          entryIndex: 2,
+          isPageInitiated: true,
+        }),
+        domSignal(1600, clickPayload()),
+        navigationSignal(1700, 'https://a.test/c', {
+          navigationType: 'replace',
+          entryIndex: 2,
+          isPageInitiated: true,
+        }),
+        navigationSignal(1800, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+
+      expect(kinds(timeline).slice(-2)).toEqual(['wait-for-url', 'go-back']);
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {
@@ -304,6 +332,33 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         navigationSignal(9100, 'https://a.test/popup', { pageId: 'page2' }),
       ]);
       expect(kinds(timeline)).toEqual(['page-opened']);
+    });
+
+    it('maps an action-opened popup URL before a later Back traversal', () => {
+      const timeline = run([
+        domSignal(5000, clickPayload()),
+        pageOpenedSignal(5300, 'page2', 'https://a.test/popup'),
+        navigationSignal(5400, 'https://a.test/popup', {
+          pageId: 'page2',
+          entryIndex: 0,
+        }),
+        domSignal(5600, clickPayload(), { pageId: 'page2' }),
+        navigationSignal(6000, 'https://a.test/next', {
+          pageId: 'page2',
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+        navigationSignal(9000, 'https://a.test/popup', {
+          pageId: 'page2',
+          entryIndex: 0,
+          navigationType: 'back_forward',
+        }),
+      ]);
+
+      expect(timeline.events.slice(-2)).toMatchObject([
+        { kind: 'wait-for-url', url: 'https://a.test/next' },
+        { kind: 'go-back' },
+      ]);
     });
 
     it('does record a different URL the new tab navigates to', () => {

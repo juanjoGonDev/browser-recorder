@@ -1,6 +1,7 @@
 import {
   classifyNavigation,
   classifyPageOpenCause,
+  isActionRecent,
 } from '../domain/classify-navigation.ts';
 import type { NavigationStep } from '../domain/classify-navigation.ts';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../domain/page-registry.ts';
 import {
   emptyReplayHistory,
+  initialReplayEntry,
   replayTraversalSteps,
 } from '../domain/replay-history.ts';
 import {
@@ -59,6 +61,7 @@ const NO_NAVIGATION: PageNavigation = {
   lastNavigationAtMs: null,
   lastActionAtMs: null,
   openedUrl: null,
+  wasOpenedByAction: false,
   replayHistory: emptyReplayHistory(),
 };
 
@@ -81,9 +84,6 @@ function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   const next = {
     ...timeline,
     lastActionAtMs,
-    pendingPausedNavigationTriggers: isAction
-      ? withoutPendingTrigger(timeline, signal.pageId)
-      : timeline.pendingPausedNavigationTriggers,
     navigation: isAction
       ? withPageAction(timeline, signal)
       : timeline.navigation,
@@ -98,15 +98,35 @@ function stepToEvent(
   return 'url' in step ? { ...base, ...step } : { ...base, kind: step.kind };
 }
 
+function pausedTriggerSteps(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): readonly NavigationStep[] | null {
+  const hasPendingTrigger =
+    timeline.pause === null &&
+    timeline.pendingPausedNavigationTriggers.has(signal.pageId);
+  const actionAt = previous.lastActionAtMs;
+  const isRecentAction =
+    timeline.resumedAtMs !== null &&
+    actionAt !== null &&
+    actionAt >= timeline.resumedAtMs &&
+    isActionRecent(actionAt, signal.receivedAt);
+  if (
+    !hasPendingTrigger ||
+    isRecentAction ||
+    signal.navigationType === 'reload'
+  ) {
+    return null;
+  }
+  return [{ kind: 'goto', url: signal.url }];
+}
+
 function navigationSteps(
   timeline: Timeline,
   signal: NavigationSignal,
   previous: PageNavigation,
 ): readonly NavigationStep[] {
-  const hasPausedTrigger =
-    timeline.pause === null &&
-    timeline.pendingPausedNavigationTriggers.has(signal.pageId);
-  if (hasPausedTrigger) return [{ kind: 'goto', url: signal.url }];
   const replaySteps = replayTraversalSteps({
     history: previous.replayHistory,
     navigationType: signal.navigationType,
@@ -115,6 +135,8 @@ function navigationSteps(
     url: signal.url,
   });
   if (replaySteps !== null) return replaySteps;
+  const pausedSteps = pausedTriggerSteps(timeline, signal, previous);
+  if (pausedSteps !== null) return pausedSteps;
   const isOpeningUrl =
     previous.openedUrl === signal.url && signal.navigationType === 'navigate';
   if (isOpeningUrl) return [];
@@ -148,13 +170,19 @@ function applyNavigation(
   const events = navigationSteps(timeline, signal, previous).map((step) =>
     stepToEvent(step, base),
   );
+  const isOpeningUrl =
+    previous.openedUrl === signal.url && signal.navigationType === 'navigate';
   const current: PageNavigation = {
     url: signal.url,
     entryIndex: signal.entryIndex,
     lastNavigationAtMs: signal.receivedAt,
     lastActionAtMs: previous.lastActionAtMs,
     openedUrl: null,
-    replayHistory: previous.replayHistory,
+    wasOpenedByAction: false,
+    replayHistory:
+      previous.wasOpenedByAction && isOpeningUrl
+        ? initialReplayEntry(previous.replayHistory, signal.entryIndex)
+        : previous.replayHistory,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);
   const next = {
@@ -175,15 +203,23 @@ function applyPageOpened(
   timeline: Timeline,
   signal: PageOpenedSignal,
 ): Timeline {
+  const cause = classifyPageOpenCause(
+    timeline.lastActionAtMs,
+    signal.receivedAt,
+  );
   const event: RecordingEvent = {
     kind: 'page-opened',
     offsetMs: offsetFor(timeline, signal.receivedAt, 0),
     pageId: signal.pageId,
     openerPageId: signal.openerPageId,
-    cause: classifyPageOpenCause(timeline.lastActionAtMs, signal.receivedAt),
+    cause,
     url: signal.url,
   };
-  const opened: PageNavigation = { ...NO_NAVIGATION, openedUrl: signal.url };
+  const opened: PageNavigation = {
+    ...NO_NAVIGATION,
+    openedUrl: signal.url,
+    wasOpenedByAction: cause === 'action',
+  };
   const navigation = new Map(timeline.navigation).set(signal.pageId, opened);
   const pages = registerPage(
     timeline.pages,

@@ -31,6 +31,7 @@ export function toRecordingUpdateView(
     isPaused: update.isPaused,
     hasCrashedPage: update.hasCrashedPage,
     certificateRequests,
+    ...(update.warnings === undefined ? {} : { warnings: update.warnings }),
   };
 }
 

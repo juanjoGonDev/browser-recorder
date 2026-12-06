@@ -1,8 +1,11 @@
 import { reconcilePages } from '../domain/reconcile-pages.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
+import { invalidateReplayMappings } from '../domain/replay-history.ts';
+import type { ReplayHistory } from '../domain/replay-history.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
 import { applySignal, offsetFor, withEvents } from './session-timeline.ts';
 import type { Timeline } from './session-timeline.ts';
+import type { PageId } from '../../shared/domain/recording-event.ts';
 
 /** The page states the timeline tracks, as they are right now. */
 function pageStatesOf(timeline: Timeline): PageStates {
@@ -31,6 +34,7 @@ export function pauseTimeline(timeline: Timeline, nowMs: number): Timeline {
       recordedPages: pageStatesOf(timeline),
       triggeredPageIds: new Set(timeline.pendingPausedNavigationTriggers),
       navigatedPageIds: new Set(),
+      changedHistoryEntries: new Map(),
     },
   };
 }
@@ -45,7 +49,23 @@ export function resumeTimeline(timeline: Timeline, nowMs: number): Timeline {
   if (pause === null) return timeline;
   const offsetMs = offsetFor(timeline, pause.pausedAtMs, 0);
   const currentPages = pageStatesOf(timeline);
-  const catchUp = reconcilePages(pause.recordedPages, currentPages, offsetMs);
+  const changedHistory = new Map(pause.changedHistoryEntries);
+  const navigation = new Map(timeline.navigation);
+  for (const [pageId, entries] of changedHistory) {
+    const page = navigation.get(pageId);
+    if (page !== undefined) {
+      navigation.set(pageId, {
+        ...page,
+        replayHistory: invalidateReplayMappings(page.replayHistory, entries),
+      });
+    }
+  }
+  const catchUp = reconcilePages({
+    recorded: pause.recordedPages,
+    current: currentPages,
+    offsetMs,
+    forceGotoPageIds: new Set(changedHistory.keys()),
+  });
   const pendingPausedNavigationTriggers = new Set(
     [...pause.triggeredPageIds].filter(
       (pageId) =>
@@ -55,6 +75,7 @@ export function resumeTimeline(timeline: Timeline, nowMs: number): Timeline {
   );
   const resumed: Timeline = {
     ...timeline,
+    navigation,
     t0: timeline.t0 + (nowMs - pause.pausedAtMs),
     pause: null,
     pendingPausedNavigationTriggers,
@@ -110,13 +131,67 @@ function trackPausedNavigation(
   const tracked = trackOnly(timeline, signal);
   const pause = tracked.pause;
   if (pause === null) return tracked;
+  const changedHistoryEntries = changedEntriesDuringPause(
+    timeline,
+    signal,
+    pause.changedHistoryEntries,
+  );
   return {
     ...tracked,
     pause: {
       ...pause,
       navigatedPageIds: new Set([...pause.navigatedPageIds, signal.pageId]),
+      changedHistoryEntries,
     },
   };
+}
+
+function isNewHistoryEntry(
+  signal: Extract<PageSignal, { kind: 'navigation' }>,
+) {
+  return (
+    signal.navigationType === 'navigate' ||
+    signal.navigationType === 'push' ||
+    signal.navigationType === 'replace' ||
+    signal.navigationType === 'unknown'
+  );
+}
+
+function entriesReplacedBy(
+  signal: Extract<PageSignal, { kind: 'navigation' }>,
+  previousIndex: number | null,
+  history: ReplayHistory,
+): ReadonlySet<number> {
+  if (!isNewHistoryEntry(signal)) return new Set();
+  const reusedIndex = signal.entryIndex ?? previousIndex;
+  const replaced = history.liveEntryIndexes.filter(
+    (index): index is number =>
+      index !== null &&
+      (signal.navigationType === 'replace'
+        ? index === reusedIndex
+        : previousIndex === null || index > previousIndex),
+  );
+  return new Set(reusedIndex === null ? replaced : [...replaced, reusedIndex]);
+}
+
+function changedEntriesDuringPause(
+  timeline: Timeline,
+  signal: Extract<PageSignal, { kind: 'navigation' }>,
+  changed: ReadonlyMap<PageId, ReadonlySet<number>>,
+): ReadonlyMap<PageId, ReadonlySet<number>> {
+  if (!isNewHistoryEntry(signal)) return changed;
+  const previous = timeline.navigation.get(signal.pageId);
+  const priorIndexes = entriesReplacedBy(
+    signal,
+    previous?.entryIndex ?? null,
+    previous?.replayHistory ?? { liveEntryIndexes: [], currentIndex: -1 },
+  );
+  const updated = new Map(changed);
+  updated.set(
+    signal.pageId,
+    new Set([...(updated.get(signal.pageId) ?? []), ...priorIndexes]),
+  );
+  return updated;
 }
 
 /**

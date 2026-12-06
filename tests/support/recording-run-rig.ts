@@ -10,6 +10,10 @@ import type {
   LiveRecording,
   RecordingUpdate,
 } from '../../src/recording-capture/application/recording-session.ts';
+import type {
+  StartRecordingDeps,
+  StartRecordingRequest,
+} from '../../src/recording-capture/application/recording-contracts.ts';
 import { startRecording } from '../../src/recording-capture/application/recording-session.ts';
 import type { ClientCertificateHandoff } from '../../src/shared/domain/client-certificate.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
@@ -89,20 +93,29 @@ export interface FakeRenewer extends LaunchTargetRenewer {
   readonly targets: readonly LaunchTarget[];
   /** The next renew rejects with this error, once. */
   failNextRenew(error: Error): void;
+  /** Warnings the next successful renewal returns. */
+  setWarnings(warnings: readonly string[]): void;
 }
 
 export function createFakeRenewer(
-  targetFor: (renewal: number) => LaunchTarget = () => BRAVE_TARGET,
+  targetFor: (renewal: number) => LaunchTarget = (renewal) => ({
+    ...BRAVE_TARGET,
+    userDataDir: `${BRAVE_TARGET.userDataDir}/renewal-${String(renewal)}`,
+  }),
 ): FakeRenewer {
   const targets: LaunchTarget[] = [];
   let count = 0;
   let nextError: Error | null = null;
+  let nextWarnings: readonly string[] = [];
   return {
     targets,
     renewCount: () => count,
     release: () => Promise.resolve(),
     failNextRenew: (error) => {
       nextError = error;
+    },
+    setWarnings: (warnings) => {
+      nextWarnings = [...warnings];
     },
     renew: () => {
       count += 1;
@@ -113,7 +126,9 @@ export function createFakeRenewer(
       }
       const target = targetFor(count);
       targets.push(target);
-      return Promise.resolve(target);
+      const warnings = nextWarnings;
+      nextWarnings = [];
+      return Promise.resolve({ target, warnings });
     },
   };
 }
@@ -130,6 +145,38 @@ export interface Harness {
   readonly live: LiveRecording;
 }
 
+type SaveFailures = { didFailNext: boolean };
+
+function createRecordingSink(
+  saves: Recording[],
+  failures: SaveFailures,
+): StartRecordingDeps['sink'] {
+  return {
+    save: (recording) => {
+      if (failures.didFailNext) {
+        failures.didFailNext = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      saves.push(recording);
+      return Promise.resolve();
+    },
+  };
+}
+
+function createStartRequest(
+  startUrl: string | null,
+  clientCertificate?: ClientCertificateHandoff,
+): StartRecordingRequest {
+  return {
+    name: 'Checkout flow',
+    slug: 'checkout-flow',
+    startUrl,
+    browser: BRAVE_CHOICE,
+    target: BRAVE_TARGET,
+    ...(clientCertificate === undefined ? {} : { clientCertificate }),
+  };
+}
+
 /** Starts one recording over fakes; saves land in `saves` in write order. */
 export async function begin(
   startUrl: string | null = null,
@@ -141,32 +188,17 @@ export async function begin(
   const clock = createFakeClock(START_MS);
   const saves: Recording[] = [];
   const failures = { didFailNext: false };
+  const deps: StartRecordingDeps = {
+    launcher: fake.launcher,
+    renewer,
+    clock,
+    sink: createRecordingSink(saves, failures),
+    now: () => new Date('2026-03-04T05:06:07.000Z'),
+    ...(isHeadless === undefined ? {} : { isHeadless }),
+  };
   const live = await startRecording(
-    {
-      launcher: fake.launcher,
-      renewer,
-      clock,
-      sink: {
-        save: (recording) => {
-          if (failures.didFailNext) {
-            failures.didFailNext = false;
-            return Promise.reject(new Error('disk full'));
-          }
-          saves.push(recording);
-          return Promise.resolve();
-        },
-      },
-      now: () => new Date('2026-03-04T05:06:07.000Z'),
-      ...(isHeadless === undefined ? {} : { isHeadless }),
-    },
-    {
-      name: 'Checkout flow',
-      slug: 'checkout-flow',
-      startUrl,
-      browser: BRAVE_CHOICE,
-      target: BRAVE_TARGET,
-      ...(clientCertificate === undefined ? {} : { clientCertificate }),
-    },
+    deps,
+    createStartRequest(startUrl, clientCertificate),
   );
   const updates: RecordingUpdate[] = [];
   live.subscribe((update) => updates.push(update));

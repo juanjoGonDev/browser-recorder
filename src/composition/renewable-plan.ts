@@ -1,4 +1,3 @@
-import type { LaunchTarget } from '../recording-capture/application/ports/browser-launcher.ts';
 import type { LaunchTargetRenewer } from '../recording-capture/application/ports/launch-target-renewer.ts';
 import type { LaunchPlan, LaunchPlanner } from './browser-launch-plan.ts';
 
@@ -40,7 +39,7 @@ export function createRenewablePlan(
     await releaseQuietly(held);
   };
   return {
-    renew: async (): Promise<LaunchTarget> => {
+    renew: async () => {
       if (isReleased)
         throw new Error(
           'The recording has already released its browser profile.',
@@ -52,7 +51,7 @@ export function createRenewablePlan(
         throw new Error('The recording restart browser choice changed.');
       }
       current = next;
-      return next.target;
+      return { target: next.target, warnings: next.warnings };
     },
     release: () => {
       isReleased = true;

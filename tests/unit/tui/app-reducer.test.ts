@@ -476,6 +476,21 @@ describe('src/tui/domain/app-reducer.ts', () => {
       expect((updated.screen as RecordingScreen).events).toHaveLength(1);
     });
 
+    it('replaces profile warnings with the renewed plan warnings', () => {
+      const update = {
+        ...recordingUpdateView(),
+        warnings: ['Brave is running again'],
+      };
+      const renewed = reduce(started, {
+        type: 'recording-updated',
+        update,
+      });
+
+      expect((renewed.screen as RecordingScreen).warnings).toEqual([
+        'Brave is running again',
+      ]);
+    });
+
     it('seeds the prompt text from the dialog default when a dialog opens', () => {
       const dialog = {
         dialogType: 'prompt',

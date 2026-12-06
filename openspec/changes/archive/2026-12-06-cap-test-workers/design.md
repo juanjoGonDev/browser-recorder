@@ -7,6 +7,7 @@
 
 ## Decisions
 
-1. Set the default Vitest `maxWorkers` to four in the shared config so local commands, hooks, and CI use the same limit. A workflow-only setting would leave local hooks exposed to the same failures.
-2. Use four workers: unrestricted `pnpm test:coverage` reproduced three browser-timing failures, while four-worker full `pnpm quality` and coverage runs passed. Keep the existing Vitest environment override available for explicit local experiments.
-3. Add a repository test that reads the Vitest configuration and guards the default cap.
+1. Set `maxWorkers` in the shared config so local commands and hooks use two workers, Linux CI uses two, and Windows/macOS CI use one. A workflow-only setting would leave local hooks exposed to unrestricted concurrency.
+2. Four-worker local runs passed full coverage but later lost key events in a full quality run; a four-worker GitHub run also failed browser timing tests on Windows and macOS. Reduce local concurrency and serialize those CI runners rather than expanding test tolerances or changing product timing code.
+3. Keep the existing Vitest environment override available for explicit local experiments.
+4. Add a repository test that reads the Vitest configuration and guards both local/Linux and slower-CI worker counts.

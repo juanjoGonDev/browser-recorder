@@ -251,6 +251,128 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
     });
 
+    it('invalidates a paused forward branch even when its final URL is unchanged', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/a', { entryIndex: 0 }),
+        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 4000), [
+        navigationSignal(4500, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+        }),
+        navigationSignal(5000, 'https://a.test/c', { entryIndex: 1 }),
+      ]);
+      const resumed = resumeTimeline(paused, 6000);
+      const history = resumed.navigation.get('page1')?.replayHistory;
+      const traversed = feed(resumed, [
+        navigationSignal(6100, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+        }),
+        navigationSignal(6200, 'https://a.test/c', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+        }),
+      ]);
+
+      expect(resumed.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/c',
+      });
+      expect(history?.liveEntryIndexes).toEqual([0, null, null, 1]);
+      expect(traversed.events.slice(-6).map((event) => event.kind)).toEqual([
+        'go-back',
+        'go-back',
+        'go-back',
+        'go-forward',
+        'go-forward',
+        'go-forward',
+      ]);
+    });
+
+    it('keeps native Back when a paused action caused no navigation', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/a', { entryIndex: 0 }),
+        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 3000), [
+        domSignal(3100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 4000);
+      const backed = feed(resumed, [
+        navigationSignal(4100, 'https://a.test/a', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+        }),
+      ]);
+
+      expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
+    });
+
+    it('keeps a paused trigger after another action until its delayed navigation', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        domSignal(2100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const after = feed(resumed, [
+        domSignal(3500, clickPayload()),
+        navigationSignal(5001, 'https://a.test/destination', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(after.events.slice(-2)).toMatchObject([
+        { kind: 'click' },
+        { kind: 'goto', url: 'https://a.test/destination' },
+      ]);
+    });
+
+    it('preserves navigation attribution for a recent recorded action', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        domSignal(2100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const after = feed(resumed, [
+        domSignal(3500, clickPayload()),
+        navigationSignal(4000, 'https://a.test/destination', {
+          entryIndex: 1,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'wait-for-url',
+        url: 'https://a.test/destination',
+      });
+    });
+
+    it('keeps a browser-started reload native while a paused trigger is pending', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        domSignal(2100, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const reloaded = feed(resumed, [
+        navigationSignal(3100, 'https://a.test/start', {
+          navigationType: 'reload',
+          entryIndex: 0,
+        }),
+      ]);
+
+      expect(reloaded.events.at(-1)).toMatchObject({ kind: 'reload' });
+    });
+
     it('appends page-opened and page-closed for tabs changed while paused', () => {
       const start = feed(createTimeline(T0), [
         pageOpenedSignal(1100, 'page2', 'https://b.test/'),

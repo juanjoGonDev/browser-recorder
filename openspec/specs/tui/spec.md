@@ -1079,7 +1079,7 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 
 ### Requirement: Page crash message
 
-When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and suggests pausing to start over (`p`, then `r`) or stopping and saving (`s`). When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form instead of disappearing. When confirmation or failure content needs the rows, the crash notice yields to it. The message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and gives state-correct recovery keys: while recording, pause (`p`) then restart (`r`), or stop and save (`s`); while paused, restart (`r`) or stop and save (`s`), never describe `p` as pause because it resumes. When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form with the same state-correct keys instead of disappearing. Confirmation and restart-failure content MUST take priority over the crash notice. A restart-failure message MUST keep at least one visible row at 40x10; the empty-timeline placeholder MUST yield and excess header warnings MUST be compacted only as much as needed. The crash message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
 
 #### Scenario: Crash message
 - GIVEN a recording with a crash notice
@@ -1101,10 +1101,20 @@ When the recording reports that a page crashed, the screen MUST show a message i
 - WHEN the frame renders
 - THEN the message and the key hints are visible
 
+#### Scenario: Paused crash message
+- GIVEN a paused recording with a crash notice
+- WHEN the frame renders
+- THEN the message suggests restart (`r`) or stop and save (`s`), and does not say `p` pauses
+
 #### Scenario: Compact crash notice with one banner row
 - GIVEN a crash notice and warnings leave one banner row with no confirmation or failure
 - WHEN the frame renders
 - THEN a compact crash notice remains visible and the body fits the frame
+
+#### Scenario: Four warnings and a restart failure
+- GIVEN four profile/certificate warnings, an empty timeline and a restart failure at 40x10
+- WHEN the frame renders
+- THEN at least one failure row is visible, the body fits, and warnings are compacted only as needed
 
 ### Requirement: Recording dialog updates preserve input
 

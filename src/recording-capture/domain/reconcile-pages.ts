@@ -45,6 +45,7 @@ interface PageChange {
   readonly pageId: PageId;
   readonly recorded: PageState | undefined;
   readonly current: PageState;
+  readonly shouldRecordSameUrlNavigation: boolean;
 }
 
 function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
@@ -52,8 +53,20 @@ function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
   if (!current.isOpen) return [];
   if (recorded === undefined) return openingEvents(pageId, current, offsetMs);
   const { url } = current;
-  if (url === null || !hasNavigated(recorded.url, url)) return [];
+  if (
+    url === null ||
+    (!change.shouldRecordSameUrlNavigation && !hasNavigated(recorded.url, url))
+  ) {
+    return [];
+  }
   return [{ kind: 'goto', offsetMs, pageId, url }];
+}
+
+export interface ReconcilePagesInput {
+  readonly recorded: PageStates;
+  readonly current: PageStates;
+  readonly offsetMs: number;
+  readonly forceGotoPageIds?: ReadonlySet<PageId>;
 }
 
 /**
@@ -61,14 +74,23 @@ function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
  * pages `current`, all stamped at the resume offset. Closings come last so a
  * page is never used after it was closed.
  */
-export function reconcilePages(
-  recorded: PageStates,
-  current: PageStates,
-  offsetMs: number,
-): readonly RecordingEvent[] {
+export function reconcilePages({
+  recorded,
+  current,
+  offsetMs,
+  forceGotoPageIds = new Set(),
+}: ReconcilePagesInput): readonly RecordingEvent[] {
   const entries = [...current];
   const changes = entries.flatMap(([pageId, current]) =>
-    changeEvents({ pageId, recorded: recorded.get(pageId), current }, offsetMs),
+    changeEvents(
+      {
+        pageId,
+        recorded: recorded.get(pageId),
+        current,
+        shouldRecordSameUrlNavigation: forceGotoPageIds.has(pageId),
+      },
+      offsetMs,
+    ),
   );
   const closings = entries
     .filter(([pageId, state]) => {

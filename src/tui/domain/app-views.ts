@@ -89,6 +89,8 @@ export interface RecordingUpdateView {
   readonly isClosed: boolean;
   readonly isPaused: boolean;
   readonly hasCrashedPage: boolean;
+  /** Replaces launch warnings after a recording restart. */
+  readonly warnings?: readonly string[];
   /** What the save stored; non-empty only on the closing update. */
   readonly certificateRequests: readonly string[];
 }

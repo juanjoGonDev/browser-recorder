@@ -22,6 +22,8 @@ export interface PageNavigation {
   readonly lastActionAtMs: number | null;
   /** URL the tab was opened with; its first navigation to it is not news. */
   readonly openedUrl: string | null;
+  /** Replay obtains this page from the action that opened it. */
+  readonly wasOpenedByAction: boolean;
   readonly replayHistory: ReplayHistory;
 }
 
@@ -31,6 +33,8 @@ export interface PauseState {
   readonly recordedPages: PageStates;
   readonly triggeredPageIds: ReadonlySet<PageId>;
   readonly navigatedPageIds: ReadonlySet<PageId>;
+  /** Live entries replaced or discarded while capture was paused. */
+  readonly changedHistoryEntries: ReadonlyMap<PageId, ReadonlySet<number>>;
 }
 
 /** Everything the session derives from the signals received so far. */

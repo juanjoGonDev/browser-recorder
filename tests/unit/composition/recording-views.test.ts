@@ -109,6 +109,13 @@ describe('src/composition/recording-views.ts', () => {
       );
       expect([view.isPaused, view.hasCrashedPage]).toEqual([true, true]);
     });
+
+    it('carries warnings from a renewed plan', () => {
+      const update = { ...open, warnings: ['Brave is running again'] };
+      expect(toRecordingUpdateView(update, [])).toMatchObject({
+        warnings: ['Brave is running again'],
+      });
+    });
   });
 
   describe('toLiveRecordingView', () => {
@@ -164,7 +171,15 @@ describe('src/composition/recording-views.ts', () => {
       fake.emit({ ...open, pendingDialog });
       fake.emit({ ...open, pendingDialog, hasCrashedPage: true });
 
-      expect(seen[1]?.pendingDialog).toBe(seen[0]?.pendingDialog);
+      expect(seen).toHaveLength(2);
+      const firstDialog = seen[0]?.pendingDialog;
+      expect(firstDialog).toMatchObject({
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: 'default',
+      });
+      expect(firstDialog).not.toBeNull();
+      expect(seen[1]?.pendingDialog).toBe(firstDialog);
     });
 
     it('passes pause, resume and restart to the live recording', async () => {

@@ -64,6 +64,7 @@ export function recordingUpdated(
     return {
       ...screen,
       ...pauseClock(screen, update.isPaused, state.nowMs),
+      ...(update.warnings === undefined ? {} : { warnings: update.warnings }),
       hasCrashedPage: update.hasCrashedPage,
       events: update.events,
       pendingDialog: dialog,

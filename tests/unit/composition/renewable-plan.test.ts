@@ -18,6 +18,7 @@ interface Rig {
   readonly requested: BrowserChoice[];
   failNextPlan(): void;
   returnChoiceForNextPlan(choice: BrowserChoice): void;
+  setWarningsForNextPlan(warnings: readonly string[]): void;
 }
 
 function createRig(releaseError: Error | null = null): Rig {
@@ -25,6 +26,7 @@ function createRig(releaseError: Error | null = null): Rig {
   const requested: BrowserChoice[] = [];
   let shouldFail = false;
   let nextChoice: BrowserChoice | null = null;
+  let nextWarnings: readonly string[] = [];
   const planner: LaunchPlanner = {
     forRecording: (choice) => {
       requested.push(choice);
@@ -35,6 +37,8 @@ function createRig(releaseError: Error | null = null): Rig {
       const entry = { releases: 0 };
       const planChoice = nextChoice ?? choice;
       nextChoice = null;
+      const warnings = nextWarnings;
+      nextWarnings = [];
       const plan: LaunchPlan = {
         choice: planChoice,
         target: {
@@ -43,7 +47,7 @@ function createRig(releaseError: Error | null = null): Rig {
           browserArgs: [],
           shouldUseRealKeychain: false,
         },
-        warnings: [],
+        warnings,
         release: () => {
           entry.releases += 1;
           return releaseError === null
@@ -66,6 +70,9 @@ function createRig(releaseError: Error | null = null): Rig {
     returnChoiceForNextPlan: (choice) => {
       nextChoice = choice;
     },
+    setWarningsForNextPlan: (warnings) => {
+      nextWarnings = [...warnings];
+    },
   };
 }
 
@@ -79,10 +86,22 @@ describe('src/composition/renewable-plan.ts', () => {
     const first = await rig.planner.forRecording(chosen);
     rig.requested.length = 0;
     const holder = createRenewablePlan(rig.planner, first);
-    const target = await holder.renew();
+    const { target } = await holder.renew();
     expect(rig.requested).toEqual([chosen]);
     expect(target.userDataDir).toBe('/copy-1');
     expect(releasesOf(rig)).toEqual([1, 0]);
+  });
+
+  it('returns warnings from the fresh plan with its target', async () => {
+    const rig = createRig();
+    const first = await rig.planner.forRecording(chosen);
+    rig.setWarningsForNextPlan(['Brave is running again']);
+    const holder = createRenewablePlan(rig.planner, first);
+
+    await expect(holder.renew()).resolves.toMatchObject({
+      target: { userDataDir: '/copy-1' },
+      warnings: ['Brave is running again'],
+    });
   });
 
   it('releases and rejects a renewed plan that resolves to another browser', async () => {
@@ -179,7 +198,7 @@ describe('src/composition/renewable-plan.ts', () => {
       await rig.planner.forRecording(chosen),
     );
     await expect(holder.renew()).resolves.toMatchObject({
-      userDataDir: '/copy-1',
+      target: { userDataDir: '/copy-1' },
     });
     await expect(holder.release()).resolves.toBeUndefined();
   });

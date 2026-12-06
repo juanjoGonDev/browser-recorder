@@ -51,7 +51,7 @@ The system MUST record reload, go-back and go-forward as distinct events and MUS
 - Not page-initiated (browser-started: typed URL, `goto`, reload from the browser): reload-type navigations MUST be recorded as `reload`; other navigations follow the time-window rule below.
 - No page signal (cause not captured, for example a top-frame navigation started inside an out-of-process iframe): the time-window rule below applies unchanged.
 
-Same-document navigations (history push or replace, fragment change) remain classified by time. Back and forward remain `go-back` and `go-forward`. Replay history MUST map each known live history index to its current replay entry: when a new entry reuses an index, earlier mappings for that index MUST be invalidated after forward-history truncation. A page-initiated reload represented by `wait-for-url` MUST NOT append a replay-history position because reload adds no browser entry. Recordings saved before this change keep their steps unchanged; `schemaVersion` stays 2.
+Same-document navigations (history push or replace, fragment change) remain classified by time. Back and forward remain `go-back` and `go-forward`. Replay history MUST map each known live history index to its current replay entry: when a new entry reuses an index, earlier mappings for that index MUST be invalidated after forward-history truncation. A `wait-for-url` that replaces the current live entry MUST preserve the replay cursor, and a reload represented by `wait-for-url` MUST NOT append a replay-history position because reload adds no browser entry. While paused, discarded or reused live history indexes MUST be tracked and invalidated on resume even when the final URL is unchanged; history entries that remain live MUST keep their mappings. A page opened by a recorded action MUST map the first live entry for its opening URL, even when the opening navigation event is omitted; a user-opened page MUST still replay blank. Recordings saved before this change keep their steps unchanged; `schemaVersion` stays 2.
 
 #### Scenario: Reload
 - GIVEN the page is at `https://a.test/x`
@@ -588,6 +588,8 @@ When the recording resumes, the run MUST compare, for every page, what the timel
 
 If reconciliation or history traversal while paused makes a live Back/Forward destination absent from replay-visible history in the same direction, the traversal MUST use destination navigation (`goto`). That destination then becomes a replay-visible entry. Native `go-back`/`go-forward` events MUST be kept when replay-visible history contains the live destination in the same direction.
 
+A paused action's possible-navigation context MUST remain pending across unrelated recorded actions until its navigation is handled or its page closes. A delayed navigation that cannot be represented by the replay-visible history MUST be recorded as destination navigation. A recent recorded action that actually caused a navigation MUST retain its `wait-for-url` attribution, and a browser-started reload MUST remain `reload` even if an older paused trigger is pending.
+
 #### Scenario: Navigation while paused
 - GIVEN a page recorded at `https://a.test/` that navigates to `https://a.test/next` and then `https://a.test/final` while paused
 - WHEN the recording resumes
@@ -806,6 +808,24 @@ Across restarts, the trust the run set up for the certificate (the CA restore of
 - GIVEN a certificate recording that is never restarted
 - WHEN it stops
 - THEN the trust restore and the plan release behave exactly as before this change
+
+### Requirement: Restart reports renewed profile warnings
+
+Renewing a launch plan MUST return its fresh profile warnings with the launch target. After renewal, recording updates MUST publish those warnings so the recording screen replaces warnings for the previous profile copy.
+
+#### Scenario: Fresh profile produces a new warning
+- GIVEN a recording whose original profile plan has no warning
+- WHEN restart renews the plan and the new profile copy reports `source-running`
+- THEN the recording update and screen show the renewed warning
+
+### Requirement: Dialog responses stay with their capture
+
+After awaiting a dialog response, the recording MUST discard it if the run ended or the browser or capture changed. An answer from the previous browser MUST NOT clear or record against a replacement capture's dialog.
+
+#### Scenario: Previous browser response finishes after restart
+- GIVEN a dialog response is pending on the old browser while restart attaches a replacement browser
+- WHEN the old response completes
+- THEN it does not clear or answer a dialog owned by the replacement capture
 
 ### Requirement: Page crash signal
 

@@ -13,17 +13,40 @@ An unrelated recording update MUST NOT replace the view identity of an unchanged
 
 ### Requirement: Restart and crash notices stay truthful in constrained frames
 
-The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. A crash notice MUST use a compact one-row form when that is the only available banner row; confirmation and restart-failure content retain priority. An empty-timeline placeholder MUST yield a row when needed to keep the restart-failure message visible within the frame.
+The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep the restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so a restart-failure message remains visible.
 
 #### Scenario: One row remains for a crash notice
 - GIVEN a recording with a crash notice and warnings leave one banner row
 - WHEN the frame renders without a confirmation or failure banner
-- THEN a compact crash notice remains visible and the frame does not overflow
+- THEN a compact crash notice says to pause, then restart, or save
+- AND the frame does not overflow
+
+#### Scenario: Paused crash notice uses paused actions
+- GIVEN a paused recording with a crash notice and one banner row
+- WHEN the compact notice renders
+- THEN it suggests restart (`r`) or save (`s`)
+- AND it does not say `p` pauses, because `p` resumes recording
+
+#### Scenario: Full paused crash notice uses paused actions
+- GIVEN a paused recording with enough banner rows for a full crash notice
+- WHEN the notice renders
+- THEN it suggests starting over or stopping and saving, and does not suggest pausing
 
 #### Scenario: Restart failure with no room for an empty placeholder
 - GIVEN an empty timeline, a restart failure, and only enough rows for the failure
 - WHEN the frame renders
 - THEN the failure remains visible and the body stays within the frame
+
+#### Scenario: Four warnings and a restart failure at 40x10
+- GIVEN four profile/certificate warnings, an empty timeline, and a restart failure
+- WHEN the screen renders at 40x10
+- THEN at least one failure row remains visible inside the frame
+- AND warnings are compacted only as much as needed to make room
+
+#### Scenario: Restart failure takes priority over crash guidance
+- GIVEN a crash notice and a restart failure with enough room for both
+- WHEN the frame renders
+- THEN only the restart-failure guidance is shown and the hints are `r` and `x`
 
 #### Scenario: Full restart confirmation
 - GIVEN a paused recording with enough banner rows

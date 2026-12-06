@@ -70,9 +70,19 @@ class RecordingRun implements LiveRecording {
   }
 
   respondToDialog: BrowserSession['respondToDialog'] = async (response) => {
-    await this.browser?.respondToDialog(response);
-    if (this.outcome !== null) return;
-    this.react(this.capture.answerDialog(response, this.deps.clock.now()));
+    const browser = this.browser;
+    const capture = this.capture;
+    const outcome = this.outcome;
+    await browser?.respondToDialog(response);
+    if (
+      this.outcome !== outcome ||
+      this.outcome !== null ||
+      this.browser !== browser ||
+      this.capture !== capture
+    ) {
+      return;
+    }
+    this.react(capture.answerDialog(response, this.deps.clock.now()));
   };
 
   subscribe(listener: Listener): () => void {
@@ -126,8 +136,9 @@ class RecordingRun implements LiveRecording {
     this.capture = this.freshCapture();
     this.publish();
     await this.saves.saveNow(this.snapshot('recording'));
-    const target = await this.deps.renewer.renew();
-    this.request = { ...this.request, target };
+    const renewed = await this.deps.renewer.renew();
+    this.request = { ...this.request, target: renewed.target };
+    this.publish(renewed.warnings);
     const session = await launchSession(this.deps, this.request);
     this.capture = this.freshCapture();
     this.attach(session);
@@ -235,13 +246,14 @@ class RecordingRun implements LiveRecording {
     this.saves.schedule(() => this.snapshot('recording'));
   }
 
-  private publish(): void {
+  private publish(warnings?: readonly string[]): void {
     const update: RecordingUpdate = {
       events: this.capture.events,
       pendingDialog: this.capture.pendingDialog,
       isClosed: this.isClosed,
       isPaused: this.capture.isPaused,
       hasCrashedPage: !this.isClosed && this.capture.hasCrashedPage,
+      ...(warnings === undefined ? {} : { warnings }),
     };
     for (const listener of this.listeners) listener(update);
   }
