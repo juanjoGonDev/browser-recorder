@@ -11,6 +11,7 @@ import {
   applyGatedSignal,
   elapsedMs,
   pauseTimeline,
+  rememberPausedNavigationTrigger,
   resumeTimeline,
 } from './timeline-pause.ts';
 
@@ -94,7 +95,13 @@ export class SessionCapture {
     const dialog: DialogInput | null = this.dialog;
     if (dialog === null) return 'none';
     this.dialog = null;
-    if (this.isPaused) return 'notice';
+    if (this.isPaused) {
+      this.timeline = rememberPausedNavigationTrigger(
+        this.timeline,
+        dialog.pageId,
+      );
+      return 'notice';
+    }
     this.timeline = applyDialogAnswer(this.timeline, { dialog, answer, nowMs });
     return 'timeline';
   }

@@ -1125,6 +1125,20 @@ An unrelated recording update MUST NOT replace an unchanged pending dialog's vie
 - WHEN a crash notice or timeline update arrives without changing the dialog
 - THEN the entered text remains unchanged
 
+### Requirement: Resume leaves a pending dialog open
+
+While paused, the TUI MUST allow resuming even when a JavaScript dialog is pending. The resume key MUST be distinct from accept/dismiss and from prompt text entry: use `p` for a non-prompt dialog and `Ctrl+P` for a prompt. Resuming MUST leave the pending dialog and typed prompt text intact.
+
+#### Scenario: Resume with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user resumes with `Ctrl+P`
+- THEN capture resumes while the dialog and typed answer remain open
+
+#### Scenario: Resume with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user resumes with `p`
+- THEN capture resumes while accept and dismiss remain available
+
 ### Requirement: Restart does not leave the recording screen
 
 Starting, succeeding or failing a restart MUST NOT navigate to the library or any other screen, MUST NOT ask for the certificate password or open the vault, and MUST NOT show the recording form again. Only the end of the run (stop, discard or the browser closing) leaves the recording screen as today.

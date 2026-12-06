@@ -6,6 +6,8 @@ export interface NavigationReport {
   readonly navigationType: NavigationType;
   /** Position in the session history right after the navigation committed. */
   readonly entryIndex: number | null;
+  /** Stable identity of the committed session-history entry. */
+  readonly entryId: number | null;
   /** Stamped when the browser reported the commit. */
   readonly receivedAt: number;
   /** The page asked for this navigation itself: link, form, script, self-reload. */
@@ -75,19 +77,32 @@ interface Deps {
 const realSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-async function entryIndexOf(
+interface HistoryPosition {
+  readonly entryIndex: number | null;
+  readonly entryId: number | null;
+}
+
+const UNKNOWN_HISTORY_POSITION: HistoryPosition = {
+  entryIndex: null,
+  entryId: null,
+};
+
+async function historyPositionOf(
   cdp: CDPSession,
   sleep: (ms: number) => Promise<void>,
-): Promise<number | null> {
+): Promise<HistoryPosition> {
   for (let attempt = 1; attempt <= HISTORY_READ_ATTEMPTS; attempt += 1) {
     try {
       const history = await cdp.send('Page.getNavigationHistory');
-      return history.currentIndex;
+      return {
+        entryIndex: history.currentIndex,
+        entryId: history.entries[history.currentIndex]?.id ?? null,
+      };
     } catch {
       if (attempt < HISTORY_READ_ATTEMPTS) await sleep(HISTORY_READ_RETRY_MS);
     }
   }
-  return null;
+  return UNKNOWN_HISTORY_POSITION;
 }
 
 interface Announcement {
@@ -138,11 +153,11 @@ function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
     if (NOT_REPORTED.test(url)) return;
     const receivedAt = deps.now();
     const reported = previous.then(async () => {
-      const entryIndex = await entryIndexOf(cdp, sleep);
+      const position = await historyPositionOf(cdp, sleep);
       deps.onNavigation({
         url,
         navigationType,
-        entryIndex,
+        ...position,
         receivedAt,
         isPageInitiated,
       });

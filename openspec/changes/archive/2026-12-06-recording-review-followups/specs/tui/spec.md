@@ -11,6 +11,20 @@ An unrelated recording update MUST NOT replace the view identity of an unchanged
 - WHEN a crash notice or timeline update arrives without changing the dialog
 - THEN the entered text remains unchanged
 
+### Requirement: Resume leaves a pending dialog open
+
+While paused, the TUI MUST allow resuming even when a JavaScript dialog is pending. The resume key MUST be distinct from accept/dismiss and from prompt text entry; resuming MUST leave the pending dialog and typed prompt text intact.
+
+#### Scenario: Resume with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user resumes with the prompt-safe key
+- THEN capture resumes while the dialog and typed answer remain open
+
+#### Scenario: Resume with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user resumes
+- THEN capture resumes while accept and dismiss remain available
+
 ### Requirement: Restart and crash notices stay truthful in constrained frames
 
 The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep the restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so a restart-failure message remains visible.
@@ -66,3 +80,12 @@ The old capture's crash notice MUST be cleared as the restart reset is published
 - GIVEN the replacement capture reports a crash before restart completion
 - WHEN restart completion arrives
 - THEN the replacement crash notice remains visible
+
+### Requirement: Restart progress survives warning volume
+
+While restart is in progress, warnings MUST be compacted enough to keep the `Starting over…` progress banner visible. The full warning budget outside restart and the height-based budget after restart failure MUST remain unchanged.
+
+#### Scenario: Many warnings during restart
+- GIVEN a recording restart in progress with four or more warnings
+- WHEN the screen is rendered in a compact frame
+- THEN warning rows compact and `Starting over…` remains visible

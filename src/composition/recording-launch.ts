@@ -211,7 +211,10 @@ function present(start: Start, live: LiveRecording): LiveRecordingView {
       explainLaunchFailure: (message) =>
         explainLaunchFailure(deps.platform, message),
     },
-    caution === null ? plan.warnings : [...plan.warnings, caution],
+    {
+      initial: caution === null ? plan.warnings : [...plan.warnings, caution],
+      retained: caution === null ? [] : [caution],
+    },
   );
 }
 

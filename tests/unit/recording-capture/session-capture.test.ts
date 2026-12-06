@@ -117,6 +117,77 @@ describe('src/recording-capture/application/session-capture.ts', () => {
       expect(change).toBe('none');
       expect(session.events).toEqual([]);
     });
+
+    it('records a destination after a paused dialog answer navigates on resume', () => {
+      const session = capture();
+      session.apply({
+        kind: 'navigation',
+        receivedAt: 1100,
+        pageId: 'page1',
+        url: 'https://a.test/start',
+        navigationType: 'navigate',
+        entryIndex: 0,
+        isPageInitiated: false,
+        entryId: 51,
+      });
+      session.pause(2000);
+      session.apply(confirmOpened);
+      expect(
+        session.answerDialog({ action: 'accept', promptText: null }, 2100),
+      ).toBe('notice');
+      session.resume(3000);
+      session.apply({
+        kind: 'navigation',
+        receivedAt: 5000,
+        pageId: 'page1',
+        url: 'https://a.test/destination',
+        navigationType: 'navigate',
+        entryIndex: 1,
+        isPageInitiated: true,
+        entryId: 52,
+      });
+
+      expect(session.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/destination',
+      });
+      expect(session.events.some((event) => event.kind === 'dialog')).toBe(
+        false,
+      );
+    });
+
+    it('keeps native dialog-close answers as paused navigation triggers', () => {
+      const session = capture();
+      session.pause(2000);
+      session.apply({
+        kind: 'dialog-closed',
+        receivedAt: 2100,
+        pageId: 'page1',
+        dialogType: 'confirm',
+        message: 'Sure?',
+        action: 'accept',
+        promptText: null,
+      });
+      session.resume(3000);
+      session.apply({
+        kind: 'navigation',
+        receivedAt: 5000,
+        pageId: 'page1',
+        url: 'https://a.test/destination',
+        navigationType: 'navigate',
+        entryIndex: 1,
+        isPageInitiated: true,
+        entryId: 52,
+      });
+
+      expect(session.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/destination',
+      });
+      expect(session.events.some((event) => event.kind === 'dialog')).toBe(
+        false,
+      );
+    });
   });
 
   describe('elapsedMs and durationMs', () => {

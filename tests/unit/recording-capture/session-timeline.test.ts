@@ -10,12 +10,27 @@ import {
   clickPayload,
   domSignal,
   inputPayload,
-  navigationSignal,
+  navigationSignal as signalFromSupport,
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
 
 const T0 = 1000;
+
+type NavigationOptions = Parameters<typeof signalFromSupport>[2] & {
+  readonly entryId?: number | null;
+};
+
+function navigationSignal(
+  receivedAt: number,
+  url: string,
+  options: NavigationOptions = {},
+): PageSignal {
+  const { entryId, ...signalOptions } = options;
+  return Object.assign(signalFromSupport(receivedAt, url, signalOptions), {
+    entryId: entryId ?? signalOptions.entryIndex ?? null,
+  });
+}
 
 function run(signals: readonly PageSignal[]): Timeline {
   return signals.reduce(applySignal, createTimeline(T0));
@@ -116,6 +131,37 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         navigationSignal(9000, 'https://a.test/a', { navigationType: 'push' }),
       ]);
       expect(kinds(timeline)).toEqual(['goto']);
+    });
+
+    it('counts silent same-URL pushState entries for two Back steps', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/a', {
+          entryIndex: 0,
+          entryId: 31,
+        }),
+        navigationSignal(3000, 'https://a.test/a', {
+          navigationType: 'push',
+          entryIndex: 1,
+          entryId: 32,
+        }),
+        navigationSignal(5000, 'https://a.test/a', {
+          navigationType: 'push',
+          entryIndex: 2,
+          entryId: 33,
+        }),
+        navigationSignal(7000, 'https://a.test/a', {
+          navigationType: 'traverse',
+          entryIndex: 1,
+          entryId: 32,
+        }),
+        navigationSignal(9000, 'https://a.test/a', {
+          navigationType: 'traverse',
+          entryIndex: 0,
+          entryId: 31,
+        }),
+      ]);
+
+      expect(kinds(timeline)).toEqual(['goto', 'go-back', 'go-back']);
     });
 
     it('does not count a hover or a scroll as the action behind a navigation', () => {

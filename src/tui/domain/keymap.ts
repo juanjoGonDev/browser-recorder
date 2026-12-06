@@ -67,7 +67,15 @@ const FAILED_RESTART_KEYS: KeyTable = {
 };
 
 const DIALOG_KEYS: KeyTable = { a: ACCEPT, d: DISMISS };
+const PAUSED_DIALOG_KEYS: KeyTable = {
+  ...DIALOG_KEYS,
+  p: { kind: 'toggle-pause' },
+};
 const PROMPT_KEYS: KeyTable = { return: ACCEPT, escape: DISMISS };
+const PAUSED_PROMPT_KEYS: KeyTable = {
+  ...PROMPT_KEYS,
+  'ctrl+p': { kind: 'toggle-pause' },
+};
 const TIMELINE_KEYS: KeyTable = { ...LIST_KEYS, escape: BACK };
 const RUNNING_REPLAY_KEYS: KeyTable = {
   c: { kind: 'cancel-replay' },
@@ -99,16 +107,20 @@ function forRecording(screen: RecordingScreen, key: KeyInput): Intent | null {
     return lookup(CONFIRM_KEYS, key);
   }
   if (screen.restartError !== null) return lookup(FAILED_RESTART_KEYS, key);
-  if (screen.pendingDialog === null) {
-    return lookup(
-      screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS,
-      key,
-    );
+  if (screen.pendingDialog !== null) return forPendingDialog(screen, key);
+  return lookup(screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS, key);
+}
+
+function forPendingDialog(
+  screen: RecordingScreen,
+  key: KeyInput,
+): Intent | null {
+  const isPaused = screen.pausedAtMs !== null;
+  const isPrompt = screen.pendingDialog?.dialogType === 'prompt';
+  if (isPrompt) {
+    return textOr(isPaused ? PAUSED_PROMPT_KEYS : PROMPT_KEYS, key);
   }
-  if (screen.pendingDialog.dialogType === 'prompt') {
-    return textOr(PROMPT_KEYS, key);
-  }
-  return lookup(DIALOG_KEYS, key);
+  return lookup(isPaused ? PAUSED_DIALOG_KEYS : DIALOG_KEYS, key);
 }
 
 function forLibrary(screen: Screen, key: KeyInput): Intent | null {

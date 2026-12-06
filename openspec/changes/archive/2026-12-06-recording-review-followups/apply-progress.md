@@ -17,6 +17,15 @@
 ## Verification
 
 - RED was observed for renewed-warning propagation, stale dialog response, compact crash guidance and failure-row visibility. Focused capture/composition/TUI/config tests passed: 10 files, 225 tests.
-- `pnpm quality`: passed — 445 test files passed, 6 skipped; 5,306 tests passed, 30 skipped.
-- `CI=true pnpm test:coverage` with `VITEST_MAX_WORKERS` unset: passed using the Windows one-worker config. Coverage: 98.20% statements, 94.32% branches, 98.40% functions, 99.11% lines.
-- `pnpm build`: passed. `pnpm format` and `pnpm format:check` passed.
+- Final `pnpm quality`: passed — 445 test files passed, 6 skipped; 5,320 tests passed, 30 skipped.
+- Final `pnpm test:coverage`: passed — 98.17% statements, 94.24% branches, 98.38% functions, 99.06% lines.
+- Final `pnpm build`: passed. Formatting, strict lint, dead-code, dependency checks and typecheck passed in `pnpm quality`.
+
+## CodeRabbit review 2026-12-06 17:05 UTC
+
+- The latest review visible on PR #24 is `6211999814` (head `ae64ebbb0189fe588e048f3c9ddfd6c1f68438a0`, 99 files). A fresh GitHub check at 18:59 UTC found no later review or comment.
+- Verified and fixed its actionable findings: stable CDP entry IDs and safe traversal fallback; forced same-URL `goto` cursor preservation; silent same-URL `pushState` tracking; paused dialog-answer and repeated-click attribution; resume controls for pending prompts/non-prompt dialogs; renewed certificate caution; warning compaction during restart.
+- The macOS scroll burst failure at `DEBOUNCE_MS = 150` reported two events for one gesture once; rerunning the same unmodified head (`47675074874`, macOS job `146192669043`) passed. The quiet window and one-scroll assertion remain unchanged; the tentative 250 ms edit was reverted as unnecessary.
+- RED was observed for the review regressions in the pre-implementation batch. GREEN: `pnpm typecheck`; focused recording/composition/TUI unit tests and browser navigation/scroll integration tests; `git diff --check`.
+- The PR head had 99 changed paths. This patch adds one review path by changing `navigation-tracker.ts`; after restoring the archived OpenSpec change, the final count is exactly 100, within CodeRabbit's cap.
+- Final full gates passed: `pnpm quality`, `pnpm test:coverage`, and `pnpm build`. The same-head macOS CI rerun passed; the tentative debounce change remains reverted.

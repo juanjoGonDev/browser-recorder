@@ -11,7 +11,6 @@ import {
 } from '../domain/page-registry.ts';
 import {
   emptyReplayHistory,
-  initialReplayEntry,
   replayTraversalSteps,
 } from '../domain/replay-history.ts';
 import {
@@ -23,6 +22,7 @@ import type {
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
+import { replayHistoryAfterNavigation } from './replay-history-events.ts';
 import type {
   DialogAnswerInput,
   PageNavigation,
@@ -58,6 +58,7 @@ function withoutPendingTrigger(
 const NO_NAVIGATION: PageNavigation = {
   url: null,
   entryIndex: null,
+  entryId: null,
   lastNavigationAtMs: null,
   lastActionAtMs: null,
   openedUrl: null,
@@ -132,6 +133,8 @@ function navigationSteps(
     navigationType: signal.navigationType,
     previousLiveIndex: previous.entryIndex,
     liveIndex: signal.entryIndex,
+    previousLiveEntryId: previous.entryId,
+    liveEntryId: signal.entryId ?? null,
     url: signal.url,
   });
   if (replaySteps !== null) return replaySteps;
@@ -158,31 +161,53 @@ function navigationSteps(
   );
 }
 
+function navigationEvents(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): RecordingEvent[] {
+  const base = {
+    offsetMs: offsetFor(timeline, signal.receivedAt, 0),
+    pageId: signal.pageId,
+  };
+  return navigationSteps(timeline, signal, previous).map((step) =>
+    stepToEvent(step, base),
+  );
+}
+
+function isOpeningNavigation(
+  previous: PageNavigation,
+  signal: NavigationSignal,
+): boolean {
+  return (
+    previous.openedUrl === signal.url && signal.navigationType === 'navigate'
+  );
+}
+
 function applyNavigation(
   timeline: Timeline,
   signal: NavigationSignal,
 ): Timeline {
   const previous = timeline.navigation.get(signal.pageId) ?? NO_NAVIGATION;
-  const base = {
-    offsetMs: offsetFor(timeline, signal.receivedAt, 0),
-    pageId: signal.pageId,
-  };
-  const events = navigationSteps(timeline, signal, previous).map((step) =>
-    stepToEvent(step, base),
-  );
-  const isOpeningUrl =
-    previous.openedUrl === signal.url && signal.navigationType === 'navigate';
+  const events = navigationEvents(timeline, signal, previous);
+  const isOpeningUrl = isOpeningNavigation(previous, signal);
   const current: PageNavigation = {
     url: signal.url,
     entryIndex: signal.entryIndex,
+    entryId: signal.entryId ?? null,
     lastNavigationAtMs: signal.receivedAt,
     lastActionAtMs: previous.lastActionAtMs,
     openedUrl: null,
     wasOpenedByAction: false,
-    replayHistory:
-      previous.wasOpenedByAction && isOpeningUrl
-        ? initialReplayEntry(previous.replayHistory, signal.entryIndex)
-        : previous.replayHistory,
+    replayHistory: replayHistoryAfterNavigation({
+      history: previous.replayHistory,
+      previousEntryId: previous.entryId,
+      wasOpenedByAction: previous.wasOpenedByAction,
+      entry: { id: signal.entryId ?? null, url: signal.url },
+      isPaused: timeline.pause !== null,
+      hasEvents: events.length > 0,
+      isOpeningUrl,
+    }),
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, current);
   const next = {

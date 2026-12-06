@@ -18,6 +18,16 @@ function named(name: string): KeyInput {
   return { name, sequence: name, ctrl: false, meta: false, shift: false };
 }
 
+function control(name: string): KeyInput {
+  return {
+    name,
+    sequence: name,
+    ctrl: true,
+    meta: false,
+    shift: false,
+  };
+}
+
 function press(screen: RecordingScreen, key: KeyInput): Intent | null {
   const state: AppState = { ...initialState(), screen };
   return keymap(state, key);
@@ -47,6 +57,44 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
     expect(press(PAUSED, char('r'))).toEqual({ kind: 'request-restart' });
     expect(press(PAUSED, char('s'))).toEqual({ kind: 'stop-recording' });
     expect(press(PAUSED, char('x'))).toEqual({ kind: 'request-discard' });
+  });
+
+  it('resumes with p around a pending non-prompt dialog', () => {
+    const dialog = recordingScreen({
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'confirm',
+        message: 'Continue?',
+        defaultValue: '',
+      },
+    });
+
+    expect(press(dialog, char('p'))).toEqual({ kind: 'toggle-pause' });
+    expect(press(dialog, char('a'))).toEqual({
+      kind: 'respond-dialog',
+      action: 'accept',
+    });
+    expect(press(dialog, char('d'))).toEqual({
+      kind: 'respond-dialog',
+      action: 'dismiss',
+    });
+  });
+
+  it('resumes with Ctrl+P without consuming prompt text', () => {
+    const prompt = recordingScreen({
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+    });
+
+    expect(press(prompt, control('p'))).toEqual({ kind: 'toggle-pause' });
+    expect(press(prompt, char('p'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'p' },
+    });
   });
 
   it('answers y, n, Return and Escape and ignores other keys while confirming a restart', () => {

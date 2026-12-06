@@ -119,6 +119,21 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     expect(view.hints.map((hint) => hint.key)).toEqual(['a', 'd']);
   });
 
+  it('offers resume beside a pending confirm dialog while paused', () => {
+    const screen: RecordingScreen = {
+      ...idle,
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'confirm',
+        message: 'Continue?',
+        defaultValue: '',
+      },
+    };
+    const view = renderRecordingScreen(screen, plainContext());
+
+    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'a', 'd']);
+  });
+
   it('shows the typed answer of a prompt dialog', () => {
     const screen: RecordingScreen = {
       ...idle,
@@ -132,6 +147,27 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     const view = renderRecordingScreen(screen, plainContext());
     expect(view.body.join('\n')).toContain('Answer: Bob▏');
     expect(view.hints.map((hint) => hint.key)).toEqual(['enter', 'esc']);
+  });
+
+  it('offers Ctrl+P to resume without taking prompt text', () => {
+    const screen: RecordingScreen = {
+      ...idle,
+      pausedAtMs: 1,
+      promptText: emptyField('p'),
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+    };
+    const view = renderRecordingScreen(screen, plainContext());
+
+    expect(view.body.join('\n')).toContain('Answer: p▏');
+    expect(view.hints.map((hint) => hint.key)).toEqual([
+      'ctrl+p',
+      'enter',
+      'esc',
+    ]);
   });
 
   it('asks before discarding, with no as the default', () => {

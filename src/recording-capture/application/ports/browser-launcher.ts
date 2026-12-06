@@ -56,6 +56,8 @@ export type PageSignal = {
       readonly url: string;
       readonly navigationType: NavigationType;
       readonly entryIndex: number | null;
+      /** Stable CDP ID; absent or `null` makes native traversal unsafe. */
+      readonly entryId?: number | null;
       /** The page asked for this navigation itself: link, form, script, self-reload. */
       readonly isPageInitiated: boolean;
     }

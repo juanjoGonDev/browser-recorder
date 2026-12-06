@@ -78,7 +78,7 @@ function viewWith(
       discard: () => Promise.resolve(),
       savedCertificateRequests: saved,
     },
-    [],
+    { initial: [] },
   );
   return { fake, view };
 }
@@ -119,6 +119,26 @@ describe('src/composition/recording-views.ts', () => {
   });
 
   describe('toLiveRecordingView', () => {
+    it('retains the selected-certificate caution when renewal replaces warnings', () => {
+      const fake = fakeLive();
+      const view = toLiveRecordingView(
+        fake.live,
+        hooksFor(() => []),
+        {
+          initial: ['stale browser warning'],
+          retained: ['selected certificate caution'],
+        },
+      );
+      const seen: RecordingUpdateView[] = [];
+      view.subscribe((update) => seen.push(update));
+      fake.emit({ ...open, warnings: ['renewed browser warning'] });
+
+      expect(seen[0]?.warnings).toEqual([
+        'renewed browser warning',
+        'selected certificate caution',
+      ]);
+    });
+
     it('resolves stop with the origins the save stored', async () => {
       const { view } = viewWith(() => ['https://c.test']);
       await expect(view.stop()).resolves.toEqual({
@@ -188,7 +208,7 @@ describe('src/composition/recording-views.ts', () => {
       const view = toLiveRecordingView(
         live,
         hooksFor(() => []),
-        [],
+        { initial: [] },
       );
       view.pause();
       view.pause();
@@ -207,7 +227,7 @@ describe('src/composition/recording-views.ts', () => {
           ...hooksFor(() => []),
           explainLaunchFailure: (message) => `${message}\nclose the browser`,
         },
-        [],
+        { initial: [] },
       );
       await expect(view.restart()).rejects.toThrow(
         'profile is locked\nclose the browser',
@@ -221,7 +241,7 @@ describe('src/composition/recording-views.ts', () => {
       const view = toLiveRecordingView(
         live,
         hooksFor(() => []),
-        [],
+        { initial: [] },
       );
       await expect(view.restart()).rejects.toThrow(/^profile is locked$/);
     });

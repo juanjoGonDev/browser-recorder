@@ -49,6 +49,43 @@ export interface RecordingViewHooks {
   readonly explainLaunchFailure?: (message: string) => string;
 }
 
+export interface RecordingViewWarnings {
+  readonly initial: readonly string[];
+  readonly retained?: readonly string[];
+}
+
+interface LiveUpdateSubscription {
+  readonly live: LiveRecording;
+  readonly hooks: RecordingViewHooks;
+  readonly retainedWarnings: readonly string[];
+  readonly listener: (update: RecordingUpdateView) => void;
+}
+
+function subscribeToLiveUpdates({
+  live,
+  hooks,
+  retainedWarnings,
+  listener,
+}: LiveUpdateSubscription): () => void {
+  let sourceDialog: RecordingUpdate['pendingDialog'] = null;
+  let dialogView: DialogView | null = null;
+  return live.subscribe((update) => {
+    if (update.pendingDialog !== sourceDialog) {
+      sourceDialog = update.pendingDialog;
+      dialogView = toDialogView(sourceDialog);
+    }
+    const requests = update.isClosed ? hooks.savedCertificateRequests() : [];
+    const warnings = refreshedWarnings(update.warnings, retainedWarnings);
+    listener(
+      toRecordingUpdateView(
+        warnings === undefined ? update : { ...update, warnings },
+        requests,
+        dialogView,
+      ),
+    );
+  });
+}
+
 async function restartExplained(
   live: LiveRecording,
   hooks: RecordingViewHooks,
@@ -64,22 +101,16 @@ async function restartExplained(
 export function toLiveRecordingView(
   live: LiveRecording,
   hooks: RecordingViewHooks,
-  warnings: readonly string[],
+  warnings: RecordingViewWarnings,
 ): LiveRecordingView {
-  let sourceDialog: RecordingUpdate['pendingDialog'] = null;
-  let dialogView: DialogView | null = null;
   return {
-    warnings,
+    warnings: warnings.initial,
     subscribe: (listener) =>
-      live.subscribe((update) => {
-        if (update.pendingDialog !== sourceDialog) {
-          sourceDialog = update.pendingDialog;
-          dialogView = toDialogView(sourceDialog);
-        }
-        const requests = update.isClosed
-          ? hooks.savedCertificateRequests()
-          : [];
-        listener(toRecordingUpdateView(update, requests, dialogView));
+      subscribeToLiveUpdates({
+        live,
+        hooks,
+        retainedWarnings: warnings.retained ?? [],
+        listener,
       }),
     respondToDialog: (response) => live.respondToDialog(response),
     stop: async () => {
@@ -95,4 +126,15 @@ export function toLiveRecordingView(
       live.resume();
     },
   };
+}
+
+function refreshedWarnings(
+  warnings: readonly string[] | undefined,
+  retained: readonly string[],
+): readonly string[] | undefined {
+  if (warnings === undefined || retained.length === 0) return warnings;
+  return [
+    ...warnings,
+    ...retained.filter((warning) => !warnings.includes(warning)),
+  ];
 }

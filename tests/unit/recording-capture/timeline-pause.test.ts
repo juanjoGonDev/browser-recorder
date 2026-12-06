@@ -12,12 +12,27 @@ import type { CapturedEvent } from '../../../src/recording-capture/domain/captur
 import {
   clickPayload,
   domSignal,
-  navigationSignal,
+  navigationSignal as signalFromSupport,
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
 
 const T0 = 1000;
+
+type NavigationOptions = Parameters<typeof signalFromSupport>[2] & {
+  readonly entryId?: number | null;
+};
+
+function navigationSignal(
+  receivedAt: number,
+  url: string,
+  options: NavigationOptions = {},
+): PageSignal {
+  const { entryId, ...signalOptions } = options;
+  return Object.assign(signalFromSupport(receivedAt, url, signalOptions), {
+    entryId: entryId ?? signalOptions.entryIndex ?? null,
+  });
+}
 
 function feed(timeline: Timeline, signals: readonly PageSignal[]): Timeline {
   return signals.reduce(applyGatedSignal, timeline);
@@ -262,7 +277,10 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
           navigationType: 'back_forward',
           entryIndex: 0,
         }),
-        navigationSignal(5000, 'https://a.test/c', { entryIndex: 1 }),
+        navigationSignal(5000, 'https://a.test/c', {
+          entryIndex: 1,
+          entryId: 3,
+        }),
       ]);
       const resumed = resumeTimeline(paused, 6000);
       const history = resumed.navigation.get('page1')?.replayHistory;
@@ -274,6 +292,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         navigationSignal(6200, 'https://a.test/c', {
           navigationType: 'back_forward',
           entryIndex: 1,
+          entryId: 3,
         }),
       ]);
 
@@ -281,12 +300,14 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         kind: 'goto',
         url: 'https://a.test/c',
       });
-      expect(history?.liveEntryIndexes).toEqual([0, null, null, 1]);
-      expect(traversed.events.slice(-6).map((event) => event.kind)).toEqual([
+      expect(history?.entries.map((entry) => entry.liveEntryId)).toEqual([
+        0,
+        null,
+        3,
+      ]);
+      expect(traversed.events.slice(-4).map((event) => event.kind)).toEqual([
         'go-back',
         'go-back',
-        'go-back',
-        'go-forward',
         'go-forward',
         'go-forward',
       ]);
@@ -331,6 +352,36 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         { kind: 'click' },
         { kind: 'goto', url: 'https://a.test/destination' },
       ]);
+    });
+
+    it('re-arms the trigger after another paused click follows navigation', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start', {
+          entryIndex: 0,
+          entryId: 41,
+        }),
+      ]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        domSignal(2100, clickPayload()),
+        navigationSignal(2200, 'https://a.test/first', {
+          entryIndex: 1,
+          entryId: 42,
+        }),
+        domSignal(2300, clickPayload()),
+      ]);
+      const resumed = resumeTimeline(paused, 3000);
+      const after = feed(resumed, [
+        navigationSignal(5000, 'https://a.test/second', {
+          entryIndex: 2,
+          entryId: 43,
+          isPageInitiated: true,
+        }),
+      ]);
+
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'goto',
+        url: 'https://a.test/second',
+      });
     });
 
     it('preserves navigation attribution for a recent recorded action', () => {

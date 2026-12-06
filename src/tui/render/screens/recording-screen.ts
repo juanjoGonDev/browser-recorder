@@ -142,13 +142,19 @@ function hintsFor(screen: RecordingScreen): KeyHint[] {
     ];
   }
   if (screen.pendingDialog?.dialogType === 'prompt') {
+    const resume =
+      screen.pausedAtMs === null ? [] : [{ key: 'ctrl+p', label: 'continue' }];
     return [
+      ...resume,
       { key: 'enter', label: 'accept' },
       { key: 'esc', label: 'dismiss' },
     ];
   }
   if (screen.pendingDialog !== null) {
+    const resume =
+      screen.pausedAtMs === null ? [] : [{ key: 'p', label: 'continue' }];
     return [
+      ...resume,
       { key: 'a', label: 'accept' },
       { key: 'd', label: 'dismiss' },
     ];
@@ -184,9 +190,11 @@ export function renderRecordingScreen(
 ): ScreenView {
   const warningRows = warningLines(screen.warnings, context);
   const warningBudget =
-    screen.restartError === null
-      ? warningRows.length
-      : Math.max(0, context.height - HEADER_ROWS - 1);
+    screen.restartError !== null
+      ? Math.max(0, context.height - HEADER_ROWS - 1)
+      : screen.isRestarting
+        ? Math.max(0, context.height - HEADER_ROWS - 2)
+        : warningRows.length;
   const compactWarnings = compactWarningRows({
     warnings: screen.warnings,
     warningRows,

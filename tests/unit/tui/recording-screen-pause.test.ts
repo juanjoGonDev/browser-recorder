@@ -111,6 +111,22 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(hintKeys(restarting)).toEqual([]);
   });
 
+  it('keeps restart progress visible when long warnings fill a small frame', () => {
+    const restarting = recordingScreen({
+      isRestarting: true,
+      warnings: [
+        'browser profile warning '.repeat(3),
+        'certificate caution warning '.repeat(3),
+        'browser copy warning '.repeat(3),
+        'another profile warning '.repeat(3),
+      ],
+    });
+    const lines = frame(restarting);
+
+    expect(lines).toHaveLength(SMALL.rows);
+    expect(lines.join('\n')).toContain('Starting over');
+  });
+
   it('wraps the restart failure and offers only retry and discard', () => {
     const failed = recordingScreen({
       restartError:

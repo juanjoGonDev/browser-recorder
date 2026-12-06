@@ -4,21 +4,22 @@
 
 ### Requirement: Replay history follows actual browser entries
 
-Replay-visible history MUST map each live history index to its current replay entry. When a new entry reuses a live index, older mappings for that index MUST be invalidated after forward-history truncation. A page-initiated reload represented by `wait-for-url` MUST keep the replay position unchanged; link and form navigations that add history entries MUST append a position.
+Replay-visible history MUST map each live entry's stable CDP navigation-entry ID to its replay entry; the mutable history index MUST NOT be used as entry identity. If the ID is unknown or unmapped, traversal MUST fall back to destination navigation. A forced `goto` to the current replay URL MUST keep the replay cursor and rebind the live ID. A page-initiated reload represented by `wait-for-url` MUST keep the replay position unchanged; link and form navigations that add history entries MUST append a position.
 
-A `wait-for-url` that replaces the current live entry MUST preserve the replay cursor. During a pause, the timeline MUST track discarded or replaced live entries even when the final URL is unchanged; resume MUST invalidate their stale replay mappings while keeping mappings for entries that remain in live history. When replay creates a page from an action, the first live entry for its opening URL MUST be mapped even though no separate navigation event is recorded. User-created pages MUST continue to open blank in replay.
+A `wait-for-url` that replaces the current live entry MUST preserve the replay cursor. A new live entry MUST be included in replay history even when the page emits no timeline event, including same-URL `pushState`; a same-entry URL replacement MUST update the current URL without adding a position. During a pause, the timeline MUST track discarded or replaced live entries even when the final URL is unchanged; resume MUST invalidate their stale replay mappings while keeping mappings for entries that remain in live history. When replay creates a page from an action, the first live entry for its opening URL MUST be mapped even though no separate navigation event is recorded. User-created pages MUST continue to open blank in replay.
 
-When a paused action may have triggered a navigation, the trigger context MUST remain pending across unrelated recorded actions until the navigation is handled or the page closes. A delayed navigation that cannot be represented by the replay-visible history MUST be recorded as destination navigation. Aligned Back/Forward traversals and browser-started reloads MUST retain their native steps; navigation attributable to a recent recorded action MUST retain `wait-for-url`.
+When a paused DOM action or dialog answer may have triggered a navigation, the trigger context MUST remain pending across unrelated recorded actions until the navigation is handled or the page closes. Answering a dialog while paused, including a native dialog-close answer, MUST remain unrecorded and mark its page as a pending navigation trigger. Each new paused action MUST re-arm that page's trigger even if an earlier action already caused a navigation during the same pause. A delayed navigation that cannot be represented by the replay-visible history MUST be recorded as destination navigation. Aligned Back/Forward traversals and browser-started reloads MUST retain their native steps; navigation attributable to a recent recorded action MUST retain `wait-for-url`.
 
 #### Scenario: Action-triggered reload
 - GIVEN replay-visible history `/start`, `/a`, `/b`
 - WHEN an action-triggered reload of `/b` is recorded as `wait-for-url`
 - THEN the replay history stays at `/b`, so Back is one `go-back` to `/a`
 
-#### Scenario: Reused live index
-- GIVEN a live history index already mapped to an earlier replay entry
-- WHEN a distinct new entry takes that same index
-- THEN the earlier mapping is invalidated and Back/Forward cannot select the stale replay entry
+#### Scenario: Stable entry IDs survive index shifts
+- GIVEN replay-visible entries have stable IDs but Chromium has shifted their history indexes
+- WHEN traversal commits to an entry whose ID is mapped in replay history
+- THEN its native traversal is kept without using the mutable index as identity
+- AND an unknown or unmapped entry is recorded as destination navigation
 
 #### Scenario: Waited replacement preserves the cursor
 - GIVEN replay-visible history `/start`, `/a`, `/b`
@@ -36,6 +37,17 @@ When a paused action may have triggered a navigation, the trigger context MUST r
 - WHEN the popup later visits `/b` and returns Back to `/a`
 - THEN replay history maps `/a` and records a native `go-back` to it
 - AND a user-created tab still opens blank and records its first navigation explicitly
+
+#### Scenario: Forced goto to the current URL
+- GIVEN the current replay entry is `/a`
+- WHEN an omitted paused action is represented as `goto /a`
+- THEN the replay cursor remains at `/a` and no phantom Back position is added
+
+#### Scenario: Silent same-URL pushState is traversable
+- GIVEN replay history is at `/a`
+- WHEN the page creates a new same-URL `pushState` entry without a timeline event
+- THEN replay history still contains that entry
+- AND two live Back steps can be represented as two replay Back steps
 
 ### Requirement: Pause preserves navigation-trigger context
 
@@ -107,3 +119,17 @@ After awaiting a dialog response, the recording MUST discard the response if the
 - GIVEN a dialog response is pending on the old browser while restart attaches a replacement browser
 - WHEN the old response completes
 - THEN it does not clear or answer a dialog owned by the replacement capture
+
+### Requirement: Paused dialog answers remain navigation triggers
+
+Answering a dialog while paused MUST remain unrecorded and MUST mark the answering page as a pending navigation trigger. Native dialog-close signals MUST do the same. A new paused action on a page MUST re-arm its trigger even if the page already navigated earlier during that pause; earlier branch reconciliation remains intact.
+
+#### Scenario: Dialog answer navigates after resume
+- GIVEN a dialog answer is given while paused
+- WHEN the resulting navigation commits after resume
+- THEN the destination is recorded as `goto`, not `wait-for-url`
+
+#### Scenario: Second paused action follows a paused navigation
+- GIVEN a page navigates after an earlier paused action
+- WHEN another action is received on that page before resume
+- THEN the later trigger remains pending for a subsequent navigation

@@ -17,6 +17,7 @@ import { withReplayHistory } from './replay-history-events.ts';
 export interface PageNavigation {
   readonly url: string | null;
   readonly entryIndex: number | null;
+  readonly entryId: number | null;
   readonly lastNavigationAtMs: number | null;
   /** Receipt time of the last action performed on this page itself. */
   readonly lastActionAtMs: number | null;

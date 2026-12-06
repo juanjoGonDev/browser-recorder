@@ -1,57 +1,117 @@
 import type { NavigationStep, NavigationType } from './classify-navigation.ts';
 
-/** Replay-visible history positions mapped back to browser history entries. */
+export interface ReplayHistoryEntry {
+  readonly liveEntryId: number | null;
+  readonly url: string | null;
+}
+
+/** Replay-visible history positions mapped back to stable browser entries. */
 export interface ReplayHistory {
-  readonly liveEntryIndexes: readonly (number | null)[];
+  readonly entries: readonly ReplayHistoryEntry[];
   readonly currentIndex: number;
+}
+
+export interface LiveHistoryEntry {
+  readonly id: number | null;
+  readonly url: string;
 }
 
 export interface ReplayTraversal {
   readonly history: ReplayHistory;
   readonly navigationType: NavigationType;
+  /** Position deltas only confirm direction; IDs identify entries. */
   readonly previousLiveIndex: number | null;
   readonly liveIndex: number | null;
+  readonly previousLiveEntryId: number | null;
+  readonly liveEntryId: number | null;
   readonly url: string;
 }
 
 export function emptyReplayHistory(): ReplayHistory {
-  return { liveEntryIndexes: [], currentIndex: -1 };
+  return { entries: [], currentIndex: -1 };
+}
+
+function replaceCurrent(
+  history: ReplayHistory,
+  entry: LiveHistoryEntry,
+): ReplayHistory {
+  const current = history.entries[history.currentIndex];
+  if (current === undefined) return history;
+  const entries = history.entries.map((item, index) =>
+    index === history.currentIndex
+      ? { liveEntryId: entry.id, url: entry.url }
+      : item,
+  );
+  return { ...history, entries };
 }
 
 export function initialReplayEntry(
   history: ReplayHistory,
-  liveIndex: number | null,
+  entry: LiveHistoryEntry,
 ): ReplayHistory {
-  if (liveIndex === null || history.liveEntryIndexes.length > 0) return history;
-  return { liveEntryIndexes: [liveIndex], currentIndex: 0 };
+  if (entry.id === null || history.entries.length > 0) return history;
+  return {
+    entries: [{ liveEntryId: entry.id, url: entry.url }],
+    currentIndex: 0,
+  };
 }
 
 export function invalidateReplayMappings(
   history: ReplayHistory,
-  liveIndexes: ReadonlySet<number>,
+  liveEntryIds: ReadonlySet<number>,
 ): ReplayHistory {
-  const liveEntryIndexes = history.liveEntryIndexes.map((index) =>
-    index !== null && liveIndexes.has(index) ? null : index,
+  const entries = history.entries.map((entry) =>
+    entry.liveEntryId !== null && liveEntryIds.has(entry.liveEntryId)
+      ? { ...entry, liveEntryId: null }
+      : entry,
   );
-  if (
-    liveEntryIndexes.every((index, i) => index === history.liveEntryIndexes[i])
-  )
+  if (entries.every((entry, index) => entry === history.entries[index])) {
     return history;
-  return { ...history, liveEntryIndexes };
+  }
+  return { ...history, entries };
+}
+
+export function replayIndexForEntryId(
+  history: ReplayHistory,
+  liveEntryId: number,
+): number | null {
+  const index = history.entries.findIndex(
+    (entry) => entry.liveEntryId === liveEntryId,
+  );
+  return index < 0 ? null : index;
+}
+
+function appendEntry(
+  history: ReplayHistory,
+  entry: LiveHistoryEntry,
+): ReplayHistory {
+  const entries = history.entries.slice(0, history.currentIndex + 1);
+  const replaced =
+    entry.id === null
+      ? entries
+      : entries.map((item) =>
+          item.liveEntryId === entry.id ? { ...item, liveEntryId: null } : item,
+        );
+  const next = [...replaced, { liveEntryId: entry.id, url: entry.url }];
+  return { entries: next, currentIndex: next.length - 1 };
+}
+
+/** Incorporates a live entry that caused no recorded navigation step. */
+export function recordImplicitEntry(
+  history: ReplayHistory,
+  previousLiveEntryId: number | null,
+  entry: LiveHistoryEntry,
+): ReplayHistory {
+  if (entry.id === null || previousLiveEntryId === null) return history;
+  if (entry.id === previousLiveEntryId) return replaceCurrent(history, entry);
+  return appendEntry(history, entry);
 }
 
 function replayIndexFor(
   history: ReplayHistory,
-  liveIndex: number,
+  liveEntryId: number,
 ): number | null {
-  for (
-    let index = history.liveEntryIndexes.length - 1;
-    index >= 0;
-    index -= 1
-  ) {
-    if (history.liveEntryIndexes[index] === liveIndex) return index;
-  }
-  return null;
+  return replayIndexForEntryId(history, liveEntryId);
 }
 
 function stepsForDelta(delta: number): NavigationStep[] {
@@ -59,72 +119,122 @@ function stepsForDelta(delta: number): NavigationStep[] {
   return Array.from({ length: Math.abs(delta) }, () => ({ kind }));
 }
 
-/** Uses history commands only when replay contains the live destination. */
+function isBrowserTraversal(navigationType: NavigationType): boolean {
+  return navigationType === 'back_forward' || navigationType === 'traverse';
+}
+
+function liveHistoryDelta({
+  previousLiveIndex,
+  liveIndex,
+}: ReplayTraversal): number | null {
+  if (previousLiveIndex === null || liveIndex === null) return null;
+  return liveIndex - previousLiveIndex;
+}
+
+function destinationStep(url: string): NavigationStep[] {
+  return [{ kind: 'goto', url }];
+}
+
+interface NativeTraversalInput {
+  readonly history: ReplayHistory;
+  readonly liveEntryId: number;
+  readonly liveDelta: number;
+  readonly url: string;
+}
+
+function nativeTraversalSteps({
+  history,
+  liveEntryId,
+  liveDelta,
+  url,
+}: NativeTraversalInput): NavigationStep[] {
+  const targetIndex = replayIndexFor(history, liveEntryId);
+  if (targetIndex === null) return destinationStep(url);
+  const replayDelta = targetIndex - history.currentIndex;
+  if (replayDelta === 0 || Math.sign(replayDelta) !== Math.sign(liveDelta)) {
+    return destinationStep(url);
+  }
+  return stepsForDelta(replayDelta);
+}
+
+/** Uses native traversal only when the destination entry maps unambiguously. */
 export function replayTraversalSteps({
   history,
   navigationType,
   previousLiveIndex,
   liveIndex,
+  previousLiveEntryId,
+  liveEntryId,
   url,
 }: ReplayTraversal): readonly NavigationStep[] | null {
-  if (navigationType !== 'back_forward' && navigationType !== 'traverse') {
-    return null;
+  const traversal = {
+    history,
+    navigationType,
+    previousLiveIndex,
+    liveIndex,
+    previousLiveEntryId,
+    liveEntryId,
+    url,
+  };
+  if (!isBrowserTraversal(navigationType)) return null;
+  const liveDelta = liveHistoryDelta(traversal);
+  if (
+    previousLiveEntryId === null ||
+    liveEntryId === null ||
+    liveDelta === null ||
+    liveDelta === 0
+  ) {
+    return destinationStep(url);
   }
-  if (previousLiveIndex === null || liveIndex === null) return null;
-  const liveDelta = liveIndex - previousLiveIndex;
-  if (liveDelta === 0) return [{ kind: 'goto', url }];
-  const targetIndex = replayIndexFor(history, liveIndex);
-  if (targetIndex === null) return [{ kind: 'goto', url }];
-  const replayDelta = targetIndex - history.currentIndex;
-  if (replayDelta === 0 || Math.sign(replayDelta) !== Math.sign(liveDelta)) {
-    return [{ kind: 'goto', url }];
-  }
-  return stepsForDelta(replayDelta);
+  return nativeTraversalSteps({ history, liveEntryId, liveDelta, url });
 }
 
-function appendEntry(
+function recordGoto(
   history: ReplayHistory,
-  liveIndex: number | null,
+  entry: LiveHistoryEntry,
+  url: string,
 ): ReplayHistory {
-  const entries = history.liveEntryIndexes.slice(0, history.currentIndex + 1);
-  const replaced =
-    liveIndex === null
-      ? entries
-      : entries.map((entry) => (entry === liveIndex ? null : entry));
-  const liveEntryIndexes = [...replaced, liveIndex];
-  return { liveEntryIndexes, currentIndex: liveEntryIndexes.length - 1 };
+  const current = history.entries[history.currentIndex];
+  return current?.url === url
+    ? replaceCurrent(history, { ...entry, url })
+    : appendEntry(history, { ...entry, url });
 }
 
-function moveIndex(history: ReplayHistory, delta: number): ReplayHistory {
-  if (history.liveEntryIndexes.length === 0) return history;
-  const currentIndex = Math.max(
-    0,
-    Math.min(history.liveEntryIndexes.length - 1, history.currentIndex + delta),
-  );
-  return { ...history, currentIndex };
+function recordWaitForUrl(
+  history: ReplayHistory,
+  entry: LiveHistoryEntry,
+  url: string,
+): ReplayHistory {
+  const currentEntryId = history.entries[history.currentIndex]?.liveEntryId;
+  return entry.id !== null && currentEntryId === entry.id
+    ? replaceCurrent(history, { ...entry, url })
+    : appendEntry(history, { ...entry, url });
 }
 
 export function recordReplayStep(
   history: ReplayHistory,
-  liveIndex: number | null,
+  entry: LiveHistoryEntry,
   step: NavigationStep,
 ): ReplayHistory {
   switch (step.kind) {
     case 'goto':
-      return appendEntry(history, liveIndex);
+      return recordGoto(history, entry, step.url);
     case 'wait-for-url':
-      if (
-        liveIndex !== null &&
-        history.liveEntryIndexes[history.currentIndex] === liveIndex
-      ) {
-        return history;
-      }
-      return appendEntry(history, liveIndex);
+      return recordWaitForUrl(history, entry, step.url);
     case 'go-back':
       return moveIndex(history, -1);
     case 'go-forward':
       return moveIndex(history, 1);
     case 'reload':
-      return history;
+      return replaceCurrent(history, entry);
   }
+}
+
+function moveIndex(history: ReplayHistory, delta: number): ReplayHistory {
+  if (history.entries.length === 0) return history;
+  const currentIndex = Math.max(
+    0,
+    Math.min(history.entries.length - 1, history.currentIndex + delta),
+  );
+  return { ...history, currentIndex };
 }
