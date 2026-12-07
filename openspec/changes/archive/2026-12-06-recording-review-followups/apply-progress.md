@@ -58,3 +58,11 @@
 - GREEN: resume repeats queue/reader passes until queued signals, reader registration, and report starts stabilize; history reads have a monotonic 1 s total deadline and fall back to unknown entry identity; warning allocation reserves the wrapped failure's actual row count.
 - Focused TUI, Patchright-session/navigation and navigation-history suites passed. Canonical and archived specs plus README now state the corrected contracts.
 - PR file cap remains exactly 100; every working-tree edit is to an existing path already in PR #24, with no added paths. Full quality, coverage and build still required before push; after push, verify fresh CI and request at most one CodeRabbit review.
+
+## Final audit and verification (2026-12-07)
+
+- A read-only TUI audit found short restart errors could hide three warnings when only two needed hiding at 40x10. RED confirmed the failure (`3 warnings hidden`); row budgeting now accounts for the one-row message without its optional prefix. GREEN: the test requires `2 warnings hidden`; the long fitting-error sentinel regression still passes.
+- A read-only OpenSpec audit found the generic same-URL page-navigation rule did not distinguish recorded actions from actions received while paused. The canonical spec now scopes `wait-for-url` to recorded actions and defers paused actions to resume reconciliation (`goto` when replay lacks a trigger); README and tests already matched this behavior.
+- Three independent read-only worktrees re-audited navigation drain/CDP timeout, TUI failure layout, and popup/navigation documentation at `7be2593`; no concrete findings remain. All three clean worktrees and their audit branches were removed.
+- Local checks on the final code passed: `pnpm quality` (445 files passed, 6 skipped; 5,356 tests passed, 30 skipped), `pnpm test:coverage` (98.05% statements, 93.79% branches, 98.37% functions, 98.97% lines), and `pnpm build`. The Windows busy-click integration test passed locally; no timing threshold changed. Commit hooks passed Prettier, strict lint, typecheck, build and commitlint.
+- All edits stay in paths already included in PR #24; GitHub reports exactly 100 changed paths. PR description update, fresh post-push CI and a single CodeRabbit review request (only if it did not auto-review) remain.
