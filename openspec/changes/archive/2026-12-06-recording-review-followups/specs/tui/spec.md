@@ -27,7 +27,7 @@ While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming wi
 
 ### Requirement: Restart and crash notices stay truthful in constrained frames
 
-The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. With a dialog pending, the crash notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep a fitting restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so a restart-failure message remains visible.
+The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. With a dialog pending, the crash notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep a fitting restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so the full restart-failure message remains visible when it fits.
 
 #### Scenario: One row remains for a crash notice
 - GIVEN a recording with a crash notice and warnings leave one banner row
@@ -51,10 +51,10 @@ The full restart confirmation MUST state that restarting keeps the same setup an
 - WHEN the frame renders
 - THEN the failure remains visible and the body stays within the frame
 
-#### Scenario: Four warnings and a restart failure at 40x10
-- GIVEN four profile/certificate warnings, an empty timeline, and a restart failure
+#### Scenario: Four warnings and a fitting restart failure at 40x10
+- GIVEN four profile/certificate warnings, an empty timeline, and a multi-line failure that fits at 40x10 when warnings are compacted
 - WHEN the screen renders at 40x10
-- THEN at least one failure row remains visible inside the frame
+- THEN the full failure remains visible inside the frame
 - AND warnings are compacted only as much as needed to make room
 
 #### Scenario: Restart failure takes priority over crash guidance

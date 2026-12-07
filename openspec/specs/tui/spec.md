@@ -1121,10 +1121,10 @@ When the recording reports that a page crashed, the screen MUST show a message i
 - WHEN the frame renders
 - THEN a compact crash notice remains visible and the body fits the frame
 
-#### Scenario: Four warnings and a restart failure
-- GIVEN four profile/certificate warnings, an empty timeline and a restart failure at 40x10
+#### Scenario: Four warnings and a fitting restart failure
+- GIVEN four profile/certificate warnings, an empty timeline and a multi-line restart failure that fits at 40x10 when warnings are compacted
 - WHEN the frame renders
-- THEN at least one failure row is visible, the body fits, and warnings are compacted only as needed
+- THEN the full failure is visible, the body fits, and warnings are compacted only as needed
 
 ### Requirement: Recording dialog updates preserve input
 

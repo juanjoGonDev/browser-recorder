@@ -3,19 +3,26 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from 'patchright';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { WiringDeps } from '../../../src/recording-capture/adapters/page-wiring.ts';
+
+const wirePageControl = vi.hoisted(() => ({
+  hook: null as null | ((page: unknown, deps: unknown) => Promise<void>),
+}));
 
 vi.mock('../../../src/recording-capture/adapters/page-wiring.ts', () => ({
-  wirePage: () =>
-    Promise.resolve({
+  wirePage: async (page: unknown, deps: unknown) => {
+    await wirePageControl.hook?.(page, deps);
+    return {
       settled: () => Promise.resolve(),
-    }),
+    };
+  },
 }));
 
 const { startPatchrightSession } =
   await import('../../../src/recording-capture/adapters/patchright-browser-session.ts');
-const { trackNavigation } =
+const { flushPendingNavigationReports, trackNavigation } =
   await import('../../../src/recording-capture/adapters/navigation-tracker.ts');
 
 interface FakePage {
@@ -137,6 +144,10 @@ function resolveHistory(
 }
 
 describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
+  afterEach(() => {
+    wirePageControl.hook = null;
+  });
+
   it('reports a crash of the first page', async () => {
     const first = fakePage();
     const { signals } = await startSession(first.page);
@@ -182,6 +193,73 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     await flushing;
 
     expect(didFinish).toBe(true);
+  });
+
+  it('waits for readers registered while queued popup wiring drains', async () => {
+    const first = fakePage();
+    const firstHistory = await startPendingHistory('https://a.test/first');
+    const { signals, events, session } = await startSession(first.page);
+    const popup = fakePage();
+    const popupHistory = delayedHistoryCdp();
+    let keepPopupReader: Awaited<ReturnType<typeof trackNavigation>> | null =
+      null;
+    let releasePopupWiring: () => void = () => undefined;
+    let signalPopupWiringStarted: () => void = () => undefined;
+    const popupWiringStarted = new Promise<void>((resolve) => {
+      signalPopupWiringStarted = resolve;
+    });
+    const popupWiringGate = new Promise<void>((resolve) => {
+      releasePopupWiring = resolve;
+    });
+    wirePageControl.hook = async (page, deps) => {
+      if (page === first.page) return;
+      signalPopupWiringStarted();
+      await popupWiringGate;
+      const wiring = deps as WiringDeps;
+      const pageId = wiring.ids.idOf(page as Page);
+      keepPopupReader = await trackNavigation(popupHistory.cdp, {
+        now: () => 0,
+        onNavigation: (report) => {
+          wiring.emit({ kind: 'navigation', pageId, ...report });
+        },
+      });
+      announceNavigation(popupHistory.events, 'https://a.test/popup');
+    };
+    let didFinish = false;
+    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
+      () => {
+        didFinish = true;
+      },
+    );
+    await tick();
+
+    events.emit('page', popup.page);
+    await popupWiringStarted;
+    resolveHistory(firstHistory, 'https://a.test/first', 1);
+    await tick();
+    releasePopupWiring();
+    await vi.waitFor(() => {
+      expect(popupHistory.historyReadCount()).toBe(1);
+    });
+    await tick();
+
+    expect(didFinish).toBe(false);
+    expect(keepPopupReader).not.toBeNull();
+    popupHistory.resolveFirst({
+      currentIndex: 0,
+      entries: [{ id: 2, url: 'https://a.test/popup' }],
+    });
+    await flushing;
+    wirePageControl.hook = null;
+
+    expect(didFinish).toBe(true);
+    expect(signals).toContainEqual(
+      expect.objectContaining({
+        kind: 'navigation',
+        url: 'https://a.test/popup',
+        entryId: 2,
+      }),
+    );
   });
 });
 
@@ -275,5 +353,62 @@ describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
     await idle;
 
     expect(reports).toEqual(['https://a.test/first']);
+  });
+
+  it('finishes a hung history read with unknown navigation identity', async () => {
+    const fake = delayedHistoryCdp();
+    const entryIds: (number | null)[] = [];
+    const reader = await trackNavigation(fake.cdp, {
+      now: () => 0,
+      onNavigation: ({ entryId }) => entryIds.push(entryId),
+      sleep: () => Promise.resolve(),
+    });
+    vi.useFakeTimers();
+    try {
+      announceNavigation(fake.events, 'https://a.test/hung');
+      await Promise.resolve();
+      expect(fake.historyReadCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await reader.idle();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(entryIds).toEqual([null]);
+  });
+
+  it('waits for a report that starts while another reader is draining', async () => {
+    const first = delayedHistoryCdp();
+    const second = delayedHistoryCdp();
+    const reportedUrls: string[] = [];
+    const readers = await Promise.all(
+      [first, second].map((history) =>
+        trackNavigation(history.cdp, {
+          now: () => 0,
+          onNavigation: ({ url }) => reportedUrls.push(url),
+        }),
+      ),
+    );
+    announceNavigation(first.events, 'https://a.test/first');
+    await tick();
+    let didFinish = false;
+    const flushing = flushPendingNavigationReports().then(() => {
+      didFinish = true;
+    });
+    await tick();
+    announceNavigation(second.events, 'https://a.test/second');
+    await tick();
+    resolveHistory(first, 'https://a.test/first', 1);
+    await tick();
+
+    expect(didFinish).toBe(false);
+    resolveHistory(second, 'https://a.test/second', 2);
+    await flushing;
+    await Promise.all(readers.map((reader) => reader.idle()));
+
+    expect(reportedUrls).toEqual([
+      'https://a.test/first',
+      'https://a.test/second',
+    ]);
   });
 });

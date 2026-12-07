@@ -36,6 +36,11 @@
 34. [ ] Investigate the Windows busy-click CI failure and rerun CI; do not broaden timing thresholds without reproducible evidence.
 35. [ ] Run focused suites plus full quality, coverage and build; verify no more than 100 changed paths before push and review.
 36. [ ] Run read-only worktree audits of capture/navigation, dialog/TUI, and specs; remove the worktrees and branches after review.
+37. [x] Reproduce long restart-failure clipping with warning rows and budget warnings against the wrapped failure.
+38. [x] Reproduce a popup reader and a new report during resume's drain; repeat queue/reader passes until queued signals, reader registration, and report starts stabilize.
+39. [x] Bound navigation history reads by a total deadline; report unknown entry identity when CDP never settles.
+40. [x] Align canonical/archived specs and README with the verified navigation, popup and TUI behavior.
+41. [ ] Run focused and full gates, verify no more than 100 changed PR paths, then push and recheck CI before one CodeRabbit request.
 
 ## Verification log (2026-12-07)
 

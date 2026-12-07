@@ -361,8 +361,21 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     const lines = frame(failed);
 
     expect(lines).toHaveLength(SMALL.rows);
-    expect(lines.join('\n')).toContain('launch failed');
-    expect(lines.join('\n')).toContain('2 warnings hidden');
+    expect(lines.join('\n')).toContain('launch');
+    expect(lines.join('\n')).toContain('failed');
+    expect(lines.join('\n')).toContain('warnings hidden');
+  });
+
+  it('compacts warnings to keep a long restart failure whole when it fits', () => {
+    const failed = recordingScreen({
+      restartError: `The browser could not start: ${'x'.repeat(21)} END-SENTINEL`,
+      warnings: ['one', 'two', 'three', 'four'],
+    });
+    const lines = frame(failed);
+
+    expect(lines).toHaveLength(SMALL.rows);
+    expect(lines.join('\n')).toContain('END-SENTINEL');
+    expect(lines.join('\n')).toContain('warnings hidden');
   });
 
   it('labels the hints for each state', () => {

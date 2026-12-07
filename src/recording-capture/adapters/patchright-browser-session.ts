@@ -24,6 +24,7 @@ export interface PatchrightSessionDeps {
 
 interface Lifecycle {
   readonly queue: SignalQueue;
+  readonly queueRevision: () => number;
   readonly ids: PageIds;
   readonly emit: WiringDeps['emit'];
   readonly clock: MonotonicClock;
@@ -31,9 +32,13 @@ interface Lifecycle {
 }
 
 async function flushPendingSignals(life: Lifecycle): Promise<void> {
-  await life.queue.idle();
-  await flushPendingNavigationReports();
-  await life.queue.idle();
+  // Queued page wiring can register a reader after the current reader pass.
+  let revision: number;
+  do {
+    revision = life.queueRevision();
+    await life.queue.idle();
+    await flushPendingNavigationReports();
+  } while (revision !== life.queueRevision());
 }
 
 function watchClosing(page: Page, life: Lifecycle, end: () => void): void {
@@ -91,11 +96,20 @@ function watchCertificateRequests(
 function createParts(deps: PatchrightSessionDeps) {
   const hub = createSignalHub();
   const state = { isClosing: false, isEnded: false };
+  const queue = createSignalQueue();
+  let queueRevision = 0;
   const emit: WiringDeps['emit'] = (signal) => {
     if (!state.isClosing) hub.emit(signal);
   };
   const life: Lifecycle = {
-    queue: createSignalQueue(),
+    queue: {
+      enqueue(task) {
+        queueRevision += 1;
+        queue.enqueue(task);
+      },
+      idle: () => queue.idle(),
+    },
+    queueRevision: () => queueRevision,
     ids: createPageIds(),
     emit,
     clock: deps.clock,

@@ -597,7 +597,7 @@ The recording MUST support a pause that can be toggled. While paused the run MUS
 
 ### Requirement: Resume reconciles the pages
 
-When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` with `url: about:blank` and the correct cause, followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page opened by a recorded action MUST retain `cause: action` during reconciliation so replay uses that action's popup; an untriggered user-opened page MUST retain `cause: user` and replay blank. A user-opened page that also closes during pause gets nothing; a transient popup opened by a recorded action MUST be bound with `page-opened` and then closed with `page-closed` so replay does not leave it queued for a later action. A page that did not change gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL, even when history reads finish after the resume request; those reads MUST be drained before capture resumes. A delayed pre-pause signal MUST update only its own page in the recorded baseline so unrelated paused page changes remain reconcilable. A DOM action while paused MUST remain unrecorded; if its navigation commits after resume, it MUST be recorded as `goto` when replay has no recorded trigger to wait for, even if unrelated recorded actions or native traversals occurred first. An unrelated Back/Forward MUST NOT consume the pending trigger. A page-initiated same-URL reload caused by a pending paused trigger MUST be replayable; a browser-started reload remains `reload`. When no paused trigger is pending, navigation attributable to a recent recorded action MUST retain `wait-for-url`. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
+When the recording resumes, the run MUST compare, for every page, what the timeline recorded last with the state tracked while paused, and MUST append the events that bring the timeline up to date, once per difference and at the resume instant: a page whose URL changed gets one `goto` to its current URL; a page opened while paused gets one `page-opened` with `url: about:blank` and the correct cause, followed by one `goto` to its current URL when that is not `about:blank`; a page closed while paused gets one `page-closed`. A page opened by a recorded action MUST retain `cause: action` during reconciliation so replay uses that action's popup; an untriggered user-opened page MUST retain `cause: user` and replay blank. A user-opened page that also closes during pause gets nothing; a transient popup opened by a recorded action MUST be bound with `page-opened` and then closed with `page-closed` so replay does not leave it queued for a later action. A page that did not change gets nothing. Several navigations of one page while paused yield one `goto`, to the last URL, even when history reads finish after the resume request; those reads MUST be drained before capture resumes. The drain MUST repeat queued-signal and navigation-reader passes until queued-signal, reader-registration, and navigation-report revisions are stable. Every CDP history read MUST have a finite total deadline; when it expires, the navigation MUST still be reported with unknown entry identity so resume is not blocked. A delayed pre-pause signal MUST update only its own page in the recorded baseline so unrelated paused page changes remain reconcilable. A DOM action while paused MUST remain unrecorded; if its navigation commits after resume, it MUST be recorded as `goto` when replay has no recorded trigger to wait for, even if unrelated recorded actions or native traversals occurred first. An unrelated Back/Forward MUST NOT consume the pending trigger. A page-initiated same-URL reload caused by a pending paused trigger MUST be replayable; a browser-started reload remains `reload`. When no paused trigger is pending, navigation attributable to a recent recorded action MUST retain `wait-for-url`. While there is no browser (a restart under way or after a failed restart) `pause` and `resume` MUST do nothing, and `durationMs` MUST be 0, so `stop()` after a failed restart saves an empty recording with duration 0. The reconciliation events MUST carry offsets that respect "Monotonic offsets".
 
 If reconciliation or history traversal while paused makes a live Back/Forward destination absent from replay-visible history in the same direction, the traversal MUST use destination navigation (`goto`). That destination then becomes a replay-visible entry. Native `go-back`/`go-forward` events MUST be kept when replay-visible history contains the live destination in the same direction.
 
@@ -638,10 +638,25 @@ A paused DOM action or dialog answer's possible-navigation context MUST remain p
 - WHEN the recording resumes
 - THEN one `page-closed` for it is appended
 
-#### Scenario: Opened and closed while paused
-- GIVEN a page that opens and closes during the pause
+#### Scenario: User-opened and closed while paused
+- GIVEN a user-opened page that opens and closes during the pause
 - WHEN the recording resumes
 - THEN no event is appended for it
+
+#### Scenario: Transient popup from a recorded action
+- GIVEN a popup caused by a recorded action opens and closes during the pause
+- WHEN the recording resumes
+- THEN it is bound with `page-opened` and closed with `page-closed`
+
+#### Scenario: Popup reader joins the resume drain
+- GIVEN resume is waiting for a committed navigation history read
+- WHEN a queued popup is wired and its navigation read becomes pending
+- THEN resume waits for the popup report and its ordered signal before continuing
+
+#### Scenario: Navigation history read times out
+- GIVEN a committed navigation's CDP history read never settles
+- WHEN the history-read deadline expires
+- THEN the navigation is reported with unknown entry identity so resume can finish
 
 #### Scenario: Nothing changed
 - GIVEN a pause and a resume with no page activity

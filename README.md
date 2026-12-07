@@ -102,6 +102,9 @@ browser starts (typed URL, `goto`, reload from the browser) stays a `goto` or
 `reload` step. When the page gives no signal about who started a navigation,
 time decides: a navigation within 1 s of an action or 1.5 s of a redirect
 without a new action is a `wait-for-url` step, and any other is a `goto`.
+If an action received while paused causes navigation after resume, its action
+stays omitted and the destination is saved as `goto`, including a page-initiated
+reload to the same URL; a browser-started reload remains `reload`.
 Consecutive `wait-for-url` steps on one page merge only within one origin, so
 every cross-origin hop of a login chain stays its own step.
 

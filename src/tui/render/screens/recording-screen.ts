@@ -215,11 +215,19 @@ function hasVisibleCrashNotice(screen: RecordingScreen): boolean {
 function warningBudget(
   screen: RecordingScreen,
   warningRows: readonly string[],
-  height: number,
+  context: RenderContext,
 ): number {
-  if (screen.restartError !== null || screen.isConfirmingRestart) {
-    return Math.max(0, height - HEADER_ROWS - 1);
+  const { height } = context;
+  if (screen.restartError !== null) {
+    const failureRows = restartFailureLines(
+      screen.restartError,
+      context,
+      height,
+    ).length;
+    const timelineRows = screen.events.length > 0 ? 1 : 0;
+    return Math.max(0, height - HEADER_ROWS - failureRows - timelineRows);
   }
+  if (screen.isConfirmingRestart) return Math.max(0, height - HEADER_ROWS - 1);
   if (screen.isRestarting) return Math.max(0, height - HEADER_ROWS - 2);
   if (!hasVisibleCrashNotice(screen)) return warningRows.length;
   const dialogRows =
@@ -236,7 +244,7 @@ export function renderRecordingScreen(
   context: RenderContext,
 ): ScreenView {
   const warningRows = warningLines(screen.warnings, context);
-  const maxWarningRows = warningBudget(screen, warningRows, context.height);
+  const maxWarningRows = warningBudget(screen, warningRows, context);
   const compactWarnings = compactWarningRows({
     warnings: screen.warnings,
     warningRows,

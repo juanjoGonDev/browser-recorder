@@ -50,3 +50,11 @@
 - `pnpm quality` passed: 445 files passed, 6 skipped; 5,352 tests passed, 30 skipped. `pnpm test:coverage` passed: 98.05% statements, 93.82% branches, 98.36% functions, 98.96% lines. `pnpm build` passed. The unrelated `human-input-leftover-failure.test.ts` failed once in an earlier full run, passed isolated and in the final full quality/coverage runs; no timing tolerance changed.
 - The pre-fix GitHub CI failure was Windows busy-click outlier count (11 against the existing ceiling); the same test passed locally on Windows. The threshold remains unchanged; a fresh CI run after push is still required.
 - GitHub currently reports exactly 100 changed paths. All local edits are confined to those existing paths; incidental edits to files outside the PR diff were reverted. Keep the cap at 100 through push and review.
+
+## Additional independent-audit follow-up (2026-12-07)
+
+- Independent capture/navigation, dialog/TUI and spec audits found two more real drain risks: a popup reader can register after the navigation-reader pass, and a CDP history read can remain pending forever. A separate TUI audit found a long failure can be cut while warning rows remain.
+- RED reproduced popup wiring completing with a pending popup history read, a never-settling history read timing out the regression test, and a fitting restart failure losing its final line beside warnings.
+- GREEN: resume repeats queue/reader passes until queued signals, reader registration, and report starts stabilize; history reads have a monotonic 1 s total deadline and fall back to unknown entry identity; warning allocation reserves the wrapped failure's actual row count.
+- Focused TUI, Patchright-session/navigation and navigation-history suites passed. Canonical and archived specs plus README now state the corrected contracts.
+- PR file cap remains exactly 100; every working-tree edit is to an existing path already in PR #24, with no added paths. Full quality, coverage and build still required before push; after push, verify fresh CI and request at most one CodeRabbit review.

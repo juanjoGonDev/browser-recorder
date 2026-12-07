@@ -29,11 +29,11 @@ const WITHIN_DOCUMENT_TYPES: Readonly<Record<string, NavigationType>> = {
 };
 
 const NOT_REPORTED = /^(?:about|chrome-error):/;
-// The renderer reports a commit before the browser makes the new document the
-// active one; until then the history read fails with "Not attached to an
-// active page". A slow machine widens that gap, so the read is retried.
+// Commits can precede activation; retry brief "not active" reads, but never
+// let a stalled CDP request hold resume indefinitely.
 const HISTORY_READ_ATTEMPTS = 40;
 const HISTORY_READ_RETRY_MS = 25;
+const HISTORY_READ_TIMEOUT_MS = 1_000;
 
 /** The navigation type CDP announced, in the vocabulary of the signals. */
 export function navigationTypeOf(
@@ -92,9 +92,16 @@ async function historyPositionOf(
   sleep: (ms: number) => Promise<void>,
   expectedUrl: string,
 ): Promise<HistoryPosition> {
+  const deadline = performance.now() + HISTORY_READ_TIMEOUT_MS;
   for (let attempt = 1; attempt <= HISTORY_READ_ATTEMPTS; attempt += 1) {
+    const remainingMs = deadline - performance.now();
+    if (remainingMs <= 0) break;
     try {
-      const history = await cdp.send('Page.getNavigationHistory');
+      const history = await withTimeout(
+        cdp.send('Page.getNavigationHistory'),
+        remainingMs,
+      );
+      if (history === null) break;
       const current = history.entries[history.currentIndex];
       if (current === undefined) {
         return { entryIndex: history.currentIndex, entryId: null };
@@ -105,10 +112,31 @@ async function historyPositionOf(
         entryId: current.id,
       };
     } catch {
-      if (attempt < HISTORY_READ_ATTEMPTS) await sleep(HISTORY_READ_RETRY_MS);
+      const retryMs = Math.min(
+        HISTORY_READ_RETRY_MS,
+        deadline - performance.now(),
+      );
+      if (attempt < HISTORY_READ_ATTEMPTS && retryMs > 0) await sleep(retryMs);
     }
   }
   return UNKNOWN_HISTORY_POSITION;
+}
+
+async function withTimeout<T>(
+  work: Promise<T>,
+  timeoutMs: number,
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 interface Announcement {
@@ -129,11 +157,17 @@ export interface NavigationReader {
 
 const pendingReaders = new Set<WeakRef<NavigationReader>>();
 let readerVersion = 0;
+let reportVersion = 0;
 
 export async function flushPendingNavigationReports(): Promise<void> {
-  let flushedVersion = -1;
-  while (flushedVersion !== readerVersion) {
-    flushedVersion = readerVersion;
+  let flushedReaderVersion = -1;
+  let flushedReportVersion = -1;
+  while (
+    flushedReaderVersion !== readerVersion ||
+    flushedReportVersion !== reportVersion
+  ) {
+    flushedReaderVersion = readerVersion;
+    flushedReportVersion = reportVersion;
     const readers: NavigationReader[] = [];
     for (const reference of pendingReaders) {
       const reader = reference.deref();
@@ -183,6 +217,7 @@ function createHistoryReporter(
   let latestSequence = 0;
   const report: Reporter = (url, navigationType, isPageInitiated) => {
     if (NOT_REPORTED.test(url)) return;
+    reportVersion += 1;
     const receivedAt = deps.now();
     const sequence = ++latestSequence;
     const reported = previous.then(async () => {
