@@ -353,7 +353,7 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(body).not.toContain('r restart, s save');
   });
 
-  it('keeps a restart failure visible with four warnings at 40x10', () => {
+  it('compacts only the warnings needed for a one-row restart failure', () => {
     const failed = recordingScreen({
       restartError: 'launch failed',
       warnings: ['one', 'two', 'three', 'four'],
@@ -363,7 +363,7 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(lines).toHaveLength(SMALL.rows);
     expect(lines.join('\n')).toContain('launch');
     expect(lines.join('\n')).toContain('failed');
-    expect(lines.join('\n')).toContain('warnings hidden');
+    expect(lines.join('\n')).toContain('2 warnings hidden');
   });
 
   it('compacts warnings to keep a long restart failure whole when it fits', () => {

@@ -33,10 +33,10 @@
 31. [x] Record post-resume dialog answers only when their triggering action was recorded; align D13, canonical specs, README and PR summary with the tested contract.
 32. [x] Keep pause available with running dialogs, render accurate crash recovery keys, and let a fitting restart failure take the empty timeline placeholder's row.
 33. [x] Scope unknown-history-ID fallback to traversal in the canonical and archived capture specifications; preserve browser-started reload as `reload`.
-34. [ ] Investigate the Windows busy-click CI failure and rerun CI; do not broaden timing thresholds without reproducible evidence.
-35. [ ] Run focused suites plus full quality, coverage and build; verify no more than 100 changed paths before push and review.
+34. [x] Investigate the Windows busy-click CI failure and rerun the same test locally; keep its timing threshold unchanged. Fresh CI is tracked in task 41.
+35. [x] Run focused suites plus full quality, coverage and build; verify no more than 100 changed paths before push and review.
 36. [ ] Run read-only worktree audits of capture/navigation, dialog/TUI, and specs; remove the worktrees and branches after review.
-37. [x] Reproduce long restart-failure clipping with warning rows and budget warnings against the wrapped failure.
+37. [x] Reproduce restart-failure clipping and excess warning compaction; budget warnings against the minimum rows needed to show the full failure.
 38. [x] Reproduce a popup reader and a new report during resume's drain; repeat queue/reader passes until queued signals, reader registration, and report starts stabilize.
 39. [x] Bound navigation history reads by a total deadline; report unknown entry identity when CDP never settles.
 40. [x] Align canonical/archived specs and README with the verified navigation, popup and TUI behavior.

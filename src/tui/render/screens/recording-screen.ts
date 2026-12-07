@@ -20,6 +20,7 @@ import {
   restartConfirmHints,
   restartConfirmLines,
   restartFailureLines,
+  restartFailureRowsNeeded,
 } from './recording-banners.ts';
 
 /** Title row, browser row and the closing rule; warnings come on top. */
@@ -219,11 +220,11 @@ function warningBudget(
 ): number {
   const { height } = context;
   if (screen.restartError !== null) {
-    const failureRows = restartFailureLines(
+    const failureRows = restartFailureRowsNeeded(
       screen.restartError,
       context,
       height,
-    ).length;
+    );
     const timelineRows = screen.events.length > 0 ? 1 : 0;
     return Math.max(0, height - HEADER_ROWS - failureRows - timelineRows);
   }

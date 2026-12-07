@@ -7,6 +7,7 @@ import { wrapText } from '../wrap-text.ts';
 
 const CONTINUATION_INDENT = '  ';
 const ELLIPSIS = '…';
+const RESTART_FAILURE_PREFIX = 'Could not start over:';
 const CONFIRM_RESTART =
   'Start over with the same setup? The events recorded so far are discarded. [y/N]';
 const COMPACT_CONFIRM_RESTART = 'Restart; discard events? [y/N]';
@@ -99,13 +100,27 @@ export function restartFailureLines(
   const { style, width } = context;
   const room = width - CONTINUATION_INDENT.length;
   const failure = sanitize(message);
-  const text = maxRows === 1 ? failure : `Could not start over: ${failure}`;
+  const text = maxRows === 1 ? failure : `${RESTART_FAILURE_PREFIX} ${failure}`;
   const rows = wrapText(text, room);
   return cutRows(rows, maxRows, room).map((line, index) =>
     index === 0
       ? `${style.danger('✖')} ${style.danger(line)}`
       : `${CONTINUATION_INDENT}${style.danger(line)}`,
   );
+}
+
+/** Counts rows needed without the optional prefix when the message fits. */
+export function restartFailureRowsNeeded(
+  message: string,
+  context: RenderContext,
+  maxRows: number,
+): number {
+  const room = context.width - CONTINUATION_INDENT.length;
+  const failure = sanitize(message);
+  const plainRows = wrapText(failure, room);
+  if (plainRows.length === 1) return 1;
+  const prefixedRows = wrapText(`${RESTART_FAILURE_PREFIX} ${failure}`, room);
+  return Math.min(maxRows, prefixedRows.length);
 }
 
 export function crashNoticeLines(
