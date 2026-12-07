@@ -35,7 +35,7 @@ export interface LiveRecording {
   discard(): Promise<void>;
   restart(): Promise<void>;
   pause(): void;
-  resume(): void;
+  resume(): Promise<void>;
 }
 
 export interface StartRecordingDeps {

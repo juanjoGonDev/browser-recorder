@@ -55,14 +55,14 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       const harness = await begin();
       harness.live.pause();
       expect(harness.updates.at(-1)?.isPaused).toBe(true);
-      harness.live.resume();
+      await harness.live.resume();
       expect(harness.updates.at(-1)?.isPaused).toBe(false);
     });
 
     it('records again after the resume', async () => {
       const harness = await pausedAt(1000);
       harness.clock.advance(30_000);
-      harness.live.resume();
+      await harness.live.resume();
       click(harness, 31_500);
       expect(harness.updates.at(-1)?.events).toMatchObject([
         { kind: 'click', offsetMs: 1500 },
@@ -71,7 +71,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
 
     it('does nothing when pausing twice or resuming without a pause', async () => {
       const harness = await begin();
-      harness.live.resume();
+      await harness.live.resume();
       expect(harness.updates).toEqual([]);
       harness.live.pause();
       harness.live.pause();
@@ -87,7 +87,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       );
       harness.browser.emit(pageOpenedSignal(START_MS + 1600, 'page2'));
       harness.clock.advance(10_000);
-      harness.live.resume();
+      await harness.live.resume();
       expect(kinds(harness)).toEqual(['goto', 'page-opened']);
       await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
       expect(harness.saves.at(-1)?.events).toMatchObject([
@@ -98,14 +98,14 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
 
     it('appends nothing when the pages did not change', async () => {
       const harness = await pausedAt(1000);
-      harness.live.resume();
+      await harness.live.resume();
       expect(kinds(harness)).toEqual([]);
     });
 
     it('keeps the schema and the event fields unchanged', async () => {
       const harness = await pausedAt(1000);
       harness.browser.emit(pageOpenedSignal(START_MS + 1500, 'page2'));
-      harness.live.resume();
+      await harness.live.resume();
       const recording = await harness.live.stop();
       expect(recording.schemaVersion).toBe(2);
       expect(recording.events[0]).toEqual({
@@ -154,7 +154,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       await harness.live.stop();
       const count = harness.updates.length;
       harness.live.pause();
-      harness.live.resume();
+      await harness.live.resume();
       expect(harness.updates).toHaveLength(count);
     });
   });
@@ -171,7 +171,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       const harness = await pausedAt(1000);
       harness.browser.emit({ kind: 'certificate-requested', origin: SECURE });
       harness.clock.advance(1000);
-      harness.live.resume();
+      await harness.live.resume();
       harness.browser.emit({
         kind: 'certificate-requested',
         origin: 'https://other.test',
@@ -217,7 +217,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
         pendingDialog: null,
         events: [],
       });
-      harness.live.resume();
+      await harness.live.resume();
       expect(kinds(harness)).toEqual([]);
     });
 
@@ -226,9 +226,21 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       harness.clock.advance(500);
       harness.browser.emit({ ...opened, receivedAt: START_MS + 1500 });
       harness.clock.advance(500);
-      harness.live.resume();
+      await harness.live.resume();
       await harness.live.respondToDialog(answer);
       expect(kinds(harness)).toEqual(['dialog']);
+    });
+
+    it('omits a post-resume answer for a dialog opened by an unrecorded paused action', async () => {
+      const harness = await pausedAt(1000);
+      click(harness, 1200);
+      harness.browser.emit({ ...opened, receivedAt: START_MS + 1300 });
+      harness.clock.advance(500);
+      await harness.live.resume();
+      await harness.live.respondToDialog(answer);
+
+      expect(kinds(harness)).toEqual([]);
+      expect(harness.updates.at(-1)?.pendingDialog).toBeNull();
     });
   });
 });

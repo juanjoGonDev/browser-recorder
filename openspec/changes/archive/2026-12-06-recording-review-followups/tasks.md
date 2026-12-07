@@ -26,7 +26,16 @@
 24. [x] Fix popup reconciliation and replay-history URL bookkeeping without changing the recording schema or destroying managed profile data.
 25. [x] Add failing keymap/frame regressions for restart with pending dialogs and crash-notice visibility beside dialogs and warnings; correct certificate/dialog test timing fixtures.
 26. [x] Fix paused-dialog recovery controls and reserve enough bounded rows for compact crash guidance; make the symlink test independent of a UNC checkout path.
-27. [ ] Update README and canonical specs, run focused suites and full quality/coverage/build, investigate the macOS CI failure, and verify the PR remains at or below 100 changed paths before push/review.
+27. [x] Update README and canonical specs, run focused suites and full quality/coverage/build, investigate cross-platform CI failures, and verify the PR remains at or below 100 changed paths before push/review.
+28. [x] Add failing behavior tests for delayed navigation reports crossing resume, unrelated paused page changes during pre-pause delivery, transient action-opened popups, dialog causality, pending-dialog pause controls, dialog-specific crash guidance, and restart-failure row allocation.
+29. [x] Drain pending navigation reporters and queued signals before recording resumes; test that delayed pause-time navigation reconciles once to the final URL, including a reporter registered during the drain.
+30. [x] Preserve independent page state while updating one delayed pre-pause signal; emit bind-and-close for transient action-opened popups but continue omitting transient user tabs.
+31. [x] Record post-resume dialog answers only when their triggering action was recorded; align D13, canonical specs, README and PR summary with the tested contract.
+32. [x] Keep pause available with running dialogs, render accurate crash recovery keys, and let a fitting restart failure take the empty timeline placeholder's row.
+33. [x] Scope unknown-history-ID fallback to traversal in the canonical and archived capture specifications; preserve browser-started reload as `reload`.
+34. [ ] Investigate the Windows busy-click CI failure and rerun CI; do not broaden timing thresholds without reproducible evidence.
+35. [ ] Run focused suites plus full quality, coverage and build; verify no more than 100 changed paths before push and review.
+36. [ ] Run read-only worktree audits of capture/navigation, dialog/TUI, and specs; remove the worktrees and branches after review.
 
 ## Verification log (2026-12-07)
 

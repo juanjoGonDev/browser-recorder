@@ -7,6 +7,7 @@ import { createDialogRegistry } from './dialog-registry.ts';
 import { watchCrash } from './page-crash-watch.ts';
 import { createPageIds } from './page-ids.ts';
 import type { PageIds } from './page-ids.ts';
+import { flushPendingNavigationReports } from './navigation-tracker.ts';
 import { wirePage } from './page-wiring.ts';
 import type { WiringDeps } from './page-wiring.ts';
 import { createSignalHub } from './signal-hub.ts';
@@ -27,6 +28,12 @@ interface Lifecycle {
   readonly emit: WiringDeps['emit'];
   readonly clock: MonotonicClock;
   readonly context: BrowserContext;
+}
+
+async function flushPendingSignals(life: Lifecycle): Promise<void> {
+  await life.queue.idle();
+  await flushPendingNavigationReports();
+  await life.queue.idle();
 }
 
 function watchClosing(page: Page, life: Lifecycle, end: () => void): void {
@@ -145,6 +152,7 @@ export async function startPatchrightSession(
   // milliseconds later.
   await wired.settled();
   return {
+    flushPendingSignals: () => flushPendingSignals(life),
     onSignal: (listener) => {
       hub.onSignal(listener);
     },

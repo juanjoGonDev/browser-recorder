@@ -51,6 +51,10 @@ function openingEvents(
   return [opened, { kind: 'goto', offsetMs, pageId, url: state.url }];
 }
 
+function closingEvent(pageId: PageId, offsetMs: number): RecordingEvent {
+  return { kind: 'page-closed', offsetMs, pageId };
+}
+
 interface PageChange {
   readonly pageId: PageId;
   readonly recorded: PageState | undefined;
@@ -60,7 +64,13 @@ interface PageChange {
 
 function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
   const { pageId, recorded, current } = change;
-  if (!current.isOpen) return [];
+  if (!current.isOpen) {
+    if (recorded !== undefined || current.cause !== 'action') return [];
+    return [
+      ...openingEvents(pageId, current, offsetMs),
+      closingEvent(pageId, offsetMs),
+    ];
+  }
   if (recorded === undefined) return openingEvents(pageId, current, offsetMs);
   const { url } = current;
   if (
@@ -106,10 +116,6 @@ export function reconcilePages({
     .filter(([pageId, state]) => {
       return !state.isOpen && recorded.get(pageId)?.isOpen === true;
     })
-    .map(([pageId]): RecordingEvent => ({
-      kind: 'page-closed',
-      offsetMs,
-      pageId,
-    }));
+    .map(([pageId]) => closingEvent(pageId, offsetMs));
   return [...changes, ...closings];
 }

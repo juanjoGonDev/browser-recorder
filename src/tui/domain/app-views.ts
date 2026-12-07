@@ -129,7 +129,7 @@ export interface LiveRecordingView {
   /** Starts over with the same setup; rejects with the failure message. */
   restart(): Promise<void>;
   pause(): void;
-  resume(): void;
+  resume(): Promise<void>;
 }
 
 export interface ReplayStepView {

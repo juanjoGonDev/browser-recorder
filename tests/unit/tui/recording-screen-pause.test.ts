@@ -328,6 +328,31 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(body.length).toBeLessThanOrEqual(7);
   });
 
+  it('shows the full restart failure when it fits without an empty-timeline row', () => {
+    const failure = `The browser could not start: ${'x'.repeat(55)} END-SENTINEL`;
+    const failed = recordingScreen({ restartError: failure });
+    const body = frame(failed).join('\n');
+
+    expect(body).toContain('END-SENTINEL');
+  });
+
+  it('shows the prompt restart key and save prerequisite in a compact crash notice', () => {
+    const crashed = recordingScreen({
+      hasCrashedPage: true,
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+    });
+    const body = frame(crashed).join('\n');
+
+    expect(body).toContain('Ctrl+R');
+    expect(body).toContain('answer to save');
+    expect(body).not.toContain('r restart, s save');
+  });
+
   it('keeps a restart failure visible with four warnings at 40x10', () => {
     const failed = recordingScreen({
       restartError: 'launch failed',

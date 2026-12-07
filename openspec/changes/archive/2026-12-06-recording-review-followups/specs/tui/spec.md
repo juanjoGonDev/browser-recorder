@@ -13,7 +13,7 @@ An unrelated recording update MUST NOT replace the view identity of an unchanged
 
 ### Requirement: Resume leaves a pending dialog open
 
-While paused, the TUI MUST allow resuming even when a JavaScript dialog is pending. The resume key MUST be distinct from accept/dismiss and from prompt text entry; resuming MUST leave the pending dialog and typed prompt text intact.
+While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming without answering it. Use `p` for a non-prompt dialog and `Ctrl+P` for a prompt in either state. The prompt key MUST be distinct from accept/dismiss and from prompt text entry; resuming MUST leave the pending dialog and typed prompt text intact.
 
 #### Scenario: Resume with a pending prompt
 - GIVEN a paused recording with a pending prompt and typed answer
@@ -27,7 +27,7 @@ While paused, the TUI MUST allow resuming even when a JavaScript dialog is pendi
 
 ### Requirement: Restart and crash notices stay truthful in constrained frames
 
-The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep the restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so a restart-failure message remains visible.
+The full restart confirmation MUST state that restarting keeps the same setup and discards captured events. A one-row confirmation may use concise text that still names restart and discarded events. While recording, crash guidance MUST suggest pausing and then restarting (`p`, then `r`) or stopping and saving (`s`). While paused, it MUST suggest restarting (`r`) or stopping and saving (`s`), not resuming with `p`. With a dialog pending, the crash notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving. The compact one-row form MUST follow the same state-specific guidance. Confirmation and restart-failure content retain priority over the crash notice. An empty-timeline placeholder MUST yield a row when needed to keep a fitting restart-failure message visible within the frame. At 40x10, excess warning rows MUST be compacted only as needed so a restart-failure message remains visible.
 
 #### Scenario: One row remains for a crash notice
 - GIVEN a recording with a crash notice and warnings leave one banner row

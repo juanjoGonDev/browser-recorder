@@ -18,6 +18,7 @@ import {
   clickPayload,
   domSignal,
   inputPayload,
+  navigationSignal,
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
@@ -194,6 +195,46 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       unsubscribe();
       click(harness, 900);
       expect(received).toHaveLength(1);
+    });
+  });
+
+  describe('resuming pending navigation reports', () => {
+    it('reconciles delayed pause-time navigations before capture resumes', async () => {
+      const harness = await begin();
+      harness.browser.emit(
+        navigationSignal(START_MS + 10, 'https://a.test/start'),
+      );
+      harness.clock.advance(1000);
+      harness.live.pause();
+      let finishHistoryReads: () => void = () => {};
+      harness.browser.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishHistoryReads = () => {
+              harness.browser.emit(
+                navigationSignal(START_MS + 1200, 'https://a.test/next'),
+              );
+              harness.browser.emit(
+                navigationSignal(START_MS + 1300, 'https://a.test/final'),
+              );
+              resolve();
+            };
+          }),
+      );
+
+      const resuming = harness.live.resume();
+      await Promise.resolve();
+      expect(harness.updates.at(-1)?.isPaused).toBe(true);
+      finishHistoryReads();
+      await resuming;
+
+      expect(harness.updates.at(-1)?.events).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/start' },
+        { kind: 'goto', url: 'https://a.test/final', offsetMs: 1000 },
+      ]);
+      expect(harness.updates.at(-1)?.events).not.toContainEqual(
+        expect.objectContaining({ url: 'https://a.test/next' }),
+      );
     });
   });
 

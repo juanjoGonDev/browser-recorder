@@ -41,3 +41,12 @@
 - To preserve that cap, kept the native-traversal predicate in the already-changed `session-timeline.ts` instead of modifying baseline-only `classify-navigation.ts`. The focused timeline suites (65 tests) and typecheck passed after this adjustment.
 - Push these verified fixes without force, then request one `@coderabbitai full review`; the account-wide one-hour cooldown from the 19:37 UTC review has elapsed.
 - Respect the owner's CodeRabbit cap: a full review consumes one account review per hour across repositories, and a PR with more than 100 changed files is not reviewable. Restore this change to its archived OpenSpec path and verify the final PR remains at or below 100 changed paths before pushing/requesting review.
+
+## CodeRabbit review 2026-12-06 23:54 UTC
+
+- Audited review `6214007713` against the current source, tests and canonical specs. Delayed navigation reads could report pause-time URLs after resume; this also exposed a race when a second page reader registered during the drain. Other findings covered independent paused-page baselines, transient action-opened popups, dialog causality, pause keys with dialogs, crash guidance, reload classification and restart-failure row allocation.
+- RED reproduced the resume-drain race and the outdated TUI key expectations. GREEN: the drain waits for all live readers and repeats when reader registration changes; pause reconciliation preserves unrelated pages, transient action popups bind then close, and post-resume dialog answers are omitted only when their triggering action was unrecorded.
+- Updated README, canonical and archived specs, and the PR description. No schema or event-kind change.
+- `pnpm quality` passed: 445 files passed, 6 skipped; 5,352 tests passed, 30 skipped. `pnpm test:coverage` passed: 98.05% statements, 93.82% branches, 98.36% functions, 98.96% lines. `pnpm build` passed. The unrelated `human-input-leftover-failure.test.ts` failed once in an earlier full run, passed isolated and in the final full quality/coverage runs; no timing tolerance changed.
+- The pre-fix GitHub CI failure was Windows busy-click outlier count (11 against the existing ceiling); the same test passed locally on Windows. The threshold remains unchanged; a fresh CI run after push is still required.
+- GitHub currently reports exactly 100 changed paths. All local edits are confined to those existing paths; incidental edits to files outside the PR diff were reverted. Keep the cap at 100 through push and review.

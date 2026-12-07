@@ -217,7 +217,7 @@ describe('frozen contracts', () => {
     expectTypeOf<LaunchTargetRenewer['release']>().returns.resolves.toBeVoid();
     expectTypeOf<LiveRecording['restart']>().returns.resolves.toBeVoid();
     expectTypeOf<LiveRecording['pause']>().returns.toBeVoid();
-    expectTypeOf<LiveRecording['resume']>().returns.toBeVoid();
+    expectTypeOf<LiveRecording['resume']>().returns.resolves.toBeVoid();
     expectTypeOf<RecordingUpdate['isPaused']>().toBeBoolean();
     expectTypeOf<RecordingUpdate['hasCrashedPage']>().toBeBoolean();
     expectTypeOf<LiveRecordingView['restart']>().returns.resolves.toBeVoid();

@@ -923,7 +923,7 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 
 ### Requirement: Recording keys and hints
 
-To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. With a pending alert or confirm, `p` MUST remain available to pause or continue in either state. With a pending prompt, `Ctrl+P` MUST pause or continue without inserting text. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
 
 #### Scenario: Hints while recording
 - GIVEN a recording that is running
@@ -944,6 +944,16 @@ To start over or to continue where it was, the owner first pauses the recording.
 - GIVEN a paused recording
 - WHEN `p`, `r`, `s` and `x` are pressed in turn
 - THEN they request resume, restart confirm, stop and discard confirm
+
+#### Scenario: Pause while a non-prompt dialog is pending
+- GIVEN a recording with an alert or confirm pending
+- WHEN `p` is pressed while recording or paused
+- THEN capture toggles pause without answering the dialog
+
+#### Scenario: Pause while a prompt is pending
+- GIVEN a recording with a prompt pending
+- WHEN `Ctrl+P` is pressed while recording or paused
+- THEN capture toggles pause without changing the prompt text
 
 #### Scenario: Keys disabled while stopping
 - GIVEN a stop in progress
@@ -1079,7 +1089,7 @@ While a restart relaunches the browser the screen MUST say so and show an empty 
 
 ### Requirement: Page crash message
 
-When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and gives state-correct recovery keys: while recording, pause (`p`) then restart (`r`), or stop and save (`s`); while paused, restart (`r`) or stop and save (`s`), never describe `p` as pause because it resumes. When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form with the same state-correct keys instead of disappearing. Confirmation and restart-failure content MUST take priority over the crash notice. A restart-failure message MUST keep at least one visible row at 40x10; the empty-timeline placeholder MUST yield and excess header warnings MUST be compacted only as much as needed. The crash message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and gives state-correct recovery keys: while recording, pause (`p`) then restart (`r`), or stop and save (`s`); while paused, restart (`r`) or stop and save (`s`), never describe `p` as pause because it resumes. With a pending dialog, the notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving; a paused prompt uses `Ctrl+R` for restart. When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form with the same state-correct keys instead of disappearing. Confirmation and restart-failure content MUST take priority over the crash notice. A restart-failure message MUST keep every row visible at 40x10 when it fits; the empty-timeline placeholder MUST yield and excess header warnings MUST be compacted only as much as needed. The crash message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
 
 #### Scenario: Crash message
 - GIVEN a recording with a crash notice
@@ -1127,7 +1137,7 @@ An unrelated recording update MUST NOT replace an unchanged pending dialog's vie
 
 ### Requirement: Resume leaves a pending dialog open
 
-While paused, the TUI MUST allow resuming even when a JavaScript dialog is pending. The resume key MUST be distinct from accept/dismiss and from prompt text entry: use `p` for a non-prompt dialog and `Ctrl+P` for a prompt. Resuming MUST leave the pending dialog and typed prompt text intact.
+While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming without answering it. Use `p` for a non-prompt dialog and `Ctrl+P` for a prompt in either state. The prompt key MUST be distinct from accept/dismiss and from prompt text entry. Resuming MUST leave the pending dialog and typed prompt text intact.
 
 While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception.
 
@@ -1153,7 +1163,7 @@ While paused with a pending dialog, restart MUST remain reachable without consum
 
 ### Requirement: Crash notice fits with dialogs and warnings
 
-When a crash notice has priority over the current recording state, its banner budget MUST account for rows already used by a pending dialog. Warning compaction MUST reserve enough space for at least one compact crash-notice row, and the final framed screen MUST keep the notice visible without exceeding its allocated height.
+When a crash notice has priority over the current recording state, its banner budget MUST account for rows already used by a pending dialog. With a dialog pending, the notice MUST name the usable recovery key and explain that the dialog must be answered before saving. Warning compaction MUST reserve enough space for at least one compact crash-notice row, and the final framed screen MUST keep the notice visible without exceeding its allocated height.
 
 #### Scenario: Crash notice with dialog and warnings
 - GIVEN a crashed recording with a pending prompt and enough warnings to fill the frame

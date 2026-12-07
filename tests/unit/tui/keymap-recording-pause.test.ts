@@ -105,6 +105,30 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
     });
   });
 
+  it('keeps pause available while a dialog is pending during recording', () => {
+    const confirm = recordingScreen({
+      pendingDialog: {
+        dialogType: 'confirm',
+        message: 'Continue?',
+        defaultValue: '',
+      },
+    });
+    const prompt = recordingScreen({
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+    });
+
+    expect(press(confirm, char('p'))).toEqual({ kind: 'toggle-pause' });
+    expect(press(prompt, control('p'))).toEqual({ kind: 'toggle-pause' });
+    expect(press(prompt, char('p'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'p' },
+    });
+  });
+
   it('answers y, n, Return and Escape and ignores other keys while confirming a restart', () => {
     const asking = recordingScreen({
       pausedAtMs: 1,

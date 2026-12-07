@@ -116,7 +116,7 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     };
     const view = renderRecordingScreen(screen, plainContext());
     expect(view.body.join('\n')).toContain('confirm dialog: "Delete it?"');
-    expect(view.hints.map((hint) => hint.key)).toEqual(['a', 'd']);
+    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'a', 'd']);
   });
 
   it('offers resume beside a pending confirm dialog while paused', () => {
@@ -146,7 +146,11 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     };
     const view = renderRecordingScreen(screen, plainContext());
     expect(view.body.join('\n')).toContain('Answer: Bob▏');
-    expect(view.hints.map((hint) => hint.key)).toEqual(['enter', 'esc']);
+    expect(view.hints.map((hint) => hint.key)).toEqual([
+      'ctrl+p',
+      'enter',
+      'esc',
+    ]);
   });
 
   it('offers Ctrl+P to resume without taking prompt text', () => {

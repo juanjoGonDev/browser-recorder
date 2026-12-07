@@ -90,8 +90,9 @@ export class FakeLiveRecording implements LiveRecordingView {
     this.pauseCount += 1;
   }
 
-  resume(): void {
+  resume(): Promise<void> {
     this.resumeCount += 1;
+    return Promise.resolve();
   }
 }
 

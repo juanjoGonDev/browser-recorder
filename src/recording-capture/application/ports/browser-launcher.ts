@@ -110,6 +110,8 @@ export type SessionSignal =
 export interface BrowserSession {
   onSignal(listener: (signal: SessionSignal) => void): void;
   respondToDialog(response: DialogResponse): Promise<void>;
+  /** Drains asynchronous navigation signals when the adapter has them. */
+  flushPendingSignals?(): Promise<void>;
   close(): Promise<void>;
 }
 

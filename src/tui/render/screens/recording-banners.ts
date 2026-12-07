@@ -14,6 +14,60 @@ const RUNNING_CRASH_NOTICE =
   'A page crashed: pause and start over, or stop and save.';
 const PAUSED_CRASH_NOTICE = 'A page crashed: start over, or stop and save.';
 
+interface CrashRecoveryState {
+  readonly isPaused: boolean;
+  readonly isDialogPending: boolean;
+  readonly isPromptPending: boolean;
+}
+
+function dialogRecoveryKey(recovery: CrashRecoveryState): string {
+  if (recovery.isPromptPending) return recovery.isPaused ? 'Ctrl+R' : 'Ctrl+P';
+  return recovery.isPaused ? 'r' : 'p';
+}
+
+function dialogRecoveryInstruction(
+  recovery: CrashRecoveryState,
+  key: string,
+): string {
+  if (recovery.isPaused) return `${key} restart`;
+  return recovery.isPromptPending ? `${key} pause` : 'p pause → r restart';
+}
+
+function dialogCrashNoticeLines(
+  context: RenderContext,
+  maxRows: number,
+  recovery: CrashRecoveryState,
+): string[] {
+  const { style, width } = context;
+  const key = dialogRecoveryKey(recovery);
+  const instruction =
+    maxRows === 1
+      ? `Page crashed: ${key}; answer to save`
+      : `Page crashed: ${dialogRecoveryInstruction(recovery, key)}`;
+  const lines =
+    maxRows === 1
+      ? [instruction]
+      : [instruction, 'Answer the dialog before saving.'];
+  return lines.map((line) => style.warning(clip(line, width)));
+}
+
+function standardCrashNoticeLines(
+  context: RenderContext,
+  maxRows: number,
+  isPaused: boolean,
+): string[] {
+  const { style, width } = context;
+  if (maxRows === 1) {
+    const keys = isPaused ? 'r restart, s save' : 'p → r restart, s save';
+    return [style.warning(clip(`Page crashed: ${keys}`, width))];
+  }
+  const room = width - CONTINUATION_INDENT.length;
+  const notice = isPaused ? PAUSED_CRASH_NOTICE : RUNNING_CRASH_NOTICE;
+  return wrapText(notice, room).map((line, index) =>
+    style.warning(index === 0 ? `! ${line}` : `${CONTINUATION_INDENT}${line}`),
+  );
+}
+
 /** Keeps the first `maxRows` rows; a cut leaves `…` on the last one. */
 function cutRows(rows: readonly string[], maxRows: number, width: number) {
   if (rows.length <= maxRows) return [...rows];
@@ -57,19 +111,12 @@ export function restartFailureLines(
 export function crashNoticeLines(
   context: RenderContext,
   maxRows: number,
-  isPaused: boolean,
+  recovery: CrashRecoveryState,
 ): string[] {
-  const { style, width } = context;
   if (maxRows <= 0) return [];
-  if (maxRows === 1) {
-    const keys = isPaused ? 'r restart, s save' : 'p → r restart, s save';
-    return [style.warning(clip(`Page crashed: ${keys}`, width))];
-  }
-  const room = width - CONTINUATION_INDENT.length;
-  const notice = isPaused ? PAUSED_CRASH_NOTICE : RUNNING_CRASH_NOTICE;
-  return wrapText(notice, room).map((line, index) =>
-    style.warning(index === 0 ? `! ${line}` : `${CONTINUATION_INDENT}${line}`),
-  );
+  return recovery.isDialogPending
+    ? dialogCrashNoticeLines(context, maxRows, recovery)
+    : standardCrashNoticeLines(context, maxRows, recovery.isPaused);
 }
 
 /** Seven cells less than the full labels so every key fits 40 columns. */

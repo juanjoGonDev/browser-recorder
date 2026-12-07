@@ -122,6 +122,28 @@ type Reporter = (
   isPageInitiated: boolean,
 ) => void;
 
+export interface NavigationReader {
+  /** Resolves after every committed navigation announced so far is reported. */
+  idle(): Promise<void>;
+}
+
+const pendingReaders = new Set<WeakRef<NavigationReader>>();
+let readerVersion = 0;
+
+export async function flushPendingNavigationReports(): Promise<void> {
+  let flushedVersion = -1;
+  while (flushedVersion !== readerVersion) {
+    flushedVersion = readerVersion;
+    const readers: NavigationReader[] = [];
+    for (const reference of pendingReaders) {
+      const reader = reference.deref();
+      if (reader === undefined) pendingReaders.delete(reference);
+      else readers.push(reader);
+    }
+    await Promise.all(readers.map((reader) => reader.idle()));
+  }
+}
+
 /** Only a request that stays in the requesting tab can be the next start. */
 const CURRENT_TAB = 'currentTab';
 
@@ -152,11 +174,14 @@ function createPairing(mainFrameId: string) {
  * retried read must not let a later navigation be reported before the one
  * that committed first.
  */
-function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
+function createHistoryReporter(
+  cdp: CDPSession,
+  deps: Deps,
+): { report: Reporter; reader: NavigationReader } {
   const sleep = deps.sleep ?? realSleep;
   let previous: Promise<void> = Promise.resolve();
   let latestSequence = 0;
-  return (url, navigationType, isPageInitiated) => {
+  const report: Reporter = (url, navigationType, isPageInitiated) => {
     if (NOT_REPORTED.test(url)) return;
     const receivedAt = deps.now();
     const sequence = ++latestSequence;
@@ -174,6 +199,19 @@ function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
     });
     previous = reported.catch(() => undefined);
   };
+  const reader: NavigationReader = {
+    async idle() {
+      let pending = previous;
+      let hasNewReports = true;
+      while (hasNewReports) {
+        await pending;
+        const latest = previous;
+        hasNewReports = latest !== pending;
+        pending = latest;
+      }
+    },
+  };
+  return { report, reader };
 }
 
 /**
@@ -185,18 +223,18 @@ function createHistoryReporter(cdp: CDPSession, deps: Deps): Reporter {
 export async function trackNavigation(
   cdp: CDPSession,
   deps: Deps,
-): Promise<void> {
+): Promise<NavigationReader> {
   await cdp.send('Page.enable');
   const { frameTree } = await cdp.send('Page.getFrameTree');
   const mainFrameId = frameTree.frame.id;
   let announced: Announcement | undefined;
 
-  const report = createHistoryReporter(cdp, deps);
+  const history = createHistoryReporter(cdp, deps);
   const pairing = createPairing(mainFrameId);
   const reportAnnounced = (url: string, withinType?: string): void => {
     const taken = announced;
     announced = undefined;
-    report(
+    history.report(
       url,
       navigationTypeOf(taken?.cdpType, withinType),
       taken?.isPageInitiated ?? false,
@@ -219,4 +257,7 @@ export async function trackNavigation(
     if (event.frameId !== mainFrameId) return;
     reportAnnounced(event.url, event.navigationType);
   });
+  readerVersion += 1;
+  pendingReaders.add(new WeakRef(history.reader));
+  return history.reader;
 }

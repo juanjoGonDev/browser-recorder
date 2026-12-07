@@ -183,6 +183,38 @@ describe('src/recording-capture/domain/reconcile-pages.ts', () => {
       expect(reconcile(recorded, current)).toEqual([]);
     });
 
+    it('binds then closes a transient popup opened by a recorded action', () => {
+      const recorded = states([['page1', open('https://a.test/')]]);
+      const popup = {
+        url: 'https://b.test/result',
+        isOpen: false,
+        openerPageId: 'page1',
+        cause: 'action',
+        openingUrl: 'about:blank',
+        actionOpenedUrl: 'https://b.test/result',
+      } as PageState;
+
+      expect(
+        reconcile(
+          recorded,
+          states([
+            ['page1', open('https://a.test/')],
+            ['page2', popup],
+          ]),
+        ),
+      ).toEqual([
+        {
+          kind: 'page-opened',
+          pageId: 'page2',
+          openerPageId: 'page1',
+          cause: 'action',
+          url: 'about:blank',
+          offsetMs: OFFSET,
+        },
+        { kind: 'page-closed', pageId: 'page2', offsetMs: OFFSET },
+      ]);
+    });
+
     it('adds nothing for a page that was already closed', () => {
       const same = states([
         ['page1', open('https://a.test/')],

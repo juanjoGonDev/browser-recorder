@@ -35,6 +35,7 @@ export interface SessionCaptureOptions {
 export class SessionCapture {
   private timeline: Timeline;
   private dialog: DialogSignal | null = null;
+  private shouldOmitDialogAnswer = false;
   private requests: readonly string[] = [];
   private isCrashNoticeRaised = false;
   private readonly handedOverOrigins: readonly string[];
@@ -76,10 +77,10 @@ export class SessionCapture {
         return 'ended';
       case 'dialog-opened':
         this.dialog = signal;
+        this.shouldOmitDialogAnswer = this.wasOpenedAfterPausedAction(signal);
         return 'notice';
       case 'dialog-closed':
-        this.dialog = null;
-        return this.afterDialogClosed(this.record(signal));
+        return this.closeDialog(signal);
       case 'dom':
       case 'navigation':
       case 'page-opened':
@@ -96,6 +97,8 @@ export class SessionCapture {
     const dialog: DialogInput | null = this.dialog;
     if (dialog === null) return 'none';
     this.dialog = null;
+    const shouldOmitAnswer = this.shouldOmitDialogAnswer;
+    this.shouldOmitDialogAnswer = false;
     if (this.isPaused) {
       this.timeline = rememberPausedNavigationTrigger(
         this.timeline,
@@ -103,6 +106,7 @@ export class SessionCapture {
       );
       return 'notice';
     }
+    if (shouldOmitAnswer) return 'notice';
     this.timeline = applyDialogAnswer(this.timeline, { dialog, answer, nowMs });
     return 'timeline';
   }
@@ -140,6 +144,29 @@ export class SessionCapture {
   /** A paused browser answer records nothing, but the prompt is gone. */
   private afterDialogClosed(change: CaptureChange): CaptureChange {
     return change === 'none' ? 'notice' : change;
+  }
+
+  private wasOpenedAfterPausedAction(dialog: DialogSignal): boolean {
+    if (!wasReceivedWhilePaused(this.timeline, dialog.receivedAt)) return false;
+    const { pause, pendingPausedNavigationTriggers } = this.timeline;
+    return pause === null
+      ? pendingPausedNavigationTriggers.has(dialog.pageId)
+      : pause.triggeredPageIds.has(dialog.pageId);
+  }
+
+  private closeDialog(
+    signal: Extract<PageSignal, { kind: 'dialog-closed' }>,
+  ): CaptureChange {
+    this.dialog = null;
+    const shouldOmitAnswer = this.shouldOmitDialogAnswer;
+    this.shouldOmitDialogAnswer = false;
+    if (
+      shouldOmitAnswer &&
+      !wasReceivedWhilePaused(this.timeline, signal.receivedAt)
+    ) {
+      return 'notice';
+    }
+    return this.afterDialogClosed(this.record(signal));
   }
 
   private replace(next: Timeline, change: CaptureChange): CaptureChange {

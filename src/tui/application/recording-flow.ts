@@ -27,7 +27,7 @@ export interface RecordingFlow {
   answerDiscard(isYes: boolean): Promise<void>;
   respondToDialog(action: 'accept' | 'dismiss'): Promise<void>;
   /** Pauses a running recording or continues a paused one. */
-  togglePause(): void;
+  togglePause(): Promise<void>;
   /** Asks first while paused; after a failed restart it retries at once. */
   requestRestart(): Promise<void>;
   /** `false` keeps the recording; `true` starts over. */
@@ -156,14 +156,14 @@ class LiveRecordingFlow implements RecordingFlow {
     });
   }
 
-  togglePause(): void {
+  async togglePause(): Promise<void> {
     const { screen } = this.deps.store.getState();
     if (this.live === null || this.isEnding || screen.kind !== 'recording') {
       return;
     }
     syncClock(this.deps);
     if (screen.pausedAtMs === null) this.live.pause();
-    else this.live.resume();
+    else await this.live.resume();
   }
 
   async requestRestart(): Promise<void> {

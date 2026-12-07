@@ -232,11 +232,15 @@ function applyPrePauseSignal(timeline: Timeline, signal: PageSignal): Timeline {
   ) {
     navigatedPageIds.add(signal.pageId);
   }
+  const recordedPages = new Map(pause.recordedPages);
+  const recordedPage = pageStatesOf(recorded).get(signal.pageId);
+  if (recordedPage === undefined) recordedPages.delete(signal.pageId);
+  else recordedPages.set(signal.pageId, recordedPage);
   return {
     ...recorded,
     pause: {
       ...pause,
-      recordedPages: pageStatesOf(recorded),
+      recordedPages,
       navigatedPageIds,
     },
   };

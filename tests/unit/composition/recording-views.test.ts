@@ -53,6 +53,7 @@ function fakeLive(
       },
       resume: () => {
         calls.resumes += 1;
+        return Promise.resolve();
       },
     },
   };
@@ -212,7 +213,7 @@ describe('src/composition/recording-views.ts', () => {
       );
       view.pause();
       view.pause();
-      view.resume();
+      await view.resume();
       await view.restart();
       expect(calls).toEqual({ restarts: 1, pauses: 2, resumes: 1 });
     });

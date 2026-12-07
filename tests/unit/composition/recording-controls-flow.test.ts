@@ -46,7 +46,7 @@ describe('recording controls end to end', () => {
     expect(updates.at(-1)?.isPaused).toBe(true);
     expect(lastKinds()).toEqual(['click']);
     rig.clock.advance(5000);
-    live.resume();
+    await live.resume();
     expect(updates.at(-1)?.isPaused).toBe(false);
     expect(lastKinds()).toEqual(['click', 'goto']);
     await live.restart();

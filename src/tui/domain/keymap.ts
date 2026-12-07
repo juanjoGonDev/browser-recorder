@@ -66,16 +66,22 @@ const FAILED_RESTART_KEYS: KeyTable = {
   x: { kind: 'request-discard' },
 };
 
-const DIALOG_KEYS: KeyTable = { a: ACCEPT, d: DISMISS };
+const DIALOG_KEYS: KeyTable = {
+  a: ACCEPT,
+  d: DISMISS,
+  p: { kind: 'toggle-pause' },
+};
 const PAUSED_DIALOG_KEYS: KeyTable = {
   ...DIALOG_KEYS,
-  p: { kind: 'toggle-pause' },
   r: { kind: 'request-restart' },
 };
-const PROMPT_KEYS: KeyTable = { return: ACCEPT, escape: DISMISS };
+const PROMPT_KEYS: KeyTable = {
+  return: ACCEPT,
+  escape: DISMISS,
+  'ctrl+p': { kind: 'toggle-pause' },
+};
 const PAUSED_PROMPT_KEYS: KeyTable = {
   ...PROMPT_KEYS,
-  'ctrl+p': { kind: 'toggle-pause' },
   'ctrl+r': { kind: 'request-restart' },
 };
 const TIMELINE_KEYS: KeyTable = { ...LIST_KEYS, escape: BACK };

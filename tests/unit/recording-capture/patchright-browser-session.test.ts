@@ -7,7 +7,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 
 vi.mock('../../../src/recording-capture/adapters/page-wiring.ts', () => ({
-  wirePage: () => Promise.resolve({ settled: () => Promise.resolve() }),
+  wirePage: () =>
+    Promise.resolve({
+      settled: () => Promise.resolve(),
+    }),
 }));
 
 const { startPatchrightSession } =
@@ -53,7 +56,7 @@ async function startSession(firstPage: Page) {
   });
   const signals: SessionSignal[] = [];
   session.onSignal((signal) => signals.push(signal));
-  return { signals, events };
+  return { signals, events, session };
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -110,6 +113,29 @@ function announceNavigation(events: EventEmitter, url: string): void {
   events.emit('Page.frameNavigated', { frame: { url } });
 }
 
+async function startPendingHistory(url: string) {
+  const history = delayedHistoryCdp();
+  await trackNavigation(history.cdp, {
+    now: () => 0,
+    onNavigation: () => undefined,
+    sleep: () => Promise.resolve(),
+  });
+  announceNavigation(history.events, url);
+  await tick();
+  return history;
+}
+
+function resolveHistory(
+  history: ReturnType<typeof delayedHistoryCdp>,
+  url: string,
+  id: number,
+): void {
+  history.resolveFirst({
+    currentIndex: 0,
+    entries: [{ id, url }],
+  });
+}
+
 describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
   it('reports a crash of the first page', async () => {
     const first = fakePage();
@@ -132,6 +158,30 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     expect(crashes).toEqual([
       { kind: 'page-crashed', pageId: opened?.pageId ?? 'missing' },
     ]);
+  });
+
+  it('waits for pending navigation reports before flushing session signals', async () => {
+    const first = fakePage();
+    const firstHistory = await startPendingHistory('https://a.test/first');
+    expect(firstHistory.historyReadCount()).toBe(1);
+    const { session } = await startSession(first.page);
+    let didFinish = false;
+    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
+      () => {
+        didFinish = true;
+      },
+    );
+    await tick();
+
+    expect(didFinish).toBe(false);
+    const secondHistory = await startPendingHistory('https://a.test/second');
+    resolveHistory(firstHistory, 'https://a.test/first', 1);
+    await tick();
+    expect(didFinish).toBe(false);
+    resolveHistory(secondHistory, 'https://a.test/second', 2);
+    await flushing;
+
+    expect(didFinish).toBe(true);
   });
 });
 
@@ -199,5 +249,31 @@ describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
       { url: 'https://a.test/first', entryIndex: null, entryId: null },
       { url: 'https://a.test/second', entryIndex: 1, entryId: 2 },
     ]);
+  });
+
+  it('waits for an in-flight history read before the reporter becomes idle', async () => {
+    const fake = delayedHistoryCdp();
+    const reports: string[] = [];
+    const reporter = await trackNavigation(fake.cdp, {
+      now: () => 0,
+      onNavigation: ({ url }) => reports.push(url),
+      sleep: () => Promise.resolve(),
+    });
+    announceNavigation(fake.events, 'https://a.test/first');
+    await tick();
+    let didFinish = false;
+    const idle = reporter.idle().then(() => {
+      didFinish = true;
+    });
+    await tick();
+
+    expect(didFinish).toBe(false);
+    fake.resolveFirst({
+      currentIndex: 0,
+      entries: [{ id: 1, url: 'https://a.test/first' }],
+    });
+    await idle;
+
+    expect(reports).toEqual(['https://a.test/first']);
   });
 });

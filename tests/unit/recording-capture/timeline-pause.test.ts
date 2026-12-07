@@ -601,6 +601,26 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       expect(resumeTimeline(paused, 9000).events).toEqual(recorded.events);
     });
 
+    it('keeps an unrelated paused close visible after a delayed pre-pause navigation', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/start'),
+        pageOpenedSignal(1200, 'page2', 'https://b.test/'),
+      ]);
+      const paused = pauseTimeline(start, 2000);
+      const closed = feed(paused, [pageClosedSignal(2300, 'page2')]);
+      const delayed = feed(closed, [
+        navigationSignal(1900, 'https://a.test/pre-pause'),
+      ]);
+
+      const resumed = resumeTimeline(delayed, 3000);
+
+      expect(resumed.events).toContainEqual({
+        kind: 'page-closed',
+        pageId: 'page2',
+        offsetMs: 1000,
+      });
+    });
+
     it('retains the recorded-action cause for a popup opened while paused', () => {
       const start = feed(createTimeline(T0), [domSignal(1500, clickPayload())]);
       const paused = feed(pauseTimeline(start, 2000), [

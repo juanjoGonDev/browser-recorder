@@ -117,11 +117,11 @@ function banner(
   ) {
     return lines;
   }
-  const notice = crashNoticeLines(
-    context,
-    maxRows - lines.length,
-    screen.pausedAtMs !== null,
-  );
+  const notice = crashNoticeLines(context, maxRows - lines.length, {
+    isPaused: screen.pausedAtMs !== null,
+    isDialogPending: screen.pendingDialog !== null,
+    isPromptPending: screen.pendingDialog?.dialogType === 'prompt',
+  });
   return lines.length + notice.length <= maxRows
     ? [...notice, ...lines]
     : lines;
@@ -135,6 +135,36 @@ function restartHints(screen: RecordingScreen): KeyHint[] | null {
   return isFailedAndIdle ? failedRestartHints() : null;
 }
 
+function pendingDialogHints(screen: RecordingScreen): KeyHint[] {
+  const isPaused = screen.pausedAtMs !== null;
+  if (screen.pendingDialog?.dialogType === 'prompt') {
+    return isPaused
+      ? [
+          { key: 'ctrl+p', label: 'go' },
+          { key: 'ctrl+r', label: 'reset' },
+          { key: 'enter', label: 'yes' },
+          { key: 'esc', label: 'no' },
+        ]
+      : [
+          { key: 'ctrl+p', label: 'pause' },
+          { key: 'enter', label: 'accept' },
+          { key: 'esc', label: 'dismiss' },
+        ];
+  }
+  return isPaused
+    ? [
+        { key: 'p', label: 'continue' },
+        { key: 'r', label: 'restart' },
+        { key: 'a', label: 'accept' },
+        { key: 'd', label: 'dismiss' },
+      ]
+    : [
+        { key: 'p', label: 'pause' },
+        { key: 'a', label: 'accept' },
+        { key: 'd', label: 'dismiss' },
+      ];
+}
+
 function hintsFor(screen: RecordingScreen): KeyHint[] {
   if (screen.isStopping) return [];
   const restart = restartHints(screen);
@@ -145,34 +175,7 @@ function hintsFor(screen: RecordingScreen): KeyHint[] {
       { key: 'n', label: 'keep recording' },
     ];
   }
-  if (screen.pendingDialog?.dialogType === 'prompt') {
-    if (screen.pausedAtMs !== null) {
-      return [
-        { key: 'ctrl+p', label: 'go' },
-        { key: 'ctrl+r', label: 'reset' },
-        { key: 'enter', label: 'yes' },
-        { key: 'esc', label: 'no' },
-      ];
-    }
-    return [
-      { key: 'enter', label: 'accept' },
-      { key: 'esc', label: 'dismiss' },
-    ];
-  }
-  if (screen.pendingDialog !== null) {
-    if (screen.pausedAtMs !== null) {
-      return [
-        { key: 'p', label: 'continue' },
-        { key: 'r', label: 'restart' },
-        { key: 'a', label: 'accept' },
-        { key: 'd', label: 'dismiss' },
-      ];
-    }
-    return [
-      { key: 'a', label: 'accept' },
-      { key: 'd', label: 'dismiss' },
-    ];
-  }
+  if (screen.pendingDialog !== null) return pendingDialogHints(screen);
   return screen.pausedAtMs === null ? recordingHints() : pausedHints();
 }
 
@@ -241,7 +244,13 @@ export function renderRecordingScreen(
     context,
   });
   const headerRows = HEADER_ROWS + compactWarnings.length;
-  const maxBanner = Math.max(1, context.height - headerRows - 1);
+  const shouldReserveTimelineRow =
+    screen.events.length > 0 || screen.restartError === null;
+  const reservedTimelineRows = shouldReserveTimelineRow ? 1 : 0;
+  const maxBanner = Math.max(
+    1,
+    context.height - headerRows - reservedTimelineRows,
+  );
   const bannerLines = banner(screen, context, maxBanner);
   const rows = Math.max(0, context.height - headerRows - bannerLines.length);
   return {

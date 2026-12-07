@@ -26,9 +26,7 @@ export function recordingHandlers(
     'request-discard': () => {
       store.dispatch({ type: 'request-discard' });
     },
-    'toggle-pause': () => {
-      flows.recording.togglePause();
-    },
+    'toggle-pause': () => flows.recording.togglePause(),
     'request-restart': () => flows.recording.requestRestart(),
     'answer-confirm': (intent) => flows.router.answerConfirm(intent.isYes),
     'respond-dialog': (intent) =>

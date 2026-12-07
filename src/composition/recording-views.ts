@@ -122,9 +122,7 @@ export function toLiveRecordingView(
     pause: () => {
       live.pause();
     },
-    resume: () => {
-      live.resume();
-    },
+    resume: () => live.resume(),
   };
 }
 

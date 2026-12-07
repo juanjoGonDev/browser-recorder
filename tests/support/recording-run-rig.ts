@@ -26,6 +26,7 @@ export const DEBOUNCE_MS = 250;
 
 export interface FakeBrowser extends BrowserSession {
   emit(signal: SessionSignal): void;
+  readonly flushPendingSignals: ReturnType<typeof vi.fn<() => Promise<void>>>;
   readonly respond: ReturnType<typeof vi.fn<BrowserSession['respondToDialog']>>;
   readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
 }
@@ -35,6 +36,9 @@ export function createFakeBrowser(): FakeBrowser {
   const respond = vi.fn<BrowserSession['respondToDialog']>(() =>
     Promise.resolve(),
   );
+  const flushPendingSignals = vi.fn<() => Promise<void>>(() =>
+    Promise.resolve(),
+  );
   return {
     onSignal: (next) => {
       listener = next;
@@ -42,6 +46,7 @@ export function createFakeBrowser(): FakeBrowser {
     emit: (signal) => {
       listener(signal);
     },
+    flushPendingSignals,
     respond,
     respondToDialog: respond,
     close: vi.fn(() => Promise.resolve()),

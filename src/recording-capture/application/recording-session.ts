@@ -55,6 +55,7 @@ class RecordingRun implements LiveRecording {
   private readonly saves: SaveQueue;
   private outcome: Promise<Recording | null> | null = null;
   private restarting: Promise<void> | null = null;
+  private resuming: Promise<void> | null = null;
   private readonly createdAt: string;
   private readonly deps: StartRecordingDeps;
   private request: StartRecordingRequest;
@@ -126,9 +127,32 @@ class RecordingRun implements LiveRecording {
     this.react(this.capture.pause(this.deps.clock.now()));
   }
 
-  resume(): void {
-    if (this.outcome !== null || this.browser === null) return;
-    this.react(this.capture.resume(this.deps.clock.now()));
+  resume(): Promise<void> {
+    if (this.resuming !== null) return this.resuming;
+    if (this.outcome !== null || this.browser === null) {
+      return Promise.resolve();
+    }
+    const browser = this.browser;
+    const capture = this.capture;
+    this.resuming = this.finishResume(browser, capture).finally(() => {
+      this.resuming = null;
+    });
+    return this.resuming;
+  }
+
+  private async finishResume(
+    browser: BrowserSession,
+    capture: SessionCapture,
+  ): Promise<void> {
+    await browser.flushPendingSignals?.();
+    if (
+      this.outcome !== null ||
+      this.browser !== browser ||
+      this.capture !== capture
+    ) {
+      return;
+    }
+    this.react(capture.resume(this.deps.clock.now()));
   }
 
   private async relaunch(): Promise<void> {
