@@ -336,6 +336,23 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(body).toContain('END-SENTINEL');
   });
 
+  it('omits the prefix instead of truncating a failure that fits at 40x10', () => {
+    const words = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(30));
+    const failed = recordingScreen({ restartError: words.join(' ') });
+    const body = frame(failed).join('\n');
+
+    expect(body).toContain(words[3]);
+    expect(body).not.toContain('Could not start over');
+  });
+
+  it('keeps the prefix when the full restart failure fits', () => {
+    const failed = recordingScreen({ restartError: 'launch failed' });
+    const body = frame(failed).join('\n');
+
+    expect(body).toContain('Could not start over: launch');
+    expect(body).toContain('failed');
+  });
+
   it('shows the prompt restart key and save prerequisite in a compact crash notice', () => {
     const crashed = recordingScreen({
       hasCrashedPage: true,

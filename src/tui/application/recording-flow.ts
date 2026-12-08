@@ -231,6 +231,11 @@ class LiveRecordingFlow implements RecordingFlow {
   }
 
   private onUpdate(update: RecordingUpdateView): void {
+    const { screen } = this.deps.store.getState();
+    const isPauseTransition =
+      screen.kind === 'recording' &&
+      (screen.pausedAtMs !== null) !== update.isPaused;
+    if (isPauseTransition) syncClock(this.deps);
     this.deps.store.dispatch({ type: 'recording-updated', update });
     // A closing update that arrives while stop or discard is still running
     // would leave first and lose the failure that call is about to report.

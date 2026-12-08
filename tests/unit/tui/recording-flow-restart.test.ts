@@ -72,9 +72,10 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
     await harness.press(char('p'));
     expect(harness.fake.live.resumeCount).toBe(1);
     expect(harness.fake.live.pauseCount).toBe(1);
+    harness.clock.advance(199);
     harness.fake.live.emit(recordingUpdateView({ isPaused: false }));
     expect(harness.recording().pausedAtMs).toBeNull();
-    expect(harness.recording().startedAtMs).toBe(31_000);
+    expect(harness.recording().startedAtMs).toBe(31_199);
   });
 
   it('does not offer a restart while recording', async () => {

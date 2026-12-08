@@ -21,6 +21,11 @@ interface CrashRecoveryState {
   readonly isPromptPending: boolean;
 }
 
+interface RestartFailureRows {
+  readonly plain: readonly string[];
+  readonly prefixed: readonly string[];
+}
+
 function dialogRecoveryKey(recovery: CrashRecoveryState): string {
   if (recovery.isPromptPending) return recovery.isPaused ? 'Ctrl+R' : 'Ctrl+P';
   return recovery.isPaused ? 'r' : 'p';
@@ -99,28 +104,36 @@ export function restartFailureLines(
 ): string[] {
   const { style, width } = context;
   const room = width - CONTINUATION_INDENT.length;
-  const failure = sanitize(message);
-  const text = maxRows === 1 ? failure : `${RESTART_FAILURE_PREFIX} ${failure}`;
-  const rows = wrapText(text, room);
-  return cutRows(rows, maxRows, room).map((line, index) =>
+  const rows = restartFailureRows(message, room);
+  const visibleRows =
+    rows.prefixed.length <= maxRows ? rows.prefixed : rows.plain;
+  return cutRows(visibleRows, maxRows, room).map((line, index) =>
     index === 0
       ? `${style.danger('✖')} ${style.danger(line)}`
       : `${CONTINUATION_INDENT}${style.danger(line)}`,
   );
 }
 
-/** Counts rows needed without the optional prefix when the message fits. */
+function restartFailureRows(
+  message: string,
+  width: number,
+): RestartFailureRows {
+  const failure = sanitize(message);
+  return {
+    plain: wrapText(failure, width),
+    prefixed: wrapText(`${RESTART_FAILURE_PREFIX} ${failure}`, width),
+  };
+}
+
+/** Counts the rows needed to show the full failure without its prefix. */
 export function restartFailureRowsNeeded(
   message: string,
   context: RenderContext,
   maxRows: number,
 ): number {
   const room = context.width - CONTINUATION_INDENT.length;
-  const failure = sanitize(message);
-  const plainRows = wrapText(failure, room);
-  if (plainRows.length === 1) return 1;
-  const prefixedRows = wrapText(`${RESTART_FAILURE_PREFIX} ${failure}`, room);
-  return Math.min(maxRows, prefixedRows.length);
+  const { plain } = restartFailureRows(message, room);
+  return Math.min(maxRows, plain.length);
 }
 
 export function crashNoticeLines(
