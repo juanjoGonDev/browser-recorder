@@ -3,6 +3,7 @@ import type {
   NavigationHistory,
   NavigationInput,
   NavigationStep,
+  NavigationType,
 } from '../domain/classify-navigation.ts';
 import {
   initialReplayEntry,
@@ -198,11 +199,13 @@ export function withReplayHistory<T extends ReplayTrackedNavigation>({
   events,
   isPaused,
   reloadedPageId,
+  navigationType,
 }: {
   readonly navigation: ReadonlyMap<PageId, T>;
   readonly events: readonly RecordingEvent[];
   readonly isPaused: boolean;
   readonly reloadedPageId?: PageId;
+  readonly navigationType?: NavigationType;
 }): ReadonlyMap<PageId, T> {
   if (isPaused) return navigation;
   const updated = new Map(navigation);
@@ -218,7 +221,10 @@ export function withReplayHistory<T extends ReplayTrackedNavigation>({
           id: current.entryId,
           url: current.url ?? ('url' in step ? step.url : ''),
         },
-        step,
+        {
+          step,
+          ...(navigationType === undefined ? {} : { navigationType }),
+        },
       ),
     });
   }

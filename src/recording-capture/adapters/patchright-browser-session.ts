@@ -7,7 +7,11 @@ import { createDialogRegistry } from './dialog-registry.ts';
 import { watchCrash } from './page-crash-watch.ts';
 import { createPageIds } from './page-ids.ts';
 import type { PageIds } from './page-ids.ts';
-import { flushPendingNavigationReports } from './navigation-tracker.ts';
+import {
+  RESUME_DRAIN_TIMEOUT_MS,
+  flushPendingNavigationReports,
+  settlesBeforeDeadline,
+} from './navigation-tracker.ts';
 import { wirePage } from './page-wiring.ts';
 import type { WiringDeps } from './page-wiring.ts';
 import { createSignalHub } from './signal-hub.ts';
@@ -33,11 +37,17 @@ interface Lifecycle {
 
 async function flushPendingSignals(life: Lifecycle): Promise<void> {
   // Queued page wiring can register a reader after the current reader pass.
+  const deadlineMs = performance.now() + RESUME_DRAIN_TIMEOUT_MS;
   let revision: number;
   do {
     revision = life.queueRevision();
-    await life.queue.idle();
-    await flushPendingNavigationReports();
+    const didDrainQueue = await settlesBeforeDeadline(
+      life.queue.idle(),
+      deadlineMs,
+    );
+    if (!didDrainQueue) return;
+    const didDrainReaders = await flushPendingNavigationReports(deadlineMs);
+    if (!didDrainReaders) return;
   } while (revision !== life.queueRevision());
 }
 

@@ -27,6 +27,12 @@ const SAVE_DEBOUNCE_MS = 250;
 
 type Listener = (update: RecordingUpdate) => void;
 
+interface ResumeOperation {
+  readonly browser: BrowserSession;
+  readonly capture: SessionCapture;
+  promise: Promise<void>;
+}
+
 function launchSession(
   deps: StartRecordingDeps,
   request: StartRecordingRequest,
@@ -55,7 +61,7 @@ class RecordingRun implements LiveRecording {
   private readonly saves: SaveQueue;
   private outcome: Promise<Recording | null> | null = null;
   private restarting: Promise<void> | null = null;
-  private resuming: Promise<void> | null = null;
+  private resuming: ResumeOperation | null = null;
   private readonly createdAt: string;
   private readonly deps: StartRecordingDeps;
   private request: StartRecordingRequest;
@@ -128,16 +134,29 @@ class RecordingRun implements LiveRecording {
   }
 
   resume(): Promise<void> {
-    if (this.resuming !== null) return this.resuming;
     if (this.outcome !== null || this.browser === null) {
       return Promise.resolve();
     }
     const browser = this.browser;
     const capture = this.capture;
-    this.resuming = this.finishResume(browser, capture).finally(() => {
-      this.resuming = null;
+    const current = this.resuming;
+    if (
+      current !== null &&
+      current.browser === browser &&
+      current.capture === capture
+    ) {
+      return current.promise;
+    }
+    const operation: ResumeOperation = {
+      browser,
+      capture,
+      promise: Promise.resolve(),
+    };
+    operation.promise = this.finishResume(browser, capture).finally(() => {
+      if (this.resuming === operation) this.resuming = null;
     });
-    return this.resuming;
+    this.resuming = operation;
+    return operation.promise;
   }
 
   private async finishResume(

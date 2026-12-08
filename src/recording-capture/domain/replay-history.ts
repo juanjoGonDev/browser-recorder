@@ -33,6 +33,11 @@ export interface ReplayTraversal {
   readonly url: string;
 }
 
+export interface ReplayHistoryStep {
+  readonly step: NavigationStep;
+  readonly navigationType?: NavigationType;
+}
+
 export function emptyReplayHistory(): ReplayHistory {
   return { entries: [], currentIndex: -1 };
 }
@@ -249,9 +254,11 @@ function recordGoto(
 function recordWaitForUrl(
   history: ReplayHistory,
   entry: LiveHistoryEntry,
+  navigationType: NavigationType | undefined,
 ): ReplayHistory {
   const currentEntryId = history.entries[history.currentIndex]?.liveEntryId;
-  return entry.id !== null && currentEntryId === entry.id
+  return navigationType === 'replace' ||
+    (entry.id !== null && currentEntryId === entry.id)
     ? replaceCurrent(history, entry)
     : appendEntry(history, entry);
 }
@@ -259,13 +266,14 @@ function recordWaitForUrl(
 export function recordReplayStep(
   history: ReplayHistory,
   entry: LiveHistoryEntry,
-  step: NavigationStep,
+  input: ReplayHistoryStep,
 ): ReplayHistory {
+  const { step, navigationType } = input;
   switch (step.kind) {
     case 'goto':
       return recordGoto(history, entry, step.url);
     case 'wait-for-url':
-      return recordWaitForUrl(history, entry);
+      return recordWaitForUrl(history, entry, navigationType);
     case 'go-back':
       return moveIndex(history, -1);
     case 'go-forward':

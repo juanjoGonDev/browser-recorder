@@ -34,6 +34,7 @@ const NOT_REPORTED = /^(?:about|chrome-error):/;
 const HISTORY_READ_ATTEMPTS = 40;
 const HISTORY_READ_RETRY_MS = 25;
 const HISTORY_READ_TIMEOUT_MS = 1_000;
+export const RESUME_DRAIN_TIMEOUT_MS = 1_000;
 
 /** The navigation type CDP announced, in the vocabulary of the signals. */
 export function navigationTypeOf(
@@ -155,11 +156,32 @@ export interface NavigationReader {
   idle(): Promise<void>;
 }
 
+export async function settlesBeforeDeadline(
+  work: Promise<unknown>,
+  deadlineMs: number,
+): Promise<boolean> {
+  const remainingMs = deadlineMs - performance.now();
+  if (remainingMs <= 0) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, remainingMs);
+  });
+  try {
+    return await Promise.race([work.then(() => true), deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 const pendingReaders = new Set<WeakRef<NavigationReader>>();
 let readerVersion = 0;
 let reportVersion = 0;
 
-export async function flushPendingNavigationReports(): Promise<void> {
+export async function flushPendingNavigationReports(
+  deadlineMs = performance.now() + RESUME_DRAIN_TIMEOUT_MS,
+): Promise<boolean> {
   let flushedReaderVersion = -1;
   let flushedReportVersion = -1;
   while (
@@ -174,8 +196,13 @@ export async function flushPendingNavigationReports(): Promise<void> {
       if (reader === undefined) pendingReaders.delete(reference);
       else readers.push(reader);
     }
-    await Promise.all(readers.map((reader) => reader.idle()));
+    const didSettle = await settlesBeforeDeadline(
+      Promise.all(readers.map((reader) => reader.idle())),
+      deadlineMs,
+    );
+    if (!didSettle) return false;
   }
+  return true;
 }
 
 /** Only a request that stays in the requesting tab can be the next start. */

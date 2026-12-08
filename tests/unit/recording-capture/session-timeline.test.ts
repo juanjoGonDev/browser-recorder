@@ -334,6 +334,69 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
       expect(kinds(timeline).slice(-2)).toEqual(['wait-for-url', 'go-back']);
     });
+
+    it('replaces the replay cursor when a waited replace has unknown identity', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/root', {
+          entryIndex: 0,
+          entryId: 1,
+        }),
+        domSignal(1200, clickPayload()),
+        navigationSignal(1300, 'https://a.test/start', {
+          entryIndex: 1,
+          entryId: 2,
+          isPageInitiated: true,
+        }),
+        domSignal(1400, clickPayload()),
+        navigationSignal(1500, 'https://a.test/replaced', {
+          navigationType: 'replace',
+          entryIndex: null,
+          entryId: null,
+          isPageInitiated: true,
+        }),
+      ]);
+      const history = timeline.navigation.get('page1')?.replayHistory;
+
+      expect(history).toEqual({
+        entries: [
+          { liveEntryId: 1, url: 'https://a.test/root' },
+          { liveEntryId: null, url: 'https://a.test/replaced' },
+        ],
+        currentIndex: 1,
+      });
+    });
+
+    it('appends a replay position when a waited push has unknown identity', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/root', {
+          entryIndex: 0,
+          entryId: 1,
+        }),
+        domSignal(1200, clickPayload()),
+        navigationSignal(1300, 'https://a.test/start', {
+          entryIndex: 1,
+          entryId: 2,
+          isPageInitiated: true,
+        }),
+        domSignal(1400, clickPayload()),
+        navigationSignal(1500, 'https://a.test/pushed', {
+          navigationType: 'push',
+          entryIndex: null,
+          entryId: null,
+          isPageInitiated: true,
+        }),
+      ]);
+      const history = timeline.navigation.get('page1')?.replayHistory;
+
+      expect(history).toEqual({
+        entries: [
+          { liveEntryId: 1, url: 'https://a.test/root' },
+          { liveEntryId: 2, url: 'https://a.test/start' },
+          { liveEntryId: null, url: 'https://a.test/pushed' },
+        ],
+        currentIndex: 2,
+      });
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {
