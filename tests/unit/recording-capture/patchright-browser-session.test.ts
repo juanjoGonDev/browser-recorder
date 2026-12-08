@@ -143,9 +143,48 @@ function resolveHistory(
   });
 }
 
+function deferred(): {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+} {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
+function gatePopupNavigation(firstPage: Page, popup: Page, now: () => number) {
+  const history = delayedHistoryCdp();
+  const wiringStarted = deferred();
+  const wiringGate = deferred();
+  wirePageControl.hook = async (page, deps) => {
+    if (page === firstPage) return;
+    wiringStarted.resolve();
+    await wiringGate.promise;
+    const wiring = deps as WiringDeps;
+    const pageId = wiring.ids.idOf(popup);
+    await trackNavigation(history.cdp, {
+      now,
+      onNavigation: (report) => {
+        wiring.emit({ kind: 'navigation', pageId, ...report });
+      },
+    });
+    announceNavigation(history.events, 'https://a.test/popup');
+  };
+  return {
+    history,
+    wiringStarted: wiringStarted.promise,
+    releaseWiring: () => {
+      wiringGate.resolve();
+    },
+  };
+}
+
 describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
   afterEach(() => {
     wirePageControl.hook = null;
+    vi.useRealTimers();
   });
 
   it('reports a crash of the first page', async () => {
@@ -258,6 +297,59 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
         kind: 'navigation',
         url: 'https://a.test/popup',
         entryId: 2,
+      }),
+    );
+  });
+
+  it('uses one absolute deadline for queued wiring and navigation readers', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    });
+    const first = fakePage();
+    const { signals, events, session } = await startSession(first.page);
+    const popup = fakePage();
+    let now = 0;
+    const popupDrain = gatePopupNavigation(first.page, popup.page, () => now);
+    let didFinish = false;
+    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
+      () => {
+        didFinish = true;
+      },
+    );
+    events.emit('page', popup.page);
+    await popupDrain.wiringStarted;
+    await vi.advanceTimersByTimeAsync(600);
+    now = 600;
+    popupDrain.releaseWiring();
+    await tick();
+    expect(popupDrain.history.historyReadCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(200);
+    now = 800;
+    announceNavigation(popupDrain.history.events, 'https://a.test/second');
+    await tick();
+    await vi.advanceTimersByTimeAsync(199);
+    expect(didFinish).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const didFinishAtDeadline = didFinish;
+
+    now = 1100;
+    resolveHistory(popupDrain.history, 'https://a.test/popup', 2);
+    await flushing;
+    await tick();
+
+    expect(didFinishAtDeadline).toBe(true);
+    expect(signals).toContainEqual(
+      expect.objectContaining({
+        kind: 'navigation',
+        url: 'https://a.test/popup',
+        receivedAt: 600,
+      }),
+    );
+    expect(signals).toContainEqual(
+      expect.objectContaining({
+        kind: 'navigation',
+        url: 'https://a.test/second',
+        receivedAt: 800,
       }),
     );
   });

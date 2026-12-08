@@ -143,7 +143,10 @@ function applyNavigation(
   const isWaitedReload =
     signal.navigationType === 'reload' &&
     events.some((event) => event.kind === 'wait-for-url');
-  return withEvents(next, events, isWaitedReload ? signal.pageId : undefined);
+  return withEvents(next, events, {
+    ...(isWaitedReload ? { reloadedPageId: signal.pageId } : {}),
+    navigationType: signal.navigationType,
+  });
 }
 
 function applyPageOpened(

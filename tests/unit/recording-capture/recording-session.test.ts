@@ -236,6 +236,35 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         expect.objectContaining({ url: 'https://a.test/next' }),
       );
     });
+
+    it('does not let an old resume block the restarted capture', async () => {
+      const harness = await begin();
+      harness.live.pause();
+      let finishOldFlush: () => void = () => undefined;
+      harness.browser.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishOldFlush = resolve;
+          }),
+      );
+      const oldResume = harness.live.resume();
+      await Promise.resolve();
+
+      await harness.live.restart();
+      harness.live.pause();
+      const replacement = harness.fake.browsers[1];
+
+      const newResume = harness.live.resume();
+      await Promise.resolve();
+      const didFlushReplacement =
+        replacement.flushPendingSignals.mock.calls.length === 1;
+
+      finishOldFlush();
+      await Promise.all([oldResume, newResume]);
+
+      expect(didFlushReplacement).toBe(true);
+      expect(harness.updates.at(-1)?.isPaused).toBe(false);
+    });
   });
 
   describe('debounced saving', () => {

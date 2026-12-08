@@ -1,5 +1,8 @@
 import { appendEvent } from '../domain/coalesce-events.ts';
-import type { NavigationStep } from '../domain/classify-navigation.ts';
+import type {
+  NavigationStep,
+  NavigationType,
+} from '../domain/classify-navigation.ts';
 import { createPageRegistry } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
@@ -99,6 +102,11 @@ export interface DialogAnswerInput {
   readonly dialog: DialogInput;
   readonly answer: DialogAnswer;
   readonly nowMs: number;
+}
+
+export interface ReplayEventContext {
+  readonly reloadedPageId?: PageId;
+  readonly navigationType?: NavigationType;
 }
 
 function stepToEvent(
@@ -277,7 +285,7 @@ export function offsetFor(
 export function withEvents(
   timeline: Timeline,
   events: readonly RecordingEvent[],
-  reloadedPageId?: PageId,
+  replayContext: ReplayEventContext = {},
 ): Timeline {
   const appended = events.reduce(appendEvent, timeline.events);
   const lastOffsetMs = events.reduce(
@@ -290,7 +298,7 @@ export function withEvents(
       navigation: timeline.navigation,
       events,
       isPaused: timeline.pause !== null,
-      ...(reloadedPageId === undefined ? {} : { reloadedPageId }),
+      ...replayContext,
     }),
     events: appended,
     lastOffsetMs,

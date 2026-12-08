@@ -1,9 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { NavigationStep } from '../../../src/recording-capture/domain/classify-navigation.ts';
 import {
   emptyReplayHistory,
   replayTraversalSteps,
-  recordReplayStep,
+  recordReplayStep as recordReplayStepWithContext,
 } from '../../../src/recording-capture/domain/replay-history.ts';
+import type {
+  LiveHistoryEntry,
+  ReplayHistory,
+} from '../../../src/recording-capture/domain/replay-history.ts';
+
+function recordReplayStep(
+  history: ReplayHistory,
+  entry: LiveHistoryEntry,
+  step: NavigationStep,
+): ReplayHistory {
+  return recordReplayStepWithContext(history, entry, { step });
+}
 
 describe('src/recording-capture/domain/replay-history.ts', () => {
   it('invalidates an earlier mapping when a new entry reuses its live index', () => {
