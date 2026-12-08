@@ -102,7 +102,7 @@ Hovers that the page traced before the resume MUST NOT be stored after it. Only 
 
 ### Requirement: Dialogs while paused
 
-A JavaScript dialog that opens while paused MUST still be answerable from the TUI and the page MUST NOT stay blocked. Answering it MUST NOT append any event while paused. The dialog event that would have been recorded is lost, not deferred to the resume. Whether a dialog is recorded is decided when it is answered, not when it opened: a dialog opened while paused and answered after the resume IS recorded.
+A JavaScript dialog that opens while paused MUST still be answerable from the TUI and the page MUST NOT stay blocked. Answering it MUST NOT append any event while paused. The dialog event that would have been recorded is lost, not deferred to the resume. After resume, an answer is recorded only when the dialog's opening action was recorded before the pause; a dialog opened by an omitted paused action remains unrecorded even when its timer opens the dialog after resume.
 
 #### Scenario: Answer while paused
 - GIVEN a paused recording and a page that opens a confirm dialog
