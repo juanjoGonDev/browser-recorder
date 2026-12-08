@@ -42,6 +42,18 @@ function kinds(timeline: Timeline): string[] {
   return timeline.events.map((event) => event.kind);
 }
 
+function pausedCloseAfterLateSignal(signal: PageSignal): Timeline {
+  const start = feed(createTimeline(T0), [
+    navigationSignal(1100, 'https://a.test/start'),
+    pageOpenedSignal(1200, 'page2', 'https://b.test/'),
+  ]);
+  const paused = feed(pauseTimeline(start, 2000), [
+    pageClosedSignal(2300, 'page2'),
+    signal,
+  ]);
+  return resumeTimeline(paused, 3000);
+}
+
 function hoverPayload(ageMs: number): CapturedEvent {
   return { kind: 'hover', ageMs, description: 'menu "M"' };
 }
@@ -613,6 +625,50 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
 
       const resumed = resumeTimeline(delayed, 3000);
+
+      expect(resumed.events).toContainEqual({
+        kind: 'page-closed',
+        pageId: 'page2',
+        offsetMs: 1000,
+      });
+    });
+
+    it('keeps a paused close visible when navigation for that page arrives late', () => {
+      const resumed = pausedCloseAfterLateSignal(
+        navigationSignal(1900, 'https://b.test/pre-pause', {
+          pageId: 'page2',
+        }),
+      );
+
+      expect(resumed.events).toContainEqual({
+        kind: 'page-closed',
+        pageId: 'page2',
+        offsetMs: 1000,
+      });
+    });
+
+    it('keeps a paused close visible when a pre-pause click arrives late', () => {
+      const resumed = pausedCloseAfterLateSignal(
+        domSignal(1900, clickPayload(), { pageId: 'page2' }),
+      );
+
+      expect(resumed.events).toContainEqual({
+        kind: 'page-closed',
+        pageId: 'page2',
+        offsetMs: 1000,
+      });
+    });
+
+    it('keeps a paused close visible when a pre-pause dialog answer arrives late', () => {
+      const resumed = pausedCloseAfterLateSignal({
+        kind: 'dialog-closed',
+        receivedAt: 1900,
+        pageId: 'page2',
+        dialogType: 'confirm',
+        message: 'Continue?',
+        action: 'accept',
+        promptText: null,
+      });
 
       expect(resumed.events).toContainEqual({
         kind: 'page-closed',

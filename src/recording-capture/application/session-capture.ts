@@ -147,11 +147,21 @@ export class SessionCapture {
   }
 
   private wasOpenedAfterPausedAction(dialog: DialogSignal): boolean {
-    if (!wasReceivedWhilePaused(this.timeline, dialog.receivedAt)) return false;
     const { pause, pendingPausedNavigationTriggers } = this.timeline;
-    return pause === null
-      ? pendingPausedNavigationTriggers.has(dialog.pageId)
-      : pause.triggeredPageIds.has(dialog.pageId);
+    const hasPausedTrigger =
+      pause === null
+        ? pendingPausedNavigationTriggers.has(dialog.pageId)
+        : pause.triggeredPageIds.has(dialog.pageId);
+    if (!hasPausedTrigger) return false;
+    if (wasReceivedWhilePaused(this.timeline, dialog.receivedAt)) return true;
+    const lastActionAtMs =
+      this.timeline.navigation.get(dialog.pageId)?.lastActionAtMs ?? null;
+    return !(
+      this.timeline.resumedAtMs !== null &&
+      lastActionAtMs !== null &&
+      lastActionAtMs >= this.timeline.resumedAtMs &&
+      lastActionAtMs <= dialog.receivedAt
+    );
   }
 
   private closeDialog(
@@ -180,10 +190,12 @@ export class SessionCapture {
       (signal.kind === 'dom' || signal.kind === 'dialog-closed') &&
       wasReceivedWhilePaused(this.timeline, signal.receivedAt);
     const next = applyGatedSignal(this.timeline, signal);
-    if (next === this.timeline) return 'none';
-    this.timeline = next;
     if (next.hasEnded) return 'ended';
+    if (next === this.timeline) return 'none';
+    const didRecordEvent = next.events !== this.timeline.events;
+    this.timeline = next;
     if (wasReceivedDuringPause) return 'none';
+    if (didRecordEvent) return 'timeline';
     return next.pause === null ? 'timeline' : 'none';
   }
 }

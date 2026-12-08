@@ -69,6 +69,21 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       ]);
     });
 
+    it('publishes and saves a pre-pause event delivered while paused', async () => {
+      const harness = await begin();
+      harness.clock.advance(1000);
+      harness.live.pause();
+      harness.browser.emit(domSignal(START_MS + 900, clickPayload()));
+
+      expect(harness.updates.at(-1)?.events).toMatchObject([
+        { kind: 'click', offsetMs: 900 },
+      ]);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(harness.saves.at(-1)?.events).toMatchObject([
+        { kind: 'click', offsetMs: 900 },
+      ]);
+    });
+
     it('does nothing when pausing twice or resuming without a pause', async () => {
       const harness = await begin();
       await harness.live.resume();
@@ -241,6 +256,49 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
 
       expect(kinds(harness)).toEqual([]);
       expect(harness.updates.at(-1)?.pendingDialog).toBeNull();
+    });
+
+    it('omits a dialog opened after resume by an unrecorded paused action', async () => {
+      const harness = await pausedAt(1000);
+      click(harness, 1200);
+      harness.clock.advance(500);
+      await harness.live.resume();
+      harness.browser.emit({ ...opened, receivedAt: START_MS + 1600 });
+      await harness.live.respondToDialog(answer);
+
+      expect(kinds(harness)).toEqual([]);
+      expect(harness.updates.at(-1)?.pendingDialog).toBeNull();
+    });
+
+    it('omits a native answer for a dialog opened after resume by a paused action', async () => {
+      const harness = await pausedAt(1000);
+      click(harness, 1200);
+      harness.clock.advance(500);
+      await harness.live.resume();
+      harness.browser.emit({ ...opened, receivedAt: START_MS + 1600 });
+      harness.browser.emit({
+        kind: 'dialog-closed',
+        receivedAt: START_MS + 1700,
+        pageId: 'page1',
+        dialogType: 'confirm',
+        message: 'Sure?',
+        action: 'accept',
+        promptText: null,
+      });
+
+      expect(kinds(harness)).toEqual([]);
+    });
+
+    it('records a dialog opened by a recorded action after resume', async () => {
+      const harness = await pausedAt(1000);
+      click(harness, 1200);
+      harness.clock.advance(500);
+      await harness.live.resume();
+      click(harness, 1600);
+      harness.browser.emit({ ...opened, receivedAt: START_MS + 1700 });
+      await harness.live.respondToDialog(answer);
+
+      expect(kinds(harness)).toEqual(['click', 'dialog']);
     });
   });
 });
