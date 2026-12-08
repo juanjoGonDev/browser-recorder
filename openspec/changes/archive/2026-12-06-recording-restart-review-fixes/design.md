@@ -3,7 +3,7 @@
 ## Frozen contracts
 
 - Restart keeps the recording's browser/profile choice and saved metadata.
-- A `LaunchTargetRenewer` returns only a `LaunchTarget`; it cannot update the recording choice or TUI warnings.
+- `LaunchTargetRenewer.renew()` returns a `RenewedLaunchTarget` containing the launch target and renewed profile warnings. `RecordingRun` publishes those warnings after renewal so the TUI replaces stale warnings; the recording's browser choice remains unchanged.
 - Recording event kinds and schema version stay unchanged.
 
 ## Decisions

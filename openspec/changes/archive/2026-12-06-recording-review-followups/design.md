@@ -38,6 +38,13 @@
 26. Paused restart remains reachable while a dialog is pending: `r` for non-prompt dialogs and `Ctrl+R` for prompts. Save/discard shortcuts remain disabled while any dialog is pending and this exception is documented.
 27. A crash notice reserves at least one visible bounded row after dialog lines and warning compaction; the frame-level test checks the final clipped frame, not only the unbounded screen body.
 28. The symlink test uses a local target even when the checkout itself is on a UNC path; generic helper behavior must not request a junction for a UNC target.
+29. A paused action's omission cause survives resume long enough to suppress a dialog it opens later; dialogs from recorded actions remain recordable. A delayed pre-pause event is published and saved even when it finishes while paused, but tracking-only pause updates are not.
+30. Late pre-pause navigation, click, and dialog signals preserve the page-open baseline recorded at pause. A pre-pause page-close may update that baseline to closed so resume emits `page-closed`.
+31. Resume gives queued signals and navigation-history reports one shared, absolute one-second drain deadline. If the deadline expires, resume proceeds while later queued work continues with its receipt-time pause and origin context; stop and discard never wait for the drain.
+32. Pending resume work is reusable only for the same browser and capture identities. A replacement session must start its own resume, and completion clears only the operation it owns.
+33. Replay-history folding receives navigation type separately from the event. An unknown-ID `replace` updates the current entry without moving the cursor; an unknown-ID `push` appends as before.
+34. The TUI resume clock uses the actual resume-update time, not the last rendered tick. Restart-error sizing and rendering share one prefix decision: keep the prefix only if the entire prefixed message fits; otherwise show the complete unprefixed message when it fits.
+35. Reconcile archived design/task claims with the tested contracts: failed empty-snapshot save leaves the live capture empty but preserves the last successful disk draft, and renewed browser warnings replace initial warnings.
 
 ## Verification
 

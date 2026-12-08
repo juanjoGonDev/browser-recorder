@@ -972,7 +972,7 @@ To start over or to continue where it was, the owner first pauses the recording.
 
 ### Requirement: Pause banner and frozen clock
 
-While the recording is paused the screen MUST show a `PAUSED` banner, and the elapsed clock MUST stay frozen at the value it had when the pause began and MUST NOT advance on later frames. After the resume the banner MUST be gone and the clock MUST continue from the frozen value. The banner MUST stay visible at the minimum supported size.
+While the recording is paused the screen MUST show a `PAUSED` banner, and the elapsed clock MUST stay frozen at the value it had when the pause began and MUST NOT advance on later frames. After resume, the pause adjustment MUST use the resume transition's observed time when its update is applied, not an earlier rendered clock tick; the banner MUST be gone and the clock MUST continue from the frozen value without counting the pause. The banner MUST stay visible at the minimum supported size.
 
 #### Scenario: Banner and frozen clock
 - GIVEN a recording paused at 00:05
@@ -983,6 +983,11 @@ While the recording is paused the screen MUST show a `PAUSED` banner, and the el
 - GIVEN a recording paused at 00:05 for 30 s that is then resumed
 - WHEN 2 s pass and a frame renders
 - THEN the banner is gone and the clock shows about `00:07`
+
+#### Scenario: Resume update uses its transition time
+- GIVEN a paused recording whose latest rendered clock tick is older than the resume transition
+- WHEN the resume update arrives after asynchronous signal draining
+- THEN the full paused interval is excluded and the elapsed clock does not permanently gain the stale-tick delay
 
 #### Scenario: Banner at the minimum size
 - GIVEN a paused recording at 40x10
@@ -1040,7 +1045,7 @@ While paused, `r` MUST open a confirm line that names the consequence in English
 
 ### Requirement: Restart progress and failure on screen
 
-While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. An optional `Could not start over:` prefix MUST be shown only when the complete prefixed message fits the available banner rows; otherwise omit the prefix before cutting or compacting the error. Banner sizing and rendering MUST use the same prefix choice. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
 
 #### Scenario: Restart in progress
 - GIVEN the restart confirmed

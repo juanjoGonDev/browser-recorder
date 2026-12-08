@@ -41,6 +41,12 @@
 39. [x] Bound navigation history reads by a total deadline; report unknown entry identity when CDP never settles.
 40. [x] Align canonical/archived specs and README with the verified navigation, popup and TUI behavior.
 41. [ ] Run focused and full gates, verify no more than 100 changed PR paths, then push and recheck CI before one CodeRabbit request.
+42. [ ] Add failing behavior regressions for delayed dialogs caused by omitted paused actions, pre-pause events applied during pause, same-page close reconciliation, resume-operation identity, sustained-navigation drain, unknown-ID `replace`, stale resume clock, and restart-error prefix fitting.
+43. [ ] Fix capture causality/publication/baseline and navigation-drain/resume/history behavior with the smallest implementation; keep event schema unchanged and preserve stop/discard behavior.
+44. [ ] Fix TUI resume-time clock adjustment and make restart-error sizing/rendering choose the optional prefix consistently from available rows.
+45. [ ] Reconcile canonical and archived specs/design/task claims with verified behavior; record review decisions and test evidence in apply-progress.
+46. [ ] Run focused suites, `pnpm quality`, `pnpm test:coverage`, and `pnpm build`; verify the PR still has at most 100 changed paths, commit and push without force, then monitor all CI with a bounded timeout.
+47. [ ] After CI passes and the account-wide one-hour CodeRabbit cooldown has elapsed, request one full review; verify findings before fixing applicable items and repeat without exceeding 100 changed paths or one review per hour.
 
 ## Verification log (2026-12-07)
 
