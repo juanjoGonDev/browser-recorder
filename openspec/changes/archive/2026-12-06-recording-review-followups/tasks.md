@@ -40,7 +40,7 @@
 38. [x] Reproduce a popup reader and a new report during resume's drain; repeat queue/reader passes until queued signals, reader registration, and report starts stabilize.
 39. [x] Bound navigation history reads by a total deadline; report unknown entry identity when CDP never settles.
 40. [x] Align canonical/archived specs and README with the verified navigation, popup and TUI behavior.
-41. [ ] Run focused and full gates, verify no more than 100 changed PR paths, then push and recheck CI before one CodeRabbit request.
+41. [x] Run focused and full gates, verify no more than 100 changed PR paths, then push and recheck CI before one CodeRabbit request; pre-fix head `b082d1e` has all CI checks passing and 100 changed paths.
 42. [ ] Add failing behavior regressions for delayed dialogs caused by omitted paused actions, pre-pause events applied during pause, same-page close reconciliation, resume-operation identity, sustained-navigation drain, unknown-ID `replace`, stale resume clock, and restart-error prefix fitting.
 43. [ ] Fix capture causality/publication/baseline and navigation-drain/resume/history behavior with the smallest implementation; keep event schema unchanged and preserve stop/discard behavior.
 44. [ ] Fix TUI resume-time clock adjustment and make restart-error sizing/rendering choose the optional prefix consistently from available rows.
