@@ -234,8 +234,18 @@ function applyPrePauseSignal(timeline: Timeline, signal: PageSignal): Timeline {
   }
   const recordedPages = new Map(pause.recordedPages);
   const recordedPage = pageStatesOf(recorded).get(signal.pageId);
+  const baselinePage = pause.recordedPages.get(signal.pageId);
   if (recordedPage === undefined) recordedPages.delete(signal.pageId);
-  else recordedPages.set(signal.pageId, recordedPage);
+  else {
+    const shouldPreserveRecordedOpenState =
+      signal.kind !== 'page-closed' && baselinePage !== undefined;
+    recordedPages.set(
+      signal.pageId,
+      shouldPreserveRecordedOpenState
+        ? { ...recordedPage, isOpen: baselinePage.isOpen }
+        : recordedPage,
+    );
+  }
   return {
     ...recorded,
     pause: {
