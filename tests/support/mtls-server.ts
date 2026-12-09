@@ -4,7 +4,7 @@ import net from 'node:net';
 import type { AddressInfo, Socket } from 'node:net';
 import path from 'node:path';
 import { Duplex } from 'node:stream';
-import type { SecureVersion, TLSSocket } from 'node:tls';
+import { TLSSocket, type SecureVersion } from 'node:tls';
 
 export const CERTIFICATE_FIXTURES = path.resolve(
   import.meta.dirname,
@@ -178,7 +178,10 @@ export function startMtlsServer(
         : { maxVersion: options.maxVersion }),
     },
     (request, response) => {
-      const peer = (request.socket as TLSSocket).getPeerCertificate();
+      if (!(request.socket instanceof TLSSocket)) {
+        throw new Error('Expected a TLS socket for an mTLS request');
+      }
+      const peer = request.socket.getPeerCertificate();
       accepted.push(String(peer.subject.CN));
       response.setHeader('content-type', 'text/html');
       response.end(PAGE);

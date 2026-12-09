@@ -4,7 +4,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { FakeSession } from '../../support/load-evidence-prelude.ts';
 import { loadEvidencePrelude } from '../../support/load-evidence-prelude.ts';
+import { createDirectorySymlink } from '../../support/directory-symlink.ts';
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 const HTML = '<!DOCTYPE html><html><body>hello</body></html>';
@@ -134,7 +134,7 @@ describe('src/script-generation/domain/evidence-prelude.ts', () => {
     writeFileSync(notADirectory, 'x');
     const aLink = path.join(runDir, 'link');
     mkdirSync(path.join(runDir, 'real'));
-    symlinkSync(path.join(runDir, 'real'), aLink);
+    createDirectorySymlink(path.join(runDir, 'real'), aLink);
     const unusable = [
       null,
       '',
