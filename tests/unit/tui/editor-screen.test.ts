@@ -303,6 +303,7 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
       expect(both).toEqual(
         expect.arrayContaining(['i if', 'x unwrap', 'o other', 'esc back']),
       );
+      expect(both).not.toContain('↑↓ select');
       for (const index of [0, 1, 2, 3]) {
         expect(statusBar(treeState(select(index)), 80)).toContain('esc back');
       }
@@ -348,6 +349,21 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
         'Delete step 2 and the 3 steps inside it? [y/N]',
       );
       expect(hints(state)).toEqual(['y delete', 'n keep']);
+    });
+
+    it('masks a password typed inside a branch, listed or edited', () => {
+      const secret = [visibleIf(0, [passwordFill(500, SECRET)])];
+      const listed = editorOf(secret, [select(1)]);
+      const edited = editorOf(secret, [
+        select(1),
+        { kind: 'begin-edit', target: 'value' },
+        { type: 'edit-text', edit: { kind: 'insert', text: SECRET } },
+      ]);
+      expect(body(listed)).toContain('••••••••');
+      for (const state of [listed, edited]) {
+        expect(body(state)).not.toContain(SECRET);
+      }
+      expect(body(edited)).toContain('Password: ');
     });
 
     it('fits every size while a condition is open or a delete is asked', () => {
