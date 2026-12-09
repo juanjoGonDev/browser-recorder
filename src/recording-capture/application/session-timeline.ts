@@ -16,8 +16,10 @@ import type { NavigationType, PageSignal } from './ports/browser-launcher.ts';
 import {
   isOpeningNavigation,
   isTraversalOrReload,
+  isUnexplainedSameUrlChange,
   preservesPendingNavigationTrigger,
 } from './replay-history-events.ts';
+import type { PendingTriggerContext } from './replay-history-events.ts';
 import type {
   DialogAnswerInput,
   PageNavigation,
@@ -93,8 +95,17 @@ export function isUnrelatedToPausedTrigger(
   signal: NavigationSignal,
   previous: PageNavigation | undefined,
 ): boolean {
-  const page = previous ?? NO_NAVIGATION;
-  return preservesPendingNavigationTrigger({
+  return preservesPendingNavigationTrigger(
+    pendingContextOf(timeline, signal, previous ?? NO_NAVIGATION),
+  );
+}
+
+function pendingContextOf(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  page: PageNavigation,
+): PendingTriggerContext {
+  return {
     navigation: {
       navigationType: signal.navigationType,
       url: signal.url,
@@ -111,7 +122,10 @@ export function isUnrelatedToPausedTrigger(
     },
     isPaused: timeline.pause !== null,
     resumedAtMs: timeline.resumedAtMs,
-  });
+    hasPendingTrigger:
+      timeline.pause === null &&
+      timeline.pendingPausedNavigationTriggers.has(signal.pageId),
+  };
 }
 
 /**
@@ -156,6 +170,9 @@ function applyNavigation(
       url: signal.url,
       openedUrl: previous.openedUrl,
     }),
+    isUnexplainedSameUrlChange: isUnexplainedSameUrlChange(
+      pendingContextOf(timeline, signal, previous),
+    ),
     replayNavigationType,
   });
   const next = {

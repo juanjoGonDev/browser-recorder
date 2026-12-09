@@ -95,14 +95,26 @@ export function isOpeningNavigation(input: {
   return input.navigationType === 'navigate' && input.openedUrl === input.url;
 }
 
+export interface PendingTriggerContext extends PendingNavigationContext {
+  readonly hasPendingTrigger: boolean;
+}
+
+/** A same-URL history change that no recorded action explains. */
+export function isUnexplainedSameUrlChange(
+  input: PendingTriggerContext,
+): boolean {
+  return (
+    input.hasPendingTrigger &&
+    isSameUrlHistoryChange(input) &&
+    !hasRecordedActionAfterResume(input)
+  );
+}
+
 export function navigationStepsFor(
   input: NavigationStepsInput,
 ): readonly NavigationStep[] {
   const hasRecordedAction = hasRecordedActionAfterResume(input);
-  const hasIndependentSameUrlChange =
-    input.hasPendingTrigger &&
-    isSameUrlHistoryChange(input) &&
-    !hasRecordedAction;
+  const hasIndependentSameUrlChange = isUnexplainedSameUrlChange(input);
   const shouldForceGoto =
     input.hasPendingTrigger &&
     !hasRecordedAction &&
@@ -141,13 +153,15 @@ export interface ReplayHistoryAfterNavigation extends ImplicitEntryInput {
   readonly isPaused: boolean;
   readonly hasEvents: boolean;
   readonly isOpeningUrl: boolean;
+  /** Replay skips the unrecorded paused action, so it never makes this entry. */
+  readonly isUnexplainedSameUrlChange: boolean;
 }
 
 export function replayHistoryAfterNavigation(
   input: ReplayHistoryAfterNavigation,
 ): ReplayHistory {
   const { history, entry, isPaused, hasEvents } = input;
-  if (isPaused) return history;
+  if (isPaused || input.isUnexplainedSameUrlChange) return history;
   if (input.wasOpenedByAction && input.isOpeningUrl) {
     return initialReplayEntry(history, entry);
   }

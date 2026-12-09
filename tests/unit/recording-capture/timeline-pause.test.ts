@@ -752,7 +752,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       expect(pushed.events).toHaveLength(1);
       expect(
         pushed.navigation.get('page1')?.replayHistory.entries,
-      ).toHaveLength(2);
+      ).toHaveLength(1);
       expect(pushed.pendingPausedNavigationTriggers).toEqual(
         new Set(['page1']),
       );

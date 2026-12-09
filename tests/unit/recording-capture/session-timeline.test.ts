@@ -470,6 +470,40 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         currentIndex: 2,
       });
     });
+
+    it('adds no replay position for a same-URL push a paused click explains', () => {
+      const recorded = run(
+        ['start', 'root', 'a'].map((path, index) =>
+          navigationSignal(1100 + index * 100, `https://a.test/${path}`, {
+            entryIndex: index,
+            entryId: index + 1,
+          }),
+        ),
+      );
+      const timeline = [
+        navigationSignal(3100, 'https://a.test/a', {
+          navigationType: 'push',
+          entryIndex: 3,
+          entryId: 4,
+        }),
+        navigationSignal(3200, 'https://a.test/b', {
+          entryIndex: 4,
+          entryId: 5,
+          isPageInitiated: true,
+        }),
+        navigationSignal(9000, 'https://a.test/root', {
+          navigationType: 'back_forward',
+          entryIndex: 1,
+          entryId: 2,
+        }),
+      ].reduce<Timeline>(applySignal, {
+        ...recorded,
+        pendingPausedNavigationTriggers: new Set(['page1']),
+        resumedAtMs: 3000,
+      });
+
+      expect(kinds(timeline).slice(-3)).toEqual(['goto', 'go-back', 'go-back']);
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {
