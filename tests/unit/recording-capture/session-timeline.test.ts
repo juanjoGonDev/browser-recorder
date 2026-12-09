@@ -504,6 +504,60 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
       expect(kinds(timeline).slice(-3)).toEqual(['goto', 'go-back', 'go-back']);
     });
+
+    it('keeps a replay position for a quiet push whose entry ID is unknown', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/start', {
+          entryIndex: 0,
+          entryId: 1,
+        }),
+        navigationSignal(3000, 'https://a.test/a', {
+          entryIndex: 1,
+          entryId: 2,
+        }),
+        navigationSignal(5000, 'https://a.test/a', {
+          navigationType: 'push',
+          entryIndex: null,
+          entryId: null,
+        }),
+        navigationSignal(7000, 'https://a.test/b', {
+          entryIndex: 3,
+          entryId: 4,
+        }),
+        navigationSignal(9000, 'https://a.test/start', {
+          navigationType: 'back_forward',
+          entryIndex: 0,
+          entryId: 1,
+        }),
+      ]);
+
+      expect(kinds(timeline)).toEqual([
+        'goto',
+        'goto',
+        'goto',
+        'go-back',
+        'go-back',
+        'go-back',
+      ]);
+    });
+
+    it('adds no replay position for a quiet replace whose entry ID is unknown', () => {
+      const timeline = run([
+        navigationSignal(1100, 'https://a.test/start', {
+          entryIndex: 0,
+          entryId: 1,
+        }),
+        navigationSignal(3000, 'https://a.test/start', {
+          navigationType: 'replace',
+          entryIndex: null,
+          entryId: null,
+        }),
+      ]);
+
+      expect(timeline.navigation.get('page1')?.replayHistory.entries).toEqual([
+        { liveEntryId: null, url: 'https://a.test/start' },
+      ]);
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {

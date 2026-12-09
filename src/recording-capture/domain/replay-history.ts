@@ -122,8 +122,9 @@ export function recordImplicitEntry(
   history: ReplayHistory,
   { previousLiveEntryId, entry, navigationType }: ImplicitEntryInput,
 ): ReplayHistory {
-  if (entry.id === null || previousLiveEntryId === null) return history;
-  return navigationType === 'replace' || entry.id === previousLiveEntryId
+  // Two unknown IDs are not the same entry: an unread push still adds one.
+  const isSameEntry = entry.id !== null && entry.id === previousLiveEntryId;
+  return navigationType === 'replace' || isSameEntry
     ? replaceCurrent(history, entry)
     : appendEntry(history, entry);
 }
