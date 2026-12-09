@@ -82,6 +82,40 @@ function input(overrides: Partial<RunLogInput> = {}): RunLogInput {
 }
 
 describe('src/replay-run-log/domain/build-run-log.ts', () => {
+  describe('inputs', () => {
+    const inputs = {
+      pin: 'pin-4321',
+      people: 2,
+      from: '2027-01-15',
+      book: true,
+    };
+
+    it('lists them with every text value masked', () => {
+      const log = buildRunLog(input({ inputs }));
+      expect(log.inputs).toStrictEqual({
+        pin: '•••',
+        people: 2,
+        from: '•••',
+        book: true,
+      });
+      expect(Object.keys(log).indexOf('inputs')).toBe(
+        Object.keys(log).indexOf('timing') + 1,
+      );
+    });
+
+    it('redacts a supplied text value wherever the run printed it', () => {
+      const log = buildRunLog(
+        input({ inputs, stderrTail: ['typed pin-4321 into the field'] }),
+      );
+      expect(log.stderrTail).toStrictEqual(['typed [redacted] into the field']);
+    });
+
+    it('leaves them out of a run without inputs', () => {
+      expect(buildRunLog(input({ inputs: {} }))).not.toHaveProperty('inputs');
+      expect(buildRunLog(input())).not.toHaveProperty('inputs');
+    });
+  });
+
   it('describes a passing run: version, recording, browser, timing and steps', () => {
     const log = buildRunLog(input());
     expect(log).toMatchObject({

@@ -42,6 +42,14 @@ export function resolveDay(value: DayValue, today: string): string {
   return value.kind === 'absolute' ? value.date : addDays(today, value.days);
 }
 
+/**
+ * The day a run reads its relative dates on: the one `BROWSER_RECORDER_TODAY`
+ * pins when it is a real day, else the machine's local day at `now`.
+ */
+export function runDay(pinned: string | undefined, now: Date): string {
+  return isCalendarDay(pinned) ? pinned : localDay(now);
+}
+
 /** The calendar day of a moment in the machine's local time zone. */
 export function localDay(now: Date): string {
   return `${pad(now.getFullYear(), YEAR_PAD)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

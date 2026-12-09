@@ -127,6 +127,30 @@ function cleanUrls<T extends { readonly url: string }>(
 }
 
 /** The log with every free-text field passed through its cleaner. */
+const MASKED_INPUT = '•••';
+
+// Only text is masked: a number, a day or a flag is no secret, and text may
+// be. Text values feed the redactor too.
+function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
+  const entries = Object.entries(input.inputs ?? {});
+  if (entries.length === 0) return {};
+  return {
+    inputs: Object.fromEntries(
+      entries.map(([name, value]) => [
+        name,
+        typeof value === 'string' ? MASKED_INPUT : value,
+      ]),
+    ),
+  };
+}
+
+function typedValues(input: RunLogInput): readonly string[] {
+  const supplied = Object.values(input.inputs ?? {}).filter(
+    (value) => typeof value === 'string',
+  );
+  return [...collectTypedValues(input.recording.events), ...supplied];
+}
+
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
   const { text, url } = cleaners;
   return {
@@ -140,6 +164,7 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
       profileMode: input.recording.browser.profileMode,
     },
     timing: input.timing,
+    ...maskedInputs(input),
     startedAt: input.startedAt.toISOString(),
     durationMs: input.durationMs,
     outcome: input.outcome,
@@ -201,7 +226,7 @@ export function redactionWork(
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
   const textLength = freeTextWork(input, limit);
-  const typed = collectTypedValues(input.recording.events);
+  const typed = typedValues(input);
   return textLength + variantWorkBound(typed, limit - textLength);
 }
 
@@ -211,9 +236,7 @@ function redactorWithin(
   workBudget: number,
 ): ValueRedactor | null {
   if (redactionWork(input, workBudget) > workBudget) return null;
-  return createRedactor(
-    prepareValues(collectTypedValues(input.recording.events)),
-  );
+  return createRedactor(prepareValues(typedValues(input)));
 }
 
 /**

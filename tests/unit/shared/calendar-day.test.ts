@@ -5,6 +5,7 @@ import {
   localDay,
   readDayText,
   resolveDay,
+  runDay,
 } from '../../../src/shared/domain/calendar-day.ts';
 import { MAX_RELATIVE_DAYS } from '../../../src/shared/domain/condition.ts';
 
@@ -61,5 +62,12 @@ describe('src/shared/domain/calendar-day.ts', () => {
   it('reads the local calendar day of a moment', () => {
     expect(localDay(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
     expect(localDay(new Date(2027, 10, 30, 0, 1))).toBe('2027-11-30');
+  });
+
+  it('runs on a pinned day when it is a real one, else on the local day', () => {
+    const now = new Date(2027, 0, 5, 12);
+    expect(runDay('2030-06-01', now)).toBe('2030-06-01');
+    expect(runDay(undefined, now)).toBe('2027-01-05');
+    expect(runDay('2030-02-30', now)).toBe('2027-01-05');
   });
 });
