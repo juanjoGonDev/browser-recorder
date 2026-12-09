@@ -8,6 +8,8 @@ const DEFAULT_FLAGS = {
   isHeadless: false,
   isHelp: false,
   isVersion: false,
+  inputs: [],
+  inputFile: null,
 };
 
 describe('src/cli/adapters/tokenize-argv.ts', () => {
@@ -40,6 +42,22 @@ describe('src/cli/adapters/tokenize-argv.ts', () => {
     [['--version'], { isVersion: true }],
   ])('reads %j', (argv, flags) => {
     expect(tokenizeArgv(argv)).toMatchObject({ kind: 'parsed', flags });
+  });
+
+  it('collects every --input in order and the --input-file path', () => {
+    expect(
+      tokenizeArgv([
+        'replay',
+        'demo',
+        '--input',
+        'from=+3',
+        '--input-file',
+        '-',
+        '--input=people=2',
+      ]),
+    ).toMatchObject({
+      flags: { inputs: ['from=+3', 'people=2'], inputFile: '-' },
+    });
   });
 
   it('keeps a name that contains spaces as one positional', () => {

@@ -105,6 +105,13 @@ async function planReplay(
   return plan;
 }
 
+const TODAY_ENV = 'BROWSER_RECORDER_TODAY';
+
+/** The day a replay reads relative dates on: pinned by the parent, or today. */
+export function replayDay(parentEnv: ReplayDeps['parentEnv']): string {
+  return runDay(parentEnv?.[TODAY_ENV], new Date());
+}
+
 /**
  * The run's inputs, or none for a recording without any. Nothing supplied
  * (the TUI, until it asks for values) runs on the defaults; a required input
@@ -118,7 +125,7 @@ function runInputs(
   if (options.inputs !== undefined) return options.inputs;
   const declarations = recording.inputs ?? [];
   if (declarations.length === 0) return null;
-  const today = runDay(parentEnv?.['BROWSER_RECORDER_TODAY'], new Date());
+  const today = replayDay(parentEnv);
   const resolution = resolveInputs(declarations, {}, today);
   if (resolution.kind === 'resolved') {
     return { values: resolution.values, today };

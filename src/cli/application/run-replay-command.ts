@@ -18,7 +18,9 @@ import type {
   ReplayCommandServices,
   ReplayRun,
   RunView,
+  StartOptions,
 } from './ports/replay-command-services.ts';
+import { prepareInputs } from './replay-inputs.ts';
 
 export type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -202,15 +204,12 @@ function conclude(
 }
 
 async function startOrReport(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   deps: ReplayCommandDeps,
 ): Promise<ReplayRun | null> {
   try {
-    return await deps.services.startReplay(slug, {
-      timing: command.timing,
-      isHeadless: command.isHeadless,
-    });
+    return await deps.services.startReplay(slug, options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const [, ...rest] = message.split('\n');
@@ -228,8 +227,8 @@ async function startOrReport(
 }
 
 async function runResolved(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   context: {
     readonly deps: ReplayCommandDeps;
     readonly watch: InterruptWatch;
@@ -237,7 +236,7 @@ async function runResolved(
 ): Promise<number> {
   const { deps, watch } = context;
   const startedAtMs = deps.services.now();
-  const run = await startOrReport(command, slug, deps);
+  const run = await startOrReport(slug, options, deps);
   if (run === null) return interruptedOr(watch, EXIT_FAILURE);
   watch.attach(run);
   run.warnings.forEach((warning) => {
@@ -279,8 +278,17 @@ export async function runReplayCommand(
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
+    const prepared = await prepareInputs(command.inputs, resolution.slug, deps);
+    if (prepared.kind === 'exit') return prepared.exitCode;
     if (watch.received() !== null) return interruptedOr(watch, EXIT_FAILURE);
-    return await runResolved(command, resolution.slug, { deps, watch });
+    const { timing, isHeadless } = command;
+    const { inputs } = prepared;
+    const options = {
+      timing,
+      isHeadless,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    return await runResolved(resolution.slug, options, { deps, watch });
   } finally {
     watch.dispose();
   }

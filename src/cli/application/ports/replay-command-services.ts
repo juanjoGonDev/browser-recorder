@@ -1,4 +1,8 @@
 import type { RecordingEvent } from '../../../shared/domain/recording-event.ts';
+import type {
+  InputDeclaration,
+  ResolvedInputs,
+} from '../../../shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type { RecordingChoice } from '../../domain/find-recording.ts';
 
@@ -39,7 +43,17 @@ export interface ReplayRun {
 export interface StartOptions {
   readonly timing: ReplayTiming;
   readonly isHeadless: boolean;
+  /** The run's values; absent for a recording without inputs. */
+  readonly inputs?: ResolvedInputs;
 }
+
+/** What `--input-file` held, or why it cannot be used, safe to print. */
+export type InputFileContent =
+  | {
+      readonly kind: 'read';
+      readonly values: Readonly<Record<string, unknown>>;
+    }
+  | { readonly kind: 'invalid'; readonly message: string };
 
 /**
  * Everything the command asks of the application. Implemented only in
@@ -51,4 +65,10 @@ export interface ReplayCommandServices {
   startReplay(slug: string, options: StartOptions): Promise<ReplayRun>;
   /** A monotonic clock in milliseconds. */
   now(): number;
+  /** The inputs a recording declares, in order; most declare none. */
+  inputsOf(slug: string): Promise<readonly InputDeclaration[]>;
+  /** Reads `--input-file`: a path, or `-` for standard input. */
+  readInputFile(path: string): Promise<InputFileContent>;
+  /** The day relative dates are read on, `yyyy-MM-dd`. */
+  today(): string;
 }

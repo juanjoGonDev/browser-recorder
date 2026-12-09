@@ -9,6 +9,8 @@ const OPTIONS = {
   headless: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
+  input: { type: 'string', multiple: true },
+  'input-file': { type: 'string' },
 } as const;
 
 /**
@@ -60,6 +62,8 @@ export function tokenizeArgv(argv: readonly string[]): ParsedArguments {
         isHeadless: values.headless === true,
         isHelp: values.help === true,
         isVersion: values.version === true,
+        inputs: values.input ?? [],
+        inputFile: values['input-file'] ?? null,
       },
     };
   } catch (error) {
