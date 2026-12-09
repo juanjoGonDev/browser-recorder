@@ -12,6 +12,11 @@ import {
   recordingOf,
 } from '../../support/golden-recordings.ts';
 import { checkModuleSyntax } from '../../support/node-check.ts';
+import {
+  ACCEPT_TARGET,
+  clickAt,
+  visibleIf,
+} from '../../support/tui-fixtures.ts';
 
 const GOLDENS = path.join(import.meta.dirname, 'goldens');
 const IMPORT_SOURCE = /^import\b[^'"]*['"]([^'"]+)['"]/gmu;
@@ -512,5 +517,188 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       display: { kind: 'window', width: Number.NaN, height: 1 },
     });
     expect(() => generateScript(recording)).toThrow(/finite/);
+  });
+
+  describe('conditions', () => {
+    const fillField: RecordingEvent = {
+      kind: 'fill',
+      offsetMs: 2600,
+      pageId: 'page1',
+      target: FIELD,
+      value: 'x',
+      isSensitive: false,
+    };
+    const clickField: RecordingEvent = {
+      kind: 'click',
+      offsetMs: 2200,
+      pageId: 'page1',
+      target: FIELD,
+      button: 'left',
+      modifiers: [],
+    };
+    const gotoStep: RecordingEvent = {
+      kind: 'goto',
+      offsetMs: 0,
+      pageId: 'page1',
+      url: 'https://example.com/',
+    };
+
+    function scriptOf(events: readonly RecordingEvent[]): string {
+      return generateScript(recordingOf(events, { schemaVersion: 3 }));
+    }
+
+    it('runs a branch block, reports the other one and moves the clock past it', () => {
+      const script = scriptOf([
+        gotoStep,
+        visibleIf(1000, [clickAt(2000, 'Accept')], [clickAt(9000, 'Other')]),
+        clickAt(9500, 'After'),
+      ]);
+      expect(script).toContain(
+        'await rt.at(1000, { isFollowUp: true }); rt.mark(1);\n' +
+          '  if (await rt.decide({ page: page1, windowMs: 5000, then: [2, 2], else: [3, 3] }, async (probe) => await probe.state(page1.getByRole("button", { name: "Accept", exact: true }), "visible"))) {\n' +
+          '    const input2 = rt.click(page1.locator("#x"));\n',
+      );
+      expect(script).toContain('  } else {\n    const input3 = rt.click(');
+      expect(script).toContain(
+        '  }\n  rt.reach(9000);\n  const input4 = rt.click(page1.locator("#x"));\n  await rt.at(9500, { input: input4, page: page1 }); rt.mark(4);',
+      );
+      expect(checkModuleSyntax(script)).toEqual({ isValid: true, stderr: '' });
+    });
+
+    it('numbers nested branches in run order and omits an empty else', () => {
+      const inner = visibleIf(3000, [clickAt(3100)]);
+      const script = scriptOf([
+        visibleIf(1000, [clickAt(2000), inner], [clickAt(4000)]),
+      ]);
+      expect(script).toContain('then: [1, 3], else: [4, 4]');
+      expect(script).toContain('then: [3, 3], else: null');
+      expect(script).toContain('rt.mark(3);');
+      const body = script.slice(script.indexOf('rt.start();'));
+      expect(body.match(/\} else \{/gu)).toHaveLength(1);
+      expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
+    it('renders every predicate from literals, never from code', () => {
+      const hostile = '"); process.exit(1); ("';
+      const step: RecordingEvent = {
+        kind: 'if',
+        offsetMs: 0,
+        pageId: 'page1',
+        condition: {
+          windowMs: 0,
+          predicate: {
+            kind: 'any',
+            predicates: [
+              {
+                kind: 'not',
+                predicate: {
+                  kind: 'element',
+                  target: ACCEPT_TARGET,
+                  state: 'exists',
+                },
+              },
+              {
+                kind: 'text',
+                target: ACCEPT_TARGET,
+                source: { kind: 'attribute', name: 'title' },
+                operator: 'contains',
+                value: { kind: 'literal', text: hostile },
+                isCaseSensitive: false,
+              },
+              {
+                kind: 'url',
+                operator: 'matches',
+                value: { kind: 'literal', text: '^https://' },
+                isCaseSensitive: true,
+              },
+              {
+                kind: 'count',
+                target: ACCEPT_TARGET,
+                comparison: '>=',
+                value: { kind: 'literal', number: 2 },
+              },
+              {
+                kind: 'all',
+                predicates: [
+                  {
+                    kind: 'number',
+                    target: ACCEPT_TARGET,
+                    source: { kind: 'value' },
+                    comparison: '<',
+                    value: { kind: 'literal', number: 1.5 },
+                  },
+                  {
+                    kind: 'date',
+                    target: ACCEPT_TARGET,
+                    source: { kind: 'text' },
+                    formats: ['iso', 'd MMMM yyyy'],
+                    range: {
+                      kind: 'between',
+                      from: { kind: 'relative', days: -1 },
+                      to: { kind: 'absolute', date: '2026-12-31' },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        then: [],
+        else: [],
+      };
+      const script = scriptOf([step]);
+      const accept =
+        'page1.getByRole("button", { name: "Accept", exact: true })';
+      expect(script).toContain(
+        `async (probe) => (!(await probe.state(${accept}, "exists")) || ` +
+          `probe.text(await probe.read(${accept}, { kind: "attribute", name: "title" }), { operator: "contains", text: "\\"); process.exit(1); (\\"", isCaseSensitive: false }) || ` +
+          'probe.text(probe.url(), { operator: "matches", text: "^https://", isCaseSensitive: true }) || ' +
+          `probe.compare(await probe.count(${accept}), ">=", 2) || ` +
+          `(probe.compare(await probe.number(${accept}, { kind: "value" }), "<", 1.5) && ` +
+          `probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: -1 }, to: { kind: "absolute", date: "2026-12-31" } }))))`,
+      );
+      expect(script).not.toContain(`(${hostile})`);
+      expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
+    it('declares a tab opened inside a branch before the clock starts', () => {
+      const opened: RecordingEvent = {
+        kind: 'page-opened',
+        offsetMs: 2100,
+        pageId: 'page2',
+        openerPageId: 'page1',
+        cause: 'action',
+        url: 'https://example.com/new',
+      };
+      const dialog: RecordingEvent = {
+        kind: 'dialog',
+        offsetMs: 2300,
+        pageId: 'page2',
+        dialogType: 'alert',
+        message: 'Hi',
+        action: 'accept',
+        promptText: null,
+      };
+      const script = scriptOf([
+        visibleIf(1000, [clickAt(2000), opened, dialog]),
+      ]);
+      expect(script).toContain('  let page2;\n  rt.start();');
+      expect(script).toContain(
+        '    page2 = await rt.nextPage();\n    rt.expectDialogs(page2, [{ index: 3, action: "accept", promptText: null }]);',
+      );
+      expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
+    it('reads input neighbours among the siblings of a branch only', () => {
+      const script = scriptOf([
+        visibleIf(1000, [clickField], [{ ...fillField, offsetMs: 2300 }]),
+        { ...clickField, offsetMs: 2400 },
+        fillField,
+      ]);
+      expect(script.match(/isFocused: true/gu)).toHaveLength(1);
+      expect(script).toMatch(
+        /const input4 = rt\.fill\([^\n]*\{ isFocused: true \}\);/u,
+      );
+    });
   });
 });
