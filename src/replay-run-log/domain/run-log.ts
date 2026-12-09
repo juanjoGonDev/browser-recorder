@@ -97,7 +97,10 @@ export type StepProgressStatus = 'pending' | 'running' | 'done' | 'skipped';
  * the replay feature: composition maps a replay's progress onto it.
  */
 export interface RunLogInput {
-  readonly recording: Pick<Recording, 'slug' | 'name' | 'browser' | 'events'>;
+  readonly recording: Pick<
+    Recording,
+    'slug' | 'name' | 'browser' | 'events' | 'inputs'
+  >;
   readonly timing: RunTiming;
   /** The values the run was given, which must never appear in the log. */
   readonly inputs?: InputValues;

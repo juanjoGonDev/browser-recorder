@@ -89,13 +89,22 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
       from: '2027-01-15',
       book: true,
     };
+    const declared = (overrides: Partial<RunLogInput> = {}) => {
+      const base = input(overrides);
+      const from = {
+        name: 'from',
+        type: 'date',
+        isRequired: true,
+      } as const;
+      return { ...base, recording: { ...base.recording, inputs: [from] } };
+    };
 
-    it('lists them with every text value masked', () => {
-      const log = buildRunLog(input({ inputs }));
+    it('lists them with every text value masked, a day shown', () => {
+      const log = buildRunLog(declared({ inputs }));
       expect(log.inputs).toStrictEqual({
         pin: '•••',
         people: 2,
-        from: '•••',
+        from: '2027-01-15',
         book: true,
       });
       expect(Object.keys(log).indexOf('inputs')).toBe(
@@ -103,11 +112,22 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
       );
     });
 
-    it('redacts a supplied text value wherever the run printed it', () => {
+    it('redacts a supplied text value wherever the run printed it, never a day', () => {
       const log = buildRunLog(
-        input({ inputs, stderrTail: ['typed pin-4321 into the field'] }),
+        declared({
+          inputs,
+          stderrTail: ['typed pin-4321 into the field on 2027-01-15'],
+        }),
       );
-      expect(log.stderrTail).toStrictEqual(['typed [redacted] into the field']);
+      expect(log.stderrTail).toStrictEqual([
+        'typed [redacted] into the field on 2027-01-15',
+      ]);
+    });
+
+    it('masks a text value it finds no declaration for', () => {
+      expect(buildRunLog(input({ inputs })).inputs).toMatchObject({
+        from: '•••',
+      });
     });
 
     it('leaves them out of a run without inputs', () => {

@@ -3,6 +3,10 @@ import {
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+import {
+  findInput,
+  type InputValue,
+} from '../../shared/domain/recording-inputs.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
@@ -133,8 +137,13 @@ function cleanUrls<T extends { readonly url: string }>(
 /** The log with every free-text field passed through its cleaner. */
 const MASKED_INPUT = '•••';
 
-// Only text is masked: a number, a day or a flag is no secret, and text may
-// be. Text values feed the redactor too.
+// Only text is masked, and redacted: a number, a day or a flag is no secret,
+// and text may be. Text with no declaration to tell is masked too.
+function isMasked(input: RunLogInput, name: string, value: InputValue) {
+  if (typeof value !== 'string') return false;
+  return findInput(input.recording.inputs ?? [], name)?.type !== 'date';
+}
+
 function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
   const entries = Object.entries(input.inputs ?? {});
   if (entries.length === 0) return {};
@@ -142,16 +151,16 @@ function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
     inputs: Object.fromEntries(
       entries.map(([name, value]) => [
         name,
-        typeof value === 'string' ? MASKED_INPUT : value,
+        isMasked(input, name, value) ? MASKED_INPUT : value,
       ]),
     ),
   };
 }
 
 function typedValues(input: RunLogInput): readonly string[] {
-  const supplied = Object.values(input.inputs ?? {}).filter(
-    (value) => typeof value === 'string',
-  );
+  const supplied = Object.entries(input.inputs ?? {})
+    .filter(([name, value]) => isMasked(input, name, value))
+    .map(([, value]) => String(value));
   const steps = flattenSteps(input.recording.events);
   return [...collectTypedValues(steps), ...supplied];
 }
