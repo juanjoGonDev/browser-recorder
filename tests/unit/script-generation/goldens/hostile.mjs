@@ -2729,8 +2729,18 @@ const COMPARE = {
   '>': (a, b) => a > b,
 };
 
-function compareNumbers(actual, comparison, expected) {
-  return actual !== null && COMPARE[comparison](actual, expected);
+// A check holds or fails, or stays pending while the window runs.
+const HOLDS = 'holds';
+const FAILS = 'fails';
+const PENDING = 'pending';
+
+// A value that is there but cannot be read yet: it is neither true nor false.
+function unreadable(what) {
+  return { unreadable: what };
+}
+
+function isUnreadable(value) {
+  return value !== null && typeof value === 'object';
 }
 
 // One element or none: a target that matches several is ambiguous, and an
@@ -2759,46 +2769,85 @@ async function readState(locator, state) {
   return (await locator.isEnabled()) === (state === 'enabled');
 }
 
-// A present value that cannot be read is retried inside the window and is an
-// error at its end: it is not the absence the condition waits for.
-function readable(value, what, check) {
-  if (value !== null || !check.isFinal) return value;
-  throw new ConditionError('Could not read ' + what + ' from the condition target');
+async function readNumber(locator, source) {
+  const text = await readSource(locator, source);
+  if (text === null) return null;
+  const number = parseLocaleNumber(text);
+  return Number.isNaN(number) ? unreadable('a number') : number;
+}
+
+async function readDate(locator, source, formats) {
+  const text = await readSource(locator, source);
+  if (text === null) return null;
+  const day = parseDay(text, formats);
+  return day === null ? unreadable('a date') : day;
+}
+
+// Before the window ends a check only ever holds: one that fails or cannot be
+// read yet stays pending, and an unreadable value at the end fails the run.
+function resolveCheck(value, check) {
+  if (isUnreadable(value)) {
+    if (check.isFinal) throw new ConditionError('Could not read ' + value.unreadable + ' from the condition target');
+    return PENDING;
+  }
+  if (value === true) return HOLDS;
+  return check.isFinal ? FAILS : PENDING;
+}
+
+// not X: X did not hold within the window, so it fails as soon as X holds.
+function negate(result) {
+  if (result === HOLDS) return FAILS;
+  return result === FAILS ? HOLDS : PENDING;
+}
+
+// all stops at the first part that fails, any at the first that holds; a
+// pending part never decides a group.
+async function combine(parts, decisive) {
+  let isPending = false;
+  for (const part of parts) {
+    const result = await part();
+    if (result === decisive) return decisive;
+    isPending ||= result === PENDING;
+  }
+  if (isPending) return PENDING;
+  return decisive === HOLDS ? FAILS : HOLDS;
+}
+
+function compared(actual, comparison, expected) {
+  return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
 }
 
 function createProbe(page, check) {
+  const resolve = (value) => resolveCheck(value, check);
   return {
     url: () => page.url(),
     count: (locator) => locator.count(),
-    state: readState,
     read: readSource,
-    async number(locator, source) {
-      const text = await readSource(locator, source);
-      if (text === null) return null;
-      const number = parseLocaleNumber(text);
-      return readable(Number.isNaN(number) ? null : number, 'a number', check);
-    },
-    async date(locator, source, formats) {
-      const text = await readSource(locator, source);
-      return text === null ? null : readable(parseDay(text, formats), 'a date', check);
-    },
-    text: matchesText,
-    compare: compareNumbers,
-    inRange: (day, range) => isInRange(day, range, check.today),
+    number: readNumber,
+    date: readDate,
+    state: async (locator, state) => resolve(await readState(locator, state)),
+    text: (actual, match) => resolve(matchesText(actual, match)),
+    compare: (actual, comparison, expected) => resolve(compared(actual, comparison, expected)),
+    inRange: (day, range) => resolve(isUnreadable(day) ? day : isInRange(day, range, check.today)),
+    not: negate,
+    all: (parts) => combine(parts, FAILS),
+    any: (parts) => combine(parts, HOLDS),
   };
 }
 
+// A page error that comes and goes keeps the condition pending until the end.
 async function evaluateOnce(evaluate, page, check) {
   try {
-    return Boolean(await evaluate(createProbe(page, check)));
+    return await evaluate(createProbe(page, check));
   } catch (error) {
     if (check.isFinal || error instanceof ConditionError) throw error;
-    return false;
+    return PENDING;
   }
 }
 
-// True as soon as the predicate holds; false only when it never held in the
-// window. The last evaluation runs at or after the end, so 0 is one check.
+// Decided as soon as the predicate resolves: true when it holds, false when a
+// negated check sees what it negates; otherwise at the last evaluation, which
+// runs at or after the end of the window, so 0 is one check.
 async function observeCondition(spec, evaluate, options) {
   const { page, windowMs } = spec;
   if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
@@ -2808,8 +2857,9 @@ async function observeCondition(spec, evaluate, options) {
   for (;;) {
     if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
     const isFinal = performance.now() >= deadline;
-    if (await evaluateOnce(evaluate, page, { isFinal, today })) return true;
-    if (isFinal) return false;
+    const result = await evaluateOnce(evaluate, page, { isFinal, today });
+    // At the last look every check resolves, so nothing is pending then.
+    if (result !== PENDING || isFinal) return result === HOLDS;
     await options.sleep(Math.max(1, Math.min(CONDITION_POLL_MS, deadline - performance.now())));
   }
 }

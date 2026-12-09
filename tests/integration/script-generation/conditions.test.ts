@@ -22,6 +22,8 @@ const SKIPPED_RUN_LIMIT_MS = 10_000;
 const CASE_SPACING_MS = 100;
 const CONTINUE_MS = 1500;
 const ON_TIME_MS = 400;
+// Two windows decided at their end would take longer than one run.
+const NEGATED_WINDOW_MS = 8000;
 
 const FIRST_PAGE: RecordingEvent = {
   kind: 'page-opened',
@@ -461,5 +463,60 @@ describe('generated script with conditions', () => {
     expect(skips(run)).toEqual([]);
     expect(steps(run).has(3)).toBe(false);
     expect(steps(run).has(4)).toBe(false);
+  });
+
+  it('lets a negated check fail as soon as what it negates shows, and fails on a value it never reads', async () => {
+    const totalOver100: Predicate = {
+      kind: 'number',
+      target: css('#total'),
+      source: SLOT_TEXT,
+      comparison: '>',
+      value: { kind: 'literal', number: 100 },
+    };
+    const startedAt = performance.now();
+    const negated = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=late')),
+      when(
+        100,
+        { kind: 'not', predicate: totalOver100 },
+        {
+          then: [shift(200)],
+          else: [shift(300)],
+          windowMs: NEGATED_WINDOW_MS,
+        },
+      ),
+      when(
+        400,
+        { kind: 'not', predicate: visible(button('Accept')) },
+        {
+          then: [shift(500)],
+          else: [shift(600)],
+          windowMs: NEGATED_WINDOW_MS,
+        },
+      ),
+    ]);
+    expect(negated.exitCode).toBe(0);
+    expect(skips(negated)).toEqual(['3-3', '6-6']);
+    // Each decision came when the page changed, not at the end of a window.
+    expect(performance.now() - startedAt).toBeLessThan(NEGATED_WINDOW_MS);
+
+    const unread = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=0')),
+      when(
+        100,
+        { ...totalOver100, target: css('#pending') },
+        {
+          then: [shift(200)],
+          windowMs: 300,
+        },
+      ),
+    ]);
+    expect(unread.exitCode).toBe(1);
+    expect(unread.stdout).toMatch(
+      /^::error 2 .*Could not read a number from the condition target/mu,
+    );
+    expect(skips(unread)).toEqual([]);
   });
 });

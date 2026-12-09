@@ -57,13 +57,16 @@ function renderCompare(
   return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${jsNumber(predicate.value.number)})`;
 }
 
+/** Each part is a function, so the group stops at the first that decides. */
 function renderGroup(
   predicates: readonly Predicate[],
   page: string,
-  operator: string,
+  group: 'all' | 'any',
 ): string {
-  const parts = predicates.map((predicate) => renderPredicate(predicate, page));
-  return `(${parts.join(` ${operator} `)})`;
+  const parts = predicates.map(
+    (predicate) => `async () => ${renderPredicate(predicate, page)}`,
+  );
+  return `await probe.${group}([${parts.join(', ')}])`;
 }
 
 const RENDERERS: Renderers = {
@@ -84,14 +87,15 @@ const RENDERERS: Renderers = {
     ),
   date: (p, page) =>
     `probe.inRange(await probe.date(${renderTarget(page, p.target)}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
-  not: (p, page) => `!(${renderPredicate(p.predicate, page)})`,
-  all: (p, page) => renderGroup(p.predicates, page, '&&'),
-  any: (p, page) => renderGroup(p.predicates, page, '||'),
+  not: (p, page) => `probe.not(${renderPredicate(p.predicate, page)})`,
+  all: (p, page) => renderGroup(p.predicates, page, 'all'),
+  any: (p, page) => renderGroup(p.predicates, page, 'any'),
 };
 
 /**
- * A predicate as one JavaScript expression over the runtime's `probe`. Every
- * value is a literal: nothing from the recording is evaluated as code.
+ * A predicate as one JavaScript expression over the runtime's `probe`, which
+ * resolves to holds, fails or pending. Every value is a literal: nothing from
+ * the recording is evaluated as code.
  */
 function renderPredicate(predicate: Predicate, page: string): string {
   const render = RENDERERS[predicate.kind] as (
