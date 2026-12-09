@@ -8,3 +8,4 @@
 6. [x] Reconcile the active recording-capture and TUI specs with the implemented behavior.
 7. [x] Run focused tests, `pnpm quality`, `pnpm test:coverage`, and `pnpm build`; record results in apply-progress notes.
 8. [x] Make existing directory-symlink tests work on Windows without admin rights so verification gates can run.
+9. [ ] Narrow the mTLS fixture's request socket before using TLS-only certificate APIs; preserve the integration assertion for the accepted client certificate and verify the CI type-aware lint plus focused tests.

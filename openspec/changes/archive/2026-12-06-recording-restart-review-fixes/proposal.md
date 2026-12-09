@@ -12,6 +12,7 @@ The PR review found cases where a restart could silently change the recorded bro
 - Show a truthful failure status and keep restart confirmation actionable in constrained frames.
 - Strengthen the restart flow test so its empty-timeline assertion follows a populated timeline.
 - Use Windows directory junctions in existing symlink tests so local quality gates do not need admin privileges.
+- Narrow the mTLS test server's request socket at runtime before reading its peer certificate; current CI's newer ESLint/type-aware rule rejects the unchecked `TLSSocket` assertion.
 
 No recording schema or event-kind changes are introduced.
 
@@ -20,3 +21,4 @@ No recording schema or event-kind changes are introduced.
 - A restart whose requested browser is no longer available fails visibly instead of silently switching browsers; retry remains available.
 - Replays after a paused navigation gap use destination navigation where the recorded history no longer matches the live browser history.
 - Existing recordings remain compatible.
+- The mTLS fixture keeps logging the accepted client certificate, while an unexpected non-TLS socket fails its TLS invariant explicitly instead of relying on an unchecked assertion.

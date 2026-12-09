@@ -14,6 +14,7 @@
 4. A restart failure gets a `FAILED` header state, not `REC` or `PAUSED`.
 5. The full restart confirmation remains preferred when its banner row budget allows it. Under a one-row budget, render a concise confirmation that still names restart, discarded events, and `[y/N]`.
 6. Existing tests that need a directory symlink use a junction on Windows. This preserves the path-resolution scenario without requiring elevated symlink privileges and changes no product behavior.
+7. The mTLS test server runtime-checks `request.socket instanceof TLSSocket` before reading the client certificate. The HTTPS callback guarantees a TLS socket at runtime, but its shared request type exposes the base socket API; a class assertion neither records nor verifies that invariant.
 
 ## Verification
 

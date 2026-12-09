@@ -28,3 +28,9 @@ All six findings were checked against the PR diff, current source and behavior t
 - No recording schema or event-kind changes.
 - No changes to the saved browser/profile choice contract; a fallback now fails visibly rather than mutating that contract.
 - New tests exercise production behavior; only the flow test change strengthens existing setup/assertions.
+
+## CI follow-up: TLS socket typing
+
+- The pushed revision's Quality job failed under CI's `@typescript-eslint/no-unsafe-class-instance-assignment` at `tests/support/mtls-server.ts:181`: an unchecked assertion treated the base request socket as `TLSSocket`. The mTLS callback now verifies `request.socket instanceof TLSSocket` before reading the peer certificate. The existing integration test still verifies the accepted client common name.
+- Focused GREEN: `tests/integration/support/mtls-server.test.ts` (3/3); Windows-style one-worker rerun of the two timing-sensitive wheel suites (3/3); `pnpm lint:strict`, `pnpm typecheck`, `pnpm format:check`, `git diff --check`, and `pnpm build` passed locally.
+- That CI run also had three timing assertions fail in the wheel suites on Windows; those files are unchanged from the PR base, and the same suites passed locally with `CI=true` and the single-worker configuration. A fresh full CI run will decide whether they were transient; no files are added beyond the existing 100-file PR limit.
