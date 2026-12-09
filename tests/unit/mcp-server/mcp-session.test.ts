@@ -212,6 +212,28 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
     await expect(pending).resolves.toMatchObject({ id: 6 });
   });
 
+  it('refuses a request whose id is still running, so cancel and close keep reaching the first', async () => {
+    const { send, initialize, calls, session } = rig();
+    await initialize();
+    const first = send({ id: 7, method: 'tools/call', params: {} });
+    await settle();
+
+    const reused = await send({ id: 7, method: 'tools/call', params: {} });
+
+    expect(reused).toMatchObject({ id: 7, error: { code: -32600 } });
+    expect(calls).toHaveLength(1);
+    await send({ method: 'notifications/cancelled', params: { requestId: 7 } });
+    expect(calls[0]?.signal.aborted).toBe(true);
+    calls[0]?.finish({ kind: 'result', result: toolSuccess({}) });
+    await expect(first).resolves.toBeNull();
+    const again = send({ id: 7, method: 'tools/call', params: {} });
+    await settle();
+    session.close();
+    expect(calls[1]?.signal.aborted).toBe(true);
+    calls[1]?.finish({ kind: 'result', result: toolSuccess({}) });
+    await expect(again).resolves.toMatchObject({ id: 7, result: {} });
+  });
+
   it('answers an unknown method and ignores unknown notifications', async () => {
     const { send, initialize } = rig();
     await initialize();

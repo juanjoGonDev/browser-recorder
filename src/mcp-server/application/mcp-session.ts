@@ -40,6 +40,8 @@ const INSTRUCTIONS =
   'browser-recorder replays browser sessions the user recorded. Each tool needs a permission the user grants to this client in browser-recorder: run `browser-recorder` in a terminal and open "MCP". A denied call says which permission is missing. Refer to a recording by the name or the slug list_recordings shows. Results never contain typed values, passwords or URL queries.';
 const NOT_INITIALIZED = 'Send initialize first.';
 const ALREADY_INITIALIZED = 'The session is already initialized.';
+const ID_IN_USE =
+  'A request with this id is still running: use a new id for each request.';
 
 function isId(value: unknown): value is JsonRpcId {
   return typeof value === 'string' || typeof value === 'number';
@@ -103,7 +105,12 @@ class ClientSession implements McpSession {
     if (method === 'tools/list') {
       return serializeResult(id, { tools: listedTools() });
     }
-    if (method === 'tools/call') return this.call(client, message);
+    if (method === 'tools/call') {
+      // A second controller under one id would leave the first call beyond
+      // the reach of cancel and close.
+      if (this.running.has(id)) return this.refuse(id, ID_IN_USE);
+      return this.call(client, message);
+    }
     return serializeError(id, {
       code: RPC_ERRORS.methodNotFound,
       message: 'Method not found.',
@@ -159,11 +166,9 @@ class ClientSession implements McpSession {
         ? serializeResult(id, outcome.result)
         : serializeError(id, outcome.error);
     } finally {
-      // A reused id must not inherit the fate of the call before it.
-      if (this.running.get(id) === controller) {
-        this.running.delete(id);
-        this.dropped.delete(id);
-      }
+      // The id is free again: a later call under it starts afresh.
+      this.running.delete(id);
+      this.dropped.delete(id);
     }
   }
 }
