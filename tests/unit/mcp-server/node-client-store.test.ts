@@ -1,4 +1,11 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -65,6 +72,40 @@ describe('src/mcp-server/adapters/node-client-store.ts', () => {
     );
 
     expect(await shared.read()).toHaveLength(3);
+  });
+
+  it('loses no change when two processes update at the same time', async () => {
+    // Two stores over one folder stand for the server and the TUI.
+    const server = store();
+    const screen = store();
+    const names = Array.from(
+      { length: 8 },
+      (_, index) => `client-${String(index)}`,
+    );
+
+    await Promise.all(
+      names.map((name, index) =>
+        (index % 2 === 0 ? server : screen).update((clients) =>
+          identifyClient(clients, name, NOW),
+        ),
+      ),
+    );
+
+    expect((await server.read()).map((client) => client.key).sort()).toEqual(
+      names,
+    );
+    expect(existsSync(`${file}.lock`)).toBe(false);
+  });
+
+  it('takes over a lock its holder left behind', async () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(`${file}.lock`, '');
+    const longAgo = new Date(Date.now() - 60_000);
+    utimesSync(`${file}.lock`, longAgo, longAgo);
+
+    await store().update((clients) => identifyClient(clients, 'cursor', NOW));
+
+    expect(await store().read()).toHaveLength(1);
   });
 
   it('reads a damaged file as no client and replaces it on the next update', async () => {

@@ -40,6 +40,8 @@ export function createNodeActivityLog(
       throw error;
     });
 
+  // ponytail: no cross-process lock here: an entry another server appends
+  // between this read and the rename is lost. It is a log, not the grants.
   const trimIfLarge = async (): Promise<void> => {
     if ((await stat(file)).size <= maxBytes) return;
     const kept = parseEntries(await readText(), keptEntries);
