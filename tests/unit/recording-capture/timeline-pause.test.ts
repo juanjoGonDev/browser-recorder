@@ -34,9 +34,16 @@ function navigationSignal(
   });
 }
 
+const BACK = { navigationType: 'back_forward' } as const;
+
 /** A history entry whose ID equals its index, for tests that need identity. */
 function knownEntry(index: number) {
   return { entryIndex: index, entryId: index };
+}
+
+/** A Back or Forward to a history entry of known identity. */
+function traverseTo(receivedAt: number, url: string, index: number) {
+  return navigationSignal(receivedAt, url, { ...BACK, ...knownEntry(index) });
 }
 
 function feed(timeline: Timeline, signals: readonly PageSignal[]): Timeline {
@@ -255,10 +262,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
       const resumed = resumeTimeline(paused, 3000);
       const backed = feed(resumed, [
-        navigationSignal(3100, 'https://a.test/b', {
-          navigationType: 'back_forward',
-          entryIndex: 1,
-        }),
+        navigationSignal(3100, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
       ]);
 
       expect(backed.events.at(-1)).toMatchObject({
@@ -275,12 +279,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         navigationSignal(2500, 'https://a.test/b', knownEntry(1)),
       ]);
       const resumed = resumeTimeline(paused, 3000);
-      const backed = feed(resumed, [
-        navigationSignal(3100, 'https://a.test/', {
-          navigationType: 'back_forward',
-          ...knownEntry(0),
-        }),
-      ]);
+      const backed = feed(resumed, [traverseTo(3100, 'https://a.test/', 0)]);
 
       expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
     });
@@ -292,17 +291,11 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
-        navigationSignal(4500, 'https://a.test/b', {
-          navigationType: 'back_forward',
-          entryIndex: 1,
-        }),
+        navigationSignal(4500, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
       ]);
       const resumed = resumeTimeline(paused, 5000);
       const forwarded = feed(resumed, [
-        navigationSignal(5100, 'https://a.test/c', {
-          navigationType: 'back_forward',
-          entryIndex: 2,
-        }),
+        navigationSignal(5100, 'https://a.test/c', { ...BACK, entryIndex: 2 }),
       ]);
 
       expect(forwarded.events.at(-1)).toMatchObject({
@@ -318,22 +311,11 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
-        navigationSignal(4500, 'https://a.test/b', {
-          navigationType: 'back_forward',
-          ...knownEntry(1),
-        }),
-        navigationSignal(4600, 'https://a.test/c', {
-          navigationType: 'back_forward',
-          ...knownEntry(2),
-        }),
+        traverseTo(4500, 'https://a.test/b', 1),
+        traverseTo(4600, 'https://a.test/c', 2),
       ]);
       const resumed = resumeTimeline(paused, 5000);
-      const backed = feed(resumed, [
-        navigationSignal(5100, 'https://a.test/b', {
-          navigationType: 'back_forward',
-          ...knownEntry(1),
-        }),
-      ]);
+      const backed = feed(resumed, [traverseTo(5100, 'https://a.test/b', 1)]);
 
       expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
     });
@@ -345,10 +327,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
-        navigationSignal(4500, 'https://a.test/a', {
-          navigationType: 'back_forward',
-          ...knownEntry(0),
-        }),
+        traverseTo(4500, 'https://a.test/a', 0),
         navigationSignal(5000, 'https://a.test/c', {
           entryIndex: 1,
           entryId: 3,
@@ -357,10 +336,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       const resumed = resumeTimeline(paused, 6000);
       const history = resumed.navigation.get('page1')?.replayHistory;
       const traversed = feed(resumed, [
-        navigationSignal(6100, 'https://a.test/a', {
-          navigationType: 'back_forward',
-          ...knownEntry(0),
-        }),
+        traverseTo(6100, 'https://a.test/a', 0),
         navigationSignal(6200, 'https://a.test/c', {
           navigationType: 'back_forward',
           entryIndex: 1,
@@ -394,12 +370,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         domSignal(3100, clickPayload()),
       ]);
       const resumed = resumeTimeline(paused, 4000);
-      const backed = feed(resumed, [
-        navigationSignal(4100, 'https://a.test/a', {
-          navigationType: 'back_forward',
-          ...knownEntry(0),
-        }),
-      ]);
+      const backed = feed(resumed, [traverseTo(4100, 'https://a.test/a', 0)]);
 
       expect(backed.events.at(-1)).toMatchObject({ kind: 'go-back' });
     });
