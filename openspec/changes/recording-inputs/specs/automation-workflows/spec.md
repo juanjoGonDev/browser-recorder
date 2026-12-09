@@ -59,10 +59,10 @@ Before a replay starts, supplied values MUST be resolved against the declaration
 - WHEN 9 is supplied
 - THEN the replay does not start and the message names `people` and the bound
 
-#### Scenario: TUI replay before the inputs prompt exists
-- GIVEN a recording with a required input and no way to type it in the TUI yet
-- WHEN the user replays it from the Library
-- THEN no browser starts and the message names the input and the `--input` option of the CLI
+#### Scenario: Replay requested without a required input
+- GIVEN a recording with a required input `pin`
+- WHEN a replay is requested from any surface without a value for it
+- THEN no browser starts and the message names `pin`
 
 ### Requirement: Inputs in the generated script
 
