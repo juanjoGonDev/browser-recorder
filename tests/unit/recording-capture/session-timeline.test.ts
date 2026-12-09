@@ -563,6 +563,28 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         { liveEntryId: null, url: 'https://a.test/start' },
       ]);
     });
+
+    it('adds no replay position for a quiet reload, whatever its IDs', () => {
+      const timeline = run([
+        ...['root', 'start', 'a'].map((path, index) =>
+          navigationSignal(1100 + index * 2000, `https://a.test/${path}`, {
+            ...knownEntry(index),
+          }),
+        ),
+        navigationSignal(7000, 'https://a.test/a', {
+          navigationType: 'reload',
+          entryIndex: null,
+          isPageInitiated: true,
+        }),
+        navigationSignal(9000, 'https://a.test/b', knownEntry(3)),
+        navigationSignal(11_000, 'https://a.test/start', {
+          navigationType: 'back_forward',
+          ...knownEntry(1),
+        }),
+      ]);
+
+      expect(kinds(timeline).slice(-3)).toEqual(['goto', 'go-back', 'go-back']);
+    });
   });
 
   describe('a self-reload and actions in other tabs', () => {

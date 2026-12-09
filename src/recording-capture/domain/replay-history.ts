@@ -122,6 +122,10 @@ export function recordImplicitEntry(
   history: ReplayHistory,
   { previousLiveEntryId, entry, navigationType }: ImplicitEntryInput,
 ): ReplayHistory {
+  // A reload keeps its entry, so an unread ID must not drop the known one.
+  if (navigationType === 'reload') {
+    return entry.id === null ? history : replaceCurrent(history, entry);
+  }
   // Two unknown IDs are not the same entry: an unread push still adds one.
   const isSameEntry = entry.id !== null && entry.id === previousLiveEntryId;
   return navigationType === 'replace' || isSameEntry
