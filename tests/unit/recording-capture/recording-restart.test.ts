@@ -397,6 +397,28 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       });
     });
 
+    it('relaunches nothing until the old browser closes, then retries it', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      await expect(harness.live.restart()).rejects.toThrow(
+        'The previous browser could not be closed: Target crashed',
+      );
+      const launchesAfterFailure = harness.launches.length;
+      await harness.live.restart();
+      expect(launchesAfterFailure).toBe(1);
+      expect(harness.browser.close).toHaveBeenCalledTimes(2);
+      expect(harness.launches).toHaveLength(2);
+    });
+
+    it('closes an old browser that failed to close when discarded', async () => {
+      const harness = await begin();
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      await expect(harness.live.restart()).rejects.toThrow();
+      await harness.live.discard();
+      expect(harness.browser.close).toHaveBeenCalledTimes(2);
+      expect(harness.launches).toHaveLength(1);
+    });
+
     it('makes no automatic retry', async () => {
       const harness = await begin();
       harness.fake.failNextLaunch(LOCKED);

@@ -48,9 +48,9 @@ function launchSession(
   });
 }
 
-function restartSnapshotFailure(error: unknown): Error {
+function restartFailure(step: string, error: unknown): Error {
   const detail = error instanceof Error ? error.message : String(error);
-  return new Error(`The empty restart snapshot could not be saved: ${detail}`);
+  return new Error(`${step}: ${detail}`, { cause: error });
 }
 
 /** One live session: owns the capture, the debounced saves, restarts and the end. */
@@ -67,6 +67,8 @@ class RecordingRun implements LiveRecording {
   private request: StartRecordingRequest;
   /** `null` while a restart is under way or after one failed. */
   private browser: BrowserSession | null = null;
+  /** A detached browser whose close failed; a retry or the end closes it. */
+  private unclosed: BrowserSession | null = null;
 
   constructor(
     deps: StartRecordingDeps,
@@ -180,19 +182,28 @@ class RecordingRun implements LiveRecording {
   }
 
   private async relaunch(): Promise<void> {
-    const previous = this.browser;
     // Detached first: nothing the old browser says reaches the new capture.
+    this.unclosed = this.browser ?? this.unclosed;
     this.browser = null;
     this.saves.cancel();
     await this.saves.idle();
-    await previous?.close().catch(() => undefined);
+    try {
+      // A browser still running would hold the profile the relaunch needs.
+      await this.unclosed?.close();
+      this.unclosed = null;
+    } catch (error) {
+      throw restartFailure('The previous browser could not be closed', error);
+    }
     this.capture = this.freshCapture();
     this.publish();
     const emptySnapshot = this.snapshot('recording');
     try {
       await this.saves.saveNow(emptySnapshot);
     } catch (error) {
-      throw restartSnapshotFailure(error);
+      throw restartFailure(
+        'The empty restart snapshot could not be saved',
+        error,
+      );
     }
     // A stop or discard requested meanwhile owns the cleanup: launch nothing.
     if (this.isEnding()) return;
@@ -278,6 +289,7 @@ class RecordingRun implements LiveRecording {
   private async closeBrowser(): Promise<void> {
     // The browser may already be gone; closing it again is not an error.
     await this.browser?.close().catch(() => undefined);
+    await this.unclosed?.close().catch(() => undefined);
   }
 
   private async releaseLaunchTarget(): Promise<void> {
