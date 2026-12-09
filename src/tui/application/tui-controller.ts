@@ -44,8 +44,13 @@ export function createTuiController(deps: TuiControllerDeps): TuiController {
   return new IntentController(deps);
 }
 
+/** Key names readline gives the markers around a bracketed paste. */
+const PASTE_START = 'paste-start';
+const PASTE_END = 'paste-end';
+
 class IntentController implements TuiController {
   private isBusy = false;
+  private isPasting = false;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
@@ -118,10 +123,11 @@ class IntentController implements TuiController {
   }
 
   async handleKey(key: KeyPress): Promise<void> {
+    if (this.tracksPaste(key)) return;
     // Any key closes a drawn notice, even one that means nothing; the key
     // then does its normal job.
     this.library.dismissNotice();
-    const intent = keymap(this.deps.store.getState(), key);
+    const intent = this.intentOf(key);
     if (intent === null) return;
     if (this.isBusy && intent.kind === 'edit-text') {
       // Typing only edits a field, so it lands even while a step still runs.
@@ -141,6 +147,20 @@ class IntentController implements TuiController {
     } finally {
       this.isBusy = false;
     }
+  }
+
+  /** True for a paste marker, which only opens or closes a paste. */
+  private tracksPaste(key: KeyPress): boolean {
+    if (key.name !== PASTE_START && key.name !== PASTE_END) return false;
+    this.isPasting = key.name === PASTE_START;
+    return true;
+  }
+
+  /** A paste only types: its newlines and letters never run a command. */
+  private intentOf(key: KeyPress): Intent | null {
+    const intent = keymap(this.deps.store.getState(), key);
+    if (this.isPasting && intent?.kind !== 'edit-text') return null;
+    return intent;
   }
 
   refreshLibrary(): Promise<void> {

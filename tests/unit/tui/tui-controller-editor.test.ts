@@ -153,6 +153,40 @@ describe('src/tui/application/editor-flow.ts', () => {
     expect(descriptions(harness)).toEqual(['Step 1', 'Step 2']);
   });
 
+  it('keeps a pasted newline from closing the field and running commands', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    await harness.press(named('down'), char('p'), named('u', { ctrl: true }));
+    await harness.press(
+      named('paste-start'),
+      char('3'),
+      named('return'),
+      char('0'),
+      named('paste-end'),
+    );
+    expect(editor(harness).mode).toMatchObject({ kind: 'edit' });
+    await harness.press(named('return'));
+    expect(editor(harness).draft.events.map((event) => event.offsetMs)).toEqual(
+      [0, 30_000, 31_000],
+    );
+  });
+
+  it('runs no command from a paste outside a field', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    await harness.press(
+      named('paste-start'),
+      char('d'),
+      char('d'),
+      char('s'),
+      named('paste-end'),
+    );
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+    expect(harness.fake.savedSteps).toEqual([]);
+    await harness.press(char('d'));
+    expect(descriptions(harness)).toEqual(['Step 1', 'Step 2']);
+  });
+
   it('moves a grabbed step with the arrows and undoes the whole move', async () => {
     const harness = setup();
     await openEditor(harness);
