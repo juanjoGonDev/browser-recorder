@@ -9,6 +9,7 @@ import {
   forgetClient,
   identifyClient,
   parseClients,
+  readClientsFile,
   revokeClient,
   serializeClients,
   toggleGrant,
@@ -190,6 +191,25 @@ describe('src/mcp-server/domain/client-permissions.ts', () => {
         [],
       );
       expect(parseClients({ version: 1, clients: 'x' })).toStrictEqual([]);
+    });
+
+    it('tells a damaged file from one a newer version wrote', () => {
+      const current = serializeClients([client()]);
+
+      expect(readClientsFile(current)).toStrictEqual({
+        kind: 'clients',
+        clients: [client()],
+      });
+      expect(readClientsFile('{"version":2,"clients":[]}')).toStrictEqual({
+        kind: 'newer',
+      });
+      for (const text of [
+        '{"version":1,"clients":[{',
+        'null',
+        '{"version":0}',
+      ]) {
+        expect(readClientsFile(text)).toStrictEqual({ kind: 'damaged' });
+      }
     });
 
     it('drops broken entries and a repeated key, and denies an unknown status', () => {

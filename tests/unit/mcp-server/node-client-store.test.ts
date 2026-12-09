@@ -2,6 +2,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   utimesSync,
   writeFileSync,
@@ -30,6 +31,13 @@ describe('src/mcp-server/adapters/node-client-store.ts', () => {
 
   const store = () =>
     createNodeClientStore({ folder, atomicWrite: atomicWriteFile });
+  /** Short waits, so a lock that never frees fails the test fast. */
+  const quickStore = () =>
+    createNodeClientStore({
+      folder,
+      atomicWrite: atomicWriteFile,
+      lockTiming: { retryMs: 5, staleMs: 1000, timeoutMs: 200 },
+    });
 
   it('reads no client before anything was stored', async () => {
     await expect(store().read()).resolves.toStrictEqual([]);
@@ -108,15 +116,75 @@ describe('src/mcp-server/adapters/node-client-store.ts', () => {
     expect(await store().read()).toHaveLength(1);
   });
 
-  it('reads a damaged file as no client and replaces it on the next update', async () => {
+  it('gives up with a clear error while another process keeps the lock', async () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(`${file}.lock`, 'someone-else');
+
+    await expect(
+      quickStore().update((clients) => identifyClient(clients, 'cursor', NOW)),
+    ).rejects.toThrow(/locked by another browser-recorder process/u);
+    expect(existsSync(file)).toBe(false);
+    expect(readFileSync(`${file}.lock`, 'utf8')).toBe('someone-else');
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'gives up instead of spinning on a stale lock it cannot remove',
+    async () => {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(`${file}.lock`, 'dead');
+      const longAgo = new Date(Date.now() - 60_000);
+      utimesSync(`${file}.lock`, longAgo, longAgo);
+      chmodSync(folder, 0o500);
+
+      try {
+        await expect(quickStore().update((clients) => clients)).rejects.toThrow(
+          /locked/u,
+        );
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+    },
+  );
+
+  it('releases only a lock it still owns', async () => {
+    await store().update((clients) => {
+      // Another process took the lock over while this one held it.
+      writeFileSync(`${file}.lock`, 'someone-else');
+      return identifyClient(clients, 'cursor', NOW);
+    });
+
+    expect(readFileSync(`${file}.lock`, 'utf8')).toBe('someone-else');
+  });
+
+  it('reads a damaged file as no client and moves it aside before replacing it', async () => {
     await store().update((clients) => identifyClient(clients, 'cursor', NOW));
     writeFileSync(file, '{"version":1,"clients":[{"key"');
 
     await expect(store().read()).resolves.toStrictEqual([]);
     await store().update((clients) => identifyClient(clients, 'codex', NOW));
+
     expect((await store().read()).map((client) => client.key)).toStrictEqual([
       'codex',
     ]);
+    const backups = readdirSync(folder).filter((name) =>
+      name.startsWith('clients.json.damaged-'),
+    );
+    expect(backups).toHaveLength(1);
+    expect(readFileSync(path.join(folder, backups[0] ?? ''), 'utf8')).toBe(
+      '{"version":1,"clients":[{"key"',
+    );
+  });
+
+  it('never rewrites a file a newer version wrote, and denies meanwhile', async () => {
+    mkdirSync(folder, { recursive: true });
+    const newer = '{"version":2,"clients":[{"key":"cursor"}]}';
+    writeFileSync(file, newer);
+
+    await expect(store().read()).resolves.toStrictEqual([]);
+    await expect(
+      store().update((clients) => identifyClient(clients, 'codex', NOW)),
+    ).rejects.toThrow(/newer version of browser-recorder/u);
+    expect(readFileSync(file, 'utf8')).toBe(newer);
   });
 
   it.skipIf(process.platform === 'win32')(

@@ -197,6 +197,29 @@ export function parseClients(raw: unknown): readonly McpClient[] {
   return clients.slice(0, MAX_CLIENTS);
 }
 
+/** What the stored file turned out to be. */
+export type StoredClients =
+  | { readonly kind: 'clients'; readonly clients: readonly McpClient[] }
+  /** Written by a newer version: neither trusted nor overwritten. */
+  | { readonly kind: 'newer' }
+  /** Not a grants file this or any version writes: kept aside, not lost. */
+  | { readonly kind: 'damaged' };
+
+export function readClientsFile(text: string): StoredClients {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { kind: 'damaged' };
+  }
+  const version = isRecord(raw) ? raw['version'] : undefined;
+  if (version === FILE_VERSION) {
+    return { kind: 'clients', clients: parseClients(raw) };
+  }
+  const isNewer = typeof version === 'number' && version > FILE_VERSION;
+  return isNewer ? { kind: 'newer' } : { kind: 'damaged' };
+}
+
 export function serializeClients(clients: readonly McpClient[]): string {
   return `${JSON.stringify({ version: FILE_VERSION, clients }, null, 2)}\n`;
 }
