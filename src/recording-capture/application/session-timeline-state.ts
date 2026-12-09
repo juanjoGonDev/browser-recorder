@@ -264,9 +264,10 @@ export function wasReceivedWhilePaused(
   );
 }
 
-function originAtReceipt(timeline: Timeline, receivedAt: number): number {
+/** The clock origin when the event happened: later pauses had not moved it. */
+function originAt(timeline: Timeline, happenedAt: number): number {
   const completedPauseMs = timeline.completedPauses
-    .filter(({ pausedAtMs }) => pausedAtMs >= receivedAt)
+    .filter(({ pausedAtMs }) => pausedAtMs >= happenedAt)
     .reduce(
       (total, { pausedAtMs, resumedAtMs }) => total + resumedAtMs - pausedAtMs,
       0,
@@ -281,7 +282,7 @@ export function offsetFor(
 ): number {
   return stampOffset({
     receivedAt,
-    t0: originAtReceipt(timeline, receivedAt),
+    t0: originAt(timeline, receivedAt - ageMs),
     ageMs,
     previousOffsetMs: timeline.lastOffsetMs,
   });

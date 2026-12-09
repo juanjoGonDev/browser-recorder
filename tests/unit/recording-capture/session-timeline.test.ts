@@ -66,6 +66,21 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         1000, 1000,
       ]);
     });
+
+    it('leaves out a pause that falls inside the age of a late event', () => {
+      // Paused 2050-2100, so the clock origin moved from 1000 to 1050.
+      const resumed: Timeline = {
+        ...createTimeline(T0 + 50),
+        completedPauses: [{ pausedAtMs: 2050, resumedAtMs: 2100 }],
+      };
+      const timeline = [
+        domSignal(2150, clickPayload(150)),
+        domSignal(2200, clickPayload(30)),
+      ].reduce(applySignal, resumed);
+      expect(timeline.events.map((event) => event.offsetMs)).toEqual([
+        1000, 1120,
+      ]);
+    });
   });
 
   describe('navigation', () => {
