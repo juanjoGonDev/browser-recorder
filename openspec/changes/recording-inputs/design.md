@@ -16,10 +16,17 @@ schemas with "required/default values and bounds", "unknown input fields fail
 validation", and inputs read "from a JSON file/stdin (avoid exposing secrets in
 argv)".
 
-Assumption (reconcile at apply time): the field names of the predicate shapes
-(`operator`, `value`, `formats`) follow `condition.ts` as PR #29 implements
-it; the JSON below uses those names. Where PR #29 names them differently, the
-code wins and the apply notes say so.
+Reconciled with the contract commit `9e8c6cf` on `feat/recording-step-editor`:
+compared values are `TextValue` (`{ kind: 'literal', text }`), `NumberValue`
+(`{ kind: 'literal', number }`) and `DateValue` (`absolute` or `relative`);
+text predicates carry `operator`, `value` and `isCaseSensitive`; count and
+number predicates carry `comparison` and `value`; date predicates carry
+`formats` and a `range` (`before` … `after` with `date`, or `between` with
+`from` and `to`). `flattenSteps` and `containsCondition` live in
+`step-kinds.ts`; the parser is `parse-condition.ts`, and it reports
+`Invalid recording: <field> must be <expected>.` with a field path such as
+`events[3].condition.predicate.value`. Non-`if` events keep the loose check
+they always had. The JSON below uses these names.
 
 ## Schema
 
@@ -70,7 +77,7 @@ export type InputDeclaration =
       options?: readonly string[]; isSensitive?: boolean })
   | (InputBase<'number'> & { default?: number; min?: number; max?: number; isInteger?: boolean })
   | (InputBase<'boolean'> & { default?: boolean })
-  | (InputBase<'date'> & { default?: DateReference; min?: DateReference; max?: DateReference });
+  | (InputBase<'date'> & { default?: DateValue; min?: DateValue; max?: DateValue });
 /** Dates are absolute `yyyy-MM-dd` days once resolved. */
 export type InputValue = string | number | boolean;
 export type InputValues = Readonly<Record<string, InputValue>>;
@@ -79,9 +86,10 @@ export interface InputSource { kind: 'input'; name: string; format?: DateFormat;
 export interface TemplateSource { kind: 'template'; text: string }
 ```
 
-`DateReference` and `DateFormat` are the conditions contract's types; the
-reference unions in `condition.ts` gain `InputReference = { kind: 'input';
-name }`, and `Predicate` gains `{ kind: 'input-is-true'; name }`. `fill.value`
+`DateValue` and `DateFormat` are the conditions contract's types; `TextValue`,
+`NumberValue` and `DateValue` in `condition.ts` each gain `InputReference =
+{ kind: 'input'; name }`, and `Predicate` gains `{ kind: 'input-is-true'; name
+}`. `fill.value`
 becomes `FillValue` and `goto.url` becomes `string | TemplateSource`: a union
 on the existing field, not a second field, so the compiler finds every
 consumer and no dead `value` can hold a stale secret.
@@ -115,9 +123,9 @@ Compatibility table (checked by the parser):
 | fill `input` | yes | yes | no | yes (format) |
 | template placeholder | yes | yes | no | yes (format) |
 | URL template placeholder | not sensitive | yes | no | yes |
-| text predicate value | yes | no | no | no |
-| number and count value | no | yes | no | no |
-| date reference | no | no | no | yes |
+| `TextValue` | yes | no | no | no |
+| `NumberValue` (count, number) | no | yes | no | no |
+| `DateValue` (range dates) | no | no | no | yes |
 | `input-is-true` | no | no | yes | no |
 
 ### D3. URL templates keep their origin
@@ -189,10 +197,11 @@ every input problem, like any usage error. `run-replay-command.ts` is near the
 ### D8. Library, editor and views
 
 - `parseRecording` reads `inputs` and every reference (`parse-inputs.ts`,
-  `parse-value-sources.ts`), throws `RecordingFormatError` whose message starts
-  with a JSON pointer (`/events/4/value/name: ...`), and picks version 3 when
-  `containsCondition` is true, inputs exist, or a reference exists.
-  `RecordingFormatError` gives the later MCP `validate_recording` its paths.
+  `parse-value-sources.ts`) and picks version 3 when `containsCondition` is
+  true, inputs exist, or a reference exists (`needsVersion3`). The contract's
+  `fail(field, expected)` throws a `RecordingFormatError` that keeps the same
+  message and also carries `field` (`events[4].value.name`), so the later MCP
+  `validate_recording` returns paths without parsing messages.
 - The editor keeps working unchanged: `saveSteps` spreads the opened recording,
   so inputs survive a TUI edit. `e` on a bound fill or a template goto says
   the value comes from an input instead of opening a text field.

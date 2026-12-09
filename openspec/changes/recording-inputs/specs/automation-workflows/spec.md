@@ -4,7 +4,7 @@
 
 ### Requirement: Input declarations
 
-A recording MUST be able to declare at most 20 inputs, each with a unique `name` matching `^[a-z][A-Za-z0-9_]{0,31}$`, a `type` (`string`, `number`, `boolean` or `date`), an optional `description` of at most 200 characters, and either `isRequired: true` with no `default` or `isRequired: false` with a `default` of its type. A string input MAY declare `minLength`, `maxLength` (at most 2000), `options` (at most 50 strings) and `isSensitive`; a sensitive input MUST be required and MUST NOT declare options. A number input MAY declare finite `min`, `max` and `isInteger`. A date input's `default`, `min` and `max` MUST be date references of the conditions contract (`absolute` or `relative`). A boolean input declares only its default. A default MUST satisfy its own bounds when they can be checked without a clock, and `min` MUST NOT exceed `max`.
+A recording MUST be able to declare at most 20 inputs, each with a unique `name` matching `^[a-z][A-Za-z0-9_]{0,31}$`, a `type` (`string`, `number`, `boolean` or `date`), an optional `description` of at most 200 characters, and either `isRequired: true` with no `default` or `isRequired: false` with a `default` of its type. A string input MAY declare `minLength`, `maxLength` (at most 2000), `options` (at most 50 strings) and `isSensitive`; a sensitive input MUST be required and MUST NOT declare options. A number input MAY declare finite `min`, `max` and `isInteger`. A date input's `default`, `min` and `max` MUST be date values of the conditions contract (`absolute` or `relative`). A boolean input declares only its default. A default MUST satisfy its own bounds when they can be checked without a clock, and `min` MUST NOT exceed `max`.
 
 #### Scenario: Valid declarations
 - GIVEN a recording declaring a date input `from` with default today plus 1 and min today, and a required sensitive string `pin`
@@ -14,7 +14,7 @@ A recording MUST be able to declare at most 20 inputs, each with a unique `name`
 #### Scenario: Required with a default
 - GIVEN an input with `isRequired: true` and a `default`
 - WHEN the recording is loaded
-- THEN loading fails with a message that names `/inputs/0/default`
+- THEN loading fails with a message that names `inputs[0].default`
 
 #### Scenario: Sensitive with options
 - GIVEN a sensitive string input that declares `options`
@@ -23,7 +23,7 @@ A recording MUST be able to declare at most 20 inputs, each with a unique `name`
 
 ### Requirement: Input references
 
-A step MUST be able to use an input only through an explicit reference, never through code: a fill `value` MAY be `{ kind: 'input', name, format?, language? }` or `{ kind: 'template', text }`; a goto `url` MAY be `{ kind: 'template', text }`; the text, number and date references of predicates MAY be `{ kind: 'input', name }`; and the predicate `{ kind: 'input-is-true', name }` MUST be true exactly when that boolean input is true. A template MUST hold at most 10 placeholders written `{name}` or `{name|format}`, with `{{` and `}}` for literal braces, and at most 2000 characters. Every reference MUST name a declared input of a compatible type: a fill accepts string, number and date inputs; a template accepts string, number and date inputs; a text reference accepts string inputs; a number reference accepts number inputs; a date reference accepts date inputs; `input-is-true` accepts boolean inputs. A `format` MUST be one of the conditions contract's date formats and is allowed only on date inputs. A URL template MUST keep its scheme, host and port literal before the first placeholder, MUST render to an http or https URL, and MUST NOT reference a sensitive input. A recording that declares inputs or holds any reference MUST be written with `schemaVersion` 3; a recording without either MUST keep its version and bytes.
+A step MUST be able to use an input only through an explicit reference, never through code: a fill `value` MAY be `{ kind: 'input', name, format?, language? }` or `{ kind: 'template', text }`; a goto `url` MAY be `{ kind: 'template', text }`; the text, number and date values of predicates (`TextValue`, `NumberValue`, `DateValue`) MAY be `{ kind: 'input', name }`; and the predicate `{ kind: 'input-is-true', name }` MUST be true exactly when that boolean input is true. A template MUST hold at most 10 placeholders written `{name}` or `{name|format}`, with `{{` and `}}` for literal braces, and at most 2000 characters. Every reference MUST name a declared input of a compatible type: a fill accepts string, number and date inputs; a template accepts string, number and date inputs; a text value accepts string inputs; a number or count value accepts number inputs; a date value accepts date inputs; `input-is-true` accepts boolean inputs. A `format` MUST be one of the conditions contract's date formats and is allowed only on date inputs. A URL template MUST keep its scheme, host and port literal before the first placeholder, MUST render to an http or https URL, and MUST NOT reference a sensitive input. A recording that declares inputs or holds any reference MUST be written with `schemaVersion` 3; a recording without either MUST keep its version and bytes.
 
 #### Scenario: Unknown input
 - GIVEN a fill whose value references input `form` while only `from` is declared

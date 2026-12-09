@@ -8,13 +8,16 @@ for the right reason) → GREEN → triangulate → REFACTOR. Commit per work
 package, Conventional Commits, no AI attribution,
 `LEFTHOOK_EXCLUDE=test-coverage`.
 
-Prerequisite: PR #29's contract commit (`condition.ts`, the `if` member,
-`parseRecording` for version 3) is merged into this branch with `git merge`.
+Prerequisite (done): PR #29's contract commit `9e8c6cf` (`condition.ts`, the
+`if` member, `parse-condition.ts`, `parseRecording` for version 3) is merged
+into this branch. Merge `feat/recording-step-editor` again before WP3 to get
+the condition renderer and prelude.
 
 ## WP1. Contract (commit: `feat: declare typed inputs on recordings`)
 
 1. [ ] RED/GREEN: `recording-inputs.ts` types and limits; `InputReference` in
-   the reference unions and `input-is-true` in `Predicate` (`condition.ts`);
+   `TextValue`, `NumberValue` and `DateValue`, and `input-is-true` in
+   `Predicate` (`condition.ts`); `RecordingFormatError` carrying `field`;
    `FillValue` on fill and `string | TemplateSource` on goto
    (`recording-event.ts`); `inputs?` on `Recording`. Fix every exhaustive
    switch the compiler names (describe, redaction collection, renderers).
@@ -26,8 +29,8 @@ Prerequisite: PR #29's contract commit (`condition.ts`, the `if` member,
    `+N`/`-N` bounds, add days across months and leap years, format for every
    contract format, `en` and `es` month names.
 4. [ ] RED/GREEN: `parse-inputs.ts`: every declaration rule of the spec with
-   a JSON-pointer message (`RecordingFormatError`); duplicates; required xor
-   default; sensitive rules; bounds order; absolute defaults inside bounds.
+   a field-path message (`inputs[2].max`); duplicates; required xor default;
+   sensitive rules; bounds order; absolute defaults inside bounds.
 5. [ ] RED/GREEN: `parse-value-sources.ts`: fill sources, URL templates,
    predicate references and `input-is-true`, each against the compatibility
    table; unknown and wrong-type references name the path.
@@ -103,9 +106,9 @@ Prerequisite: PR #29's contract commit (`condition.ts`, the `if` member,
 Source (35):
 
 - `src/shared/domain/`: `recording.ts`, `recording-event.ts`, `condition.ts`,
-  `describe-step.ts` (M); `recording-inputs.ts`, `resolve-inputs.ts`,
+  `describe-step.ts`, `step-kinds.ts` (M); `recording-inputs.ts`, `resolve-inputs.ts`,
   `text-template.ts`, `calendar-day.ts` (A)
-- `src/script-library/domain/`: `parse-recording.ts`, the condition parser (M);
+- `src/script-library/domain/`: `parse-recording.ts`, `parse-condition.ts` (M);
   `parse-inputs.ts`, `parse-value-sources.ts` (A)
 - `src/script-generation/domain/`: `generate-script.ts`, `render-input.ts`,
   `render-step.ts`, `js-literal.ts`, the condition renderer (M);
