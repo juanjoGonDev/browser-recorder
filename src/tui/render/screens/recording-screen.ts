@@ -25,6 +25,13 @@ import {
 
 /** Title row, browser row and the closing rule; warnings come on top. */
 const HEADER_ROWS = 3;
+/** The latest event stays visible beside a banner. */
+const TIMELINE_ROWS = 1;
+/** The compact restart prompt, restart progress and crash notice. */
+const COMPACT_BANNER_ROWS = 1;
+/** A prompt dialog shows its title and the answer field. */
+const PROMPT_DIALOG_ROWS = 2;
+const DIALOG_ROWS = 1;
 const ANSWER_LABEL = 'Answer: ';
 
 /** Zero while the draft is empty, frozen while paused, running otherwise. */
@@ -101,6 +108,17 @@ function stateBanner(
   return [title, `${ANSWER_LABEL}${field}`];
 }
 
+function hasVisibleCrashNotice(screen: RecordingScreen): boolean {
+  return (
+    screen.hasCrashedPage &&
+    !screen.isStopping &&
+    !screen.isRestarting &&
+    screen.restartError === null &&
+    !screen.isConfirmingDiscard &&
+    !screen.isConfirmingRestart
+  );
+}
+
 /** The crash notice only fits next to a state banner when rows are left. */
 function banner(
   screen: RecordingScreen,
@@ -108,16 +126,7 @@ function banner(
   maxRows: number,
 ): string[] {
   const lines = stateBanner(screen, context, maxRows);
-  if (
-    !screen.hasCrashedPage ||
-    screen.isStopping ||
-    screen.isRestarting ||
-    screen.restartError !== null ||
-    screen.isConfirmingDiscard ||
-    screen.isConfirmingRestart
-  ) {
-    return lines;
-  }
+  if (!hasVisibleCrashNotice(screen)) return lines;
   const notice = crashNoticeLines(context, maxRows - lines.length, {
     isPaused: screen.pausedAtMs !== null,
     isDialogPending: screen.pendingDialog !== null,
@@ -202,15 +211,11 @@ function eventRows(
   );
 }
 
-function hasVisibleCrashNotice(screen: RecordingScreen): boolean {
-  return (
-    screen.hasCrashedPage &&
-    !screen.isStopping &&
-    !screen.isRestarting &&
-    screen.restartError === null &&
-    !screen.isConfirmingDiscard &&
-    !screen.isConfirmingRestart
-  );
+function dialogRows(screen: RecordingScreen): number {
+  if (screen.pendingDialog === null) return 0;
+  return screen.pendingDialog.dialogType === 'prompt'
+    ? PROMPT_DIALOG_ROWS
+    : DIALOG_ROWS;
 }
 
 function warningBudget(
@@ -225,19 +230,14 @@ function warningBudget(
       context,
       height,
     );
-    const timelineRows = screen.events.length > 0 ? 1 : 0;
+    const timelineRows = screen.events.length > 0 ? TIMELINE_ROWS : 0;
     return Math.max(0, height - HEADER_ROWS - failureRows - timelineRows);
   }
-  if (screen.isConfirmingRestart) return Math.max(0, height - HEADER_ROWS - 1);
-  if (screen.isRestarting) return Math.max(0, height - HEADER_ROWS - 2);
+  const bannerBudget = height - HEADER_ROWS - COMPACT_BANNER_ROWS;
+  if (screen.isConfirmingRestart) return Math.max(0, bannerBudget);
+  if (screen.isRestarting) return Math.max(0, bannerBudget - TIMELINE_ROWS);
   if (!hasVisibleCrashNotice(screen)) return warningRows.length;
-  const dialogRows =
-    screen.pendingDialog?.dialogType === 'prompt'
-      ? 2
-      : screen.pendingDialog === null
-        ? 0
-        : 1;
-  return Math.max(0, height - HEADER_ROWS - dialogRows - 2);
+  return Math.max(0, bannerBudget - dialogRows(screen) - TIMELINE_ROWS);
 }
 
 export function renderRecordingScreen(
@@ -255,9 +255,9 @@ export function renderRecordingScreen(
   const headerRows = HEADER_ROWS + compactWarnings.length;
   const shouldReserveTimelineRow =
     screen.events.length > 0 || screen.restartError === null;
-  const reservedTimelineRows = shouldReserveTimelineRow ? 1 : 0;
+  const reservedTimelineRows = shouldReserveTimelineRow ? TIMELINE_ROWS : 0;
   const maxBanner = Math.max(
-    1,
+    COMPACT_BANNER_ROWS,
     context.height - headerRows - reservedTimelineRows,
   );
   const bannerLines = banner(screen, context, maxBanner);

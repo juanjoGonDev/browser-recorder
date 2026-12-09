@@ -291,12 +291,10 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
       warnings: ['one', 'two', 'three', 'four', 'five'],
       events: clicks(1),
     });
-    const body = renderRecordingScreen(
-      crashed,
-      plainContext({ width: 36, height: 7 }),
-    ).body.join('\n');
+    const lines = frame(crashed);
 
-    expect(body).toContain('Page crashed: p → r restart, s save');
+    expect(lines).toHaveLength(SMALL.rows);
+    expect(lines.join('\n')).toContain('Page crashed: p → r restart, s save');
   });
 
   it('lets restart failure guidance take priority over a crash notice', () => {
