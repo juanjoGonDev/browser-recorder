@@ -206,3 +206,23 @@ About 55 changed paths against `feat/recording-restart-pause` (limit 95).
 - Keep the Library selection when coming back from the editor or the timeline.
 - Move the step operations into the `automation-workflows` capability with the
   version 3 schema.
+
+## Apply reconciliation
+
+Where the implementation differs from the plan above, the code wins and this
+section records why.
+
+- `editor-state.ts` was not created: `EditorScreen`, `EditorMode` and
+  `EditorField` live in `app-state.ts` beside every other screen, `StepDraft`
+  in `edit-steps.ts`, `EditorChange` in `app-action.ts` and `isDirty` in
+  `reduce-editor.ts`. A new `editor-edits.ts` opens and applies the edit field
+  so `reduce-editor.ts` stays under the file limit.
+- `EditorChange` kinds are `apply-edit` and `close-mode` (not `submit-edit` and
+  `cancel-mode`), so they do not read like the Library's own actions. The edit
+  mode holds `field` and `input` only; the selected step is the cursor.
+- The edit row uses `renderField` with a label, not `renameRow`: it already
+  masks one bullet per character, which the password edit needs.
+- The Library hints drop `↑↓ move` to make room for `e edit`; with it the
+  bar no longer fit 80 columns and `esc back` was cut. The arrows still work.
+- The file budget ended at about 57 changed paths.
+
