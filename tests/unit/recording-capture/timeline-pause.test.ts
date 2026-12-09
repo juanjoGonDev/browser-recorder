@@ -804,6 +804,33 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
         expect.objectContaining({ kind: 'page-opened', cause: 'action' }),
       ]);
     });
+
+    it('goes back natively to the page a paused action opened', () => {
+      const start = feed(createTimeline(T0), [domSignal(1900, clickPayload())]);
+      const paused = feed(pauseTimeline(start, 2000), [
+        pageOpenedSignal(2100, 'page2', 'about:blank'),
+        navigationSignal(2200, 'https://a.test/a', {
+          pageId: 'page2',
+          entryIndex: 0,
+          entryId: 20,
+        }),
+      ]);
+      const back = feed(resumeTimeline(paused, 3000), [
+        navigationSignal(6000, 'https://a.test/b', {
+          pageId: 'page2',
+          entryIndex: 1,
+          entryId: 21,
+        }),
+        navigationSignal(8000, 'https://a.test/a', {
+          pageId: 'page2',
+          navigationType: 'back_forward',
+          entryIndex: 0,
+          entryId: 20,
+        }),
+      ]);
+
+      expect(kinds(back).slice(-2)).toEqual(['goto', 'go-back']);
+    });
   });
 
   describe('stale hovers', () => {

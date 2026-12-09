@@ -1,6 +1,9 @@
 import { reconcilePages } from '../domain/reconcile-pages.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
-import { invalidateReplayMappings } from '../domain/replay-history.ts';
+import {
+  initialReplayEntry,
+  invalidateReplayMappings,
+} from '../domain/replay-history.ts';
 import { changedEntriesDuringPause } from './replay-history-events.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
 import {
@@ -13,8 +16,11 @@ import {
 } from './session-timeline.ts';
 import { wasReceivedWhilePaused } from './session-timeline-state.ts';
 import type { Timeline } from './session-timeline.ts';
-import type { PauseState } from './session-timeline-state.ts';
-import type { PageId } from '../../shared/domain/recording-event.ts';
+import type { PageNavigation, PauseState } from './session-timeline-state.ts';
+import type {
+  PageId,
+  RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 
 function pendingTriggersAfterResume(
   pause: PauseState,
@@ -44,6 +50,44 @@ export function pauseTimeline(timeline: Timeline, nowMs: number): Timeline {
   };
 }
 
+function withoutChangedMappings(
+  current: ReadonlyMap<PageId, PageNavigation>,
+  changedHistory: ReadonlyMap<PageId, ReadonlySet<number>>,
+): Map<PageId, PageNavigation> {
+  const navigation = new Map(current);
+  for (const [pageId, entries] of changedHistory) {
+    const page = navigation.get(pageId);
+    if (page !== undefined) {
+      navigation.set(pageId, {
+        ...page,
+        replayHistory: invalidateReplayMappings(page.replayHistory, entries),
+      });
+    }
+  }
+  return navigation;
+}
+
+/**
+ * Replay opens an action popup on the entry its action produced, so a popup
+ * the resume binds without a goto starts its replay history there.
+ */
+function seedBoundActionPopups(
+  navigation: Map<PageId, PageNavigation>,
+  catchUp: readonly RecordingEvent[],
+): void {
+  const gotoPageIds = new Set(
+    catchUp.filter((event) => event.kind === 'goto').map((e) => e.pageId),
+  );
+  for (const event of catchUp) {
+    const page = navigation.get(event.pageId);
+    if (event.kind !== 'page-opened' || event.cause !== 'action') continue;
+    if (gotoPageIds.has(event.pageId) || page?.url == null) continue;
+    const entry = { id: page.entryId, url: page.url };
+    const replayHistory = initialReplayEntry(page.replayHistory, entry);
+    navigation.set(event.pageId, { ...page, replayHistory });
+  }
+}
+
 /**
  * Ends a pause: the clock moves forward by the paused time so the pause
  * leaves no gap, and the pages that changed meanwhile are brought up to date
@@ -54,23 +98,18 @@ export function resumeTimeline(timeline: Timeline, nowMs: number): Timeline {
   if (pause === null) return timeline;
   const offsetMs = offsetFor(timeline, pause.pausedAtMs, 0);
   const currentPages = pageStatesOf(timeline);
-  const changedHistory = new Map(pause.changedHistoryEntries);
-  const navigation = new Map(timeline.navigation);
-  for (const [pageId, entries] of changedHistory) {
-    const page = navigation.get(pageId);
-    if (page !== undefined) {
-      navigation.set(pageId, {
-        ...page,
-        replayHistory: invalidateReplayMappings(page.replayHistory, entries),
-      });
-    }
-  }
+  const changedHistory = pause.changedHistoryEntries;
+  const navigation = withoutChangedMappings(
+    timeline.navigation,
+    changedHistory,
+  );
   const catchUp = reconcilePages({
     recorded: pause.recordedPages,
     current: currentPages,
     offsetMs,
     forceGotoPageIds: new Set(changedHistory.keys()),
   });
+  seedBoundActionPopups(navigation, catchUp);
   const pendingPausedNavigationTriggers = pendingTriggersAfterResume(
     pause,
     currentPages,
