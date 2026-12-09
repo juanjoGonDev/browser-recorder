@@ -199,7 +199,7 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
     await expect(pending).resolves.toBeNull();
   });
 
-  it('aborts every running call when closed', async () => {
+  it('aborts every running call when closed and still answers it', async () => {
     const { send, initialize, calls, session } = rig();
     await initialize();
     const pending = send({ id: 6, method: 'tools/call', params: {} });
@@ -209,7 +209,7 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
 
     expect(calls[0]?.signal.aborted).toBe(true);
     calls[0]?.finish({ kind: 'result', result: toolSuccess({}) });
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toMatchObject({ id: 6 });
   });
 
   it('answers an unknown method and ignores unknown notifications', async () => {

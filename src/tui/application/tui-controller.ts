@@ -15,6 +15,7 @@ import {
   type CertificatesFlow,
 } from './certificates-flow.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
+import { createMcpFlow, mcpHandlers, type McpFlow } from './mcp-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
@@ -28,7 +29,7 @@ export interface TuiController {
   /** Checks (and if needed installs) Chromium, then opens the main menu. */
   start(): Promise<void>;
   handleKey(key: KeyPress): Promise<void>;
-  /** Called on a timer: reloads the library list while it is on screen. */
+  /** Called on a timer: reloads the library or MCP list while it is shown. */
   refreshLibrary(): Promise<void>;
 }
 
@@ -49,6 +50,7 @@ class IntentController implements TuiController {
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
   private readonly certificates: CertificatesFlow;
+  private readonly mcp: McpFlow;
   private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
@@ -58,10 +60,12 @@ class IntentController implements TuiController {
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
     this.certificates = createCertificatesFlow(deps);
+    this.mcp = createMcpFlow(deps);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      mcp: this.mcp,
     });
     this.handlers = this.buildHandlers();
   }
@@ -139,8 +143,9 @@ class IntentController implements TuiController {
     }
   }
 
-  refreshLibrary(): Promise<void> {
-    return this.library.refresh();
+  async refreshLibrary(): Promise<void> {
+    await this.library.refresh();
+    await this.mcp.refresh();
   }
 
   private run(intent: Intent): Promise<void> | undefined {
@@ -165,6 +170,7 @@ class IntentController implements TuiController {
     this.certificates.discardPending();
     if (target === 'library') return this.library.show();
     if (target === 'certificates') return this.certificates.show();
+    if (target === 'mcp') return this.mcp.show();
     if (target === 'new-recording' && !this.isBrowserAvailable()) {
       this.explainBrowserRequired();
       return undefined;
@@ -272,6 +278,7 @@ class IntentController implements TuiController {
         recording: this.recording,
         router: this.router,
       }),
+      ...mcpHandlers(this.mcp),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },

@@ -8,6 +8,7 @@ import type {
   CertificateView,
   DialogView,
   LibraryEntryView,
+  McpView,
   ReplayView,
 } from './app-views.ts';
 
@@ -178,6 +179,19 @@ export interface CertificatesScreen {
   readonly error: string | null;
 }
 
+export type McpMode = 'browse' | 'confirm-forget' | 'connect';
+
+export interface McpScreen {
+  readonly kind: 'mcp';
+  readonly view: McpView;
+  /** Index into `view.clients`. */
+  readonly selected: number;
+  readonly mode: McpMode;
+  readonly error: string | null;
+  /** True until the first load arrives: no client yet means "not read". */
+  readonly isLoading: boolean;
+}
+
 export interface TimelineScreen {
   readonly kind: 'timeline';
   readonly recording: Recording;
@@ -204,6 +218,7 @@ export type Screen =
   | RecordingScreen
   | LibraryScreen
   | CertificatesScreen
+  | McpScreen
   | TimelineScreen
   | ReplayScreen;
 

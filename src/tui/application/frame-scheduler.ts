@@ -17,8 +17,15 @@ export interface FrameSchedulerDeps {
 
 /** Recording and replay clocks and the setup spinner need a steady redraw. */
 const TICK_INTERVAL_MS = 250;
-/** Recordings can change on disk behind the app, so the list is re-read. */
+/**
+ * Recordings change on disk behind the app, and MCP clients connect from
+ * another process, so both lists are re-read.
+ */
 const LIBRARY_REFRESH_MS = 2000;
+const REFRESHED_SCREENS: ReadonlySet<AppState['screen']['kind']> = new Set([
+  'library',
+  'mcp',
+]);
 
 function isAnimated(state: AppState): boolean {
   const { kind } = state.screen;
@@ -50,7 +57,9 @@ export function createFrameScheduler(deps: FrameSchedulerDeps): FrameScheduler {
     }
   });
   const cancelRefresh = timers.every(LIBRARY_REFRESH_MS, () => {
-    if (store.getState().screen.kind === 'library') deps.refreshLibrary();
+    if (REFRESHED_SCREENS.has(store.getState().screen.kind)) {
+      deps.refreshLibrary();
+    }
   });
 
   return {

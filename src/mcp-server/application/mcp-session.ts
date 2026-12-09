@@ -30,7 +30,7 @@ export interface McpSessionDeps {
 export interface McpSession {
   /** The reply to one line, or `null` when it needs none. Never rejects. */
   handle(line: string): Promise<string | null>;
-  /** Aborts every running call; their replies are dropped. */
+  /** Aborts every running call; each still answers, a replay as cancelled. */
   close(): void;
 }
 
@@ -59,6 +59,8 @@ class ClientSession implements McpSession {
   private readonly deps: McpSessionDeps;
   private client: SessionClient | null = null;
   private readonly running = new Map<JsonRpcId, AbortController>();
+  /** Calls the client cancelled: the spec says they get no answer. */
+  private readonly dropped = new Set<JsonRpcId>();
 
   constructor(deps: McpSessionDeps) {
     this.deps = deps;
@@ -86,7 +88,10 @@ class ClientSession implements McpSession {
   private notify(method: string, params: unknown): void {
     if (method !== 'notifications/cancelled') return;
     const id = requestIdOf(params);
-    if (id !== null) this.running.get(id)?.abort();
+    const controller = id === null ? undefined : this.running.get(id);
+    if (id === null || controller === undefined) return;
+    this.dropped.add(id);
+    controller.abort();
   }
 
   private async request(message: Request): Promise<string | null> {
@@ -140,22 +145,24 @@ class ClientSession implements McpSession {
     client: SessionClient,
     message: Request,
   ): Promise<string | null> {
+    const { id } = message;
     const controller = new AbortController();
-    this.running.set(message.id, controller);
+    this.running.set(id, controller);
     try {
       const outcome = await this.deps.tools.call(
         client,
         message.params,
         controller.signal,
       );
-      // The client asked to forget it: the spec says no answer is sent.
-      if (controller.signal.aborted) return null;
+      if (this.dropped.has(id)) return null;
       return outcome.kind === 'result'
-        ? serializeResult(message.id, outcome.result)
-        : serializeError(message.id, outcome.error);
+        ? serializeResult(id, outcome.result)
+        : serializeError(id, outcome.error);
     } finally {
-      if (this.running.get(message.id) === controller) {
-        this.running.delete(message.id);
+      // A reused id must not inherit the fate of the call before it.
+      if (this.running.get(id) === controller) {
+        this.running.delete(id);
+        this.dropped.delete(id);
       }
     }
   }

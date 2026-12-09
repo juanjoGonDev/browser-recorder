@@ -80,6 +80,13 @@ import {
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
+import {
+  blankMcp,
+  mcpError,
+  mcpLoaded,
+  mcpMode,
+  moveMcp,
+} from './reduce-mcp.ts';
 import { carryNotice } from './pending-notice.ts';
 import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
@@ -118,6 +125,8 @@ function screenFor(target: MenuTarget): Screen {
       return blankForm();
     case 'certificates':
       return blankCertificates();
+    case 'mcp':
+      return blankMcp();
     case 'library':
       return {
         kind: 'library',
@@ -137,7 +146,8 @@ function moveSelection(state: AppState, delta: number): AppState {
     ...screen,
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
-  return moveCertificates(moveListSelection(menu, delta), delta);
+  const lists = moveCertificates(moveListSelection(menu, delta), delta);
+  return moveMcp(lists, delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -254,6 +264,9 @@ const handlers: ReducerHandlers = {
       ...screen,
       view: action.view,
     })),
+  'mcp-loaded': (state, action) => mcpLoaded(state, action.view),
+  'mcp-error': (state, action) => mcpError(state, action.message),
+  'mcp-mode': (state, action) => mcpMode(state, action.mode),
   quit: (state) => ({ ...dropImportSecrets(state), isQuitting: true }),
 };
 

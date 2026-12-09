@@ -5,6 +5,7 @@ import { box, center, padEnd } from './layout.ts';
 import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
+import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
 import { renderReplayScreen } from './screens/replay-screen.ts';
@@ -37,6 +38,8 @@ function renderScreen(screen: Screen, context: RenderContext): ScreenView {
       return renderLibraryScreen(screen, context);
     case 'certificates':
       return renderCertificatesScreen(screen, context);
+    case 'mcp':
+      return renderMcpScreen(screen, context);
     case 'timeline':
       return renderTimelineScreen(screen, context);
     case 'replay':
