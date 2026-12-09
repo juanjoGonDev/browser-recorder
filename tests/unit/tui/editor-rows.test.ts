@@ -10,7 +10,11 @@ import {
   type StepMarker,
 } from '../../../src/tui/render/screens/editor-rows.ts';
 import { plainContext } from '../../support/render-context.ts';
-import { clickAt, passwordFill } from '../../support/tui-fixtures.ts';
+import {
+  clickAt,
+  passwordFill,
+  visibleIf,
+} from '../../support/tui-fixtures.ts';
 
 const GOTO: RecordingEvent = {
   kind: 'goto',
@@ -154,5 +158,19 @@ describe('src/tui/render/screens/editor-rows.ts', () => {
     expect(stepDetail([WAIT], navigationEffects([WAIT]), 0)).toContain(
       'waits for a navigation no earlier step on its tab causes',
     );
+  });
+
+  it('summarizes an if by its condition and window', () => {
+    const steps = [visibleIf(0, [])];
+    const text = stepRow({
+      events: steps,
+      effects: navigationEffects(steps),
+      index: 0,
+      marker: 'none',
+      plan: planStepColumns(96, 1),
+      context: plainContext({ width: 96 }),
+    });
+    expect(text).toContain('if  ');
+    expect(text).toContain('button "Accept" is visible within 5 s');
   });
 });

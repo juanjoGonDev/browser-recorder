@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
   armsNavigation,
+  containsCondition,
+  flattenSteps,
   isFollowUp,
   isPassive,
 } from '../../../src/shared/domain/step-kinds.ts';
-import { clickAt } from '../../support/tui-fixtures.ts';
+import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
 
 function hover(): RecordingEvent {
   return {
@@ -67,5 +69,30 @@ describe('src/shared/domain/step-kinds.ts', () => {
     expect(armsNavigation(hover())).toBe(false);
     expect(armsNavigation(waitForUrl())).toBe(false);
     expect(armsNavigation(opened('page2', 'user'))).toBe(false);
+  });
+
+  it('neither paces nor arms a navigation wait for an if', () => {
+    expect(isFollowUp(visibleIf(0, []))).toBe(true);
+    expect(armsNavigation(visibleIf(0, []))).toBe(false);
+  });
+
+  it('numbers steps in run order: the if, its then steps, its else steps', () => {
+    const [a, b, c, d, e] = [1, 2, 3, 4, 5].map((n) =>
+      clickAt(n, `Step ${String(n)}`),
+    ) as [
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+    ];
+    const inner = visibleIf(3, [c], [d]);
+    const outer = visibleIf(1, [b, inner]);
+    expect(flattenSteps([a, outer, e])).toEqual([a, outer, b, inner, c, d, e]);
+  });
+
+  it('finds a condition only when there is one', () => {
+    expect(containsCondition([clickAt(0)])).toBe(false);
+    expect(containsCondition([clickAt(0), visibleIf(1, [])])).toBe(true);
   });
 });

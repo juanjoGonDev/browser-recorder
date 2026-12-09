@@ -1,3 +1,4 @@
+import { describeCondition } from '../../shared/domain/describe-step.ts';
 import type { Target } from '../../shared/domain/locator.ts';
 import type {
   RecordingEvent,
@@ -21,6 +22,7 @@ type Describers = {
 
 const FIRST_PAGE = 'page1';
 const SEPARATOR = ' · ';
+const MS_PER_SECOND = 1000;
 
 function targetText(target: Target): string {
   return target.description;
@@ -66,6 +68,8 @@ const describers: Describers = {
   'set-input-files': (event) => event.fileNames.join(', '),
   dialog: dialogDetail,
   'page-opened': (event) => event.url,
+  if: (event) =>
+    `${describeCondition(event.condition, (url) => url)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
 };
 
 /** What the step acts on, without its tab; secrets are masked. */

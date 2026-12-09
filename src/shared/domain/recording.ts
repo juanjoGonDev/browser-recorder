@@ -15,7 +15,8 @@ export interface Display {
 
 /** The persisted source of truth for one recorded session. */
 export interface Recording {
-  readonly schemaVersion: 2;
+  /** 3 when a step holds a condition, so older releases refuse the file. */
+  readonly schemaVersion: 2 | 3;
   readonly name: string;
   readonly slug: string;
   readonly startUrl: string | null;

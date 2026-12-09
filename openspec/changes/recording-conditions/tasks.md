@@ -1,7 +1,8 @@
 # Tasks: recording conditions
 
 Delivery: commits on `feat/recording-editor` (PR #29), stacked on
-`feat/mcp-server`; at most 95 changed paths against it. Every behavior task
+`feat/recording-restart-pause` (the MCP pull requests come after it); at most
+95 changed paths against it. Every behavior task
 is RED (failing test seen) → GREEN → triangulate → REFACTOR.
 
 ## 1. Contract
@@ -23,8 +24,8 @@ is RED (failing test seen) → GREEN → triangulate → REFACTOR.
 ## 3. Progress and consumers
 
 6. [ ] RED/GREEN: `::skip` marker, `skipped` status, TUI replay rows, CLI
-   printer, run log status, flattened indexes for offsets, CLI, run log, MCP
-   describe and redaction.
+   printer, run log status, flattened indexes for offsets, CLI, run log and
+   redaction.
 7. [ ] RED/GREEN: describe-step and describe-event for `if`; timeline rows.
 
 ## 4. Editor

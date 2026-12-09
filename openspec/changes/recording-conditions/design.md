@@ -74,7 +74,7 @@ Errors from the page that come and go (a navigation tearing down the frame)
 are retried inside the window and thrown only at the last evaluation. Element
 text is `innerText`, an input's value is `inputValue`, an attribute is
 `getAttribute`; each read is truncated to 2000 characters. Text `contains` and
-`equals` compare whitespace-collapsed, trimmed text; `ignoreCase` lowercases
+`equals` compare whitespace-collapsed, trimmed text; `isCaseSensitive: false` lowercases
 both sides. A missing attribute reads as absent.
 
 Numbers: the first numeric token of the text; spaces and no-break spaces
@@ -143,7 +143,7 @@ progress state gains a `skipped` status: a skip range marks pending steps
 skipped, and reaching a later step or finishing never turns a skipped step into
 done. The TUI replay screen shows skipped rows muted with "skipped"; the CLI
 prints `skipped` instead of a time; the run log records `skipped`.
-`stepOffsetsMs`, the CLI step list, the run log and MCP `describe_recording`
+`stepOffsetsMs`, the CLI step list and the run log
 read the flattened tree, so every index lines up with the script's markers.
 Redaction collects typed values from the whole tree.
 
@@ -186,10 +186,19 @@ branch closes it.
 
 ## File budget
 
-At most 38 new paths over the 57 the branch has against `feat/mcp-server`.
+The branch moved to `feat/recording-step-editor`, stacked on
+`feat/recording-restart-pause` with the MCP pull requests after it. At most
+39 new paths over the 56 the editor has against `feat/recording-restart-pause`.
+The condition parser is its own module; the tree walk lives in
+`parse-recording.ts`, and the pattern and calendar checks sit in the shared
+`condition.ts` so the editor form validates with the same rules.
 
 ## Follow-ups
 
+- MCP `describe_recording` for conditions, in the MCP pull request.
+- A backup of the version 2 file before the first version 3 write (PR #23
+  design, "provide backups before v3 writes"): it needs a repository port
+  operation.
 - Variable equality and input references (`{ kind: 'input' }`).
 - Wrapping a range of steps in one key.
 - Editing nested groups deeper than one level in the form.

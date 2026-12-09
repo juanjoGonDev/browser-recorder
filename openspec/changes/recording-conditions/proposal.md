@@ -12,7 +12,8 @@ step with a predicate observed on the page for a bounded time, and nested
 This is the conditions slice of the `automation-workflows` proposal (PR #23,
 design "Inputs, predicates, variables and outputs" and "Compilation, timing
 and progress", tasks section 3). Variables, inputs, extraction, return, REST
-and MCP changes stay out.
+and MCP changes stay out; MCP `describe_recording` support for conditions
+moves to the MCP pull request, which now comes after this one.
 
 ## Scope
 
@@ -41,7 +42,7 @@ In:
   child protocol, the progress state, the TUI replay screen, the CLI and the
   run log; legacy markers keep working.
 - Every consumer of steps handles the new kind: parsing, timeline, editor rows,
-  MCP `describe_recording`, run log and redaction, script generation, replay
+  run log and redaction, script generation, replay
   progress.
 - Editor: indented tree, wrap a step into an `if`, edit the condition with a
   form adapted to its kind, move steps between and out of branches, send a

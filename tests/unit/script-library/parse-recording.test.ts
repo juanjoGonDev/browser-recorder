@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseRecording } from '../../../src/script-library/domain/parse-recording.ts';
+import { MAX_BRANCH_DEPTH } from '../../../src/shared/domain/condition.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import { BASIC_RECORDING } from '../../support/golden-recordings.ts';
+import {
+  ACCEPT_TARGET,
+  clickAt,
+  visibleIf,
+} from '../../support/tui-fixtures.ts';
+
+function goto(): RecordingEvent {
+  return { kind: 'goto', offsetMs: 0, pageId: 'page1', url: 'https://x.test/' };
+}
 
 const LEGACY_VIEWPORT = { width: 800, height: 600 };
 
@@ -33,9 +44,9 @@ describe('parseRecording', () => {
     expect(parseRecording(roundTrip())).toEqual(BASIC_RECORDING);
   });
 
-  it('names an unsupported schema version', () => {
-    expect(() => parseRecording(withField('schemaVersion', 3))).toThrow(
-      /unsupported schemaVersion 3/i,
+  it('names an unsupported schema version and says to update', () => {
+    expect(() => parseRecording(withField('schemaVersion', 4))).toThrow(
+      /unsupported schemaVersion 4.*reads 1 to 3.*update browser-recorder/i,
     );
   });
 
@@ -116,6 +127,257 @@ describe('parseRecording', () => {
     expect(() =>
       parseRecording(withField('events', [{ offsetMs: 1 }])),
     ).toThrow(/events\[0\]/);
+  });
+
+  describe('conditions', () => {
+    const click = clickAt(2000, 'Accept');
+
+    function withEvents(events: readonly unknown[], version = 3): unknown {
+      return {
+        ...(withField('events', events) as object),
+        schemaVersion: version,
+      };
+    }
+
+    function withPredicate(predicate: unknown, windowMs = 5000): unknown {
+      const step = visibleIf(1000, [click]);
+      return withEvents([{ ...step, condition: { predicate, windowMs } }]);
+    }
+
+    function nested(levels: number): RecordingEvent {
+      return levels === 1
+        ? visibleIf(1000, [click])
+        : visibleIf(1000, [], [nested(levels - 1)]);
+    }
+
+    const target = ACCEPT_TARGET;
+    const text = (extra: object): object => ({
+      kind: 'text',
+      target,
+      source: { kind: 'text' },
+      operator: 'contains',
+      value: { kind: 'literal', text: 'Cookies' },
+      isCaseSensitive: true,
+      ...extra,
+    });
+    const date = (range: unknown, extra: object = {}): object => ({
+      kind: 'date',
+      target,
+      source: { kind: 'attribute', name: 'datetime' },
+      formats: ['iso', 'd MMMM yyyy'],
+      range,
+      ...extra,
+    });
+
+    it('reads nested conditions and marks the recording version 3', () => {
+      const events = [goto(), nested(MAX_BRANCH_DEPTH)];
+      const parsed = parseRecording(
+        JSON.parse(JSON.stringify(withEvents(events, 2))),
+      );
+      expect(parsed.schemaVersion).toBe(3);
+      expect(parsed.events).toEqual(events);
+    });
+
+    it('reads every predicate kind and value reference', () => {
+      const predicate = {
+        kind: 'all',
+        predicates: [
+          {
+            kind: 'not',
+            predicate: { kind: 'element', target, state: 'hidden' },
+          },
+          text({
+            operator: 'matches',
+            value: { kind: 'literal', text: '^Coo' },
+          }),
+          {
+            kind: 'url',
+            operator: 'equals',
+            value: { kind: 'literal', text: 'https://x.test/' },
+            isCaseSensitive: false,
+          },
+          {
+            kind: 'count',
+            target,
+            comparison: '>=',
+            value: { kind: 'literal', number: 2 },
+          },
+          {
+            kind: 'number',
+            target,
+            source: { kind: 'value' },
+            comparison: '<',
+            value: { kind: 'literal', number: 1.5 },
+          },
+          date({ kind: 'on-or-after', date: { kind: 'relative', days: -3 } }),
+          date({
+            kind: 'between',
+            from: { kind: 'absolute', date: '2026-12-01' },
+            to: { kind: 'absolute', date: '2026-12-31' },
+          }),
+          {
+            kind: 'any',
+            predicates: [{ kind: 'element', target, state: 'enabled' }],
+          },
+        ],
+      };
+      const parsed = parseRecording(withPredicate(predicate, 0));
+      expect(parsed.events[0]).toHaveProperty('condition', {
+        predicate,
+        windowMs: 0,
+      });
+    });
+
+    it.each(['(\\d+-)?\\d+', '(?:ab)+', '[(a+)+]', '(a{2})+', '^Coo'])(
+      'accepts the bounded pattern %s',
+      (pattern) => {
+        const file = withPredicate(
+          text({
+            operator: 'matches',
+            value: { kind: 'literal', text: pattern },
+          }),
+        );
+        expect(() => parseRecording(file)).not.toThrow();
+      },
+    );
+
+    it('keeps version 2 for a version 3 file without a condition', () => {
+      expect(parseRecording(withEvents([goto()])).schemaVersion).toBe(2);
+    });
+
+    it('refuses an if nested deeper than the limit', () => {
+      expect(() =>
+        parseRecording(withEvents([nested(MAX_BRANCH_DEPTH + 1)])),
+      ).toThrow(/events\[0\]\.else\[0\].*nested.*4/);
+    });
+
+    it('validates the base fields of steps inside branches', () => {
+      const step = visibleIf(1000, [click], [{ kind: 'click' }] as never);
+      expect(() => parseRecording(withEvents([step]))).toThrow(
+        /events\[0\]\.else\[0\] must be an event/,
+      );
+    });
+
+    it.each([
+      [
+        'condition.windowMs',
+        withPredicate({ kind: 'element', target, state: 'visible' }, 70_000),
+      ],
+      [
+        'predicate.state',
+        withPredicate({ kind: 'element', target, state: 'shown' }),
+      ],
+      ['predicate.kind', withPredicate({ kind: 'xpath' })],
+      [
+        'predicate.target',
+        withPredicate({ kind: 'element', target: {}, state: 'visible' }),
+      ],
+      [
+        'predicate.value.text',
+        withPredicate(
+          text({ value: { kind: 'literal', text: 'x'.repeat(501) } }),
+        ),
+      ],
+      [
+        'predicate.value.kind',
+        withPredicate(text({ value: { kind: 'input', name: 'x' } })),
+      ],
+      [
+        'predicate.value.text',
+        withPredicate(
+          text({ operator: 'matches', value: { kind: 'literal', text: '(' } }),
+        ),
+      ],
+      [
+        'predicate.value.text',
+        withPredicate(
+          text({
+            operator: 'matches',
+            value: { kind: 'literal', text: '(a+)+$' },
+          }),
+        ),
+      ],
+      [
+        'predicate.source.name',
+        withPredicate(
+          text({ source: { kind: 'attribute', name: 'on click' } }),
+        ),
+      ],
+      [
+        'predicate.formats',
+        withPredicate(
+          date(
+            { kind: 'on', date: { kind: 'relative', days: 0 } },
+            { formats: [] },
+          ),
+        ),
+      ],
+      [
+        'predicate.formats[0]',
+        withPredicate(
+          date(
+            { kind: 'on', date: { kind: 'relative', days: 0 } },
+            { formats: ['yy'] },
+          ),
+        ),
+      ],
+      [
+        'predicate.range.date.date',
+        withPredicate(
+          date({ kind: 'on', date: { kind: 'absolute', date: '2026-02-30' } }),
+        ),
+      ],
+      [
+        'predicate.range.date.days',
+        withPredicate(
+          date({ kind: 'on', date: { kind: 'relative', days: 4000 } }),
+        ),
+      ],
+      [
+        'predicate.range.to',
+        withPredicate(
+          date({
+            kind: 'between',
+            from: { kind: 'absolute', date: '2026-12-31' },
+            to: { kind: 'absolute', date: '2026-12-01' },
+          }),
+        ),
+      ],
+      ['predicate.predicates', withPredicate({ kind: 'any', predicates: [] })],
+      [
+        'predicate.predicates',
+        withPredicate({
+          kind: 'all',
+          predicates: Array.from({ length: 9 }, () => ({
+            kind: 'element',
+            target,
+            state: 'exists',
+          })),
+        }),
+      ],
+      [
+        'predicate.predicate.predicate.predicate.predicate',
+        withPredicate({
+          kind: 'not',
+          predicate: {
+            kind: 'not',
+            predicate: {
+              kind: 'not',
+              predicate: {
+                kind: 'not',
+                predicate: {
+                  kind: 'not',
+                  predicate: { kind: 'element', target, state: 'exists' },
+                },
+              },
+            },
+          },
+        }),
+      ],
+      ['events[0].then', withEvents([{ ...visibleIf(1000, []), then: null }])],
+    ])('names %s when it is invalid', (field, file) => {
+      expect(() => parseRecording(file)).toThrow(field);
+    });
   });
 
   describe('certificate requests', () => {
