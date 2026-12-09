@@ -154,7 +154,10 @@ child process. What it does and does not protect:
   Revoking turns every permission off; forgetting deletes the record.
 - **Grants are read at every call** from `mcp/clients.json` in the app data
   folder. A file that cannot be read denies every call; an unknown status in
-  it counts as pending. At most 50 clients are stored, so a client that keeps
+  it counts as pending. A file a newer version wrote is never rewritten, and
+  a damaged one is kept as `clients.json.damaged-<time>` before a new one is
+  written. The server and the TUI take turns through `clients.json.lock`, so
+  neither can write back a grant the other just revoked. At most 50 clients are stored, so a client that keeps
   changing its name cannot grow the file. The file is plain JSON with no
   secret in it; anyone who can write it can grant access, which is the same
   user who can already run the tool.

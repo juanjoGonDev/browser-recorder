@@ -39,7 +39,7 @@ changed paths. Every task is RED, GREEN, triangulate, REFACTOR.
 
 ## 8. End to end, docs and closing
 21. [x] e2e: spawn the built `browser-recorder mcp` with an isolated home; handshake, denial, granted listing, stdout purity.
-22. [x] README section, SECURITY notes, AGENTS capability list, version 0.4.0.
+22. [x] README section, SECURITY notes, AGENTS capability list; the version stays at the unreleased 0.3.0.
 23. [x] Quality gate, self-review, merge the deltas into `openspec/specs`, archive.
 
 ## Apply notes
@@ -72,3 +72,36 @@ changed paths. Every task is RED, GREEN, triangulate, REFACTOR.
   deps:check and build pass; 4766 unit tests pass; the touched integration
   tests (run log store, app services) and the MCP e2e pass. The full
   real-browser suite was not run.
+
+### Review round
+
+`feat/recording-restart-pause` (6ad92aa) was merged in (74cf2b6) before these
+fixes. Each behavior fix started from a failing test.
+
+- 9065474: the grants lock. Every wait backs off and ends at its deadline with
+  a clear error, also when a stale lock cannot be removed (it used to spin
+  forever). The lock holds an owner token, only its owner releases it, and a
+  takeover renames the stale lock away and puts back a fresh one it moved by
+  mistake. A file a newer version wrote denies and is never rewritten; a
+  damaged one is moved to `clients.json.damaged-<time>` before the next write.
+- 3101541: a `tools/call` whose id is still running is refused with -32600, so
+  cancel and close keep reaching the first call.
+- 6a0e1dd: the stdio transport splits the input itself and holds at most about
+  one line; an oversized line is passed on cut to one character over the limit
+  (a parse error) and the rest of it is skipped.
+- 55a1ba8: the replay call's signal reaches the launch. A call already aborted
+  does not launch; one aborted during the launch spawns no browser
+  (`abortableSpawner`) and the launch deletes the profile copy. Tests pin that
+  the answer waits for `released` and that a query or fragment token that was
+  never typed stays out of a description.
+- 5019b62: the SIGINT and SIGTERM path of `runMcpServer`, and a denied call
+  that never reaches the handler.
+- 29c4cb9: the one-replay limit is per server process: the description, the
+  busy message, the README and the spec say so.
+- The version stays at the unreleased 0.3.0 of the parent pull request (D10).
+- Declined: telling the user in the TUI when a damaged grants file was moved
+  aside. The MCP screen has no notice channel besides errors, and the move
+  succeeds, so it is documented in the README and SECURITY.md instead.
+- Ceiling kept (`ponytail:` note in `node-client-store.ts`): a third process
+  that takes the lock in the instant a mistaken takeover puts a fresh lock back
+  loses its lock file. It needs two takeovers of one dead lock at once.

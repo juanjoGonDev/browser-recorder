@@ -13,7 +13,9 @@ Expose saved recordings to local AI clients over the Model Context Protocol
 message per line. Stdout MUST carry protocol messages only; diagnostics go to
 stderr. The server MUST NOT open any network listener. It MUST stop when stdin
 ends or on SIGINT/SIGTERM, cancelling a running replay and waiting until its
-profile copy is released.
+profile copy is released. A line over 1 MiB MUST be answered with a parse
+error, and the server MUST NOT hold more than about one line of input in
+memory to find that out.
 
 #### Scenario: Only protocol on stdout
 - GIVEN a client that sends `initialize`, `tools/list` and a tool call
@@ -24,6 +26,11 @@ profile copy is released.
 - GIVEN a line that is not JSON
 - WHEN it is read
 - THEN the server answers a parse error (-32700) with a null id and keeps serving
+
+#### Scenario: Line too long
+- GIVEN a line of several MiB, sent in many chunks
+- WHEN it is read
+- THEN the server answers a parse error (-32700) with a null id, discards the rest of that line and answers the next one
 
 #### Scenario: Batch refused
 - GIVEN a JSON array
@@ -41,14 +48,21 @@ The server MUST answer `initialize` with a negotiated protocol version (the
 requested one when supported, otherwise its latest), its `serverInfo`, the
 `tools` capability and instructions. It MUST accept `notifications/initialized`
 and answer `ping` at any time. Requests other than `ping` before `initialize`
-and a second `initialize` MUST be refused. An unknown method MUST get -32601;
-unknown notifications are ignored.
+and a second `initialize` MUST be refused. A `tools/call` whose id is still
+running MUST be refused with -32600, so cancelling or closing still reaches the
+first call. An unknown method MUST get -32601; unknown notifications are
+ignored.
 
 #### Scenario: Version negotiation
 - GIVEN `initialize` with protocol version `2025-06-18`
 - WHEN answered
 - THEN the result carries `2025-06-18`
 - AND an unsupported version gets the server's latest version instead
+
+#### Scenario: Id still in use
+- GIVEN a `tools/call` with id 7 still running
+- WHEN another request with id 7 arrives
+- THEN it is refused with an invalid request error (-32600) and `notifications/cancelled` for 7 still aborts the first call
 
 #### Scenario: Call before initialize
 - GIVEN no `initialize` yet
@@ -64,6 +78,7 @@ MUST return `structuredContent` plus the same JSON as text. An unknown tool
 MUST get -32602; invalid arguments, an unknown or ambiguous recording and a
 replay that cannot start MUST be tool errors (`isError: true`). A replay that
 ran and failed or was cancelled MUST be a successful call whose result says so.
+Once a replay call is cancelled the server MUST NOT start a browser for it.
 
 #### Scenario: Describe never leaks a typed value
 - GIVEN a recording that fills a password and visits a URL with a query string
@@ -99,7 +114,11 @@ when the client is allowed and holds the tool's permission (`read` or
 to the next call. A denied call MUST be a tool error that says how to grant it
 in the TUI. The store MUST keep at most 50 clients; beyond that a new client is
 denied without being stored. An unreadable store MUST deny every call. The
-server and the TUI MUST NOT undo each other's change to the store.
+server and the TUI MUST NOT undo each other's change to the store; waiting for
+the other one MUST end within a bounded time with a clear error, which denies
+the call. A store written by a newer version MUST deny every call and MUST NOT
+be rewritten. A damaged store MUST deny every call and MUST be kept, moved
+aside, before a new one is written.
 
 #### Scenario: Unknown client
 - GIVEN a client never seen before
@@ -115,6 +134,16 @@ server and the TUI MUST NOT undo each other's change to the store.
 - GIVEN a revoked client
 - WHEN it calls any tool
 - THEN the call is denied and says the access was revoked
+
+#### Scenario: Store from a newer version
+- GIVEN a grants file whose version is newer than this server's
+- WHEN a client initializes or the owner changes a grant
+- THEN every call is denied, the change fails with a message to update browser-recorder, and the file is unchanged
+
+#### Scenario: Damaged store
+- GIVEN a grants file that is not valid JSON
+- WHEN a client initializes
+- THEN the damaged file is kept as `clients.json.damaged-<time>` and a new file holds the client as pending
 
 #### Scenario: Revoke while the client connects
 - GIVEN the owner revokes a client in the TUI

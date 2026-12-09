@@ -1,6 +1,6 @@
 {
   "name": "browser-recorder",
-  "version": "0.4.0",
+  "version": "0.3.0",
   "description": "Record a real browser session into a faithful, plain Patchright script, managed from a terminal UI",
   "keywords": [
     "browser-automation",

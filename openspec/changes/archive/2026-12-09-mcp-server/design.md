@@ -136,12 +136,19 @@ SECURITY.md says so.
 
 `<appDataRoot>/mcp/clients.json` holds `{ "version": 1, "clients": [...] }`,
 written atomically with the library's `atomicWriteFile` (injected by
-composition). Every update takes `clients.json.lock` (created exclusively,
-taken over after 5 s), re-reads the file and applies one change, so the TUI
-and a server process never undo each other's change, a revoke included. The
-server re-reads it on every call, which is how a grant applies at once
-without a channel between processes. A missing file is an empty list; an
-unreadable one denies everything and is replaced on the next write. At most 50
+composition). Every update takes `clients.json.lock`, re-reads the file and
+applies one change, so the TUI and a server process never undo each other's
+change, a revoke included. The lock is created exclusively and holds a random
+owner token: only its owner deletes it. Waiting for it backs off from 10 ms to
+200 ms and gives up after 10 s with a clear error, which denies the call. A
+lock older than 5 s belongs to a dead holder: it is renamed away, and a taker
+that finds another token in what it moved (a fresh lock created meanwhile)
+puts it back. The server re-reads the file on every call, which is how a grant
+applies at once without a channel between processes. A missing file is an
+empty list. A file a newer version wrote denies everything and is never
+rewritten: the update fails and asks to update browser-recorder. A damaged
+file denies everything and is moved to `clients.json.damaged-<time>` before
+the next write. A file that cannot be read at all rejects. At most 50
 clients are kept; a new client beyond that is denied and not stored, so a
 misbehaving client cannot grow the file.
 
@@ -152,9 +159,14 @@ rewrites it with the newest 200 entries. Readers skip broken lines.
 ### D6. Concurrency and shutdown
 
 Requests are answered as they finish, so `ping` is answered during a replay.
-Only one replay runs per server process; another call gets a tool error.
-`notifications/cancelled` aborts the named call; its response is dropped, as
-the spec asks. When stdin ends or SIGINT/SIGTERM arrives, the session aborts
+Only one replay runs per server process; another call gets a tool error. A
+`tools/call` whose id is still running is refused with -32600, so one id
+never maps to two calls. `notifications/cancelled` aborts the named call; its
+response is dropped, as the spec asks. A cancelled call starts no browser:
+the launch gets the call's signal through a spawner that refuses to spawn
+once it is aborted. The transport splits stdin itself and holds at most about
+one line: a line over 1 MiB is passed on cut to one character over the limit,
+so the protocol answers a parse error, and the rest of it is skipped. When stdin ends or SIGINT/SIGTERM arrives, the session aborts
 running calls and the server waits for them (each still answers, a replay as
 cancelled), so the replay's profile copy is
 deleted before the process exits with 0.
@@ -185,8 +197,9 @@ queue in the app data folder and a TUI notification; it is a follow-up.
 
 ### D10. Version
 
-A new user-facing command: minor bump to 0.4.0 (0.3.0 is not released yet;
-skipping it is harmless whichever branch merges first).
+No bump: this pull request is stacked on the one that introduces the
+unreleased 0.3.0, a minor release that can carry this command too. (The first
+draft bumped to 0.4.0; the review asked to keep 0.3.0.)
 
 ## Follow-ups
 

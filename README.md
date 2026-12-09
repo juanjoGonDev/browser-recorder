@@ -298,7 +298,10 @@ copy of the package: moving or reinstalling it changes the paths.
 **Files.** Grants live in `mcp/clients.json` and the activity in
 `mcp/activity.jsonl`, both in the app data folder (see [Browsers and
 profiles](#browsers-and-profiles)). The activity file keeps the newest 200
-entries once it passes 128 KiB.
+entries once it passes 128 KiB. A grants file that cannot be understood is
+moved aside to `mcp/clients.json.damaged-<time>` before a new one is written;
+one written by a newer version is left alone, and every call is denied until
+browser-recorder is updated.
 
 ## Client certificates
 
