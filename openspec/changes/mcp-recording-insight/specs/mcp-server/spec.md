@@ -104,7 +104,7 @@ A client MUST be identified by its lowercased `clientInfo.name`. An unknown clie
 
 ### Requirement: Recording view
 
-`get_recording` (permission `edit`) MUST return the recording's slug, name, start URL, schema version, `revision` (16 hex characters of the SHA-256 of the file's content as read), input declarations and the full step tree as stored, every step with its run-order number as `index`. It MUST replace with a masked placeholder `{ "masked": "<index>/<field>" }`: the value of a sensitive fill, every URL with a query or a fragment (adding `preview`, its origin and path), and any other string that contains a sensitive typed value. Typed text of non-sensitive fills MUST be returned. A recording over 2000 steps or 900 KiB of JSON MUST be a tool error saying it is too large to edit over MCP.
+`get_recording` (permission `edit`) MUST return the recording's slug, name, start URL, schema version, `revision` (16 hex characters of the SHA-256 of the file's content as read), input declarations, `durationMs` and the full step tree as stored in `events`, every step with its run-order number as `index`. It MUST replace with a masked placeholder `{ "masked": "<index>/<field>" }`: the value of a sensitive fill, every URL with a query or a fragment (adding `preview`, its origin and path), and any other string that contains a sensitive typed value. Typed text of non-sensitive fills MUST be returned. A recording over 2000 steps or 900 KiB of JSON MUST be a tool error saying it is too large to edit over MCP.
 
 #### Scenario: Password masked, search text shown
 - GIVEN a recording that fills `hunter2` into a password field and `flights to Rome` into a search box

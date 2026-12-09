@@ -108,7 +108,8 @@ revision and the list of sensitive typed values into the view:
   "schemaVersion": 3,
   "startUrl": "https://clinic.example/booking",
   "inputs": [ { "name": "from", "type": "date", "isRequired": false, "default": { "kind": "relative", "days": 1 } } ],
-  "steps": [
+  "durationMs": 9400,
+  "events": [
     { "index": 0, "kind": "goto", "offsetMs": 0, "pageId": "page1",
       "url": { "masked": "0/url", "preview": "https://clinic.example/booking" } },
     { "index": 1, "kind": "fill", "offsetMs": 900, "pageId": "page1", "isSensitive": true,
@@ -130,7 +131,9 @@ Masking rules (D1 of the next change resolves them on update):
 - any other string field containing a sensitive typed value (rare: a label
   that repeats a password) → `{ "masked": "<index>/<field path>" }`.
 
-The revision is the first 16 hex characters of the SHA-256 of the same content
+The tree keeps the file's key, `events`, and the durations, so the paths in
+validation messages (`events[2].body[0].target`) point into exactly what the
+client read and will send back. The revision is the first 16 hex characters of the SHA-256 of the same content
 string the editor compares (`JSON.stringify` of the file as parsed), computed in
 composition with `node:crypto`. Limits: 2000 steps and 900 KiB of JSON, under
 the transport's 1 MiB line.
