@@ -261,7 +261,8 @@ listener and no tool that changes a recording.
 
 `replay_recording` takes `recording` (name or slug, matched as the command line
 does), `headless` (default `false`) and `timing` (`recorded`, the default, or
-`human`). One replay runs at a time per server; a client that cancels the call
+`human`). One replay runs at a time per server process, and each client starts
+its own server, so two clients can replay at once; a client that cancels the call
 cancels the replay, and the profile copy is deleted before the answer.
 
 **Permissions.** A client is known by the name it announces when it connects.

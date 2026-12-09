@@ -36,7 +36,7 @@ const RUN_RESULT_VERSION = 1;
 const CANCELLED_MESSAGE = 'The replay was cancelled.';
 const FAILED_MESSAGE = 'The replay failed.';
 const BUSY_MESSAGE =
-  'A replay is already running in this session; wait for it to finish.';
+  'A replay is already running in this server process; wait for it to finish.';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

@@ -75,10 +75,10 @@ ran and failed or was cancelled MUST be a successful call whose result says so.
 - WHEN `replay_recording` runs a recording that fails at step 3
 - THEN the call succeeds with status `failed`, error code `step-failed`, the step index, kind and redacted target, and the run folder
 
-#### Scenario: One replay at a time
-- GIVEN a replay in progress
-- WHEN another `replay_recording` arrives
-- THEN it is a tool error saying a replay is already running
+#### Scenario: One replay at a time per server process
+- GIVEN a replay in progress in one server process
+- WHEN another `replay_recording` arrives at the same process
+- THEN it is a tool error saying a replay is already running in this server process
 
 #### Scenario: Cancelled request
 - GIVEN a replay started by request 7

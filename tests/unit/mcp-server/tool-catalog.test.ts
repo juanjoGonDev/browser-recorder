@@ -33,6 +33,10 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
       (tool) => tool.name === 'replay_recording',
     );
     expect(replay?.description).toContain('"Replay" permission');
+    // Each client starts its own server: the limit is not global.
+    expect(replay?.description).toContain(
+      'One replay runs at a time per server process',
+    );
   });
 
   it('marks the reading tools read-only and the replay as acting on the web', () => {

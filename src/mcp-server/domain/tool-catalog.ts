@@ -165,7 +165,7 @@ const REPLAY_RECORDING: ToolDefinition = {
   name: 'replay_recording',
   title: 'Replay a recording',
   description:
-    'Replays one recording in a real browser and waits until it ends. A replay that ran is not a tool error: read "status" (succeeded, failed or cancelled), "error" and "runFolder". Only one replay runs at a time. Needs the "Replay" permission.',
+    'Replays one recording in a real browser and waits until it ends. A replay that ran is not a tool error: read "status" (succeeded, failed or cancelled), "error" and "runFolder". One replay runs at a time per server process; each client starts its own server. Needs the "Replay" permission.',
   permission: 'replay',
   inputSchema: {
     type: 'object',

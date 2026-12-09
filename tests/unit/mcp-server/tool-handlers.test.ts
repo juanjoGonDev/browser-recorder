@@ -241,7 +241,7 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
       }
     });
 
-    it('runs one replay at a time', async () => {
+    it('runs one replay at a time per server process', async () => {
       const tools = fakeTools();
       const handlers = createToolHandlers(tools);
       const first = handlers.run(replayArgs, SIGNAL);
@@ -250,7 +250,7 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
       });
 
       await expectFailed(handlers.run(replayArgs, SIGNAL), {
-        message: /already running/u,
+        message: /already running in this server process/u,
         summary: 'replay already running',
       });
       await tools.finishReplay(summary());
