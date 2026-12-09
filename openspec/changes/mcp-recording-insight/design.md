@@ -211,8 +211,8 @@ queries."
 | mcp-server/application | `tool-calls.ts`, `tool-handlers.ts`, `insight-handlers.ts`, `mcp-session.ts`, `ports/recorder-tools.ts` | gate, handlers, instructions, port |
 | script-generation/domain | `generate-script.ts`, `inspect-prelude.ts` | `stopBefore` variant |
 | replay/domain | `parse-progress-line.ts` | `::inspect` |
-| composition | `mcp-recorder-tools.ts`, `mcp-inspect.ts`, `mcp-app-services.ts` | wiring, revision hash, inspect run |
-| tui | `mcp-screen.ts`, `reduce-mcp.ts`, `keymap.ts`, `app-state.ts` | `e` with confirmation |
+| composition | `mcp-recorder-tools.ts`, `mcp-inspect.ts`, `mcp-wiring.ts` | wiring, revision hash, inspect run |
+| tui | `mcp-screen.ts`, `reduce-mcp.ts`, `keymap.ts`, `app-state.ts`, `mcp-flow.ts` | `e` with confirmation |
 
 ## Security
 
@@ -233,7 +233,7 @@ result, not progress notifications (a follow-up for long inspections).
 
 ## File forecast
 
-About 57 changed paths against `feat/mcp-server` after task R: 25 source, 23
+About 58 changed paths against `feat/mcp-server` after task R: 26 source, 23
 tests, 9 docs. The list is in tasks.md.
 
 ## PR #23 tasks advanced (none completed in full)

@@ -66,9 +66,9 @@ R4. [ ] Gates green on `feat/mcp-server`.
 14. [ ] Merge the deltas into `openspec/specs/mcp-server` and
     `openspec/specs/tui`; archive the change.
 
-## File forecast (≈ 57 of 95)
+## File forecast (≈ 58 of 95)
 
-Source (25):
+Source (26):
 
 - `src/mcp-server/domain/`: `client-permissions.ts`, `tool-catalog.ts`,
   `tool-arguments.ts`, `activity-entry.ts` (M); `insight-tools.ts`,
@@ -79,10 +79,10 @@ Source (25):
 - `src/script-generation/domain/`: `generate-script.ts` (M);
   `inspect-prelude.ts` (A)
 - `src/replay/domain/parse-progress-line.ts` (M)
-- `src/composition/`: `mcp-recorder-tools.ts`, `mcp-app-services.ts` (M);
+- `src/composition/`: `mcp-recorder-tools.ts`, `mcp-wiring.ts` (M);
   `mcp-inspect.ts` (A)
 - `src/tui/`: `render/screens/mcp-screen.ts`, `domain/reduce-mcp.ts`,
-  `domain/keymap.ts`, `domain/app-state.ts` (M)
+  `domain/keymap.ts`, `domain/app-state.ts`, `application/mcp-flow.ts` (M)
 
 Tests (23): 9 new unit files, 11 updated, the inspection integration test,
 the e2e update, one support builder.

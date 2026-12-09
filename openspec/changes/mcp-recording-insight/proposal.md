@@ -18,7 +18,7 @@ restore) is `mcp-recording-editing`, stacked on this one.
 
 The owner's plan named one pull request for MCP editing, after the stack was
 reordered so the MCP server comes last. Adapting the existing tools plus every
-editing tool forecasts about 120 changed paths, so it is split in two, each
+editing tool forecasts about 128 changed paths, so it is split in two, each
 under 95:
 
 | Order | Change | Branch | Scope |
