@@ -11,6 +11,7 @@ import {
   renderTarget,
   renderTargetChain,
 } from './render-target.ts';
+import { renderFillValue } from './render-value.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
@@ -81,18 +82,19 @@ function renderScroll(event: EventOf<'scroll'>, context: PlanContext): string {
   );
 }
 
-function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
-  // Decided here, from the recording, so the output never depends on the run.
-  const options = isFieldFocused(
-    context.siblings.events,
-    context.siblings.position,
-  )
+// Decided here, from the recording, so the output never depends on the run.
+function focusOption(siblings: Siblings): string {
+  return isFieldFocused(siblings.events, siblings.position)
     ? optionsArgument(['isFocused: true'])
     : '';
+}
+
+function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   const target = on(context, event.target);
+  const value = renderFillValue(event.value);
   return declare(
     context,
-    `rt.fill(${target}, ${jsString(event.value)}${options})`,
+    `rt.fill(${target}, ${value}${focusOption(context.siblings)})`,
   );
 }
 

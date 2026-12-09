@@ -20,7 +20,10 @@ export type { Range } from './multi-pattern-matcher.ts';
 export const REDACTED = '[redacted]';
 
 function typedBy(event: RecordingEvent): readonly string[] {
-  if (event.kind === 'fill') return [event.value];
+  // A bound fill types a supplied value: the run passes its inputs apart.
+  if (event.kind === 'fill') {
+    return typeof event.value === 'string' ? [event.value] : [];
+  }
   if (event.kind === 'select-option') return event.values;
   if (event.kind === 'dialog' && event.promptText !== null) {
     return [event.promptText];

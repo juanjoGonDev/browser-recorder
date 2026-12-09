@@ -56,14 +56,14 @@ interface Cleaners {
 /**
  * A step with an address (`goto`, `wait-for-url`, `page-opened`) gets it
  * cleaned as a URL field after its page tag, so a value across the two is
- * found; any other target is free text.
+ * found; any other target, a URL template included, is free text.
  */
 function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
   return {
     text,
     url,
     target: (event) =>
-      'url' in event
+      'url' in event && typeof event.url === 'string'
         ? address(pageTagOf(event), event.url)
         : text(describeStep(event).target),
   };

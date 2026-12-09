@@ -229,6 +229,90 @@ describe('src/shared/domain/describe-step.ts', () => {
     ).toStrictEqual({ kind: 'press', target: 'ArrowDown' });
   });
 
+  describe('input sources', () => {
+    const fill = (value: unknown, isSensitive = false) =>
+      ({
+        ...BASE,
+        kind: 'fill',
+        target: EMAIL,
+        value,
+        isSensitive,
+      }) as RecordingEvent;
+
+    it.each([
+      [
+        { kind: 'input', name: 'from', format: 'dd/MM/yyyy' },
+        'Email ← {from|dd/MM/yyyy}',
+      ],
+      [{ kind: 'input', name: 'people' }, 'Email ← {people}'],
+      [
+        { kind: 'input', name: 'from', format: 'd MMMM yyyy', language: 'es' },
+        'Email ← {from|d MMMM yyyy|es}',
+      ],
+      [
+        { kind: 'template', text: '{people} people from {from|iso}' },
+        'Email ← {people} people from {from|iso}',
+      ],
+    ])('shows a fill bound to %j by its source', (value, target) => {
+      expect(describeStep(fill(value)).target).toBe(target);
+    });
+
+    it('shows only the placeholders of a sensitive template', () => {
+      const value = { kind: 'template', text: 'pass{pin}word{suffix}' };
+      expect(describeStep(fill(value, true)).target).toBe(
+        'Email ← {pin} {suffix}',
+      );
+    });
+
+    it('shows a URL template as written, placeholders kept', () => {
+      const event = {
+        ...BASE,
+        kind: 'goto',
+        url: {
+          kind: 'template',
+          text: 'https://clinic.example/slots?service={service}',
+        },
+      } as RecordingEvent;
+      expect(describeStep(event).target).toBe(
+        'https://clinic.example/slots?service={service}',
+      );
+    });
+
+    it('shows compared inputs by name', () => {
+      const predicate: Predicate = {
+        kind: 'all',
+        predicates: [
+          { kind: 'input-is-true', name: 'book' },
+          {
+            kind: 'count',
+            target: SAVE,
+            comparison: '>=',
+            value: { kind: 'input', name: 'people' },
+          },
+          {
+            kind: 'url',
+            operator: 'contains',
+            value: { kind: 'input', name: 'service' },
+            isCaseSensitive: true,
+          },
+          {
+            kind: 'date',
+            target: SAVE,
+            source: { kind: 'text' },
+            formats: ['iso'],
+            range: {
+              kind: 'on-or-after',
+              date: { kind: 'input', name: 'from' },
+            },
+          },
+        ],
+      };
+      expect(describeCondition({ predicate, windowMs: 0 })).toBe(
+        '{book} is true and count of Save button >= {people} and URL contains {service} and date in text of Save button on or after {from}',
+      );
+    });
+  });
+
   describe('conditions', () => {
     const text = { kind: 'text' } as const;
     const days = (n: number) => ({ kind: 'relative', days: n }) as const;

@@ -1,6 +1,5 @@
 import type {
   DateRange,
-  DateValue,
   Predicate,
   PredicateKind,
   ValueSource,
@@ -12,6 +11,12 @@ import type {
 import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
 import { assertPageVariable, renderTarget } from './render-target.ts';
+import {
+  renderDayValue,
+  renderInputIsTrue,
+  renderNumberValue,
+  renderTextValue,
+} from './render-value.ts';
 
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
 type PredicateOf<K extends PredicateKind> = Extract<Predicate, { kind: K }>;
@@ -30,16 +35,10 @@ function renderSource(source: ValueSource): string {
     : `{ kind: ${jsString(source.kind)} }`;
 }
 
-function renderDay(date: DateValue): string {
-  return date.kind === 'absolute'
-    ? `{ kind: "absolute", date: ${jsString(date.date)} }`
-    : `{ kind: "relative", days: ${jsNumber(date.days)} }`;
-}
-
 function renderRange(range: DateRange): string {
   return range.kind === 'between'
-    ? `{ kind: "between", from: ${renderDay(range.from)}, to: ${renderDay(range.to)} }`
-    : `{ kind: ${jsString(range.kind)}, date: ${renderDay(range.date)} }`;
+    ? `{ kind: "between", from: ${renderDayValue(range.from)}, to: ${renderDayValue(range.to)} }`
+    : `{ kind: ${jsString(range.kind)}, date: ${renderDayValue(range.date)} }`;
 }
 
 function renderTextMatch(
@@ -47,14 +46,14 @@ function renderTextMatch(
   predicate: PredicateOf<'text'> | PredicateOf<'url'>,
 ): string {
   const flag = jsBoolean(predicate.isCaseSensitive, 'isCaseSensitive');
-  return `probe.text(${actual}, { operator: ${jsString(predicate.operator)}, text: ${jsString(predicate.value.text)}, isCaseSensitive: ${flag} })`;
+  return `probe.text(${actual}, { operator: ${jsString(predicate.operator)}, text: ${renderTextValue(predicate.value)}, isCaseSensitive: ${flag} })`;
 }
 
 function renderCompare(
   actual: string,
   predicate: PredicateOf<'count'> | PredicateOf<'number'>,
 ): string {
-  return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${jsNumber(predicate.value.number)})`;
+  return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${renderNumberValue(predicate.value)})`;
 }
 
 function renderGroup(
@@ -84,6 +83,7 @@ const RENDERERS: Renderers = {
     ),
   date: (p, page) =>
     `probe.inRange(await probe.date(${renderTarget(page, p.target)}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
+  'input-is-true': (p) => renderInputIsTrue(p.name),
   not: (p, page) => `!(${renderPredicate(p.predicate, page)})`,
   all: (p, page) => renderGroup(p.predicates, page, '&&'),
   any: (p, page) => renderGroup(p.predicates, page, '||'),
@@ -91,7 +91,8 @@ const RENDERERS: Renderers = {
 
 /**
  * A predicate as one JavaScript expression over the runtime's `probe`. Every
- * value is a literal: nothing from the recording is evaluated as code.
+ * value is a literal or an input the runtime holds: nothing from the
+ * recording is evaluated as code.
  */
 function renderPredicate(predicate: Predicate, page: string): string {
   const render = RENDERERS[predicate.kind] as (

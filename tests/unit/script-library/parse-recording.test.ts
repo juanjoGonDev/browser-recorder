@@ -279,8 +279,14 @@ describe('parseRecording', () => {
         ),
       ],
       [
-        'predicate.value.kind',
+        'predicate.value.name must be a declared input, not "x"',
         withPredicate(text({ value: { kind: 'input', name: 'x' } })),
+      ],
+      [
+        'predicate.value.kind must be literal for matches',
+        withPredicate(
+          text({ operator: 'matches', value: { kind: 'input', name: 'x' } }),
+        ),
       ],
       [
         'predicate.value.text',
@@ -377,6 +383,71 @@ describe('parseRecording', () => {
       ['events[0].then', withEvents([{ ...visibleIf(1000, []), then: null }])],
     ])('names %s when it is invalid', (field, file) => {
       expect(() => parseRecording(file)).toThrow(field);
+    });
+  });
+
+  describe('inputs', () => {
+    const fromInput = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    };
+    const fillFrom = {
+      ...BASIC_RECORDING.events[5],
+      value: { kind: 'input', name: 'from', format: 'dd/MM/yyyy' },
+    };
+
+    function fileWith(fields: object): Record<string, unknown> {
+      return { ...(roundTrip() as Record<string, unknown>), ...fields };
+    }
+
+    it('reads the declarations before the steps and writes version 3', () => {
+      const parsed = parseRecording(
+        fileWith({ schemaVersion: 2, inputs: [fromInput], events: [fillFrom] }),
+      );
+      expect(parsed.schemaVersion).toBe(3);
+      expect(parsed.inputs).toEqual([fromInput]);
+      expect(Object.keys(parsed).slice(-2)).toEqual(['inputs', 'events']);
+    });
+
+    it('writes version 3 for a template even without inputs', () => {
+      const template = { kind: 'template', text: 'literal {{braces}}' };
+      const parsed = parseRecording(
+        fileWith({ events: [{ ...fillFrom, value: template }] }),
+      );
+      expect(parsed.schemaVersion).toBe(3);
+      expect(parsed).not.toHaveProperty('inputs');
+    });
+
+    it('keeps the bytes of a recording without inputs', () => {
+      const text = JSON.stringify(BASIC_RECORDING, null, 2);
+      const parsed = parseRecording(JSON.parse(text));
+      expect(JSON.stringify(parsed, null, 2)).toBe(text);
+    });
+
+    it('refuses a reference to an input that is not declared', () => {
+      const file = fileWith({
+        inputs: [fromInput],
+        events: [fillFrom, fillFrom],
+      });
+      const misnamed = {
+        ...fillFrom,
+        value: { kind: 'input', name: 'form' },
+      };
+      expect(() =>
+        parseRecording({ ...file, events: [fillFrom, misnamed] }),
+      ).toThrow('events[1].value.name must be a declared input, not "form"');
+    });
+
+    it('refuses a fill whose value is neither text nor a source', () => {
+      const file = fileWith({ events: [{ ...fillFrom, value: 3 }] });
+      expect(() => parseRecording(file)).toThrow(/events\[0\]\.value must be/u);
+    });
+
+    it('refuses a bad declaration by its path', () => {
+      const file = fileWith({ inputs: [{ ...fromInput, isRequired: true }] });
+      expect(() => parseRecording(file)).toThrow('inputs[0].default');
     });
   });
 
