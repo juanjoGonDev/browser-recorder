@@ -41,7 +41,7 @@ interface RenewedLaunchTarget { target: LaunchTarget; warnings: readonly string[
 interface LaunchTargetRenewer { renew(): Promise<RenewedLaunchTarget>; release(): Promise<void> }
 type SessionSignal = PageSignal | CertificateRequestSignal | PageCrashSignal;
 RecordingUpdate     += { isPaused: boolean; hasCrashedPage: boolean }
-LiveRecording       += { restart(): Promise<void>; pause(): void; resume(): void }
+LiveRecording       += { restart(): Promise<void>; pause(): void; resume(): Promise<void> }
 StartRecordingDeps  += { renewer: LaunchTargetRenewer }
 Timeline            += { pause: { pausedAtMs: number; recordedPages: PageStates } | null;
                          resumedAtMs: number | null }

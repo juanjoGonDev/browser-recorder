@@ -229,7 +229,22 @@ describe('parseRecording', () => {
     });
 
     it.each(['(\\d+-)?\\d+', '(?:ab)+', '[(a+)+]', '(a{2})+', '^Coo'])(
-      'accepts the bounded pattern %s',
+      'accepts and keeps the bounded pattern %s',
+      (pattern) => {
+        const predicate = text({
+          operator: 'matches',
+          value: { kind: 'literal', text: pattern },
+        });
+        const parsed = parseRecording(withPredicate(predicate));
+        expect(parsed.events[0]).toHaveProperty(
+          'condition.predicate',
+          predicate,
+        );
+      },
+    );
+
+    it.each(['(.|\\s)*Total$', '(\\d|\\d\\d)*$', '(a|a)+$', '(.*a){12}$'])(
+      'refuses the pattern %s, which can backtrack without end',
       (pattern) => {
         const file = withPredicate(
           text({
@@ -237,7 +252,7 @@ describe('parseRecording', () => {
             value: { kind: 'literal', text: pattern },
           }),
         );
-        expect(() => parseRecording(file)).not.toThrow();
+        expect(() => parseRecording(file)).toThrow(/predicate\.value\.text/u);
       },
     );
 

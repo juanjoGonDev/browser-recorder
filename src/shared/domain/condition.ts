@@ -128,7 +128,7 @@ export interface Condition {
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const ATTRIBUTE_NAME = /^[A-Za-z_:][-A-Za-z0-9_:.]*$/u;
 const QUANTIFIER = /[*+]|\{\d+,\d*\}/u;
-const LEADING_QUANTIFIER = /^(?:[*+]|\{\d+,\d*\})/u;
+const LEADING_QUANTIFIER = /^(?:[*+]|\{\d+(?:,\d*)?\})/u;
 const INNERMOST_GROUP = /\(([^()]*)\)/u;
 /** Stands for a group already known to repeat something. */
 const REPEATING = '\u0001';
@@ -146,7 +146,10 @@ export function isCalendarDay(text: unknown): text is string {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-/** Whether a group that repeats something is itself repeated: `(a+)+`. */
+/**
+ * Whether a group that repeats something, or chooses between alternatives
+ * (which may overlap), is itself repeated: `(a+)+`, `(.*a){12}`, `(a|a)+`.
+ */
 function repeatsRepetition(pattern: string): boolean {
   let rest = pattern
     .replace(/\\./gsu, 'a')
@@ -157,7 +160,10 @@ function repeatsRepetition(pattern: string): boolean {
     match = INNERMOST_GROUP.exec(rest)
   ) {
     const inner = match[1] ?? '';
-    const isRepeating = QUANTIFIER.test(inner) || inner.includes(REPEATING);
+    const isRepeating =
+      QUANTIFIER.test(inner) ||
+      inner.includes('|') ||
+      inner.includes(REPEATING);
     const after = rest.slice(match.index + match[0].length);
     if (isRepeating && LEADING_QUANTIFIER.test(after)) return true;
     rest = `${rest.slice(0, match.index)}${isRepeating ? REPEATING : 'a'}${after}`;

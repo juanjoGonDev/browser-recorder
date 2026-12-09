@@ -97,9 +97,13 @@ async function resolveRecording(
 }
 
 /** The last step the script reported or skipped: skipped steps get no marker. */
-function lastSettled(view: RunView): number {
-  const settled = view.steps.filter((step) => step.status !== 'pending');
-  return Math.max(view.lastStepIndex ?? -1, ...settled.map((s) => s.index));
+/**
+ * A step prints once its marker is reached or it settles. Steps print in run
+ * order, so a skipped branch after a taken one waits for the taken one.
+ */
+function isSettled(view: RunView, index: number): boolean {
+  const status = view.steps[index]?.status ?? 'pending';
+  return index <= (view.lastStepIndex ?? -1) || status !== 'pending';
 }
 
 function stepLine(
@@ -130,12 +134,11 @@ function createStepPrinter(
   const steps = flattenSteps(run.events);
   let printed = -1;
   return (view) => {
-    const reached = lastSettled(view);
-    for (let index = printed + 1; index <= reached; index += 1) {
-      const line = stepLine(steps, view, index);
+    while (printed + 1 < steps.length && isSettled(view, printed + 1)) {
+      printed += 1;
+      const line = stepLine(steps, view, printed);
       if (line !== null) output.out(`${line}\n`);
     }
-    printed = Math.max(printed, reached);
   };
 }
 
