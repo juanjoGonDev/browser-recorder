@@ -128,6 +128,11 @@ export interface LibraryScreen {
   readonly isNoticeDrawn?: boolean;
   /** True while the last listing failed, so an empty list proves nothing. */
   readonly isListingFailed?: boolean;
+  /**
+   * True until the first listing of this screen arrives or fails: an empty
+   * list then means "not read yet", not an empty library.
+   */
+  readonly isLoading?: boolean;
   /** How the next replay is paced; always recorded when the screen opens. */
   readonly timing: ReplayTiming;
 }

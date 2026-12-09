@@ -182,6 +182,8 @@ export interface FakeServicesHandle {
   browsersError: Error | null;
   /** While set, `browsers.list()` waits for it: detection in progress. */
   browsersGate: Promise<void> | null;
+  /** While set, `library.list()` waits for it: the listing is in progress. */
+  listGate: Promise<void> | null;
   listCount: number;
 }
 
@@ -227,6 +229,7 @@ export function createFakeServices(): FakeServicesHandle {
     replayError: null,
     browsersError: null,
     browsersGate: null,
+    listGate: null,
     listCount: 0,
     services: {
       environment: {
@@ -235,7 +238,11 @@ export function createFakeServices(): FakeServicesHandle {
       library: {
         list: () => {
           handle.listCount += 1;
-          return Promise.resolve([...handle.entries]);
+          // Ungated listings resolve as before, so no other test changes pace.
+          if (handle.listGate === null) {
+            return Promise.resolve([...handle.entries]);
+          }
+          return handle.listGate.then(() => [...handle.entries]);
         },
         load: (): Promise<Recording> =>
           Promise.resolve(recordingWith(clicks(3))),

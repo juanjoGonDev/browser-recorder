@@ -42,6 +42,39 @@ describe('src/tui/render/screens/library-screen.ts', () => {
     expect(text).toContain('Press n to create your first recording.');
   });
 
+  describe('while the recordings load', () => {
+    const bodyOf = (overrides: Partial<LibraryScreen>): string =>
+      renderLibraryScreen(
+        { ...screen([]), ...overrides },
+        plainContext(),
+      ).body.join('\n');
+
+    it('says it is loading instead of claiming the library is empty', () => {
+      const text = bodyOf({ isLoading: true });
+      expect(text).toContain('Loading recordings…');
+      expect(text).not.toContain('No recordings yet.');
+      expect(text).not.toContain('Press n to create');
+    });
+
+    it('shows the empty state once a listing finished with no recordings', () => {
+      const text = bodyOf({ isLoading: false });
+      expect(text).toContain('No recordings yet.');
+      expect(text).toContain('Press n to create your first recording.');
+      expect(text).not.toContain('Loading recordings…');
+    });
+
+    it('shows the rows once a listing finished with recordings', () => {
+      const text = bodyOf({
+        entries: [validEntry('a', 'Alpha'), validEntry('b', 'Beta')],
+        isLoading: false,
+      });
+      expect(text).toContain('Alpha');
+      expect(text).toContain('Beta');
+      expect(text).not.toContain('Loading recordings…');
+      expect(text).not.toContain('No recordings yet.');
+    });
+  });
+
   it('drops replay and new from the hints while the browser is unavailable', () => {
     const keys = (isBrowserAvailable: boolean): string[] =>
       renderLibraryScreen(

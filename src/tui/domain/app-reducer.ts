@@ -126,6 +126,7 @@ function screenFor(target: MenuTarget): Screen {
         mode: { kind: 'browse' },
         error: null,
         certificateNotice: null,
+        isLoading: true,
         timing: RECORDED_TIMING,
       };
   }

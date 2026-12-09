@@ -179,4 +179,24 @@ describe('src/tui (session over a fake terminal)', () => {
     await app.settle();
     expect(app.lastFrame()).toContain('Beta');
   });
+
+  it('says the library is loading, not empty, until its recordings arrive', async () => {
+    const app = start();
+    app.fake.entries = [validEntry('alpha', 'Alpha')];
+    let release = (): void => undefined;
+    app.fake.listGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await app.settle();
+    app.terminal.press('down');
+    app.terminal.press('return');
+    await app.settle();
+    expect(app.lastFrame()).toContain('Loading recordings…');
+    expect(app.lastFrame()).not.toContain('No recordings yet.');
+    expect(app.lastFrame()).not.toContain('Press n to create');
+    release();
+    await app.settle();
+    expect(app.lastFrame()).toContain('Alpha');
+    expect(app.lastFrame()).not.toContain('Loading recordings…');
+  });
 });

@@ -545,6 +545,36 @@ describe('src/tui/domain/app-reducer.ts', () => {
       expect(screen.cursor.selected).toBe(1);
     });
 
+    describe('loading', () => {
+      const isLoadingOf = (state: AppState): unknown =>
+        (state.screen as LibraryScreen).isLoading;
+      const opened = reduce(on({ kind: 'main-menu', selected: 0 }), {
+        type: 'navigate',
+        target: 'library',
+      });
+
+      it('opens loading and stops once the listing arrives or fails', () => {
+        expect(isLoadingOf(opened)).toBe(true);
+        const listed = reduce(opened, { type: 'library-loaded', entries: [] });
+        expect(isLoadingOf(listed)).toBe(false);
+        const failed = reduce(opened, {
+          type: 'library-listing-failed',
+          message: 'EACCES',
+        });
+        expect(isLoadingOf(failed)).toBe(false);
+      });
+
+      it('loads again when the library is opened again after a listing', () => {
+        const reopened = reduce(
+          opened,
+          { type: 'library-loaded', entries: [entry('a')] },
+          { type: 'navigate', target: 'main-menu' },
+          { type: 'navigate', target: 'library' },
+        );
+        expect(isLoadingOf(reopened)).toBe(true);
+      });
+    });
+
     it('starts a rename with the current name and edits it', () => {
       const state = reduce(
         on({ ...library(2), entries: [entry('a', 'Alpha'), entry('b')] }),
