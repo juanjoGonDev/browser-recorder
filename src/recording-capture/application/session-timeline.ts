@@ -12,9 +12,10 @@ import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import type { PageSignal } from './ports/browser-launcher.ts';
+import type { NavigationType, PageSignal } from './ports/browser-launcher.ts';
 import {
   isOpeningNavigation,
+  isTraversalOrReload,
   preservesPendingNavigationTrigger as preservesNavigationTrigger,
 } from './replay-history-events.ts';
 import type {
@@ -109,12 +110,38 @@ export function preservesPendingNavigationTrigger(
   });
 }
 
+/**
+ * Chromium's location.replace commits a new entry ID at the same index, so
+ * only the unchanged index tells it apart from a push.
+ */
+function replayNavigationTypeOf(
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): NavigationType {
+  const isReplacement =
+    !isTraversalOrReload(signal) &&
+    signal.entryIndex !== null &&
+    signal.entryIndex === previous.entryIndex;
+  return isReplacement ? 'replace' : signal.navigationType;
+}
+
+function pendingTriggersAfter(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): ReadonlySet<PageId> {
+  return preservesPendingNavigationTrigger(timeline, signal, previous)
+    ? timeline.pendingPausedNavigationTriggers
+    : withoutPendingTrigger(timeline, signal.pageId);
+}
+
 function applyNavigation(
   timeline: Timeline,
   signal: NavigationSignal,
 ): Timeline {
   const previous = timeline.navigation.get(signal.pageId) ?? NO_NAVIGATION;
   const events = navigationEvents(timeline, signal, previous);
+  const replayNavigationType = replayNavigationTypeOf(signal, previous);
   const current = pageNavigationAfterSignal({
     previous,
     signal,
@@ -126,26 +153,23 @@ function applyNavigation(
       openedUrl: previous.openedUrl,
       wasOpenedByAction: previous.wasOpenedByAction,
     }),
+    replayNavigationType,
   });
-  const navigation = new Map(timeline.navigation).set(signal.pageId, current);
-  const pendingPausedNavigationTriggers = preservesPendingNavigationTrigger(
-    timeline,
-    signal,
-    previous,
-  )
-    ? timeline.pendingPausedNavigationTriggers
-    : withoutPendingTrigger(timeline, signal.pageId);
   const next = {
     ...timeline,
-    navigation,
-    pendingPausedNavigationTriggers,
+    navigation: new Map(timeline.navigation).set(signal.pageId, current),
+    pendingPausedNavigationTriggers: pendingTriggersAfter(
+      timeline,
+      signal,
+      previous,
+    ),
   };
   const isWaitedReload =
     signal.navigationType === 'reload' &&
     events.some((event) => event.kind === 'wait-for-url');
   return withEvents(next, events, {
     ...(isWaitedReload ? { reloadedPageId: signal.pageId } : {}),
-    navigationType: signal.navigationType,
+    navigationType: replayNavigationType,
   });
 }
 

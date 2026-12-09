@@ -13,7 +13,7 @@ import {
   replayNavigationSteps,
 } from '../domain/replay-history.ts';
 import type {
-  LiveHistoryEntry,
+  ImplicitEntryInput,
   ReplayHistory,
 } from '../domain/replay-history.ts';
 import type {
@@ -140,31 +140,24 @@ interface ReplayTrackedNavigation {
   readonly replayHistory: ReplayHistory;
 }
 
-export interface ReplayHistoryAfterNavigation {
+export interface ReplayHistoryAfterNavigation extends ImplicitEntryInput {
   readonly history: ReplayHistory;
-  readonly previousEntryId: number | null;
   readonly wasOpenedByAction: boolean;
-  readonly entry: LiveHistoryEntry;
   readonly isPaused: boolean;
   readonly hasEvents: boolean;
   readonly isOpeningUrl: boolean;
 }
 
-export function replayHistoryAfterNavigation({
-  history,
-  previousEntryId,
-  wasOpenedByAction,
-  entry,
-  isPaused,
-  hasEvents,
-  isOpeningUrl,
-}: ReplayHistoryAfterNavigation): ReplayHistory {
+export function replayHistoryAfterNavigation(
+  input: ReplayHistoryAfterNavigation,
+): ReplayHistory {
+  const { history, entry, isPaused, hasEvents } = input;
   if (isPaused) return history;
-  if (wasOpenedByAction && isOpeningUrl) {
+  if (input.wasOpenedByAction && input.isOpeningUrl) {
     return initialReplayEntry(history, entry);
   }
   if (hasEvents) return history;
-  return recordImplicitEntry(history, previousEntryId, entry);
+  return recordImplicitEntry(history, input);
 }
 
 type ReplayCommandKind = 'reload' | 'go-back' | 'go-forward';
@@ -233,7 +226,7 @@ export function withReplayHistory<T extends ReplayTrackedNavigation>({
 
 type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
 
-function isTraversalOrReload(signal: NavigationSignal): boolean {
+export function isTraversalOrReload(signal: NavigationSignal): boolean {
   return (
     signal.navigationType === 'reload' ||
     signal.navigationType === 'back_forward' ||

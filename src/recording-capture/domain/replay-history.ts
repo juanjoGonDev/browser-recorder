@@ -110,15 +110,22 @@ function appendEntry(
   return { entries: next, currentIndex: next.length - 1 };
 }
 
+export interface ImplicitEntryInput {
+  readonly previousLiveEntryId: number | null;
+  readonly entry: LiveHistoryEntry;
+  /** `replace` keeps the replay position even under a new live entry ID. */
+  readonly navigationType: NavigationType;
+}
+
 /** Incorporates a live entry that caused no recorded navigation step. */
 export function recordImplicitEntry(
   history: ReplayHistory,
-  previousLiveEntryId: number | null,
-  entry: LiveHistoryEntry,
+  { previousLiveEntryId, entry, navigationType }: ImplicitEntryInput,
 ): ReplayHistory {
   if (entry.id === null || previousLiveEntryId === null) return history;
-  if (entry.id === previousLiveEntryId) return replaceCurrent(history, entry);
-  return appendEntry(history, entry);
+  return navigationType === 'replace' || entry.id === previousLiveEntryId
+    ? replaceCurrent(history, entry)
+    : appendEntry(history, entry);
 }
 
 function replayIndexFor(

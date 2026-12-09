@@ -193,6 +193,7 @@ export interface PageNavigationAfterSignalInput {
   readonly events: readonly RecordingEvent[];
   readonly isPaused: boolean;
   readonly isOpeningUrl: boolean;
+  readonly replayNavigationType: NavigationType;
 }
 
 export function pageNavigationAfterSignal({
@@ -201,6 +202,7 @@ export function pageNavigationAfterSignal({
   events,
   isPaused,
   isOpeningUrl,
+  replayNavigationType,
 }: PageNavigationAfterSignalInput): PageNavigation {
   return {
     url: signal.url,
@@ -219,9 +221,10 @@ export function pageNavigationAfterSignal({
         : null),
     replayHistory: replayHistoryAfterNavigation({
       history: previous.replayHistory,
-      previousEntryId: previous.entryId,
+      previousLiveEntryId: previous.entryId,
       wasOpenedByAction: previous.wasOpenedByAction,
       entry: { id: signal.entryId ?? null, url: signal.url },
+      navigationType: replayNavigationType,
       isPaused,
       hasEvents: events.length > 0,
       isOpeningUrl,

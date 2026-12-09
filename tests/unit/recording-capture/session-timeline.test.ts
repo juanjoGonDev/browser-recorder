@@ -335,6 +335,79 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       expect(kinds(timeline).slice(-2)).toEqual(['wait-for-url', 'go-back']);
     });
 
+    describe('a new entry ID at the same history index', () => {
+      const clickedToA = [
+        navigationSignal(1100, 'https://a.test/start', {
+          entryIndex: 0,
+          entryId: 1,
+        }),
+        domSignal(1200, clickPayload()),
+        navigationSignal(1300, 'https://a.test/a', {
+          entryIndex: 1,
+          entryId: 2,
+          isPageInitiated: true,
+        }),
+      ];
+      const backToStart = navigationSignal(9000, 'https://a.test/start', {
+        navigationType: 'back_forward',
+        entryIndex: 0,
+        entryId: 1,
+      });
+
+      it('records one Back step after a waited location.replace', () => {
+        const timeline = run([
+          ...clickedToA,
+          navigationSignal(4000, 'https://a.test/b', {
+            entryIndex: 1,
+            entryId: 3,
+            isPageInitiated: true,
+          }),
+          backToStart,
+        ]);
+
+        expect(timeline.events).toMatchObject([
+          { kind: 'goto' },
+          { kind: 'click' },
+          { kind: 'wait-for-url', url: 'https://a.test/b' },
+          { kind: 'go-back' },
+        ]);
+        expect(timeline.events).toHaveLength(4);
+      });
+
+      it('records one Back step after an unrecorded same-URL replacement', () => {
+        const timeline = run([
+          ...clickedToA,
+          navigationSignal(4000, 'https://a.test/a', {
+            entryIndex: 1,
+            entryId: 3,
+            isPageInitiated: true,
+          }),
+          backToStart,
+        ]);
+
+        expect(kinds(timeline)).toEqual([
+          'goto',
+          'click',
+          'wait-for-url',
+          'go-back',
+        ]);
+      });
+
+      it('still counts a page-initiated push at the next index', () => {
+        const timeline = run([
+          ...clickedToA,
+          navigationSignal(4000, 'https://a.test/b', {
+            entryIndex: 2,
+            entryId: 3,
+            isPageInitiated: true,
+          }),
+          backToStart,
+        ]);
+
+        expect(kinds(timeline).slice(-2)).toEqual(['go-back', 'go-back']);
+      });
+    });
+
     it('replaces the replay cursor when a waited replace has unknown identity', () => {
       const timeline = run([
         navigationSignal(1100, 'https://a.test/root', {
