@@ -1,5 +1,5 @@
 import { reconcilePages } from '../domain/reconcile-pages.ts';
-import type { PageStates } from '../domain/reconcile-pages.ts';
+import type { PageState, PageStates } from '../domain/reconcile-pages.ts';
 import {
   initialReplayEntry,
   invalidateReplayMappings,
@@ -252,6 +252,19 @@ function wasReceivedBeforeActivePause(
   );
 }
 
+/**
+ * Only a navigation records a URL; anything else keeps the recorded one, so
+ * the resume still reconciles a URL that changed while paused.
+ */
+function withBaseline(
+  signal: PageSignal,
+  page: PageState,
+  baseline: PageState,
+): PageState {
+  const url = signal.kind === 'navigation' ? page.url : baseline.url;
+  return { ...page, isOpen: baseline.isOpen, url };
+}
+
 function applyPrePauseSignal(timeline: Timeline, signal: PageSignal): Timeline {
   const pause = timeline.pause;
   if (pause === null) return applySignal(timeline, signal);
@@ -272,23 +285,16 @@ function applyPrePauseSignal(timeline: Timeline, signal: PageSignal): Timeline {
   const baselinePage = pause.recordedPages.get(signal.pageId);
   if (recordedPage === undefined) recordedPages.delete(signal.pageId);
   else {
-    const shouldPreserveRecordedOpenState =
+    const shouldKeepBaseline =
       signal.kind !== 'page-closed' && baselinePage !== undefined;
     recordedPages.set(
       signal.pageId,
-      shouldPreserveRecordedOpenState
-        ? { ...recordedPage, isOpen: baselinePage.isOpen }
+      shouldKeepBaseline
+        ? withBaseline(signal, recordedPage, baselinePage)
         : recordedPage,
     );
   }
-  return {
-    ...recorded,
-    pause: {
-      ...pause,
-      recordedPages,
-      navigatedPageIds,
-    },
-  };
+  return { ...recorded, pause: { ...pause, recordedPages, navigatedPageIds } };
 }
 
 function applyPausedSignal(timeline: Timeline, signal: PageSignal): Timeline {

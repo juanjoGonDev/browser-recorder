@@ -807,6 +807,29 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
       expect(kinds(back).slice(-2)).toEqual(['goto', 'go-back']);
     });
+
+    it('keeps the recorded URL for a late pre-pause click, not a navigation', () => {
+      const start = feed(createTimeline(T0), [
+        navigationSignal(1100, 'https://a.test/a', knownEntry(0)),
+        navigationSignal(3000, 'https://a.test/b', knownEntry(1)),
+      ]);
+      const backed = feed(pauseTimeline(start, 5000), [
+        traverseTo(5100, 'https://a.test/a', 0),
+        domSignal(4900, clickPayload()),
+      ]);
+      const navigated = feed(pauseTimeline(start, 5000), [
+        navigationSignal(4900, 'https://a.test/c', knownEntry(2)),
+      ]);
+      const gotoUrls = (timeline: Timeline) =>
+        resumeTimeline(timeline, 6000).events.flatMap((event) =>
+          event.kind === 'goto' ? [event.url] : [],
+        );
+
+      expect([backed, navigated].map(gotoUrls)).toEqual([
+        ['https://a.test/a', 'https://a.test/b', 'https://a.test/a'],
+        ['https://a.test/a', 'https://a.test/b', 'https://a.test/c'],
+      ]);
+    });
   });
 
   describe('stale hovers', () => {
