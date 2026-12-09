@@ -36,7 +36,7 @@ const plan = (
   event: RecordingEvent,
   events: readonly RecordingEvent[] = [event],
   index = events.indexOf(event),
-): string[] => renderInputPlan(event, index, { events, position: index });
+): string[] => renderInputPlan(event, index, events);
 
 describe('src/script-generation/domain/render-input.ts', () => {
   it.each<[string, RecordingEvent, string]>([

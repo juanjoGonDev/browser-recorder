@@ -18,7 +18,7 @@ type EventOf<K extends RecordingEventKind> = Extract<
 >;
 
 /** The steps that run next to a step: its own list, a branch or the top. */
-export interface Siblings {
+interface Siblings {
   readonly events: readonly RecordingEvent[];
   readonly position: number;
 }
@@ -149,7 +149,7 @@ const PLAN_RENDERERS: {
 export function renderInputPlan(
   event: RecordingEvent,
   index: number,
-  siblings: Siblings,
+  siblings: readonly RecordingEvent[],
 ): string[] {
   const renderer = (
     PLAN_RENDERERS as Readonly<
@@ -158,5 +158,7 @@ export function renderInputPlan(
   )[event.kind];
   if (renderer === undefined) return [];
   assertPageVariable(event.pageId);
-  return [renderer(event, { index, page: event.pageId, siblings })];
+  const position = siblings.indexOf(event);
+  const context = { events: siblings, position };
+  return [renderer(event, { index, page: event.pageId, siblings: context })];
 }

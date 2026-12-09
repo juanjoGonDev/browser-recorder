@@ -125,11 +125,6 @@ export function renderDecision(event: IfStep, index: number): string {
   return `await rt.decide({ ${spec} }, async (probe) => ${predicate})`;
 }
 
-/** The last recorded offset of an `if` and both its branches. */
-export function blockEndMs(event: IfStep): number {
-  return Math.max(...flattenSteps([event]).map((step) => step.offsetMs));
-}
-
 /**
  * Tabs opened inside a branch: their variable is declared up front and
  * assigned where the tab opens, so the code after the `if` can see it.

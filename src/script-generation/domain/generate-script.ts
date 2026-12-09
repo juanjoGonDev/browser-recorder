@@ -4,6 +4,7 @@ import {
 } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import {
+  blockEndMs,
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
@@ -11,12 +12,8 @@ import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
 import { assertPageVariable } from './render-target.ts';
-import {
-  blockEndMs,
-  pagesOpenedInBranches,
-  renderDecision,
-} from './render-condition.ts';
-import { inputName, renderInputPlan, type Siblings } from './render-input.ts';
+import { pagesOpenedInBranches, renderDecision } from './render-condition.ts';
+import { inputName, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import {
@@ -129,7 +126,10 @@ function renderWait(
 function renderStepBlock(
   event: RecordingEvent,
   index: number,
-  context: { readonly siblings: Siblings; readonly walk: Walk },
+  context: {
+    readonly siblings: readonly RecordingEvent[];
+    readonly walk: Walk;
+  },
 ): string[] {
   const { siblings, walk } = context;
   const plan = renderInputPlan(event, index, siblings);
@@ -178,14 +178,11 @@ function renderSteps(
 ): string[] {
   const lines: string[] = [];
   let index = firstIndex;
-  events.forEach((event, position) => {
+  events.forEach((event) => {
     lines.push(
       ...(event.kind === 'if'
         ? renderIfBlock(event, index, walk)
-        : renderStepBlock(event, index, {
-            siblings: { events, position },
-            walk,
-          })),
+        : renderStepBlock(event, index, { siblings: events, walk })),
     );
     index += flattenSteps([event]).length;
   });
