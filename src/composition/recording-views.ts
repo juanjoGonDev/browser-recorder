@@ -94,7 +94,10 @@ async function restartExplained(
     await live.restart();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(hooks.explainLaunchFailure?.(message) ?? message);
+    if (hooks.explainLaunchFailure === undefined) {
+      throw error instanceof Error ? error : new Error(message);
+    }
+    throw new Error(hooks.explainLaunchFailure(message), { cause: error });
   }
 }
 

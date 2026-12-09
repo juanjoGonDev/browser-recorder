@@ -47,16 +47,20 @@ function fakeContext(firstPage: Page) {
   const context = Object.assign(events, {
     pages: () => [firstPage],
     newPage: () => Promise.resolve(firstPage),
-    close: () => Promise.resolve(),
+    close: vi.fn(() => Promise.resolve()),
   });
-  return { context: context as unknown as BrowserContext, events };
+  return {
+    context: context as unknown as BrowserContext,
+    events,
+    close: context.close,
+  };
 }
 
 async function startSession(firstPage: Page) {
   const dir = createScratchDir('br-session-');
   const scriptPath = join(dir, 'capture-script.js');
   writeFileSync(scriptPath, '');
-  const { context, events } = fakeContext(firstPage);
+  const { context, events, close } = fakeContext(firstPage);
   const session = await startPatchrightSession({
     context,
     clock: { now: () => 0 },
@@ -67,7 +71,7 @@ async function startSession(firstPage: Page) {
   if (wiring === null) throw new Error('the first page was not wired');
   const signals: SessionSignal[] = [];
   session.onSignal((signal) => signals.push(signal));
-  return { signals, events, session, wiring };
+  return { signals, events, session, wiring, closeContext: close };
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -331,6 +335,33 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
         entryId: 2,
       }),
     );
+  });
+
+  it('closes the context once queued wiring outlives the close deadline', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    });
+    const first = fakePage();
+    const { events, session, closeContext } = await startSession(first.page);
+    const popup = fakePage();
+    const wiringStarted = deferred();
+    wirePageControl.hook = async (page) => {
+      if (page === first.page) return;
+      wiringStarted.resolve();
+      // A hung renderer never answers the capture attach.
+      await new Promise(() => undefined);
+    };
+    events.emit('page', popup.page);
+    await wiringStarted.promise;
+
+    const closing = session.close();
+    await vi.advanceTimersByTimeAsync(999);
+    const didCloseBeforeDeadline = closeContext.mock.calls.length > 0;
+    await vi.advanceTimersByTimeAsync(1);
+    await closing;
+
+    expect(didCloseBeforeDeadline).toBe(false);
+    expect(closeContext).toHaveBeenCalledOnce();
   });
 
   it('uses one absolute deadline for queued wiring and navigation readers', async () => {

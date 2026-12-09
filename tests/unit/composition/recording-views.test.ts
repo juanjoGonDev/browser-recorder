@@ -219,9 +219,8 @@ describe('src/composition/recording-views.ts', () => {
     });
 
     it('words a failed restart with the launch hint and keeps the cause', async () => {
-      const { live } = fakeLive(undefined, () =>
-        Promise.reject(new Error('profile is locked')),
-      );
+      const failure = new Error('profile is locked');
+      const { live } = fakeLive(undefined, () => Promise.reject(failure));
       const view = toLiveRecordingView(
         live,
         {
@@ -230,21 +229,21 @@ describe('src/composition/recording-views.ts', () => {
         },
         { initial: [] },
       );
-      await expect(view.restart()).rejects.toThrow(
-        'profile is locked\nclose the browser',
-      );
+      await expect(view.restart()).rejects.toMatchObject({
+        message: 'profile is locked\nclose the browser',
+        cause: failure,
+      });
     });
 
-    it('rejects a failed restart with the plain cause by default', async () => {
-      const { live } = fakeLive(undefined, () =>
-        Promise.reject(new Error('profile is locked')),
-      );
+    it('rejects a failed restart with the original error by default', async () => {
+      const failure = new TypeError('profile is locked');
+      const { live } = fakeLive(undefined, () => Promise.reject(failure));
       const view = toLiveRecordingView(
         live,
         hooksFor(() => []),
         { initial: [] },
       );
-      await expect(view.restart()).rejects.toThrow(/^profile is locked$/);
+      await expect(view.restart()).rejects.toBe(failure);
     });
 
     it('closes with no origins when the final save failed', () => {

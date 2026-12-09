@@ -46,3 +46,14 @@
 35. [x] Declined: two dialogs pending on different pages during one pause. It needs per-page dialog tracking.
 36. [x] Declined: a paused click's delayed document navigation plus a recorded `pushState` after resume. It needs navigations attributed to the action that caused them, as in task 27.
 37. [x] Run typecheck, strict lint, format check, deadcode, dependency check and the recording-capture, TUI and composition unit suites. Evidence: all green; the PR stays at or below 100 changed paths.
+
+## Review round 4
+
+38. [x] RED/GREEN: closing a recorded browser bounds the signal-queue drain with `CLOSE_DRAIN_TIMEOUT_MS` (the 1 s resume bound) and then closes the context, so a popup whose renderer never answers the capture attach cannot hang a stop or a restart. Evidence: `patchright-browser-session.test.ts` timed out on a never-settling wiring task; `d5c964c`.
+39. [x] RED/GREEN: a popup whose opener is unknown (it closed first) keeps `cause: action` when a recorded action on any page just ran, and stays `user` when a paused trigger is pending anywhere or no recent action ran. Evidence: `session-timeline.test.ts` failed with `user`; the unknown-opener paused case fails without the trigger guard; `c8e28b2`.
+40. [x] RED/GREEN: a failed restart with no launch hint rethrows the original error; with a hint, the worded error keeps it as `cause`. Evidence: `recording-views.test.ts` failed on both; `a1aae86`.
+41. [x] RED/GREEN: busy-time text edits land only on the recording screen (a prompt during a resume drain); a submitted form stays as submitted while the recording starts. Evidence: `recording-flow-restart.test.ts` failed with `Demox`; `3a85110`.
+42. [x] Test: the delayed pause-report test moves the clock 400 ms into the pause before the reports finish; the catch-up `goto` still lands at offset 1000. Evidence: `e98bcac`.
+43. [x] Test: both paused history fallback tests use known entry IDs; native traversal for an unmapped entry fails the first and a missing direction check fails the second. Evidence: `83fb69a`.
+44. [x] Docs: D3 publishes the reset before the awaited empty save; the 2026-12-05 restart requirement follows the profile mode; the 2026-12-06 drain and the canonical history-read rule allow the one-second deadline to expire (decision 31); the canonical reconcile rule gives an action-opened popup no `goto` while it stays at its opening URL; the resumed-dialog scenario requires an opener recorded before the pause; decision 24 covers unknown openers.
+45. [x] Run typecheck, strict lint, format check, deadcode, dependency check, build, the unit suites and the touched recording-capture integration tests. Evidence: all green; the PR stays at or below 100 changed paths.

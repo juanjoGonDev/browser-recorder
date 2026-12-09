@@ -254,16 +254,14 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('uses the destination when Back enters history omitted during a pause', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
       ]);
       const paused = feed(pauseTimeline(start, 2000), [
-        navigationSignal(2500, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(2600, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(2500, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(2600, 'https://a.test/c', knownEntry(2)),
       ]);
       const resumed = resumeTimeline(paused, 3000);
-      const backed = feed(resumed, [
-        navigationSignal(3100, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
-      ]);
+      const backed = feed(resumed, [traverseTo(3100, 'https://a.test/b', 1)]);
 
       expect(backed.events.at(-1)).toMatchObject({
         kind: 'goto',
@@ -286,16 +284,16 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('uses the destination after traversing existing history while paused', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
-        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
+        navigationSignal(2200, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
-        navigationSignal(4500, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
+        traverseTo(4500, 'https://a.test/b', 1),
       ]);
       const resumed = resumeTimeline(paused, 5000);
       const forwarded = feed(resumed, [
-        navigationSignal(5100, 'https://a.test/c', { ...BACK, entryIndex: 2 }),
+        traverseTo(5100, 'https://a.test/c', 2),
       ]);
 
       expect(forwarded.events.at(-1)).toMatchObject({
@@ -738,25 +736,25 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       });
     });
 
-    it('does not attribute a popup to another page action or a paused click', () => {
-      const start = feed(createTimeline(T0), [
-        pageOpenedSignal(1100, 'page2', 'https://b.test/'),
-        domSignal(1900, clickPayload(), { pageId: 'page2' }),
-      ]);
-      const paused = feed(pauseTimeline(start, 2000), [
-        domSignal(2100, clickPayload()),
-        pageOpenedSignal(2200, 'page3', 'https://a.test/popup'),
-      ]);
-      const resumed = resumeTimeline(paused, 3000);
+    it.each(['page1' as const, null])(
+      'does not attribute a popup to another page action or a paused click, opener %s',
+      (openerPageId) => {
+        const start = feed(createTimeline(T0), [
+          pageOpenedSignal(1100, 'page2', 'https://b.test/'),
+          domSignal(1900, clickPayload(), { pageId: 'page2' }),
+        ]);
+        const popup = pageOpenedSignal(2200, 'page3', 'https://a.test/popup');
+        const paused = feed(pauseTimeline(start, 2000), [
+          domSignal(2100, clickPayload()),
+          Object.assign(popup, { openerPageId }),
+        ]);
+        const resumed = resumeTimeline(paused, 3000);
 
-      expect(resumed.events).toContainEqual(
-        expect.objectContaining({
-          kind: 'page-opened',
-          pageId: 'page3',
-          cause: 'user',
-        }),
-      );
-    });
+        expect(resumed.events).toContainEqual(
+          expect.objectContaining({ pageId: 'page3', cause: 'user' }),
+        );
+      },
+    );
 
     it('reconciles an action-opened popup without replacing its POST result', () => {
       const start = feed(createTimeline(T0), [
