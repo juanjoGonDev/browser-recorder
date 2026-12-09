@@ -5,6 +5,7 @@ import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
   AppServices,
   NewRecordingRequest,
+  RecordingSteps,
 } from '../../src/tui/application/ports/app-services.ts';
 import type {
   BrowserOptionView,
@@ -144,6 +145,14 @@ export interface FakeServicesHandle {
   readonly removed: string[];
   readonly renamed: { slug: string; name: string }[];
   readonly changedBrowsers: { slug: string; choice: BrowserChoice }[];
+  /** Every `saveSteps` call, in order. */
+  readonly savedSteps: { opened: Recording; steps: RecordingSteps }[];
+  /** What `library.load` returns. */
+  recording: Recording;
+  /** Makes `library.load` reject. */
+  loadError: Error | null;
+  /** Makes `library.saveSteps` reject. */
+  saveStepsError: Error | null;
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
@@ -199,6 +208,10 @@ export function createFakeServices(): FakeServicesHandle {
     removed: [],
     renamed: [],
     changedBrowsers: [],
+    savedSteps: [],
+    recording: recordingWith(clicks(3)),
+    loadError: null,
+    saveStepsError: null,
     replayed: [],
     replayTimings: [],
     certificateCalls: {
@@ -245,7 +258,16 @@ export function createFakeServices(): FakeServicesHandle {
           return handle.listGate.then(() => [...handle.entries]);
         },
         load: (): Promise<Recording> =>
-          Promise.resolve(recordingWith(clicks(3))),
+          handle.loadError === null
+            ? Promise.resolve(handle.recording)
+            : Promise.reject(handle.loadError),
+        saveSteps: (opened, steps) => {
+          if (handle.saveStepsError !== null) {
+            return Promise.reject(handle.saveStepsError);
+          }
+          handle.savedSteps.push({ opened, steps });
+          return Promise.resolve({ ...opened, ...steps, updatedAt: 'saved' });
+        },
         validateName,
         validateStartUrl,
         rename: (slug, name) => {

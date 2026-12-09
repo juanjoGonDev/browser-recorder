@@ -12,6 +12,20 @@ import type {
 } from './app-views.ts';
 import type { MenuTarget, TextEdit } from './intent.ts';
 
+/** A change to the editor screen; see `reduce-editor`. */
+export type EditorChange =
+  | { readonly kind: 'delete-step' }
+  | { readonly kind: 'toggle-move' }
+  | { readonly kind: 'move-step'; readonly delta: -1 | 1 }
+  | { readonly kind: 'begin-edit'; readonly target: 'value' | 'pause' }
+  | { readonly kind: 'apply-edit' }
+  | { readonly kind: 'undo' }
+  | { readonly kind: 'request-discard' }
+  | { readonly kind: 'close-mode' }
+  | { readonly kind: 'saved'; readonly recording: Recording }
+  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'notice'; readonly message: string };
+
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =
   | { readonly type: 'tick'; readonly nowMs: number }
@@ -103,6 +117,8 @@ export type AppAction =
     }
   | { readonly type: 'toggle-timing' }
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
+  | { readonly type: 'editor-opened'; readonly recording: Recording }
+  | { readonly type: 'editor'; readonly change: EditorChange }
   | {
       readonly type: 'replay-started';
       readonly recording: Recording;

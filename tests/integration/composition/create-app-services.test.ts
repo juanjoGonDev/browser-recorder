@@ -192,6 +192,33 @@ describe('src/composition/create-app-services.ts', () => {
       ).rejects.toThrow();
     });
 
+    it('saves edited steps with their script and refuses a stale base', async () => {
+      const { services, repository, launcher, clock } = setup();
+      const live = await services.recording.start({
+        name: 'Edited flow',
+        startUrl: null,
+        browser: BUNDLED_CHOICE,
+      });
+      clock.advance(800);
+      launcher.sessions[0]?.emit(domSignal(clock.now(), clickPayload()));
+      await live.stop();
+      const opened = await services.library.load('edited-flow');
+      expect(opened.events).toHaveLength(1);
+      const saved = await services.library.saveSteps(opened, {
+        events: [],
+        durationMs: opened.durationMs,
+      });
+      const stored = repository.files.get('edited-flow');
+      expect(JSON.parse(stored?.recordingJson ?? '{}')).toMatchObject({
+        name: 'Edited flow',
+        events: [],
+      });
+      expect(stored?.scriptMjs).toBe(generateScript(saved));
+      await expect(services.library.saveSteps(opened, saved)).rejects.toThrow(
+        /changed on disk/,
+      );
+    });
+
     it('removes a recording', async () => {
       const { services, repository } = setup();
       await seed(services);

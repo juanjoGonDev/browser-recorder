@@ -3,6 +3,7 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
+import type { StepDraft } from './edit-steps.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
@@ -184,6 +185,37 @@ export interface TimelineScreen {
   readonly cursor: ListCursor;
 }
 
+/** What an edit field changes on the selected step. */
+export type EditorField = 'text' | 'url' | 'pause';
+
+export type EditorMode =
+  | { readonly kind: 'browse' }
+  /** `hasMoved` once the grabbed step moved, so the whole move is one undo. */
+  | { readonly kind: 'move'; readonly hasMoved: boolean }
+  | {
+      readonly kind: 'edit';
+      readonly field: EditorField;
+      readonly input: TextField;
+    }
+  | { readonly kind: 'confirm-discard' };
+
+/**
+ * Edits a draft of one recording's steps. Nothing is written until Save; the
+ * selected step is the one every edit acts on.
+ */
+export interface EditorScreen {
+  readonly kind: 'editor';
+  /** As opened or last saved: Save refuses when the file no longer matches. */
+  readonly recording: Recording;
+  readonly draft: StepDraft;
+  /** Earlier drafts, newest last; undo restores the last one. */
+  readonly history: readonly StepDraft[];
+  readonly cursor: ListCursor;
+  readonly mode: EditorMode;
+  readonly error: string | null;
+  readonly notice: string | null;
+}
+
 export interface ReplayScreen {
   readonly kind: 'replay';
   readonly name: string;
@@ -205,6 +237,7 @@ export type Screen =
   | LibraryScreen
   | CertificatesScreen
   | TimelineScreen
+  | EditorScreen
   | ReplayScreen;
 
 export interface AppState {

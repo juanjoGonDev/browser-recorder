@@ -170,8 +170,8 @@ function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
   }
   if (mode.kind === 'change-browser') return [...CHANGE_BROWSER_HINTS];
   if (mode.kind === 'assign-certificate') return [...CERTIFICATE_ASSIGN_HINTS];
+  // The arrows go unnamed so every action still fits an 80-column bar.
   return [
-    { key: '↑↓', label: 'move' },
     ...(isBrowserAvailable
       ? [
           { key: 'enter', label: 'play' },
@@ -179,6 +179,7 @@ function hintsFor(mode: LibraryMode, isBrowserAvailable: boolean): KeyHint[] {
         ]
       : []),
     { key: 't', label: 'steps' },
+    { key: 'e', label: 'edit' },
     { key: 'r', label: 'name' },
     { key: 'b', label: 'browser' },
     { key: 'c', label: 'cert' },

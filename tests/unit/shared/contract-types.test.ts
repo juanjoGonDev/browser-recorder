@@ -201,8 +201,12 @@ describe('frozen contracts', () => {
       | 'library'
       | 'certificates'
       | 'timeline'
+      | 'editor'
       | 'replay'
     >();
+    expectTypeOf<
+      AppServices['library']['saveSteps']
+    >().returns.resolves.toEqualTypeOf<Recording>();
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
   });

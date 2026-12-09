@@ -23,6 +23,9 @@ export interface NewRecordingRequest {
  * with an `Error` whose message is safe to show inline (for example a rename
  * conflict).
  */
+/** The part of a recording the editor changes. */
+export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+
 export interface AppServices {
   readonly environment: {
     /** Checks Chromium, installing it when missing; streams installer lines. */
@@ -31,6 +34,11 @@ export interface AppServices {
   readonly library: {
     list(): Promise<readonly LibraryEntryView[]>;
     load(slug: string): Promise<Recording>;
+    /**
+     * Writes edited steps and regenerates the script. Refuses when the file
+     * no longer matches `opened`; resolves with the recording as saved.
+     */
+    saveSteps(opened: Recording, steps: RecordingSteps): Promise<Recording>;
     /** An error message, or `null` when the name is acceptable. */
     validateName(name: string): string | null;
     /** An error message, or `null` when the URL is empty or http/https. */

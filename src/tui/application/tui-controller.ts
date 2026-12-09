@@ -14,6 +14,8 @@ import {
   createCertificatesFlow,
   type CertificatesFlow,
 } from './certificates-flow.ts';
+import { createEditorFlow, type EditorFlow } from './editor-flow.ts';
+import { editorHandlers, type EditorHandlers } from './editor-intents.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
@@ -58,12 +60,14 @@ class IntentController implements TuiController {
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
     this.certificates = createCertificatesFlow(deps);
+    const editor = createEditorFlow(deps, this.library);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      editor,
     });
-    this.handlers = this.buildHandlers();
+    this.handlers = this.buildHandlers(editor);
   }
 
   async start(): Promise<void> {
@@ -215,8 +219,12 @@ class IntentController implements TuiController {
     }
   }
 
-  private buildHandlers(): Handlers {
-    return { ...this.screenHandlers(), ...this.flowHandlers() };
+  private buildHandlers(editor: EditorFlow): Handlers {
+    return {
+      ...this.screenHandlers(),
+      ...this.flowHandlers(),
+      ...editorHandlers(editor),
+    };
   }
 
   private screenHandlers(): Pick<
@@ -260,7 +268,7 @@ class IntentController implements TuiController {
 
   private flowHandlers(): Omit<
     Handlers,
-    keyof ReturnType<IntentController['screenHandlers']>
+    keyof ReturnType<IntentController['screenHandlers']> | keyof EditorHandlers
   > {
     const { store } = this.deps;
     return {

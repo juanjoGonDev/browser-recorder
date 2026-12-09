@@ -81,6 +81,14 @@ import {
   setupReady,
 } from './reduce-setup.ts';
 import { carryNotice } from './pending-notice.ts';
+import {
+  editEditorText,
+  editorOpened,
+  moveEditorCursor,
+  pageEditorCursor,
+  reduceEditor,
+  resizeEditor,
+} from './reduce-editor.ts';
 import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
@@ -137,7 +145,8 @@ function moveSelection(state: AppState, delta: number): AppState {
     ...screen,
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
-  return moveCertificates(moveListSelection(menu, delta), delta);
+  const lists = moveCertificates(moveListSelection(menu, delta), delta);
+  return moveEditorCursor(lists, delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -158,13 +167,17 @@ function editText(state: AppState, edit: TextEdit): AppState {
   const form = editFormText(state, edit);
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
-  return editAssignOrigins(editCertificates(prompt, edit), edit);
+  const editor = editEditorText(prompt, edit);
+  return editAssignOrigins(editCertificates(editor, edit), edit);
 }
 
 const handlers: ReducerHandlers = {
   tick: (state, action) => ({ ...state, nowMs: action.nowMs }),
   resize: (state, action) =>
-    resizeCertificates(resizeLists(state, action.listRows), action.listRows),
+    resizeEditor(
+      resizeCertificates(resizeLists(state, action.listRows), action.listRows),
+      action.listRows,
+    ),
   'setup-output': (state, action) => setupOutput(state, action.line),
   'setup-installing': setupInstalling,
   'setup-ready': (state, action) =>
@@ -176,8 +189,11 @@ const handlers: ReducerHandlers = {
   }),
   'move-selection': (state, action) => moveSelection(state, action.delta),
   'page-selection': (state, action) =>
-    pageCertificates(
-      pageListSelection(state, action.direction),
+    pageEditorCursor(
+      pageCertificates(
+        pageListSelection(state, action.direction),
+        action.direction,
+      ),
       action.direction,
     ),
   'switch-field': (state) =>
@@ -236,6 +252,8 @@ const handlers: ReducerHandlers = {
   'library-notice-drawn': libraryNoticeDrawn,
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
+  'editor-opened': (state, action) => editorOpened(state, action.recording),
+  editor: (state, action) => reduceEditor(state, action.change),
   'replay-started': (state, action) => ({
     ...state,
     screen: {
