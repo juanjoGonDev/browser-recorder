@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const ABORT_EXIT_CODE = 130;
 const ABORT_SIGNALS = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM'];
@@ -2580,6 +2581,7 @@ function createBlockDetection(context, settings) {
 const CONDITION_POLL_MS = 100;
 const CONDITION_READ_TIMEOUT_MS = 1000;
 const MAX_READ_LENGTH = 2000;
+const PATTERN_TIMEOUT_MS = 100;
 const DAY_MS = 86400000;
 const MONTH_NAMES = [
   ['january', 'enero'], ['february', 'febrero'], ['march', 'marzo'], ['april', 'abril'],
@@ -2694,10 +2696,26 @@ function normalizeText(text, isCaseSensitive) {
   return isCaseSensitive ? collapsed : collapsed.toLowerCase();
 }
 
+let patternRunner = null;
+
+// A pattern runs in a context of its own with a time limit, the one way to
+// stop a regular expression that backtracks without end: the shape check at
+// load is only a first filter. Running out of time fails the run.
+function testPattern(actual, pattern, flags) {
+  patternRunner ??= { context: vm.createContext({}), script: new vm.Script('new RegExp(pattern, flags).test(actual)') };
+  Object.assign(patternRunner.context, { actual, pattern, flags });
+  try {
+    return patternRunner.script.runInContext(patternRunner.context, { timeout: PATTERN_TIMEOUT_MS });
+  } catch (error) {
+    if (error?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
+    throw new ConditionError('The pattern ' + JSON.stringify(pattern) + ' took longer than ' + PATTERN_TIMEOUT_MS + ' ms');
+  }
+}
+
 function matchesText(actual, match) {
   const { operator, text, isCaseSensitive } = match;
   if (actual === null) return false;
-  if (operator === 'matches') return new RegExp(text, isCaseSensitive ? 'u' : 'iu').test(actual);
+  if (operator === 'matches') return testPattern(actual, text, isCaseSensitive ? 'u' : 'iu');
   const seen = normalizeText(actual, isCaseSensitive);
   const wanted = normalizeText(text, isCaseSensitive);
   return operator === 'equals' ? seen === wanted : seen.includes(wanted);
