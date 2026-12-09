@@ -217,7 +217,8 @@ every input problem, like any usage error. `run-replay-command.ts` is near the
 A recording whose inputs all have defaults runs; one with a required input
 fails before launch with `Input "pin" is required. Run it with
 browser-recorder replay <slug> --input-file -.` The TUI already shows launch
-failures.
+failures. The spec states the durable rule (no value, no launch, the message
+names the input), so slice 3's prompt changes no requirement here.
 
 ## Architecture
 
