@@ -35,3 +35,14 @@
 27. [x] Declined: a later recorded action on the page owns a delayed navigation over a pending paused trigger. That rule is deliberate and tested ("waits for a delayed navigation after a recorded post-resume action"), and telling an unrelated click apart needs action-to-navigation attribution.
 28. [x] Declined: an older delayed navigation consuming a newer paused trigger across two pauses; rare, and it needs per-trigger identity.
 29. [x] Run typecheck, strict lint, format check, deadcode, dependency check and the recording-capture, TUI and composition unit suites. Evidence: all green; the PR stays at or below 100 changed paths.
+
+## Review round 3
+
+30. [x] Refactor: `pendingTriggersAfterResume` moves to `session-timeline-state.ts` to make room in `timeline-pause.ts`; behaviour unchanged. Evidence: `637731f`.
+31. [x] RED/GREEN: a popup a paused action opened and that moved on while paused seeds its opening entry (stable ID and URL, kept as `actionOpenedEntry`) ahead of the catch-up `goto`, so Back to it is a `go-back`; a popup still on its opening entry keeps the bind-only seed. Evidence: `timeline-pause.test.ts` failed with two `goto`s; `6a52df0`.
+32. [x] Test: the crash watch holds an earlier queued signal and emits `page-crashed` only after it; the restart resume test holds both flushes and shows the old flush leaves the replacement paused. A synchronous emit and a missing session guard each fail them. Evidence: `dc9d1f3`.
+33. [x] Docs: the 2026-12-05 design states the partial-write outcome of a failed restart save and the real `LaunchTargetRenewer` contract (`RenewedLaunchTarget` with warnings, plus `release()`); the proposal describes restart by profile mode.
+34. [x] Declined: an earlier paused click's trigger suppressing the answer to a dialog a later recorded click opened, across two pauses. It needs dialogs attributed to the action that opened them.
+35. [x] Declined: two dialogs pending on different pages during one pause. It needs per-page dialog tracking.
+36. [x] Declined: a paused click's delayed document navigation plus a recorded `pushState` after resume. It needs navigations attributed to the action that caused them, as in task 27.
+37. [x] Run typecheck, strict lint, format check, deadcode, dependency check and the recording-capture, TUI and composition unit suites. Evidence: all green; the PR stays at or below 100 changed paths.

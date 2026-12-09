@@ -8,10 +8,10 @@ Restart, pause and the crash notice all live in `recording-capture/application`.
 
 | # | Topic | Choice | Rejected (why) |
 |---|---|---|---|
-| D1 | Relaunch port | `LaunchTargetRenewer.renew(): Promise<LaunchTarget>` in `application/ports/launch-target-renewer.ts`. The run relaunches through the existing `BrowserLauncher` with the same request and the new target (`launchSession(deps, request)` is shared with `startRecording`) | A port that returns a `BrowserSession` (it would copy the launch options into the composition) |
+| D1 | Relaunch port | `LaunchTargetRenewer` in `application/ports/launch-target-renewer.ts`: `renew(): Promise<RenewedLaunchTarget>` returns the new target with its warnings, and `release(): Promise<void>` waits for the final plan cleanup. The run relaunches through the existing `BrowserLauncher` with the same request and the new target (`launchSession(deps, request)` is shared with `startRecording`) | A port that returns a `BrowserSession` (it would copy the launch options into the composition) |
 | D2 | Run split | `SessionCapture` holds the timeline, pending dialog, certificate requests and crash flag, and a restart replaces it whole. `SaveQueue` takes over the debounced, one-at-a-time saves | Adding methods to `RecordingRun` (breaks the cap; a field-by-field reset can miss one) |
 | D3 | Restart order | detach the old browser, cancel and await saves, close it quietly; fresh capture; **save the empty snapshot (awaited)**; publish; `renew()`; launch; fresh capture again (the clock restarts at launch); attach; publish | Resetting only after the launch (a failed restart would leave the old events in the draft) |
-| D4 | Failure state | `restart()` rejects and the run stays open with `browser = null` and an empty live capture. If saving the empty snapshot fails, the last successfully saved draft remains on disk; renewal does not run. `r` repeats the same call without a confirm, `x` discards. No limit and no backoff | A failure flag in `RecordingUpdate` (the TUI already receives the rejection) |
+| D4 | Failure state | `restart()` rejects and the run stays open with `browser = null` and an empty live capture. If saving the empty snapshot fails, renewal does not run. `recording.json` is written before `script.mjs`, each replaced atomically: a failed `recording.json` write leaves the last successfully saved draft intact, while a failed `script.mjs` write leaves the empty `recording.json` beside the previous `script.mjs`. `r` repeats the same call without a confirm, `x` discards. No limit and no backoff | A failure flag in `RecordingUpdate` (the TUI already receives the rejection) |
 | D5 | Concurrency | `restart()` does nothing once an outcome exists and reuses a call that is already running. `stop()` and `discard()` wait for a running restart. Each session's listener checks `this.browser === session`, so a stale browser cannot reach the timeline | Relying only on the adapter's closing guard |
 | D6 | Plan holder | `composition/renewable-plan.ts` implements the port. `renew` quietly releases the current plan, then calls `planner.forRecording(current.choice)`. `release()` releases the current plan, and `renew` after `release` rejects. A copy-of-real profile is copied again on each restart | Planning again from the form choice (the stored browser could change) |
 | D7 | Trust and tracker | The CA list is trusted once before the first launch and restored once by the final `release`. `present()` subscribes once. The saved-requests tracker resets because the empty snapshot goes through the same sink | Trusting again on each launch; a separate tracker-reset API |
@@ -37,7 +37,8 @@ Restart, pause and the crash notice all live in `recording-capture/application`.
 ## Interfaces / Contracts
 
 ```ts
-interface LaunchTargetRenewer { renew(): Promise<LaunchTarget> }
+interface RenewedLaunchTarget { target: LaunchTarget; warnings: readonly string[] }
+interface LaunchTargetRenewer { renew(): Promise<RenewedLaunchTarget>; release(): Promise<void> }
 type SessionSignal = PageSignal | CertificateRequestSignal | PageCrashSignal;
 RecordingUpdate     += { isPaused: boolean; hasCrashedPage: boolean }
 LiveRecording       += { restart(): Promise<void>; pause(): void; resume(): void }
@@ -107,4 +108,4 @@ No migration: `schemaVersion` stays 2 and there are no new event kinds. No versi
 
 ## Open Questions
 
-None blocking. Renewed browser warnings replace warnings from the first plan after restart (the selected certificate caution is retained separately). After a failed restart, Ctrl+C still saves the empty recording through `stop()`; if the empty-snapshot save failed, the prior successful disk draft remains until a later save or discard.
+None blocking. Renewed browser warnings replace warnings from the first plan after restart (the selected certificate caution is retained separately). After a failed restart, Ctrl+C still saves the empty recording through `stop()`; if the empty-snapshot save failed at `recording.json`, the prior successful disk draft remains until a later save or discard; if it failed at `script.mjs`, the empty `recording.json` sits beside the previous `script.mjs`.

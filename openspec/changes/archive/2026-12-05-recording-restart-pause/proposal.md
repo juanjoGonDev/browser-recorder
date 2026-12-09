@@ -10,7 +10,7 @@ The recording screen only offers discard (`x`). When the page breaks (for exampl
 
 | # | Behavior |
 |---|----------|
-| 1 | While paused, `r` starts over after a y/n confirm (while recording, the owner first pauses with `p`; `r` is not available then; keys: recording `p s x`, paused `p`=continue `r s x`): same slug, name, start URL, browser and in-memory certificate (no second unlock), fresh profile copy. Timeline, pending dialog, certificate requests and their save tracker reset; the draft is overwritten at once with an empty snapshot; the screen stays, its clock restarts. |
+| 1 | While paused, `r` starts over after a y/n confirm (while recording, the owner first pauses with `p`; `r` is not available then; keys: recording `p s x`, paused `p`=continue `r s x`): same slug, name, start URL, browser and in-memory certificate (no second unlock). The profile follows its mode: a managed profile reuses its persistent directory (it is not reset), a copy of a real profile is copied again, and an ephemeral profile starts empty. Timeline, pending dialog, certificate requests and their save tracker reset; the draft is overwritten at once with an empty snapshot; the screen stays, its clock restarts. |
 | 2 | Restart failure (locked profile, timeout, missing browser): old browser already closed; error on screen; retry `r` (no confirm) or discard `x`. No automatic retry. |
 | 3 | `p` toggles pause (PAUSED banner). Node-side gate: no events; page and navigation state still tracked; clock stops (t0 shifts on resume; `durationMs` frozen while paused, also on stop or close). |
 | 4 | Resume reconciles per page: URL changed -> `goto`; tab opened -> `page-opened`; tab closed -> `page-closed`. `schemaVersion` stays 2. |
