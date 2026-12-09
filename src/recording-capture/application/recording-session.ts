@@ -163,7 +163,7 @@ class RecordingRun implements LiveRecording {
     browser: BrowserSession,
     capture: SessionCapture,
   ): Promise<void> {
-    await browser.flushPendingSignals?.();
+    await browser.flushPendingSignals();
     if (
       this.outcome !== null ||
       this.browser !== browser ||

@@ -226,11 +226,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     );
     expect(firstHistory.historyReadCount()).toBe(1);
     let didFinish = false;
-    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
-      () => {
-        didFinish = true;
-      },
-    );
+    const flushing = session.flushPendingSignals().then(() => {
+      didFinish = true;
+    });
     await tick();
 
     expect(didFinish).toBe(false);
@@ -256,11 +254,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     const { session } = await startSession(fakePage().page);
     await tick();
     let didFinish = false;
-    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
-      () => {
-        didFinish = true;
-      },
-    );
+    const flushing = session.flushPendingSignals().then(() => {
+      didFinish = true;
+    });
     await tick();
     await tick();
     const didFinishBeforeOtherRead = didFinish;
@@ -304,11 +300,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
       announceNavigation(popupHistory.events, 'https://a.test/popup');
     };
     let didFinish = false;
-    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
-      () => {
-        didFinish = true;
-      },
-    );
+    const flushing = session.flushPendingSignals().then(() => {
+      didFinish = true;
+    });
     await tick();
 
     events.emit('page', popup.page);
@@ -349,11 +343,9 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     let now = 0;
     const popupDrain = gatePopupNavigation(first.page, popup.page, () => now);
     let didFinish = false;
-    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
-      () => {
-        didFinish = true;
-      },
-    );
+    const flushing = session.flushPendingSignals().then(() => {
+      didFinish = true;
+    });
     events.emit('page', popup.page);
     await popupDrain.wiringStarted;
     await vi.advanceTimersByTimeAsync(600);
