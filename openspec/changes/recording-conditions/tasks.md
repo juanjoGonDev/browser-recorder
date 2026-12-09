@@ -1,0 +1,41 @@
+# Tasks: recording conditions
+
+Delivery: commits on `feat/recording-editor` (PR #29), stacked on
+`feat/mcp-server`; at most 95 changed paths against it. Every behavior task
+is RED (failing test seen) → GREEN → triangulate → REFACTOR.
+
+## 1. Contract
+
+1. [ ] RED/GREEN: `condition.ts` types and limits; `if` in `RecordingEvent`;
+   schemaVersion 2 | 3; `flattenSteps` and `containsCondition`.
+2. [ ] RED/GREEN: `parseRecording` reads 1, 2 and 3, validates the tree and
+   every predicate, picks the version from the content.
+
+## 2. Script and runtime
+
+3. [ ] RED/GREEN: predicate rendering and the if/else block with skip ranges,
+   `let` tabs, sibling neighbours and `rt.reach`.
+4. [ ] RED/GREEN: condition prelude: probe, number and date parsing, decide,
+   skip filter on dialog and file queues, schedule clock.
+5. [ ] Headless integration: true branch, false branch, nested, closed page and
+   ambiguous target, timing of a skipped branch, cookie banner end to end.
+
+## 3. Progress and consumers
+
+6. [ ] RED/GREEN: `::skip` marker, `skipped` status, TUI replay rows, CLI
+   printer, run log status, flattened indexes for offsets, CLI, run log, MCP
+   describe and redaction.
+7. [ ] RED/GREEN: describe-step and describe-event for `if`; timeline rows.
+
+## 4. Editor
+
+8. [ ] RED/GREEN: tree operations (wrap, unwrap, other branch, cross-branch
+   move, delete with confirmation) and tree-aware pause, delete and move.
+9. [ ] RED/GREEN: tree-aware tab-order guard and navigation column.
+10. [ ] RED/GREEN: condition form domain and keys; rendering of the tree and
+    the form within 80 columns.
+
+## 5. Docs and archive
+
+11. [ ] README "Conditions", SECURITY.md, gates, self-review.
+12. [ ] Merge the delta into `openspec/specs/` and archive this change.
