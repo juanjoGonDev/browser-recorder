@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 
 import type { InterruptSignals } from '../cli/application/ports/interrupt-signals.ts';
 import { createNodeActivityLog } from '../mcp-server/adapters/node-activity-log.ts';
@@ -51,7 +52,8 @@ export interface McpServerDeps {
   readonly appDataRoot: string;
   readonly serverVersion: string;
   readonly tools: RecorderTools;
-  readonly input: NodeJS.ReadableStream;
+  /** A real stream, `process.stdin` in production: it is read as events. */
+  readonly input: Readable;
   /** stdout: nothing else in the process may write to it. */
   readonly output: WritableLines;
   readonly signals: InterruptSignals;
