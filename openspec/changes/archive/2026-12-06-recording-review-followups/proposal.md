@@ -18,7 +18,7 @@ The next review found additional edge cases in pending paused-navigation trigger
 - Bound local/Linux test workers to two and Windows/macOS CI workers to one, without relaxing timing assertions.
 - Keep stable live-entry IDs unique when rebinding; do not consume pending paused triggers for unrelated Back/Forward or recent actions. Preserve page-initiated same-URL reloads that fulfill a paused trigger.
 - Preserve the recorded-action cause for popups reconciled after resume. Use signal receipt time so queued clicks received during pause remain omitted after resume.
-- Clarify that a failed empty-snapshot write leaves the last successful disk draft intact while the live restarted capture is empty and renewal has not started; do not delete user data to hide a failed write.
+- Clarify that a failed empty-snapshot `recording.json` write leaves the last successful disk draft intact while the live restarted capture is empty and renewal has not started; do not delete user data to hide a failed write.
 - Reserve a row for restart confirmation only when warning volume would otherwise clip it, and strengthen the unchanged-resume regression with seeded events.
 
 Keep the existing scroll quiet window and single-scroll behavior assertion. No recording schema or event-kind changes are introduced.

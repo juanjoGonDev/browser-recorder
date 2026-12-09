@@ -177,7 +177,7 @@ Answering a dialog while paused MUST remain unrecorded and MUST mark the answeri
 
 #### Scenario: Failed empty-draft save preserves last successful disk draft
 - GIVEN the reset publishes an empty live capture after a prior successful save
-- WHEN the empty-snapshot save fails
+- WHEN the empty-snapshot write of `recording.json` fails
 - THEN restart rejects before renewal and the live capture stays empty
 - AND the last successful persisted draft remains unchanged on disk
 

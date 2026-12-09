@@ -35,7 +35,7 @@ Every event MUST carry `offsetMs` from session start, measured with a monotonic 
 
 ### Requirement: Pause and resume
 
-The recording MUST support a pause that can be toggled. While paused the run MUST NOT append any event to the timeline and MUST NOT write any new event to the draft, whatever the page does (clicks, typing, scrolls, navigations, opened or closed tabs, hovers). The run MUST still track each page's current URL and which pages are open while paused. The recording MUST report whether it is paused so that views can show it. Pausing an already paused run, or resuming a run that is not paused, MUST do nothing. Pause is not available once the recording has ended or while it is restarting. A restart always begins unpaused. The format MUST NOT change: `schemaVersion` stays 2 and no field is added to saved events.
+The recording MUST support a pause that can be toggled. The run MUST NOT append to the timeline, nor write to the draft, an event for any signal received while paused, whatever the page does (clicks, typing, scrolls, navigations, opened or closed tabs, hovers). A signal received before the pause but applied during it MUST still be recorded and saved. The run MUST still track each page's current URL and which pages are open while paused. The recording MUST report whether it is paused so that views can show it. Pausing an already paused run, or resuming a run that is not paused, MUST do nothing. Pause is not available once the recording has ended or while it is restarting. A restart always begins unpaused. The format MUST NOT change: `schemaVersion` stays 2 and no field is added to saved events.
 
 #### Scenario: No events while paused
 - GIVEN a recording paused
@@ -115,7 +115,7 @@ A JavaScript dialog that opens while paused MUST still be answerable from the TU
 - THEN no dialog event appears in the timeline
 
 #### Scenario: Opened while paused, answered after the resume
-- GIVEN a dialog that opened while paused and is still pending
+- GIVEN a dialog that a recorded action from before the pause opened while paused, still pending
 - WHEN the recording resumes and the user answers it
 - THEN the dialog event is stored
 
