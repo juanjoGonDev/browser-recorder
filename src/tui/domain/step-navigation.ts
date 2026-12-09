@@ -4,6 +4,7 @@ import type {
   RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
 import { armsNavigation } from '../../shared/domain/step-kinds.ts';
+import { hasOpener } from './page-order.ts';
 
 /** What a step does to the page it runs on, as the replay will do it. */
 export type NavigationEffect =
@@ -12,7 +13,8 @@ export type NavigationEffect =
   | { readonly kind: 'reloads' }
   | { readonly kind: 'back' }
   | { readonly kind: 'forward' }
-  | { readonly kind: 'opens-tab' }
+  /** `hasOpener` is false for a popup no earlier action can open. */
+  | { readonly kind: 'opens-tab'; readonly hasOpener: boolean }
   | { readonly kind: 'closes-tab' }
   /** An action whose navigation the step at `waitIndex` waits for. */
   | { readonly kind: 'navigates'; readonly waitIndex: number }
@@ -26,7 +28,6 @@ const OWN_EFFECTS: Partial<Record<RecordingEventKind, NavigationEffect>> = {
   reload: { kind: 'reloads' },
   'go-back': { kind: 'back' },
   'go-forward': { kind: 'forward' },
-  'page-opened': { kind: 'opens-tab' },
   'page-closed': { kind: 'closes-tab' },
 };
 
@@ -39,7 +40,11 @@ const OWN_EFFECTS: Partial<Record<RecordingEventKind, NavigationEffect>> = {
 export function navigationEffects(
   events: readonly RecordingEvent[],
 ): readonly NavigationEffect[] {
-  const effects = events.map((event) => OWN_EFFECTS[event.kind] ?? NONE);
+  const effects = events.map((event, index): NavigationEffect =>
+    event.kind === 'page-opened'
+      ? { kind: 'opens-tab', hasOpener: hasOpener(events, index) }
+      : (OWN_EFFECTS[event.kind] ?? NONE),
+  );
   const lastArming = new Map<PageId, number>();
   events.forEach((event, index) => {
     if (event.kind !== 'wait-for-url') {

@@ -82,7 +82,7 @@ const COLUMN_TEXTS: EffectTexts = {
   reloads: () => 'reloads',
   back: () => 'back',
   forward: () => 'forward',
-  'opens-tab': () => 'new tab',
+  'opens-tab': (effect) => (effect.hasOpener ? 'new tab' : 'no opener'),
   'closes-tab': () => 'closes tab',
   navigates: () => 'navigates',
   waits: (effect) =>
@@ -97,7 +97,10 @@ const WORD_TEXTS: EffectTexts = {
   reloads: () => 'reloads the page',
   back: () => 'goes back',
   forward: () => 'goes forward',
-  'opens-tab': (_effect, tab) => `opens ${tab}`,
+  'opens-tab': (effect, tab) =>
+    effect.hasOpener
+      ? `opens ${tab}`
+      : `waits for ${tab} to open, but no earlier action opens it`,
   'closes-tab': (_effect, tab) => `closes ${tab}`,
   navigates: (effect) =>
     `step ${stepNumber(effect.waitIndex)} waits for its navigation`,
@@ -119,11 +122,16 @@ function textOf(
   return text(effect, tab);
 }
 
+/** A wait or a popup the replay would wait for in vain. */
+function isBroken(effect: NavigationEffect): boolean {
+  if (effect.kind === 'waits') return effect.triggerIndex === null;
+  return effect.kind === 'opens-tab' && !effect.hasOpener;
+}
+
 function navigationCell(effect: NavigationEffect, spec: StepRowSpec): string {
   const label = textOf(COLUMN_TEXTS, effect, '');
   const cell = padEnd(label, NAVIGATION_WIDTH);
-  const isUntriggered = effect.kind === 'waits' && effect.triggerIndex === null;
-  return isUntriggered ? spec.context.style.warning(cell) : cell;
+  return isBroken(effect) ? spec.context.style.warning(cell) : cell;
 }
 
 function cellsOf(event: RecordingEvent, spec: StepRowSpec): string[] {

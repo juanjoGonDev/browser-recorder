@@ -68,6 +68,40 @@ describe('src/tui/render/screens/editor-rows.ts', () => {
     expect(text).toContain('no trigger');
   });
 
+  it('warns about a popup no earlier action opens', () => {
+    const events: RecordingEvent[] = [
+      GOTO,
+      {
+        kind: 'page-opened',
+        offsetMs: 900,
+        pageId: 'page2',
+        openerPageId: 'page1',
+        cause: 'action',
+        url: 'https://shop.test/chat',
+      },
+    ];
+    const effects = navigationEffects(events);
+    const text = stepRow({
+      events,
+      effects,
+      index: 1,
+      marker: 'none',
+      plan: planStepColumns(76, 2),
+      context: plainContext(),
+    });
+    expect(text).toContain('no opener');
+    expect(stepDetail(events, effects, 1)).toContain(
+      'waits for tab 2 to open, but no earlier action opens it',
+    );
+    expect(
+      stepDetail(
+        [clickAt(0), events[1]],
+        navigationEffects([clickAt(0), events[1]]),
+        1,
+      ),
+    ).toContain('opens tab 2');
+  });
+
   it('masks a password and shows its tab without the page tag', () => {
     const text = row(3);
     expect(text).not.toContain('hunter2');

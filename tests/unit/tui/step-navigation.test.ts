@@ -108,6 +108,25 @@ describe('src/tui/domain/step-navigation.ts', () => {
     ]);
   });
 
+  it('tells whether an action before a popup can open it', () => {
+    const popup: RecordingEvent = {
+      kind: 'page-opened',
+      offsetMs: 0,
+      pageId: 'page2',
+      openerPageId: 'page1',
+      cause: 'action',
+      url: 'https://shop.test/chat',
+    };
+    expect(navigationEffects([clickAt(0), popup])[1]).toEqual({
+      kind: 'opens-tab',
+      hasOpener: true,
+    });
+    expect(navigationEffects([GOTO, popup])[1]).toEqual({
+      kind: 'opens-tab',
+      hasOpener: false,
+    });
+  });
+
   it('reports a wait-for-url that no earlier step can cause', () => {
     expect(navigationEffects([HOVER, waitFor()])).toEqual([
       { kind: 'none' },

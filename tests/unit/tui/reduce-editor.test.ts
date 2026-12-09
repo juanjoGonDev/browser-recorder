@@ -164,13 +164,50 @@ describe('src/tui/domain/reduce-editor.ts', () => {
 
   it('refuses deleting the step that opens a tab later steps use', () => {
     const state = select(
-      opened([tabOpened('page2'), { ...clickAt(900), pageId: 'page2' }]),
-      0,
+      opened([
+        clickAt(0, 'Open'),
+        tabOpened('page2'),
+        { ...clickAt(900), pageId: 'page2' },
+      ]),
+      1,
     );
     const refused = change(state, { kind: 'delete-step' });
-    expect(names(refused)).toEqual(['page-opened', 'Button']);
+    expect(names(refused)).toEqual(['Open', 'page-opened', 'Button']);
     expect(editor(refused).error).toBe(
-      'Step 1 would run on tab 2, which no step opens.',
+      'Step 2 would run on tab 2, which no step opens.',
+    );
+  });
+
+  it('refuses to separate a popup from the click that opens it', () => {
+    const popup = opened([
+      GOTO,
+      clickAt(1000, 'Open chat'),
+      tabOpened('page2'),
+      { kind: 'reload', offsetMs: 2000, pageId: 'page2' },
+    ]);
+    const moved = change(
+      select(popup, 2),
+      { kind: 'toggle-move' },
+      { kind: 'move-step', delta: -1 },
+    );
+    expect(names(moved)).toEqual([
+      'goto',
+      'Open chat',
+      'page-opened',
+      'reload',
+    ]);
+    expect(editor(moved).error).toBe(
+      'Step 2 would wait for tab 2 to open with no earlier action to open it.',
+    );
+    const deleted = change(select(popup, 1), { kind: 'delete-step' });
+    expect(names(deleted)).toEqual([
+      'goto',
+      'Open chat',
+      'page-opened',
+      'reload',
+    ]);
+    expect(editor(deleted).error).toBe(
+      'Step 2 would wait for tab 2 to open with no earlier action to open it.',
     );
   });
 
