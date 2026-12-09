@@ -44,7 +44,7 @@
 32. Pending resume work is reusable only for the same browser and capture identities. A replacement session must start its own resume, and completion clears only the operation it owns.
 33. Replay-history folding receives navigation type separately from the event. An unknown-ID `replace` updates the current entry without moving the cursor; an unknown-ID `push` appends as before.
 34. The TUI resume clock uses the actual resume-update time, not the last rendered tick. Restart-error sizing and rendering share one prefix decision: keep the prefix only if the entire prefixed message fits; otherwise show the complete unprefixed message when it fits.
-35. Reconcile archived design/task claims with the tested contracts: failed empty-snapshot save leaves the live capture empty but preserves the last successful disk draft, and renewed browser warnings replace initial warnings.
+35. Reconcile archived design/task claims with the tested contracts: failed empty-snapshot save leaves the live capture empty, and the disk draft follows decision 18 (intact only when the `recording.json` write fails), and renewed browser warnings replace initial warnings.
 
 ## Verification
 
