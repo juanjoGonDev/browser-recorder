@@ -322,7 +322,16 @@ describe('src/tui/domain/reduce-editor.ts', () => {
     }));
     const state = change(opened(many), ...deletes);
     expect(editor(state).history).toHaveLength(100);
-    expect(editor(state).draft.events).toHaveLength(10);
+    expect(editor(state).draft.events).toEqual(many.slice(110));
+    const undos = Array.from({ length: 100 }, (): EditorChange => ({
+      kind: 'undo',
+    }));
+    const undone = change(state, ...undos);
+    // The oldest 10 deletes fell out; the newest 100 come back.
+    expect(editor(undone).draft.events).toEqual(many.slice(10));
+    const beyond = change(undone, { kind: 'undo' });
+    expect(editor(beyond).draft.events).toEqual(many.slice(10));
+    expect(editor(beyond).notice).toBe('Nothing to undo.');
   });
 
   it('asks before discarding and goes back to browsing on no', () => {
