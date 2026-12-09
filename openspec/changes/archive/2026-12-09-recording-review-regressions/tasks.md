@@ -22,3 +22,16 @@
 17. [x] Test hygiene: the session capture script lives in the test scratch folder, and the timeline fixtures no longer derive entry IDs from indexes (`knownEntry` marks identity). Evidence: `c0e1fe1`, `f75f691`.
 18. [x] Late navigation reports after the 1 s resume drain deadline stay out of scope, as recorded in the proposal.
 19. [x] Run typecheck, strict lint, format check, deadcode, dependency check and the recording-capture, TUI and composition unit suites. Evidence: all green; the PR stays at or below 100 changed paths.
+
+## Review round 2
+
+20. [x] RED/GREEN: a quiet reload never adds a replay position, whatever its IDs. Evidence: `session-timeline.test.ts` failed with three `go-back`s; `179ebb1`.
+21. [x] RED/GREEN: a same-index navigation reads as a replace only below Chromium's 50-entry cap (`MAX_HISTORY_ENTRIES`); at index 49 it stays a push. Evidence: `session-timeline.test.ts` "history cap" cases at 48 and 49; `dd895f6`.
+22. [x] RED/GREEN: a late event's age leaves out a pause it spans (scroll at 1000, receipt 1150, age 150, pause 1050-1100 lands at 1000); zero-age signals keep the receipt-time origin. Evidence: `session-timeline.test.ts` failed with 950; `3741ddc`.
+23. [x] RED/GREEN: text edits land while a resume drains; every other key stays ignored while busy. Evidence: `recording-flow-restart.test.ts` failed with an empty prompt; `122d3f8`.
+24. [x] Test: a held `close()` shows renewal and launch wait for it; removing the await fails it. Evidence: `9349c9c`; `c797209` keeps `timeline-pause.test.ts` under the size cap.
+25. [x] Docs: the pause prohibition covers signals received while paused, the resumed-dialog scenario names a recorded pre-pause opener, and the draft contract states what a failed `script.mjs` write leaves. Evidence: `ac27df4`.
+26. [x] RED/GREEN: a late pre-pause signal other than a navigation keeps the baseline URL, so a paused Back still gets its catch-up `goto`; a pre-pause navigation still records its own URL. Evidence: `timeline-pause.test.ts` failed with no catch-up `goto`; `fb51fed`.
+27. [x] Declined: a later recorded action on the page owns a delayed navigation over a pending paused trigger. That rule is deliberate and tested ("waits for a delayed navigation after a recorded post-resume action"), and telling an unrelated click apart needs action-to-navigation attribution.
+28. [x] Declined: an older delayed navigation consuming a newer paused trigger across two pauses; rare, and it needs per-trigger identity.
+29. [x] Run typecheck, strict lint, format check, deadcode, dependency check and the recording-capture, TUI and composition unit suites. Evidence: all green; the PR stays at or below 100 changed paths.
