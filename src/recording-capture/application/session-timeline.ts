@@ -16,7 +16,7 @@ import type { NavigationType, PageSignal } from './ports/browser-launcher.ts';
 import {
   isOpeningNavigation,
   isTraversalOrReload,
-  preservesPendingNavigationTrigger as preservesNavigationTrigger,
+  preservesPendingNavigationTrigger,
 } from './replay-history-events.ts';
 import type {
   DialogAnswerInput,
@@ -45,6 +45,10 @@ type PageOpenedSignal = Extract<PageSignal, { kind: 'page-opened' }>;
 /** Pointer travel and scrolling never cause a navigation by themselves. */
 const PASSIVE_KINDS: ReadonlySet<string> = new Set(['hover', 'scroll']);
 
+export function isPassiveSignal(signal: PageSignal): boolean {
+  return signal.kind === 'dom' && PASSIVE_KINDS.has(signal.payload.kind);
+}
+
 function withoutPendingTrigger(
   timeline: Timeline,
   pageId: PageId,
@@ -71,7 +75,7 @@ function withPageAction(
 function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   const offsetMs = offsetFor(timeline, signal.receivedAt, signal.payload.ageMs);
   const event = domSignalToEvent(signal, offsetMs);
-  const isAction = !PASSIVE_KINDS.has(signal.payload.kind);
+  const isAction = !isPassiveSignal(signal);
   const lastActionAtMs = isAction ? signal.receivedAt : timeline.lastActionAtMs;
   const next = {
     ...timeline,
@@ -84,13 +88,13 @@ function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
 }
 
 /** A navigation unrelated to a pending paused action must not consume it. */
-export function preservesPendingNavigationTrigger(
+export function isUnrelatedToPausedTrigger(
   timeline: Timeline,
   signal: NavigationSignal,
   previous: PageNavigation | undefined,
 ): boolean {
   const page = previous ?? NO_NAVIGATION;
-  return preservesNavigationTrigger({
+  return preservesPendingNavigationTrigger({
     navigation: {
       navigationType: signal.navigationType,
       url: signal.url,
@@ -130,7 +134,7 @@ function pendingTriggersAfter(
   signal: NavigationSignal,
   previous: PageNavigation,
 ): ReadonlySet<PageId> {
-  return preservesPendingNavigationTrigger(timeline, signal, previous)
+  return isUnrelatedToPausedTrigger(timeline, signal, previous)
     ? timeline.pendingPausedNavigationTriggers
     : withoutPendingTrigger(timeline, signal.pageId);
 }

@@ -5,8 +5,9 @@ import { changedEntriesDuringPause } from './replay-history-events.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
 import {
   applySignal,
+  isPassiveSignal,
+  isUnrelatedToPausedTrigger,
   offsetFor,
-  preservesPendingNavigationTrigger,
   pageStatesOf,
   withEvents,
 } from './session-timeline.ts';
@@ -134,9 +135,7 @@ function rememberPausedTrigger(
   timeline: Timeline,
   signal: Extract<PageSignal, { kind: 'dom' }>,
 ): Timeline {
-  const isPassive =
-    signal.payload.kind === 'hover' || signal.payload.kind === 'scroll';
-  return isPassive
+  return isPassiveSignal(signal)
     ? timeline
     : rememberPausedNavigationTrigger(timeline, signal.pageId);
 }
@@ -145,10 +144,7 @@ function rememberDelayedPausedTrigger(
   timeline: Timeline,
   signal: PageSignal,
 ): Timeline {
-  const isPassiveDom =
-    signal.kind === 'dom' &&
-    (signal.payload.kind === 'hover' || signal.payload.kind === 'scroll');
-  if (isPassiveDom) return timeline;
+  if (isPassiveSignal(signal)) return timeline;
   return {
     ...timeline,
     pendingPausedNavigationTriggers: new Set([
@@ -174,7 +170,7 @@ function trackPausedNavigation(
     ...tracked,
     pause: {
       ...pause,
-      navigatedPageIds: preservesPendingNavigationTrigger(
+      navigatedPageIds: isUnrelatedToPausedTrigger(
         timeline,
         signal,
         timeline.navigation.get(signal.pageId),
