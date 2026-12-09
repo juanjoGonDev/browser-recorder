@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LaunchedReplay } from '../../../src/composition/launch-replay.ts';
-import { createMcpRecorderTools } from '../../../src/composition/mcp-recorder-tools.ts';
+import {
+  abortableSpawner,
+  createMcpRecorderTools,
+} from '../../../src/composition/mcp-recorder-tools.ts';
+import type {
+  ProcessSpawner,
+  SpawnedProcess,
+} from '../../../src/replay/application/ports/process-spawner.ts';
 import type { LiveReplay } from '../../../src/replay/application/replay-runner.ts';
 import {
   createReplayProgress,
@@ -17,6 +24,9 @@ import {
 } from '../../support/tui-fixtures.ts';
 
 const SECRET = 'hunter2-secret';
+/** In addresses only, never typed: only cutting the query hides them. */
+const UNTYPED_TOKEN = 'session-never-typed-77';
+const FRAGMENT_TOKEN = 'fragment-never-typed-88';
 const NOW = new Date('2026-12-09T10:00:00.000Z');
 const SIGNAL = new AbortController().signal;
 
@@ -42,28 +52,35 @@ const RECORDING: Recording = {
       kind: 'goto',
       offsetMs: 0,
       pageId: 'page1',
-      url: `https://shop.test/search?q=${SECRET}`,
+      url: `https://shop.test/search?q=${SECRET}&session=${UNTYPED_TOKEN}#access_token=${FRAGMENT_TOKEN}`,
     },
     typed(SECRET),
     passwordFill(800, 'p4ssw0rd-value'),
     clickAt(1000, 'Send'),
   ]),
-  startUrl: `https://shop.test/start?token=${SECRET}`,
+  startUrl: `https://shop.test/start?token=${UNTYPED_TOKEN}#${FRAGMENT_TOKEN}`,
 };
 
 interface FakeLive {
   readonly launched: LaunchedReplay;
   finish(progress: Partial<ReplayProgress>): void;
+  /** Deletes the profile copy: until then the run is not over. */
+  release(): void;
   readonly cancels: number[];
 }
 
 function fakeLaunch(
   runDirectory: string | null = '/lib/checkout-flow/runs/R1',
+  options: { readonly isReleasedByHand?: boolean } = {},
 ): FakeLive {
   let finish: (progress: ReplayProgress) => void = () => undefined;
+  let release: () => void = () => undefined;
   const cancels: number[] = [];
   const finished = new Promise<ReplayProgress>((resolve) => {
     finish = resolve;
+  });
+  const byHand = new Promise<void>((resolve) => {
+    release = resolve;
   });
   const live: LiveReplay = {
     isSpawned: true,
@@ -80,12 +97,16 @@ function fakeLaunch(
       recording: RECORDING,
       live,
       warnings: ['The profile is copied.'],
-      released: finished.then(() => undefined),
+      released:
+        options.isReleasedByHand === true
+          ? finished.then(() => byHand)
+          : finished.then(() => undefined),
       runDirectory,
     },
     finish: (progress) => {
       finish({ ...createReplayProgress([0, 0, 0, 0]), ...progress });
     },
+    release,
     cancels,
   };
 }
@@ -118,8 +139,8 @@ function tools(
         ]),
       load: options.load ?? (() => Promise.resolve(RECORDING)),
     },
-    launch: (slug, launchOptions) => {
-      launches.push({ slug, ...launchOptions });
+    launch: (slug, launchOptions, signal) => {
+      launches.push({ slug, ...launchOptions, signal });
       return options.launch?.() ?? Promise.reject(new Error('no launch'));
     },
     runLog: { latestRun: () => Promise.resolve(options.latest ?? null) },
@@ -179,6 +200,8 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
     const text = JSON.stringify(description);
     expect(text).not.toContain(SECRET);
     expect(text).not.toContain('p4ssw0rd-value');
+    expect(text).not.toContain(UNTYPED_TOKEN);
+    expect(text).not.toContain(FRAGMENT_TOKEN);
   });
 
   it('cuts a long recording short and says so', async () => {
@@ -271,17 +294,72 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
     it('cancels at once a replay whose call was aborted while it launched', async () => {
       const live = fakeLaunch();
       const controller = new AbortController();
-      controller.abort();
+      let launched: (value: LaunchedReplay) => void = () => undefined;
+      const { tools: created, launches } = tools({
+        launch: () =>
+          new Promise((resolve) => {
+            launched = resolve;
+          }),
+      });
 
-      const summary = await tools({
-        launch: () => Promise.resolve(live.launched),
-      }).tools.replay('checkout-flow', {
+      const pending = created.replay('checkout-flow', {
         isHeadless: false,
         timing: 'recorded',
         signal: controller.signal,
       });
+      await Promise.resolve();
+      controller.abort();
+      launched(live.launched);
 
-      expect(summary.outcome).toBe('cancelled');
+      await expect(pending).resolves.toMatchObject({ outcome: 'cancelled' });
+      expect(launches).toHaveLength(1);
+      expect((launches[0] as { signal?: unknown }).signal).toBe(
+        controller.signal,
+      );
+    });
+
+    it('does not launch for a call aborted before it started', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      const { tools: created, launches } = tools({
+        launch: () => Promise.resolve(fakeLaunch().launched),
+      });
+
+      await expect(
+        created.replay('checkout-flow', {
+          isHeadless: false,
+          timing: 'recorded',
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow(/cancelled before the replay started/u);
+      expect(launches).toStrictEqual([]);
+    });
+
+    it('answers only once the profile copy of the run is deleted', async () => {
+      const live = fakeLaunch(null, { isReleasedByHand: true });
+      const { tools: created } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+      let isAnswered = false;
+
+      const pending = created
+        .replay('checkout-flow', {
+          isHeadless: false,
+          timing: 'recorded',
+          signal: SIGNAL,
+        })
+        .then((summary) => {
+          isAnswered = true;
+          return summary;
+        });
+      live.finish({ status: 'succeeded' });
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+
+      expect(isAnswered).toBe(false);
+      live.release();
+      await expect(pending).resolves.toMatchObject({ outcome: 'succeeded' });
     });
 
     it('passes on a launch failure, except a parser error', async () => {
@@ -332,5 +410,27 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       runFolder: latest.path,
     });
     await expect(tools().tools.lastRun('checkout-flow')).resolves.toBeNull();
+  });
+
+  describe('abortableSpawner', () => {
+    it('starts no browser once the call is aborted', () => {
+      const child = {} as SpawnedProcess;
+      const spawned: string[] = [];
+      const spawner: ProcessSpawner = {
+        spawn: (request) => {
+          spawned.push(request.command);
+          return child;
+        },
+      };
+      const controller = new AbortController();
+      const guarded = abortableSpawner(spawner, controller.signal);
+      const request = { command: 'node', args: [], cwd: '/', env: {} };
+
+      expect(guarded.spawn(request)).toBe(child);
+      controller.abort();
+
+      expect(() => guarded.spawn(request)).toThrow(/cancelled/u);
+      expect(spawned).toStrictEqual(['node']);
+    });
   });
 });

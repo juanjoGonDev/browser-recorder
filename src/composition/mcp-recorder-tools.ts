@@ -8,6 +8,7 @@ import type {
   ReplayRequest,
   RunSummary,
 } from '../mcp-server/application/ports/recorder-tools.ts';
+import type { ProcessSpawner } from '../replay/application/ports/process-spawner.ts';
 import type { ReplayProgress } from '../replay/domain/replay-progress.ts';
 import type {
   LatestRun,
@@ -31,10 +32,14 @@ import { toFinishedRun } from './run-log-wiring.ts';
 
 export interface McpRecorderToolsDeps {
   readonly library: Pick<LibraryService, 'list' | 'load'>;
-  /** The launch path the TUI and the command line share. */
+  /**
+   * The launch path the TUI and the command line share. Once `signal` is
+   * aborted it must not start a browser.
+   */
   readonly launch: (
     slug: string,
     options: ReplayLaunchOptions,
+    signal: AbortSignal,
   ) => Promise<LaunchedReplay>;
   readonly runLog: Pick<RunLogService, 'latestRun'> | undefined;
   /** `BROWSER_RECORDER_HEADLESS=1`: tests never open a window. */
@@ -46,6 +51,8 @@ export interface McpRecorderToolsDeps {
 const MAX_DESCRIBED_STEPS = 500;
 const EPOCH = new Date(0);
 const NO_ENTRIES = { entries: [], droppedCount: 0 } as const;
+const CANCELLED_BEFORE_START =
+  'The call was cancelled before the replay started.';
 
 /** A parser error quotes the file it failed on, which holds typed values. */
 function readableError(slug: string, error: unknown): Error {
@@ -148,6 +155,22 @@ function toRunSummary(
   };
 }
 
+/**
+ * A spawner for one call: once the call is aborted it starts nothing. The
+ * launch then fails before the browser and deletes the profile copy.
+ */
+export function abortableSpawner(
+  spawner: ProcessSpawner,
+  signal: AbortSignal,
+): ProcessSpawner {
+  return {
+    spawn: (request) => {
+      if (signal.aborted) throw new Error(CANCELLED_BEFORE_START);
+      return spawner.spawn(request);
+    },
+  };
+}
+
 export function createMcpRecorderTools(
   deps: McpRecorderToolsDeps,
 ): RecorderTools {
@@ -182,8 +205,9 @@ class LibraryRecorderTools implements RecorderTools {
     const timing = request.timing === 'human' ? humanTiming() : RECORDED_TIMING;
     const startedAt = this.deps.now();
     const isHeadless = request.isHeadless || this.deps.isHeadlessForced;
+    if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
     const launched = await this.deps
-      .launch(slug, { timing, isHeadless })
+      .launch(slug, { timing, isHeadless }, request.signal)
       .catch((error: unknown) => {
         throw readableError(slug, error);
       });

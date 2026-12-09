@@ -37,7 +37,10 @@ import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts'
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
 import { launchReplay } from './launch-replay.ts';
-import { createMcpRecorderTools } from './mcp-recorder-tools.ts';
+import {
+  abortableSpawner,
+  createMcpRecorderTools,
+} from './mcp-recorder-tools.ts';
 import {
   createMcpAppServices,
   runMcpServer,
@@ -257,8 +260,11 @@ export function serveProductionMcp(
   };
   const tools = createMcpRecorderTools({
     library: deps.library,
-    launch: (slug, launchOptions) =>
-      launchReplay(launchDeps, slug, launchOptions),
+    launch: (slug, launchOptions, signal) => {
+      const spawner = abortableSpawner(deps.replay.spawner, signal);
+      const replay = { ...deps.replay, spawner };
+      return launchReplay({ ...launchDeps, replay }, slug, launchOptions);
+    },
     runLog: deps.replay.runLog,
     isHeadlessForced: options.isHeadless,
     now: () => new Date(),
