@@ -108,6 +108,25 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       expect(log).toEqual(['renew closed=1 emptyDraft=true', 'launch']);
     });
 
+    it('renews and launches only once the old browser has closed', async () => {
+      const harness = await withFiveEvents();
+      let finishClose: () => void = () => undefined;
+      harness.browser.close.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishClose = resolve;
+        }),
+      );
+      const restarting = harness.live.restart();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.browser.close).toHaveBeenCalledTimes(1);
+      expect(harness.renewer.renewCount()).toBe(0);
+      expect(harness.launches).toHaveLength(1);
+      finishClose();
+      await restarting;
+      expect(harness.renewer.renewCount()).toBe(1);
+      expect(harness.launches).toHaveLength(2);
+    });
+
     it('writes an empty draft before any new event', async () => {
       const harness = await withFiveEvents();
       await harness.live.restart();
