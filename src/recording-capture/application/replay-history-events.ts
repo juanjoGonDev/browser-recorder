@@ -34,7 +34,6 @@ export interface NavigationStepsInput extends PendingNavigationContext {
   readonly previousLiveEntryId: number | null;
   readonly liveEntryId: number | null;
   readonly hasPendingTrigger: boolean;
-  readonly wasOpenedByAction: boolean;
   readonly openedUrl: string | null;
 }
 
@@ -87,16 +86,13 @@ export function preservesPendingNavigationTrigger(
   );
 }
 
+/** Only a navigation to the URL the tab opened with repeats `page-opened`. */
 export function isOpeningNavigation(input: {
   readonly navigationType: NavigationInput['navigationType'];
   readonly url: string;
   readonly openedUrl: string | null;
-  readonly wasOpenedByAction: boolean;
 }): boolean {
-  return (
-    input.navigationType === 'navigate' &&
-    (input.wasOpenedByAction || input.openedUrl === input.url)
-  );
+  return input.navigationType === 'navigate' && input.openedUrl === input.url;
 }
 
 export function navigationStepsFor(
@@ -123,7 +119,6 @@ export function navigationStepsFor(
       navigationType: input.navigation.navigationType,
       url: input.navigation.url,
       openedUrl: input.openedUrl,
-      wasOpenedByAction: input.wasOpenedByAction,
     }),
   });
 }

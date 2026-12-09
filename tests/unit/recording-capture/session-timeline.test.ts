@@ -560,6 +560,19 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       ]);
     });
 
+    it('waits for the first URL an action-opened blank popup navigates to', () => {
+      const timeline = run([
+        domSignal(5000, clickPayload()),
+        pageOpenedSignal(5300, 'page2', 'about:blank'),
+        navigationSignal(5500, 'https://a.test/real', { pageId: 'page2' }),
+      ]);
+
+      expect(timeline.events.slice(1)).toMatchObject([
+        { kind: 'page-opened', pageId: 'page2', cause: 'action' },
+        { kind: 'wait-for-url', pageId: 'page2', url: 'https://a.test/real' },
+      ]);
+    });
+
     it('does record a different URL the new tab navigates to', () => {
       const timeline = run([
         pageOpenedSignal(9000, 'page2', 'about:blank'),

@@ -151,7 +151,6 @@ function applyNavigation(
       navigationType: signal.navigationType,
       url: signal.url,
       openedUrl: previous.openedUrl,
-      wasOpenedByAction: previous.wasOpenedByAction,
     }),
     replayNavigationType,
   });

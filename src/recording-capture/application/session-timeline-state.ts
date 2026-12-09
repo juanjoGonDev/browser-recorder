@@ -148,7 +148,6 @@ export function navigationEvents(
     hasPendingTrigger:
       timeline.pause === null &&
       timeline.pendingPausedNavigationTriggers.has(signal.pageId),
-    wasOpenedByAction: previous.wasOpenedByAction,
     openedUrl: previous.openedUrl,
   });
   return steps.map((step) => stepToEvent(step, base));
