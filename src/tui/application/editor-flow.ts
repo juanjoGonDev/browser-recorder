@@ -79,7 +79,12 @@ class StoreEditorFlow implements EditorFlow {
     return undefined;
   }
 
+  /** Answers the open question: discard the draft, or delete an `if`. */
   answerDiscard(isYes: boolean): Promise<void> | undefined {
+    if (this.screen()?.mode.kind === 'confirm-delete') {
+      this.change({ kind: 'confirm-delete', isYes });
+      return undefined;
+    }
     if (isYes) return this.library.show();
     this.change({ kind: 'close-mode' });
     return undefined;

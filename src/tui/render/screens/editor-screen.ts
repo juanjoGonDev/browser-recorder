@@ -1,10 +1,18 @@
+import { flattenSteps } from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type {
   EditorField,
   EditorMode,
   EditorScreen,
 } from '../../domain/app-state.ts';
-import { isSensitiveAt } from '../../domain/editor-edits.ts';
+import {
+  formRows,
+  type ConditionForm,
+  type FormField,
+  type FormRow,
+} from '../../domain/condition-form.ts';
+import { stepAt } from '../../domain/edit-steps.ts';
+import { isSensitiveAt, isTypingCondition } from '../../domain/editor-edits.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { isDirty } from '../../domain/reduce-editor.ts';
 import {
@@ -26,6 +34,7 @@ import {
   planStepColumns,
   stepDetail,
   stepRow,
+  stepRows,
   type StepMarker,
 } from './editor-rows.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
@@ -39,6 +48,8 @@ const ROWS_RANK = 1;
 const RULE_RANK = 2;
 const DETAIL_RANK = 3;
 const SUMMARY_RANK = 4;
+/** The open form outlasts everything but its focused row, which never goes. */
+const FORM_RANK = 5;
 const NO_STEPS_LEFT = 'No steps left: press u to undo or esc to leave.';
 const NO_STEPS = 'No steps: press esc to leave.';
 const DISCARD_QUESTION = 'Discard unsaved changes? [y/N]';
@@ -48,17 +59,38 @@ const FIELD_LABELS: Readonly<Record<EditorField, string>> = {
   url: 'URL: ',
   pause: 'Pause (s): ',
 };
-const HINTS: Readonly<Record<EditorMode['kind'], readonly KeyHint[]>> = {
-  browse: [
-    { key: '↑↓', label: 'select' },
-    { key: 'e', label: 'edit' },
-    { key: 'p', label: 'pause' },
-    { key: 'm', label: 'move' },
-    { key: 'd', label: 'del' },
-    { key: 'u', label: 'undo' },
-    { key: 's', label: 'save' },
-    { key: 'esc', label: 'back' },
-  ],
+const FORM_LABELS: Readonly<Record<FormField, string>> = {
+  window: 'Window (s)',
+  join: 'Join',
+  check: 'Check',
+  negate: 'Negate',
+  target: 'Target',
+  state: 'State',
+  source: 'Read',
+  attribute: 'Attribute',
+  operator: 'Operator',
+  value: 'Value',
+  case: 'Case',
+  formats: 'Formats',
+};
+const JOIN_TEXTS = { all: 'all of these', any: 'any of these' } as const;
+const SELECT: KeyHint = { key: '↑↓', label: 'select' };
+const UNWRAP: KeyHint = { key: 'x', label: 'unwrap' };
+const OTHER: KeyHint = { key: 'o', label: 'other' };
+const BROWSE_HINTS: readonly KeyHint[] = [
+  SELECT,
+  { key: 'e', label: 'edit' },
+  { key: 'p', label: 'pause' },
+  { key: 'm', label: 'move' },
+  { key: 'i', label: 'if' },
+  { key: 'd', label: 'del' },
+  { key: 'u', label: 'undo' },
+  { key: 's', label: 'save' },
+  { key: 'esc', label: 'back' },
+];
+const WRAP_AT = BROWSE_HINTS.findIndex((hint) => hint.key === 'i') + 1;
+type ModeKind = Exclude<EditorMode['kind'], 'browse'>;
+const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
   move: [
     { key: '↑↓', label: 'move' },
     { key: 'enter', label: 'drop' },
@@ -69,6 +101,18 @@ const HINTS: Readonly<Record<EditorMode['kind'], readonly KeyHint[]>> = {
   ],
   'confirm-discard': [
     { key: 'y', label: 'discard' },
+    { key: 'n', label: 'keep' },
+  ],
+  condition: [
+    { key: '↑↓', label: 'field' },
+    { key: '←→', label: 'change' },
+    { key: 'ctrl+n', label: 'add' },
+    { key: 'ctrl+r', label: 'remove' },
+    { key: 'enter', label: 'apply' },
+    { key: 'esc', label: 'cancel' },
+  ],
+  'confirm-delete': [
+    { key: 'y', label: 'delete' },
     { key: 'n', label: 'keep' },
   ],
 };
@@ -84,14 +128,13 @@ function required(line: string): BodyBlock {
 }
 
 function summaryLine({ screen, context }: EditorView): string {
-  const { events, durationMs } = screen.draft;
+  const { durationMs } = screen.draft;
+  const count = flattenSteps(screen.draft.events).length;
   const { style } = context;
-  const parts = [pluralize(events.length, 'step'), formatDuration(durationMs)];
+  const parts = [pluralize(count, 'step'), formatDuration(durationMs)];
   if (isDirty(screen)) parts.push(style.warning('unsaved changes'));
   const position =
-    events.length === 0
-      ? ''
-      : `${String(screen.cursor.selected + 1)}/${String(events.length)}`;
+    count === 0 ? '' : `${String(screen.cursor.selected + 1)}/${String(count)}`;
   return spread(parts.join(' · '), style.muted(position), context.width);
 }
 
@@ -103,13 +146,14 @@ function markerOf(screen: EditorScreen, index: number): StepMarker {
 function stepBlocks(view: EditorView, rows: number): BodyBlock[] {
   const { screen, context, effects } = view;
   const { events } = screen.draft;
-  if (events.length === 0) {
+  const count = flattenSteps(events).length;
+  if (count === 0) {
     const text = screen.history.length > 0 ? NO_STEPS_LEFT : NO_STEPS;
     return [required(context.style.muted(text))];
   }
-  const plan = planStepColumns(context.width, events.length);
-  const range = visibleRange(screen.cursor, { count: events.length, rows });
-  return events.slice(range.start, range.end).map((_, offset) => {
+  const plan = planStepColumns(context.width, count);
+  const range = visibleRange(screen.cursor, { count, rows });
+  return Array.from({ length: range.end - range.start }, (_, offset) => {
     const index = range.start + offset;
     const marker = markerOf(screen, index);
     const line = stepRow({ events, effects, index, marker, plan, context });
@@ -163,9 +207,57 @@ function moveHelp({ screen, context }: EditorView): string {
   return context.style.accent(clip(help, context.width));
 }
 
+function formValue(form: ConditionForm, row: FormRow): string {
+  if (row.field === 'window') return form.window;
+  if (row.field === 'join') return JOIN_TEXTS[form.join];
+  const clause = form.clauses[row.clause ?? 0];
+  if (row.field !== 'target') return clause?.[row.field] ?? '';
+  return form.targets[Number(clause?.target)]?.description ?? 'none';
+}
+
+function focusedValue(form: ConditionForm, row: FormRow, view: EditorView) {
+  const { style, width } = view.context;
+  const value = sanitize(formValue(form, row));
+  if (!isTypingCondition(form)) return `‹ ${value} ›`;
+  const field = { value, cursor: form.caret };
+  const spec = { field, width, isFocused: true, placeholder: '' };
+  return renderField(spec, style);
+}
+
+/** One line per field; a field of a group of checks names its check. */
+function formBlocks(form: ConditionForm, view: EditorView): BodyBlock[] {
+  const { style, width } = view.context;
+  const rows = formRows(form);
+  const isGroup = form.clauses.length > 1;
+  return rows.map((row, at) => {
+    const isFocused = at === form.focus;
+    const number =
+      isGroup && row.clause !== null ? `${String(row.clause + 1)}. ` : '';
+    const label = `${number}${FORM_LABELS[row.field]}: `;
+    const marker = isFocused ? style.accent('❯') : ' ';
+    const value = isFocused
+      ? focusedValue(form, row, view)
+      : sanitize(formValue(form, row));
+    const line = `${marker} ${style.bold(label)}${value}`;
+    return {
+      lines: [clip(line, width)],
+      rank: isFocused ? REQUIRED : FORM_RANK,
+    };
+  });
+}
+
+function deleteQuestion({ screen, context }: EditorView, count: number) {
+  const { style } = context;
+  const step = String(screen.cursor.selected + 1);
+  const inside = pluralize(count, 'step');
+  const question = `Delete step ${step} and the ${inside} inside it? [y/N]`;
+  return required(clip(style.warning(style.bold(question)), context.width));
+}
+
 function statusBlocks(view: EditorView): BodyBlock[] {
   const { style } = view.context;
-  switch (view.screen.mode.kind) {
+  const { mode } = view.screen;
+  switch (mode.kind) {
     case 'browse':
       return messageBlocks(view);
     case 'move':
@@ -174,7 +266,27 @@ function statusBlocks(view: EditorView): BodyBlock[] {
       return [required(fieldRow(view)), ...messageBlocks(view)];
     case 'confirm-discard':
       return [required(style.warning(style.bold(DISCARD_QUESTION)))];
+    case 'condition':
+      return [...formBlocks(mode.form, view), ...messageBlocks(view)];
+    case 'confirm-delete':
+      return [deleteQuestion(view, mode.count)];
   }
+}
+
+/** Unwrap shows on an `if`, the other branch inside one; then the arrows go. */
+function browseHints({ draft, cursor }: EditorScreen): readonly KeyHint[] {
+  const step = stepAt(draft.events, cursor.selected);
+  const depth = stepRows(draft.events)[cursor.selected]?.depth ?? 0;
+  const extras = [
+    ...(step?.kind === 'if' ? [UNWRAP] : []),
+    ...(depth > 0 ? [OTHER] : []),
+  ];
+  const hints = [
+    ...BROWSE_HINTS.slice(0, WRAP_AT),
+    ...extras,
+    ...BROWSE_HINTS.slice(WRAP_AT),
+  ];
+  return extras.length > 1 ? hints.filter((hint) => hint !== SELECT) : hints;
 }
 
 /**
@@ -198,10 +310,13 @@ export function renderEditorScreen(
   screen: EditorScreen,
   context: RenderContext,
 ): ScreenView {
-  const effects = navigationEffects(screen.draft.events);
+  const effects = navigationEffects(flattenSteps(screen.draft.events));
   return {
     title: `Edit · ${sanitize(screen.opened.recording.name)}`,
     body: fitBody(editorBlocks({ screen, context, effects }), context.height),
-    hints: HINTS[screen.mode.kind],
+    hints:
+      screen.mode.kind === 'browse'
+        ? browseHints(screen)
+        : HINTS[screen.mode.kind],
   };
 }

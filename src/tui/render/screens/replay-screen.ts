@@ -55,6 +55,14 @@ function decorate(
   if (step?.status === 'running') {
     return { ...base, symbol: '▶', tone: 'running', isHighlighted: true };
   }
+  if (step?.status === 'skipped') {
+    return {
+      ...base,
+      symbol: '–',
+      tone: 'pending',
+      suffix: style.muted('skipped'),
+    };
+  }
   return { ...base, symbol: '·', tone: 'pending' };
 }
 

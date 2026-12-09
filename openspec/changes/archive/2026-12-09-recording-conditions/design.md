@@ -149,49 +149,87 @@ Redaction collects typed values from the whole tree.
 
 ## Editor
 
-Rows are the flattened tree, indented two cells per level; an `else` row
-precedes a non-empty else branch. The cursor addresses steps.
+Rows are the flattened tree, indented two cells per level in the summary
+column; the first step of a non-empty else branch reads `else <summary>`
+instead of a separate `else` row, so every row is a step and the cursor, the
+counts and the step numbers stay the pre-order identity. Empty branches show
+nothing.
 
 | Key | In browse mode |
 | --- | --- |
-| `i` | wrap the selected step and its follow-ups into an `if` whose condition is visible(its target), or visible(the first target in the draft), or URL contains `/` |
+| `i` | wrap the selected step and the follow-ups after it (dialog, upload, URL wait) into an `if` whose condition is visible(its own target), else visible(the first target of a step on its tab), else URL contains `/`, with `DEFAULT_WINDOW_MS` |
 | `e` | on an `if`, open the condition form |
-| `o` | send the selected step to the other branch of its `if` |
+| `o` | send the selected step to the near end of the other branch of its `if` (the top of else, the bottom of then) |
 | `x` | unwrap the selected `if`: its then steps, then its else steps, take its place |
-| `d` | delete; an `if` with steps asks `Delete the if and its N steps? [y/N]` |
+| `d` | delete; an `if` with steps asks `Delete step N and the M steps inside it? [y/N]` |
 | `m` | move; moving crosses into and out of branches one slot at a time |
 
-Move slots: down from the last then step enters the else branch, down from
-the last else step leaves the block; up mirrors it; a step next to an `if`
-enters it at the near end. Moving never nests deeper than `MAX_BRANCH_DEPTH`.
+The browse hints add `i if` always, `x unwrap` on an `if` and `o other` inside
+a branch; when both show, `↑↓ select` gives way so the bar fits 80 columns.
+
+Move slots: down from the last then step enters the top of the else branch,
+down from the last else step leaves the block below it; up mirrors it. A step
+next to an `if` enters it at the near end: down enters the top of the then
+branch, up enters the bottom of the else branch, or of the then branch when
+else is empty. An `if` moves with its branches as one block. Moving or
+wrapping never nests deeper than `MAX_BRANCH_DEPTH`; past either end of the
+draft a move does nothing.
 
 Timing of edits: operations inside one list keep the editor's rules, an `if`
 counting as one step whose block shifts as a unit. Wrap, unwrap, `o` and moves
 across a branch boundary never change an offset. The pause before a step is
 measured from the previous step that runs before it: the `if` for the first
-step of a branch, the block end for the step after an `if`.
+step of a branch, the block end for the step after an `if`; the detail line
+says "after step N" or "after the branches of step N". Editing a pause shifts
+the later steps of its list and the steps after the enclosing blocks, and the
+recording's duration grows with the last step.
 
-Condition form: one group of up to four clauses joined by all/any, each clause
-negatable, with fields adapted to its check: target (cycled from the draft's
-targets on the `if`'s tab), read source and attribute, operator, value, ignore
-case, date formats (day first, month first, ISO), and the window in seconds.
+Condition form (`condition-form.ts` holds the model and readers,
+`editor-input.ts` the builders and their messages): one group of up to
+`MAX_GROUP_SIZE` checks joined by all/any, each check negatable, with fields
+adapted to its kind: target (cycled among the condition's own targets, then
+the targets of the steps on the `if`'s tab), state, read source and attribute,
+operator, value, case (any or exact), date formats (`dd/MM/yyyy`,
+`MM/dd/yyyy`, `d MMMM yyyy`, `yyyy-MM-dd`, `iso`), and the window in seconds.
 Date values are `yyyy-MM-dd`, `today`, `+N` or `-N`, and `a..b` for between.
-Up/Down and Tab change field, Left/Right cycle, Ctrl+N adds a clause, Ctrl+R
-removes it, Enter applies, Esc cancels. A condition nested deeper than one
-group opens read-only with a message. Undo covers every operation.
+Up/Down and Tab change field, Left/Right cycle a choice or move the caret of a
+typed field (window, attribute, value), Ctrl+N adds a check, Ctrl+R removes
+the focused one, Enter applies, Esc cancels. Invalid input keeps the form open
+with the reason; an unchanged condition closes without an undo step. A
+condition nested deeper than one group (or a doubly negated check) is refused
+with a message instead of opening read-only: it is edited in the file. Undo
+covers every operation.
 
 The tab-order guard runs on the tree: a tab is open after an `if` only when it
-was open before it or opened in both branches, and closed after it when either
-branch closes it.
+was open before it or opened in both branches (a step that uses a tab only one
+branch opens is a `one-branch` problem), and closed after it when either
+branch closes it. The navigation column reads the flattened tree.
 
 ## File budget
 
 The branch moved to `feat/recording-step-editor`, stacked on
-`feat/recording-restart-pause` with the MCP pull requests after it. At most
-39 new paths over the 56 the editor has against `feat/recording-restart-pause`.
-The condition parser is its own module; the tree walk lives in
-`parse-recording.ts`, and the pattern and calendar checks sit in the shared
-`condition.ts` so the editor form validates with the same rules.
+`feat/recording-restart-pause` with the MCP pull requests after it, with at
+most 95 changed paths against it (56 before this change). To stay inside it:
+the condition parser is its own module and the tree walk lives in
+`parse-recording.ts`; the pattern, attribute and calendar checks sit in the
+shared `condition.ts` so the editor form validates with the same rules;
+`flattenSteps`, `containsCondition` and `blockEndMs` live with the step model
+in `recording-event.ts`; the step-tree rows live in `editor-rows.ts` and the
+condition form renders inside `editor-screen.ts`. The security notes are in
+the README "Conditions" section rather than `SECURITY.md`, and the timeline
+keeps listing top-level steps (see follow-ups), both for the same budget.
+
+## Deviations
+
+- Editor rows mark the first else step inline instead of an `else` row (the
+  delta spec is reworded to match).
+- The form takes up to `MAX_GROUP_SIZE` (8) checks, the contract's limit,
+  instead of four.
+- A nested condition is refused with a message rather than opened read-only.
+- The generator does not check tab lifetimes across branches itself: the
+  editor's tab-order guard refuses such drafts, and a hand-edited file that
+  uses a tab only one branch opened fails at that step with a technical
+  error.
 
 ## Follow-ups
 
@@ -204,4 +242,10 @@ The condition parser is its own module; the tree walk lives in
 - Editing nested groups deeper than one level in the form.
 - Persisted step IDs that survive edits.
 - Recording an alternate branch from a replayed prefix (tasks 3.4).
+- The timeline screen lists only top-level steps; it should list the
+  flattened tree like the editor and the replay screen.
+- Certificate origin hints ignore `goto` steps inside branches.
+- The library summary counts top-level steps.
+- A `wait-for-url` armed by a step in a skipped branch: the editor keeps them
+  together on wrap, but a hand-edited file can separate them.
 - Readiness-based waits for edited workflows instead of recorded offsets.

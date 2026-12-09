@@ -10,6 +10,8 @@ export type EditorHandlers = Pick<
   | 'edit-step'
   | 'undo'
   | 'save-edits'
+  | 'branch-step'
+  | 'edit-condition'
 >;
 
 /** The intents that mean something on the editor screen. */
@@ -32,5 +34,11 @@ export function editorHandlers(editor: EditorFlow): EditorHandlers {
       editor.change({ kind: 'undo' });
     },
     'save-edits': () => editor.save(),
+    'branch-step': (intent) => {
+      editor.change({ kind: 'branch-step', action: intent.action });
+    },
+    'edit-condition': (intent) => {
+      editor.change({ kind: 'edit-condition', action: intent.action });
+    },
   };
 }

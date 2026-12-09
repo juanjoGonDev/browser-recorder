@@ -22,6 +22,7 @@ import {
   clickAt,
   editableWith,
   passwordFill,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 
 const GOTO: RecordingEvent = {
@@ -404,5 +405,174 @@ describe('src/tui/domain/reduce-editor.ts', () => {
   it('ignores editor changes on any other screen', () => {
     const state = initialState();
     expect(change(state, { kind: 'delete-step' })).toBe(state);
+  });
+
+  describe('conditions', () => {
+    /** A, then an if around B and C, then D. */
+    function branchy(): AppState {
+      return opened([
+        clickAt(0, 'A'),
+        visibleIf(1000, [clickAt(1500, 'B'), clickAt(1800, 'C')]),
+        clickAt(3000, 'D'),
+      ]);
+    }
+
+    function nameOf(event: RecordingEvent): string {
+      return event.kind === 'click' ? event.target.description : event.kind;
+    }
+
+    /** The draft as `A if(B C | D) E`: then and else split by a bar. */
+    function shape(state: AppState): string {
+      const of = (events: readonly RecordingEvent[]): string =>
+        events
+          .map((event) =>
+            event.kind === 'if'
+              ? `if(${of(event.then)} | ${of(event.else)})`
+              : nameOf(event),
+          )
+          .join(' ');
+      return of(editor(state).draft.events).replace(/ \)/gu, ')');
+    }
+
+    function onIf(state: AppState): Extract<RecordingEvent, { kind: 'if' }> {
+      const step = editor(state).draft.events.find(
+        (event) => event.kind === 'if',
+      );
+      if (step?.kind !== 'if') throw new Error('no if in the draft');
+      return step;
+    }
+
+    it('wraps the selected step in an if that waits for its target, as one undo', () => {
+      const wrapped = change(select(threeClicks(), 1), {
+        kind: 'branch-step',
+        action: 'wrap',
+      });
+      expect(shape(wrapped)).toBe('A if(B |) C');
+      expect(editor(wrapped).cursor.selected).toBe(1);
+      expect(onIf(wrapped).condition).toEqual({
+        predicate: {
+          kind: 'element',
+          target: expect.objectContaining({ description: 'B' }) as unknown,
+          state: 'visible',
+        },
+        windowMs: 5000,
+      });
+      const undone = change(wrapped, { kind: 'undo' });
+      expect(shape(undone)).toBe('A B C');
+      expect(isDirty(editor(undone))).toBe(false);
+    });
+
+    it('wraps a step without a target in an if on any page', () => {
+      const wrapped = change(opened([GOTO]), {
+        kind: 'branch-step',
+        action: 'wrap',
+      });
+      expect(onIf(wrapped).condition.predicate).toEqual({
+        kind: 'url',
+        operator: 'contains',
+        value: { kind: 'literal', text: '/' },
+        isCaseSensitive: true,
+      });
+    });
+
+    it('sends a branch step to the other branch and unwraps an if', () => {
+      const other = change(select(branchy(), 2), {
+        kind: 'branch-step',
+        action: 'other',
+      });
+      expect(shape(other)).toBe('A if(C | B) D');
+      const unwrapped = change(select(other, -2), {
+        kind: 'branch-step',
+        action: 'unwrap',
+      });
+      expect(shape(unwrapped)).toBe('A C B D');
+      expect(editor(unwrapped).cursor.selected).toBe(1);
+    });
+
+    it('explains why a branch action does not apply to the step', () => {
+      const unwrap = change(branchy(), {
+        kind: 'branch-step',
+        action: 'unwrap',
+      });
+      expect(editor(unwrap).error).toBe('Select an if to unwrap it.');
+      const other = change(branchy(), { kind: 'branch-step', action: 'other' });
+      expect(editor(other).error).toBe(
+        'Select a step inside an if to send it to its other branch.',
+      );
+      expect(shape(other)).toBe('A if(B C |) D');
+    });
+
+    it('asks before deleting an if with steps inside and keeps it on no', () => {
+      const asked = change(select(branchy(), 1), { kind: 'delete-step' });
+      expect(editor(asked).mode).toEqual({ kind: 'confirm-delete', count: 2 });
+      const kept = change(asked, { kind: 'confirm-delete', isYes: false });
+      expect(editor(kept).mode).toEqual({ kind: 'browse' });
+      expect(shape(kept)).toBe('A if(B C |) D');
+      const deleted = change(asked, { kind: 'confirm-delete', isYes: true });
+      expect(shape(deleted)).toBe('A D');
+      expect(shape(change(deleted, { kind: 'undo' }))).toBe('A if(B C |) D');
+    });
+
+    it('deletes an empty if without asking', () => {
+      const empty = opened([clickAt(0, 'A'), visibleIf(1000, [])]);
+      const deleted = change(select(empty, 1), { kind: 'delete-step' });
+      expect(shape(deleted)).toBe('A');
+    });
+
+    it('edits the condition in its form and applies it as one undo', () => {
+      const form = change(select(branchy(), 1), {
+        kind: 'begin-edit',
+        target: 'value',
+      });
+      expect(editor(form).mode.kind).toBe('condition');
+      const applied = change(type(form, '2'), { kind: 'apply-edit' });
+      expect(editor(applied).mode).toEqual({ kind: 'browse' });
+      expect(onIf(applied).condition.windowMs).toBe(2000);
+      expect(onIf(change(applied, { kind: 'undo' })).condition.windowMs).toBe(
+        5000,
+      );
+    });
+
+    it('keeps the form open with the reason when the condition is invalid', () => {
+      const form = change(select(branchy(), 1), {
+        kind: 'begin-edit',
+        target: 'value',
+      });
+      const refused = change(type(form, 'soon'), { kind: 'apply-edit' });
+      expect(editor(refused).mode.kind).toBe('condition');
+      expect(editor(refused).error).toBe(
+        'Type the window in seconds, for example 5 (0 to 60).',
+      );
+      expect(onIf(refused).condition.windowMs).toBe(5000);
+    });
+
+    it('closes an unchanged condition without an undo step', () => {
+      const applied = change(
+        select(branchy(), 1),
+        { kind: 'begin-edit', target: 'value' },
+        { kind: 'apply-edit' },
+      );
+      expect(editor(applied).mode).toEqual({ kind: 'browse' });
+      expect(editor(applied).history).toEqual([]);
+    });
+
+    it('moves a grabbed step into a branch and out again, selected all along', () => {
+      const inside = change(
+        branchy(),
+        { kind: 'toggle-move' },
+        { kind: 'move-step', delta: 1 },
+      );
+      expect(shape(inside)).toBe('if(A B C |) D');
+      expect(editor(inside).cursor.selected).toBe(1);
+      const back = change(inside, { kind: 'move-step', delta: -1 });
+      expect(shape(back)).toBe('A if(B C |) D');
+      expect(editor(back).cursor.selected).toBe(0);
+      const dropped = change(back, { kind: 'toggle-move' });
+      expect(editor(dropped).history).toHaveLength(1);
+    });
+
+    it('selects any step of any branch', () => {
+      expect(editor(select(branchy(), 9)).cursor.selected).toBe(4);
+    });
   });
 });

@@ -132,6 +132,9 @@ line under the list describes the selected step in words.
 | `m`, then `Up`/`Down` | Move the step; `Enter`, `Esc` or `m` drops it. Both swapped steps keep the pause before them.                                      |
 | `e`                   | Edit the text a fill types, or the URL of a `goto` or `wait-for-url`. A password starts empty and masked; an empty one is refused. |
 | `p`                   | Edit the pause before the step, in seconds (`1.5` or `1,5`, up to 3600). Every later step moves by the same amount.                |
+| `i`                   | Wrap the step (and the dialog, upload or URL wait that follows it) in an `if`; see [Conditions](#conditions).                      |
+| `x`                   | Unwrap the selected `if`: its then steps, then its else steps, take its place.                                                     |
+| `o`                   | Send a step inside an `if` to its other branch.                                                                                    |
 | `u`                   | Undo the last change (up to 100; a whole move is one change).                                                                      |
 | `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
 | `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
@@ -144,22 +147,85 @@ it, is refused with the reason. A paste only types: its newlines never apply a
 field and its letters never run a command. `q` does nothing in the editor, and
 `Ctrl+C` quits without saving.
 
+#### Conditions
+
+An `if` step runs its then steps when its condition holds and its else steps
+when it does not, so one recording copes with a page that changes between
+runs. The usual case is a cookie banner that only shows on the first visit:
+record the click on Accept, select it, press `i`, and save. The new `if` waits
+up to 5 s for that button to be visible. A replay with the banner clicks
+Accept; a replay without it marks the click `skipped` and goes on without
+waiting out the recorded time of the skipped steps.
+
+The editor indents the steps of a branch under their `if` and writes `else`
+before the first step of the else branch. Moving a grabbed step enters and
+leaves branches one place at a time, an `if` moves with its branches, and an
+`if` nests at most 4 deep. Deleting an `if` that holds steps asks
+`Delete step N and the M steps inside it? [y/N]` first. Wrapping, unwrapping,
+sending to the other branch and moving across a branch never change when a
+step runs. A step that would use, after an `if`, a tab only one of its
+branches opens is refused with the reason.
+
+Press `e` on an `if` to edit its condition. Each row is one field: `Up`,
+`Down` or `Tab` to change row, `Left` / `Right` to change a choice (or move the
+caret in a typed field), `Ctrl+N` to add a check, `Ctrl+R` to remove the
+focused one, `Enter` to apply and `Esc` to cancel. A check is one of:
+
+| Check     | Holds when                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| `element` | the target exists, is visible, hidden, enabled or disabled                                                  |
+| `text`    | the target's text, input value or a named attribute contains, equals or matches a value                     |
+| `url`     | the tab's URL contains, equals or matches a value                                                           |
+| `count`   | the number of elements the target matches compares (`<`, `<=`, `=`, `>=`, `>`) with a number                |
+| `number`  | the first number read from the target compares with a number; `1.234,50` and `1,234.50` both read as 1234.5 |
+| `date`    | the day read from the target is before, on or before, on, on or after, after or between days                |
+
+Every check can be negated, and up to 8 checks join with "all of these" or
+"any of these". A date is read with the formats listed for the check
+(`dd/MM/yyyy`, `MM/dd/yyyy`, `d MMMM yyyy` with English or Spanish month names,
+`yyyy-MM-dd`, `iso`) and compared by calendar day. A day is typed as
+`yyyy-MM-dd`, `today`, `+N` or `-N` days from the day of the replay, and
+`between` as `a..b`, such as `today..+7`. `BROWSER_RECORDER_TODAY=yyyy-MM-dd`
+pins today for a reproducible run. The window, in seconds (0 to 60), is how
+long the replay keeps checking: the condition is true as soon as it holds and
+false when the window ends without it. A closed tab, a target that matches
+more than one element (except for `count`), or a value that is there but
+cannot be read as a number or a date stops the replay with an error instead of
+choosing a branch.
+
+A recording with an `if` is saved as `schemaVersion` 3; one without stays
+version 2 and byte for byte what it was. Opening a file never rewrites it.
+Older releases refuse version 3 with a message instead of misreading it.
+
+Security notes:
+
+- A `matches` value is a regular expression run by the replay on the URL or on
+  at most 2000 characters read from the page. It is refused when it is longer
+  than 200 characters, does not compile with the `u` flag, or repeats a group
+  that itself repeats (`(a+)+`), which is how a pattern takes exponential time.
+- Targets, values and patterns are written into `script.mjs` only as string
+  and number literals, and the locator is built by Patchright from that data;
+  nothing in a recording is ever run as code. A recording still drives a real
+  browser, so replay only recordings you trust, as you would a script.
+- Condition values are stored in plaintext in `recording.json`, like
+  everything else in it.
+
 ### Keys
 
-| Where                                   | Keys                                                                                                                                                                                                                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                                                                                    |
-| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                                                                                    |
-| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                                                                                   |
-| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                              |
-| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                            |
-| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard                                                                    |
-| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                           |
-| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                    |
-| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel                                                                                                            |
-| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                   |
-| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                  |
+| Where                                   | Keys                                                                                                                                                                                                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                                                                                                                   |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                                                                                                                   |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                                                                                                                  |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                                                             |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                           |
+| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard                                                                                                   |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered                                |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                          |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                                                   |
+| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `i` if, `x` unwrap, `o` other branch, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel; in a condition `Tab` / `Up` / `Down` field, `Left` / `Right` change, `Ctrl+N` add, `Ctrl+R` remove |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                                                  |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                                                 |
 
 `NO_COLOR` turns colors off.
 

@@ -4,11 +4,11 @@ import type {
   PredicateKind,
   ValueSource,
 } from '../../shared/domain/condition.ts';
-import type {
-  PageId,
-  RecordingEvent,
+import {
+  flattenSteps,
+  type PageId,
+  type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
 import { assertPageVariable, renderTarget } from './render-target.ts';
 import {
@@ -124,11 +124,6 @@ export function renderDecision(event: IfStep, index: number): string {
   ].join(', ');
   const predicate = renderPredicate(event.condition.predicate, event.pageId);
   return `await rt.decide({ ${spec} }, async (probe) => ${predicate})`;
-}
-
-/** The last recorded offset of an `if` and both its branches. */
-export function blockEndMs(event: IfStep): number {
-  return Math.max(...flattenSteps([event]).map((step) => step.offsetMs));
 }
 
 /**

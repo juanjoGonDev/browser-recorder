@@ -8,6 +8,8 @@ import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { char, named } from '../../support/keys.ts';
 import {
+  ACCEPT_TARGET,
+  clickAt,
   clicks,
   recordingWith,
   validEntry,
@@ -199,5 +201,37 @@ describe('src/tui/application/editor-flow.ts', () => {
     expect(descriptions(harness)).toEqual(['Step 1', 'Step 2', 'Step 0']);
     await harness.press(char('u'));
     expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+  });
+
+  it('wraps the cookie banner click in an if that the banner shows, and saves it', async () => {
+    const harness = setup();
+    const accept = { ...clickAt(1000, 'Accept'), target: ACCEPT_TARGET };
+    const go = clickAt(2000, 'Continue');
+    harness.fake.recording = recordingWith([accept, go]);
+    await openEditor(harness);
+    await harness.press(char('i'), char('e'), named('backspace'), char('3'));
+    await harness.press(named('return'), char('s'));
+    const [call] = harness.fake.savedSteps;
+    expect(call.steps.events).toEqual([
+      {
+        kind: 'if',
+        offsetMs: 1000,
+        pageId: 'page1',
+        condition: {
+          predicate: {
+            kind: 'element',
+            target: ACCEPT_TARGET,
+            state: 'visible',
+          },
+          windowMs: 3000,
+        },
+        then: [accept],
+        else: [],
+      },
+      go,
+    ]);
+    expect(editor(harness).notice).toBe('Saved.');
+    await harness.press(char('u'), char('u'));
+    expect(editor(harness).draft.events).toEqual([accept, go]);
   });
 });

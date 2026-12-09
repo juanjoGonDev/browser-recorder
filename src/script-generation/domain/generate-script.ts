@@ -3,7 +3,11 @@ import {
   type BrowserChoice,
 } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  blockEndMs,
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import type {
   InputDeclaration,
   InputSource,
@@ -13,22 +17,12 @@ import { inputsPrelude } from './inputs-prelude.ts';
 import { jsJson, jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
 import { assertPageVariable } from './render-target.ts';
-import {
-  blockEndMs,
-  pagesOpenedInBranches,
-  renderDecision,
-} from './render-condition.ts';
-import {
-  inputName,
-  renderDayFill,
-  renderInputPlan,
-  type Siblings,
-} from './render-input.ts';
+import { pagesOpenedInBranches, renderDecision } from './render-condition.ts';
+import { inputName, renderDayFill, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import {
   armsNavigation,
-  flattenSteps,
   isFollowUp,
   isPassive,
 } from '../../shared/domain/step-kinds.ts';
@@ -177,7 +171,10 @@ function renderWait(
 function renderStepBlock(
   event: RecordingEvent,
   index: number,
-  context: { readonly siblings: Siblings; readonly walk: Walk },
+  context: {
+    readonly siblings: readonly RecordingEvent[];
+    readonly walk: Walk;
+  },
 ): string[] {
   const { siblings, walk } = context;
   const daySource = dayFillSource(event, walk.dayInputs);
@@ -233,14 +230,11 @@ function renderSteps(
 ): string[] {
   const lines: string[] = [];
   let index = firstIndex;
-  events.forEach((event, position) => {
+  events.forEach((event) => {
     lines.push(
       ...(event.kind === 'if'
         ? renderIfBlock(event, index, walk)
-        : renderStepBlock(event, index, {
-            siblings: { events, position },
-            walk,
-          })),
+        : renderStepBlock(event, index, { siblings: events, walk })),
     );
     index += flattenSteps([event]).length;
   });

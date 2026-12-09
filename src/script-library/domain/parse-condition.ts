@@ -19,6 +19,7 @@ import {
   type TextOperator,
   type TextValue,
   type ValueSource,
+  isAttributeName,
   isCalendarDay,
   isSafePattern,
 } from '../../shared/domain/condition.ts';
@@ -68,7 +69,6 @@ const LOCATOR_FIELDS: Readonly<Record<Locator['kind'], readonly string[]>> = {
   text: ['text'],
   css: ['selector'],
 };
-const ATTRIBUTE_NAME = /^[A-Za-z_:][-A-Za-z0-9_:.]*$/u;
 
 export function nodeOf(value: unknown, field: string): Node {
   const isObject =
@@ -196,7 +196,7 @@ function readSource(node: Node): ValueSource {
   const kind = pick(node, 'kind', SOURCE_KINDS);
   if (kind !== 'attribute') return { kind };
   const name = text(node, 'name', MAX_ATTRIBUTE_NAME_LENGTH);
-  return ATTRIBUTE_NAME.test(name)
+  return isAttributeName(name)
     ? { kind, name }
     : fail(pathOf(node, 'name'), 'an attribute name');
 }

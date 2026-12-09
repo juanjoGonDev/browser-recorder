@@ -7,7 +7,9 @@ export const RUN_FILE_NAME = 'run.json';
 
 export type RunOutcome = 'succeeded' | 'failed' | 'cancelled';
 export type RunTiming = 'recorded' | 'human';
-export type RunStepStatus = 'passed' | 'failed' | 'interrupted' | 'not-run';
+/** `skipped`: in a branch a condition did not take, so it never ran. */
+export type RunStepStatus =
+  'passed' | 'failed' | 'interrupted' | 'not-run' | 'skipped';
 
 export interface RunBlock {
   readonly step: number | null;
@@ -88,7 +90,7 @@ export interface RunLogV1 {
   readonly stderrTail: readonly string[];
 }
 
-export type StepProgressStatus = 'pending' | 'running' | 'done';
+export type StepProgressStatus = 'pending' | 'running' | 'done' | 'skipped';
 
 /**
  * Everything a log is built from. Plain data, so the feature never imports

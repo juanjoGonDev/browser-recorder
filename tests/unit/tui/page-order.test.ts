@@ -10,7 +10,7 @@ import {
   pageOrderProblem,
   tabLabel,
 } from '../../../src/tui/domain/page-order.ts';
-import { clickAt } from '../../support/tui-fixtures.ts';
+import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
 
 function opened(pageId: PageId): RecordingEvent {
   return {
@@ -129,6 +129,38 @@ describe('src/tui/domain/page-order.ts', () => {
     ).toBe(
       'Step 3 would wait for tab 2 to open with no earlier action to open it.',
     );
+  });
+
+  it('keeps a tab open after an if only when it was open before or both branches open it', () => {
+    const inBoth = visibleIf(
+      0,
+      [clickAt(0), opened('page2')],
+      [opened('page2')],
+    );
+    expect(pageOrderProblem([clickAt(0), inBoth, clickOn('page2')])).toBeNull();
+    const inOne = visibleIf(0, [clickAt(0), opened('page2'), clickOn('page2')]);
+    expect(pageOrderProblem([clickAt(0), inOne, clickOn('page2')])).toEqual({
+      index: 5,
+      pageId: 'page2',
+      kind: 'one-branch',
+    });
+    expect(
+      describePageProblem({ index: 5, pageId: 'page2', kind: 'one-branch' }),
+    ).toBe('Step 6 would run on tab 2, which only one branch of an if opens.');
+  });
+
+  it('treats a tab as closed after an if when either branch closes it', () => {
+    const steps = [
+      clickAt(0),
+      opened('page2'),
+      visibleIf(0, [closed('page2')], [clickOn('page2')]),
+      clickOn('page2'),
+    ];
+    expect(pageOrderProblem(steps)).toEqual({
+      index: 5,
+      pageId: 'page2',
+      kind: 'after-close',
+    });
   });
 
   it('names a tab by its number', () => {

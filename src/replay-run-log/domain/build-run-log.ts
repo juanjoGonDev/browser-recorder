@@ -1,5 +1,8 @@
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
@@ -34,6 +37,7 @@ function stepStatus(
   outcome: RunOutcome,
 ): RunStepStatus {
   if (status === 'done') return 'passed';
+  if (status === 'skipped') return 'skipped';
   if (status === 'pending') return 'not-run';
   if (outcome === 'cancelled') return 'interrupted';
   return outcome === 'failed' ? 'failed' : 'passed';
@@ -78,7 +82,7 @@ function redactingCleaners(redactor: ValueRedactor): Cleaners {
 }
 
 function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
-  const { events } = input.recording;
+  const events = flattenSteps(input.recording.events);
   return input.steps.flatMap((step) => {
     const event = events[step.index];
     if (event === undefined) return [];
@@ -148,7 +152,8 @@ function typedValues(input: RunLogInput): readonly string[] {
   const supplied = Object.values(input.inputs ?? {}).filter(
     (value) => typeof value === 'string',
   );
-  return [...collectTypedValues(input.recording.events), ...supplied];
+  const steps = flattenSteps(input.recording.events);
+  return [...collectTypedValues(steps), ...supplied];
 }
 
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
-  armsNavigation,
   containsCondition,
   flattenSteps,
+  type RecordingEvent,
+} from '../../../src/shared/domain/recording-event.ts';
+import {
+  armsNavigation,
   isFollowUp,
   isPassive,
 } from '../../../src/shared/domain/step-kinds.ts';
@@ -75,7 +77,10 @@ describe('src/shared/domain/step-kinds.ts', () => {
     expect(isFollowUp(visibleIf(0, []))).toBe(true);
     expect(armsNavigation(visibleIf(0, []))).toBe(false);
   });
+});
 
+// The run-order helpers live with the step model they walk.
+describe('src/shared/domain/recording-event.ts', () => {
   it('numbers steps in run order: the if, its then steps, its else steps', () => {
     const [a, b, c, d, e] = [1, 2, 3, 4, 5].map((n) =>
       clickAt(n, `Step ${String(n)}`),

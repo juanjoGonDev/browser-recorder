@@ -20,7 +20,7 @@ type EventOf<K extends RecordingEventKind> = Extract<
 >;
 
 /** The steps that run next to a step: its own list, a branch or the top. */
-export interface Siblings {
+interface Siblings {
   readonly events: readonly RecordingEvent[];
   readonly position: number;
 }
@@ -107,11 +107,15 @@ function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
 export function renderDayFill(
   event: EventOf<'fill'>,
   source: InputSource,
-  siblings: Siblings,
+  siblings: readonly RecordingEvent[],
 ): string {
   assertPageVariable(event.pageId);
   const target = renderTarget(event.pageId, event.target);
-  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focusOption(siblings)});`;
+  const focus = focusOption({
+    events: siblings,
+    position: siblings.indexOf(event),
+  });
+  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focus});`;
 }
 
 function renderCheck(event: EventOf<'check'>, context: PlanContext): string {
@@ -167,7 +171,7 @@ const PLAN_RENDERERS: {
 export function renderInputPlan(
   event: RecordingEvent,
   index: number,
-  siblings: Siblings,
+  siblings: readonly RecordingEvent[],
 ): string[] {
   const renderer = (
     PLAN_RENDERERS as Readonly<
@@ -176,5 +180,7 @@ export function renderInputPlan(
   )[event.kind];
   if (renderer === undefined) return [];
   assertPageVariable(event.pageId);
-  return [renderer(event, { index, page: event.pageId, siblings })];
+  const position = siblings.indexOf(event);
+  const context = { events: siblings, position };
+  return [renderer(event, { index, page: event.pageId, siblings: context })];
 }
