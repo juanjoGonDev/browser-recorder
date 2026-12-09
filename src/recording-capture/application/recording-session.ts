@@ -134,7 +134,12 @@ class RecordingRun implements LiveRecording {
   }
 
   resume(): Promise<void> {
-    if (this.outcome !== null || this.browser === null) {
+    // A flush started for a running capture would resume the next pause.
+    if (
+      this.outcome !== null ||
+      this.browser === null ||
+      !this.capture.isPaused
+    ) {
       return Promise.resolve();
     }
     const browser = this.browser;

@@ -92,6 +92,16 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       harness.live.pause();
       expect(harness.updates).toHaveLength(1);
     });
+
+    it('keeps a pause requested right after a resume without a pause', async () => {
+      const harness = await begin();
+      const resuming = harness.live.resume();
+      harness.live.pause();
+      await resuming;
+
+      expect(harness.updates.at(-1)?.isPaused).toBe(true);
+      expect(harness.browser.flushPendingSignals).not.toHaveBeenCalled();
+    });
   });
 
   describe('resume', () => {
