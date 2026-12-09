@@ -411,6 +411,38 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
         expect(kinds(timeline).slice(-2)).toEqual(['go-back', 'go-back']);
       });
+
+      it.each([
+        { aIndex: 48, goBacks: 1 },
+        { aIndex: 49, goBacks: 2 },
+      ])(
+        'reads index $aIndex as a replace only below the history cap',
+        ({ aIndex, goBacks }) => {
+          const timeline = run([
+            navigationSignal(1100, 'https://a.test/start', {
+              entryIndex: aIndex - 1,
+              entryId: 1,
+            }),
+            domSignal(1200, clickPayload()),
+            ...['a', 'b'].map((path, index) =>
+              navigationSignal(1300 + index * 2700, `https://a.test/${path}`, {
+                entryIndex: aIndex,
+                entryId: index + 2,
+                isPageInitiated: true,
+              }),
+            ),
+            navigationSignal(9000, 'https://a.test/start', {
+              navigationType: 'back_forward',
+              entryIndex: 47,
+              entryId: 1,
+            }),
+          ]);
+
+          expect(
+            kinds(timeline).filter((kind) => kind === 'go-back'),
+          ).toHaveLength(goBacks);
+        },
+      );
     });
 
     it('replaces the replay cursor when a waited replace has unknown identity', () => {
