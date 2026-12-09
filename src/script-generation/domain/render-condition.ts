@@ -5,11 +5,11 @@ import type {
   PredicateKind,
   ValueSource,
 } from '../../shared/domain/condition.ts';
-import type {
-  PageId,
-  RecordingEvent,
+import {
+  flattenSteps,
+  type PageId,
+  type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
 import { assertPageVariable, renderTarget } from './render-target.ts';
 

@@ -1,6 +1,8 @@
 import { describeStep } from '../../shared/domain/describe-step.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {

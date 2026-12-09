@@ -94,7 +94,7 @@ import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
 import type { MenuTarget, TextEdit } from './intent.ts';
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
+import { flattenSteps } from '../../shared/domain/recording-event.ts';
 
 const INITIAL_TERMINAL_ROWS = 24;
 const LAST_MENU_INDEX = MAIN_MENU_ITEMS.length - 1;

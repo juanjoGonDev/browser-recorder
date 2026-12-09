@@ -6,8 +6,10 @@ import {
 } from '../../shared/domain/browser-choice.ts';
 import type { Display, Recording } from '../../shared/domain/recording.ts';
 import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
-import { containsCondition } from '../../shared/domain/step-kinds.ts';
+import {
+  containsCondition,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';

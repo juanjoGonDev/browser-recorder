@@ -1,6 +1,8 @@
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {

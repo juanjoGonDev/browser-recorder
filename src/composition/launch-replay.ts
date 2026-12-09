@@ -1,4 +1,4 @@
-import { flattenSteps } from '../shared/domain/step-kinds.ts';
+import { flattenSteps } from '../shared/domain/recording-event.ts';
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
 import { MANUAL_INSTALL_COMMAND } from '../environment-setup/application/ensure-browser.ts';
 import type {

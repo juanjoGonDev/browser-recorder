@@ -3,7 +3,10 @@ import {
   type BrowserChoice,
 } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
@@ -18,7 +21,6 @@ import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import {
   armsNavigation,
-  flattenSteps,
   isFollowUp,
   isPassive,
 } from '../../shared/domain/step-kinds.ts';
