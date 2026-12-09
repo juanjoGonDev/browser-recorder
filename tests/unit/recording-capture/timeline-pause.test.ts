@@ -736,25 +736,25 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       });
     });
 
-    it('does not attribute a popup to another page action or a paused click', () => {
-      const start = feed(createTimeline(T0), [
-        pageOpenedSignal(1100, 'page2', 'https://b.test/'),
-        domSignal(1900, clickPayload(), { pageId: 'page2' }),
-      ]);
-      const paused = feed(pauseTimeline(start, 2000), [
-        domSignal(2100, clickPayload()),
-        pageOpenedSignal(2200, 'page3', 'https://a.test/popup'),
-      ]);
-      const resumed = resumeTimeline(paused, 3000);
+    it.each(['page1' as const, null])(
+      'does not attribute a popup to another page action or a paused click, opener %s',
+      (openerPageId) => {
+        const start = feed(createTimeline(T0), [
+          pageOpenedSignal(1100, 'page2', 'https://b.test/'),
+          domSignal(1900, clickPayload(), { pageId: 'page2' }),
+        ]);
+        const popup = pageOpenedSignal(2200, 'page3', 'https://a.test/popup');
+        const paused = feed(pauseTimeline(start, 2000), [
+          domSignal(2100, clickPayload()),
+          Object.assign(popup, { openerPageId }),
+        ]);
+        const resumed = resumeTimeline(paused, 3000);
 
-      expect(resumed.events).toContainEqual(
-        expect.objectContaining({
-          kind: 'page-opened',
-          pageId: 'page3',
-          cause: 'user',
-        }),
-      );
-    });
+        expect(resumed.events).toContainEqual(
+          expect.objectContaining({ pageId: 'page3', cause: 'user' }),
+        );
+      },
+    );
 
     it('reconciles an action-opened popup without replacing its POST result', () => {
       const start = feed(createTimeline(T0), [

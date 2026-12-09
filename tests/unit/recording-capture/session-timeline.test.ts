@@ -682,6 +682,28 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
       });
     });
 
+    it.each([
+      { when: 'a recorded action just ran', clickAt: 5000, cause: 'action' },
+      { when: 'no recent action ran', clickAt: 3000, cause: 'user' },
+    ])(
+      'gives a popup whose opener is unknown the $cause cause when $when',
+      ({ clickAt, cause }) => {
+        const timeline = run([
+          domSignal(clickAt, clickPayload()),
+          {
+            kind: 'page-opened',
+            receivedAt: 5300,
+            pageId: 'page2',
+            openerPageId: null,
+            url: 'about:blank',
+          },
+        ]);
+        expect(timeline.events).toContainEqual(
+          expect.objectContaining({ kind: 'page-opened', cause }),
+        );
+      },
+    );
+
     it('records a tab nobody clicked for as opened by the user', () => {
       const timeline = run([pageOpenedSignal(9000, 'page2')]);
       expect(timeline.events).toMatchObject([{ cause: 'user' }]);
