@@ -35,6 +35,10 @@ found three regressions and a few rule violations:
   require `flushPendingSignals`, store the ended timeline first, assert
   the clipped frame, and align the restart requirement with "Restart
   respects profile mode".
+- Review round 1: resume ignores a running capture, a stop cancels
+  pending restart work, replay positions skip pushes a paused click
+  explains and keep unread pushes, bound action popups seed their
+  history and close last, and stale hovers drop on every path.
 
 No spec delta: the behavior restored is the one the specs already
 describe. No recording schema or event-kind changes.
