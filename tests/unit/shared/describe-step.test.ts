@@ -264,19 +264,31 @@ describe('src/shared/domain/describe-step.ts', () => {
       );
     });
 
-    it('shows a URL template as written, placeholders kept', () => {
-      const event = {
-        ...BASE,
-        kind: 'goto',
-        url: {
-          kind: 'template',
-          text: 'https://clinic.example/slots?service={service}',
-        },
-      } as RecordingEvent;
-      expect(describeStep(event).target).toBe(
+    it.each([
+      [
         'https://clinic.example/slots?service={service}',
-      );
-    });
+        'https://clinic.example/slots ← {service}',
+      ],
+      [
+        'https://clinic.example/{room}/slots?token=t0k3n&day={from|iso}#top',
+        'https://clinic.example/{room}/slots ← {from|iso}',
+      ],
+      [
+        'https://clinic.example/slots?token=t0k3n',
+        'https://clinic.example/slots',
+      ],
+      ['https://clinic.example/{room}', 'https://clinic.example/{room}'],
+    ])(
+      'strips the query of URL template %s and keeps its inputs',
+      (text, shown) => {
+        const event = {
+          ...BASE,
+          kind: 'goto',
+          url: { kind: 'template', text },
+        } as RecordingEvent;
+        expect(describeStep(event).target).toBe(shown);
+      },
+    );
 
     it('shows compared inputs by name', () => {
       const predicate: Predicate = {

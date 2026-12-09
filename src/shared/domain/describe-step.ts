@@ -87,6 +87,17 @@ export function valueSourceText(
     .join(' ');
 }
 
+// The query is stripped as for a recorded URL, where it may carry a token;
+// the inputs it uses stay visible.
+function urlTemplateText(text: string): string {
+  const cut = text.search(/[?#]/u);
+  if (cut < 0) return text;
+  const tail = { kind: 'template', text: text.slice(cut) } as const;
+  const inputs = valueSourceText(tail, true);
+  const base = text.slice(0, cut);
+  return inputs === '' ? base : `${base} ← ${inputs}`;
+}
+
 function describeFill(event: Of<'fill'>): string {
   const field = targetText(event.target);
   if (typeof event.value === 'string') return field;
@@ -190,7 +201,9 @@ export function describeCondition(
 const describers: Describers = {
   // A template is written by whoever edits the recording, like a condition.
   goto: (event, place) =>
-    typeof event.url === 'string' ? place(event.url) : event.url.text,
+    typeof event.url === 'string'
+      ? place(event.url)
+      : urlTemplateText(event.url.text),
   'wait-for-url': (event, place) => place(event.url),
   reload: () => '',
   'go-back': () => '',
