@@ -103,6 +103,14 @@ hand-edited file stays editable but the editor never makes a sound recording
 unsound. Messages name the step and tab, for example
 `Step 4 would run on tab 2 before the step that opens it.`
 
+A `page-opened` with cause `action` renders as `rt.nextPage()`, which waits
+for the next tab to open, so it also needs its opener: walking back from it,
+skipping follow-ups and passive steps, and only on `openerPageId` when that is
+known, the nearest step must be one that can open a tab, not a `goto`,
+`reload`, history step or tab step (`hasOpener`). Otherwise the problem is
+`no-opener`: `Step 3 would wait for tab 2 to open with no earlier action to
+open it.` (added in review; see "Review fixes").
+
 ## Navigation effects (decision)
 
 `navigationEffects(events)` walks the steps once, remembering per tab the
@@ -114,7 +122,7 @@ latest step that `armsNavigation` (not a follow-up, not passive, not a
 | `goto` | loads | `loads` |
 | `reload` | reloads | `reloads` |
 | `go-back` / `go-forward` | history | `back` / `forward` |
-| `page-opened` / `page-closed` | tab | `new tab` / `closes tab` |
+| `page-opened` / `page-closed` | tab | `new tab` (`no opener` in warning style when `hasOpener` fails) / `closes tab` |
 | acting step a later `wait-for-url` waits for | navigates | `navigates` |
 | `wait-for-url` | waits | `after #N`, or `no trigger` in warning style |
 
@@ -147,6 +155,15 @@ the cursor index stays valid) because recorded text is untrusted.
 | edit | type; `Enter` apply; `Esc` cancel |
 | confirm-discard | `y` discard; anything else keeps editing |
 
+Pasting (added in review): the terminal turns on bracketed paste
+(`ESC[?2004h`, off on restore) and the controller drops every intent but
+`edit-text` between readline's `paste-start` and `paste-end` keys, on every
+screen. A pasted newline therefore never applies a field and pasted letters
+never run browse commands. Chosen over treating a newline as text, which would
+put a line break in a single-line field, and over dropping newlines in the
+adapter, which still let a paste outside a field run commands. A terminal
+without bracketed paste sends plain keys, as before.
+
 `keyId` lowercases printable keys and ignores Shift on named keys, so a grab
 mode is used instead of Shift+arrows or upper-case letters, and it works the
 same on Spanish and US layouts. Delete has no confirmation because undo is one
@@ -159,7 +176,9 @@ save on exit.
 Body blocks for `fitBody`: summary line (`N steps · m:ss · unsaved changes`,
 position at the right), rule, step rows (selected row required), the selected
 step's detail line, and a status block per mode (field, move hint, discard
-question, error or notice; required). Row columns: marker, number, offset
+question, error or notice; required). An empty draft says `No steps left:
+press u to undo or esc to leave.` only when there is history to undo, and
+`No steps: press esc to leave.` otherwise. Row columns: marker, number, offset
 (`+MM:SS.mmm`), kind (13), tab (`tab N`), navigation (10), summary. The offset
 column is dropped first and the tab column second while the summary would get
 fewer than 16 cells. The summary is `describeEvent` without its page tag
@@ -167,20 +186,26 @@ fewer than 16 cells. The summary is `describeEvent` without its page tag
 
 ## Save path (decision)
 
-`AppServices.library.saveSteps(opened, steps): Promise<Recording>`;
-composition delegates to `LibraryService.saveSteps`, which under the per-slug
-serializer:
+Revised in review (see "Review fixes"). The editor opens a recording with
+`AppServices.library.openForEdit(folder)`, which returns an
+`EditableRecording { folder, revision, recording }`: the Library folder, the
+file's content as read (`JSON.stringify` of the parsed file, unknown keys
+included) and the parsed recording.
+`saveSteps(opened, steps): Promise<EditableRecording>` delegates to
+`LibraryService.saveSteps`, which:
 
-1. loads the recording again and compares it with `opened`
-   (`JSON.stringify`, both produced by `parseRecording`); any difference is
-   refused with `The recording changed on disk since it was opened. Discard and
-   open it again.` This catches hand edits, which do not touch `updatedAt`;
-2. builds `parseRecording({ ...current, events, durationMs })`: the same rules
-   as loading;
+1. builds `parseRecording({ ...opened.recording, events, durationMs })`: the
+   same rules as loading;
+2. under the per-folder serializer, reads the file in `opened.folder` again
+   and refuses, writing nothing, with `The recording changed on disk since it
+   was opened. Discard and open it again.` unless its content equals
+   `opened.revision` or already equals the new recording apart from
+   `updatedAt` (a retry after `recording.json` landed and `script.mjs` did
+   not). This catches hand edits, which do not touch `updatedAt`, to any key;
 3. `writeFiles` renders the script before writing (an unsupported step throws
-   first) and writes `recording.json` then `script.mjs`, each atomically, and
-   now returns the stamped recording so the editor's next save compares
-   against what is on disk.
+   first) and writes `recording.json` then `script.mjs` in `opened.folder`,
+   each atomically, and returns the stamped recording; the next base is that
+   folder, its content and the recording.
 
 ## Security
 
@@ -194,6 +219,11 @@ serializer:
 
 About 55 changed paths against `feat/recording-restart-pause` (limit 95).
 
+## Version
+
+No bump: the parent pull request keeps the unreleased 0.3.0, and this change
+ships in it (reverted from 0.4.0 in review).
+
 ## Follow-ups
 
 - Redo; add, duplicate and disable steps.
@@ -202,6 +232,9 @@ About 55 changed paths against `feat/recording-restart-pause` (limit 95).
   source preview.
 - Show the recording's folder in the editor header so a user sees which
   checkout it edits.
+- `changeBrowser` and `assignCertificate` load by folder but write to the
+  JSON `slug`, the same class of bug the editor's save had; give them the
+  folder too.
 - Warn when an operation changes which step a `wait-for-url` waits for.
 - Keep the Library selection when coming back from the editor or the timeline.
 - Move the step operations into the `automation-workflows` capability with the
@@ -226,3 +259,30 @@ section records why.
   bar no longer fit 80 columns and `esc back` was cut. The arrows still work.
 - The file budget ended at about 57 changed paths.
 
+## Review fixes
+
+An independent review of the branch found these; each was fixed with a
+failing test first.
+
+- High: `saveSteps` addressed the file by the `slug` inside the JSON, while the
+  Library and the editor address it by folder, so a hand-copied folder saved
+  into its original. The editor now keeps the folder from `openForEdit`, and
+  Save reads, compares and writes only there.
+- Stale check: comparing two `parseRecording` results let a hand-added unknown
+  key compare equal and be erased. The base is now the file's content as read,
+  every key included. Deviation from the review, which asked for the raw file
+  text: the content is compared as `JSON.stringify` of the parsed file, so a
+  whitespace-only reformat is not a change. Raw text would need a new
+  repository port method in the adapter and every fake for no data-safety
+  gain, since a reformat loses nothing and Save rewrites the formatting anyway.
+- Half-written save: a retry after `recording.json` landed and `script.mjs`
+  failed reported "changed on disk" forever; content equal to the draft being
+  saved, apart from `updatedAt`, is now accepted.
+- Tab order: a popup moved above its click, or whose click was deleted, made
+  the replay wait for a tab that never opens. `no-opener` closes that gap, and
+  the navigation column shows `no opener`.
+- Paste: a newline in a paste applied the field and the rest of the paste ran
+  as browse commands. Bracketed paste now confines a paste to typing.
+- An editor opened with no steps offered `u` with nothing to undo.
+- The undo-limit test now proves the newest 100 drafts are kept.
+- The version stays 0.3.0.

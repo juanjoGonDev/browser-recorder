@@ -122,8 +122,9 @@ The navigation column tells which step reloads the page: `loads` (`goto`),
 `reloads`, `back`, `forward`, `new tab`, `closes tab`, and `navigates` for a
 click or key press that a later `wait-for-url` waits for. A `wait-for-url`
 shows `after #N`, the step whose navigation it waits for, or `no trigger` in
-yellow when no earlier step on its tab can cause one. The line under the list
-describes the selected step in words.
+yellow when no earlier step on its tab can cause one. A tab a click opens shows
+`no opener` in yellow when no earlier action on its opener tab can open it. The
+line under the list describes the selected step in words.
 
 | Key                   | What it does                                                                                                                       |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -135,9 +136,13 @@ describes the selected step in words.
 | `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
 | `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
 
-Nothing is written before `s`. A change that would run a step on a tab before
-the step that opens it, or after the one that closes it, is refused with the
-reason. `q` does nothing in the editor, and `Ctrl+C` quits without saving.
+Nothing is written before `s`, and it writes to the folder the editor opened,
+even when a hand-copied folder still names another slug inside. A change that
+would run a step on a tab before the step that opens it, or after the one that
+closes it, or that would leave a tab a click opens without that click before
+it, is refused with the reason. A paste only types: its newlines never apply a
+field and its letters never run a command. `q` does nothing in the editor, and
+`Ctrl+C` quits without saving.
 
 ### Keys
 

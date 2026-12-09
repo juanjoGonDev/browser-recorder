@@ -61,10 +61,29 @@ is RED (failing test seen) → GREEN → triangulate → REFACTOR.
 
 ## 7. Docs, version and archive
 
-16. [x] README editor section and Keys table row; bump version to 0.4.0.
+16. [x] README editor section and Keys table row. Version: no bump; the
+    parent pull request's unreleased 0.3.0 covers this change (first bumped to
+    0.4.0, reverted in review).
 17. [x] Run typecheck, lint:strict, format:check, deadcode, deps:check, build,
     unit tests and the touched integration tests; self-review the diff.
 18. [x] Merge the deltas into `openspec/specs/` and archive this change.
+
+## 8. Review fixes
+
+19. [x] RED/GREEN: `LibraryService.openForEdit(folder)` and `saveSteps` by
+    folder: a folder whose JSON slug names another recording saves only into
+    itself; a hand-added unknown key is refused; a retry after a failed
+    `script.mjs` write succeeds.
+20. [x] Thread `EditableRecording` through the port, composition, editor flow,
+    reducer and screen; update fakes and tests.
+21. [x] RED/GREEN: `no-opener` tab-order problem and `hasOpener`; refused move
+    and delete in the reducer; `no opener` in the navigation column.
+22. [x] RED/GREEN: bracketed paste on enter, off on restore; the controller
+    drops non-typing intents inside a paste.
+23. [x] RED/GREEN: the empty-draft hint offers undo only with history.
+24. [x] Strengthen the undo-limit test so keeping the oldest drafts fails.
+25. [x] Version back to 0.3.0; README, design, tasks and specs (delta and
+    canonical) updated; gates rerun.
 
 ## Apply notes
 
@@ -76,4 +95,7 @@ is RED (failing test seen) → GREEN → triangulate → REFACTOR.
   deps:check, build, `vitest run tests/unit` and
   `tests/integration/composition/create-app-services.test.ts`, all green.
 - Design reconciliation is recorded in design.md, "Apply reconciliation".
-
+- Review fixes (19-25): every RED was seen failing first (`openForEdit is not
+  a function`, `expected null to deeply equal { kind: 'no-opener' }`, the paste
+  tests failing without the controller change, the empty hint). The undo-limit
+  test was checked by mutation: `slice(0, UNDO_LIMIT)` now fails it.
