@@ -94,6 +94,7 @@ import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
 import type { MenuTarget, TextEdit } from './intent.ts';
+import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 
 const INITIAL_TERMINAL_ROWS = 24;
 const LAST_MENU_INDEX = MAIN_MENU_ITEMS.length - 1;
@@ -261,7 +262,8 @@ const handlers: ReducerHandlers = {
       name: action.recording.name,
       browser: action.recording.browser,
       warnings: action.warnings,
-      events: action.recording.events,
+      // Progress numbers every step of every branch in run order.
+      events: flattenSteps(action.recording.events),
       view: action.view,
       timing: action.timing,
       startedAtMs: state.nowMs,

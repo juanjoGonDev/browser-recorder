@@ -1,3 +1,4 @@
+import { flattenSteps } from '../shared/domain/step-kinds.ts';
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
 import { MANUAL_INSTALL_COMMAND } from '../environment-setup/application/ensure-browser.ts';
 import type {
@@ -160,7 +161,10 @@ function replayRequest(
     isHeadless: options.isHeadless,
     launchEnv: toReplayEnvironment(plan.target),
     timing: options.timing,
-    stepOffsetsMs: recording.events.map((event) => event.offsetMs),
+    // The script numbers the steps of every branch in run order.
+    stepOffsetsMs: flattenSteps(recording.events).map(
+      (event) => event.offsetMs,
+    ),
     ...(certificate === null ? {} : { certificate: certificate.handoff }),
     ...(folder === null ? {} : { runDirectory: folder.path }),
   };

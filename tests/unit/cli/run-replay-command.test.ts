@@ -7,6 +7,7 @@ import {
   humanTiming,
 } from '../../../src/shared/domain/replay-timing.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+import { visibleIf } from '../../support/tui-fixtures.ts';
 import {
   createFakeOutput,
   createFakeRun,
@@ -15,6 +16,7 @@ import {
   stepView,
   type FakeRun,
 } from '../../support/cli-fakes.ts';
+import type { RunView } from '../../../src/cli/application/ports/replay-command-services.ts';
 
 type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -519,5 +521,79 @@ describe('src/cli/application/run-replay-command.ts', () => {
     await coloredDone;
     expect(plain.output.stdout()).not.toContain('\u001b[');
     expect(colored.output.stdout()).toContain('\u001b[32m✔ Demo replayed');
+  });
+
+  describe('conditions', () => {
+    const [gotoStep, saveStep, passwordStep] = EVENTS as [
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+    ];
+
+    function view(
+      statuses: readonly RunView['steps'][number]['status'][],
+      lastStepIndex: number,
+    ): RunView {
+      return {
+        ...stepView([]),
+        steps: statuses.map((status, index) => ({
+          index,
+          status,
+          elapsedMs: status === 'done' ? (index + 1) * 100 : null,
+        })),
+        lastStepIndex,
+      };
+    }
+
+    async function replay(
+      events: readonly RecordingEvent[],
+      views: readonly RunView[],
+    ): Promise<string> {
+      const run = createFakeRun(events);
+      const services = createFakeServices(CHOICES, () => Promise.resolve(run));
+      const output = createFakeOutput({ hasOutColor: false });
+      const done = runReplayCommand(command(), {
+        services,
+        output,
+        signals: createFakeSignals(),
+      });
+      await tick();
+      for (const each of views) run.emit(each);
+      const last = views.at(-1) ?? stepView([]);
+      run.finish({ ...last, status: 'succeeded' });
+      run.release();
+      expect(await done).toBe(0);
+      return output.stdout();
+    }
+
+    it('numbers branch steps in run order and prints skipped ones without a time', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep]), passwordStep],
+        [
+          view(['done', 'done', 'skipped', 'running'], 3),
+          view(['done', 'done', 'skipped', 'done'], 3),
+        ],
+      );
+      expect(stdout).toContain(
+        [
+          '[1/4] goto https://example.com/ (100ms)',
+          '[2/4] if button "Accept" is visible within 5 s (200ms)',
+          '[3/4] click Save button (skipped)',
+          '[4/4] fill Password',
+        ].join('\n'),
+      );
+    });
+
+    it('prints skipped steps at the end of the run, after the last marker', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep])],
+        [
+          view(['done', 'running', 'pending'], 1),
+          view(['done', 'done', 'skipped'], 1),
+        ],
+      );
+      expect(stdout).toContain('[3/3] click Save button (skipped)\n');
+      expect(stdout.match(/\[3\/3\]/gu)).toHaveLength(1);
+    });
   });
 });
