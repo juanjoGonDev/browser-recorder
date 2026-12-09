@@ -234,6 +234,20 @@ export function pageNavigationAfterSignal({
   };
 }
 
+/** Paused triggers a resume keeps: no navigation fulfilled them yet. */
+export function pendingTriggersAfterResume(
+  pause: PauseState,
+  currentPages: PageStates,
+): ReadonlySet<PageId> {
+  return new Set(
+    [...pause.triggeredPageIds].filter(
+      (pageId) =>
+        !pause.navigatedPageIds.has(pageId) &&
+        currentPages.get(pageId)?.isOpen !== false,
+    ),
+  );
+}
+
 export function createTimeline(t0: number): Timeline {
   return {
     t0,

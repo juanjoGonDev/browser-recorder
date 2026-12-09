@@ -1,5 +1,5 @@
 import { reconcilePages } from '../domain/reconcile-pages.ts';
-import type { PageState, PageStates } from '../domain/reconcile-pages.ts';
+import type { PageState } from '../domain/reconcile-pages.ts';
 import {
   initialReplayEntry,
   invalidateReplayMappings,
@@ -14,26 +14,16 @@ import {
   pageStatesOf,
   withEvents,
 } from './session-timeline.ts';
-import { wasReceivedWhilePaused } from './session-timeline-state.ts';
+import {
+  pendingTriggersAfterResume,
+  wasReceivedWhilePaused,
+} from './session-timeline-state.ts';
 import type { Timeline } from './session-timeline.ts';
-import type { PageNavigation, PauseState } from './session-timeline-state.ts';
+import type { PageNavigation } from './session-timeline-state.ts';
 import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-
-function pendingTriggersAfterResume(
-  pause: PauseState,
-  currentPages: PageStates,
-): ReadonlySet<PageId> {
-  return new Set(
-    [...pause.triggeredPageIds].filter(
-      (pageId) =>
-        !pause.navigatedPageIds.has(pageId) &&
-        currentPages.get(pageId)?.isOpen !== false,
-    ),
-  );
-}
 
 /** Starts a pause; a second one changes nothing. */
 export function pauseTimeline(timeline: Timeline, nowMs: number): Timeline {
