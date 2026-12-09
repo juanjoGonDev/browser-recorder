@@ -109,16 +109,18 @@ describe('src/mcp-server/application/tool-calls.ts', () => {
     expect(JSON.stringify(activity.entries)).not.toContain('secret search');
   });
 
-  it('denies a permission the client does not hold', async () => {
-    const { calls, clients, activity } = rig();
+  it('denies a permission the client does not hold, without running the tool', async () => {
+    const { calls, clients, activity, seen } = rig();
     clients.clients = [allowedClient({ read: true, replay: false })];
 
-    await calls.call(
+    const outcome = await calls.call(
       CLIENT,
       { name: 'replay_recording', arguments: { recording: 'a' } },
       SIGNAL,
     );
 
+    expect(outcome).toMatchObject({ result: { isError: true } });
+    expect(seen).toStrictEqual([]);
     expect(activity.entries).toMatchObject([
       { outcome: 'denied', summary: 'not granted' },
     ]);

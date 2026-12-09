@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createMcpAppServices,
@@ -36,7 +36,7 @@ async function serve(appDataRoot: string, input: string): Promise<string[]> {
   stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
   const exit = runMcpServer({
     appDataRoot,
-    serverVersion: '0.4.0',
+    serverVersion: '0.3.0',
     tools: TOOLS,
     input: stdin,
     output: stdout,
@@ -59,6 +59,46 @@ const HANDSHAKE = rpc(0, 'initialize', {
 const LIST = rpc(1, 'tools/call', { name: 'list_recordings', arguments: {} });
 
 describe('src/composition/mcp-wiring.ts', () => {
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'stops serving on %s, answers what it read and stops listening',
+    async (signal) => {
+      const root = createScratchDir('mcp-wiring-');
+      const stdin = new PassThrough();
+      const stdout = new PassThrough();
+      const chunks: string[] = [];
+      stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
+      let interrupt: (name: typeof signal) => void = () => undefined;
+      let isListening = false;
+
+      const exit = runMcpServer({
+        appDataRoot: root,
+        serverVersion: '0.3.0',
+        tools: TOOLS,
+        input: stdin,
+        output: stdout,
+        signals: {
+          listen: (handler) => {
+            interrupt = handler;
+            isListening = true;
+            return () => {
+              isListening = false;
+            };
+          },
+        },
+        now: () => NOW,
+      });
+      stdin.write(HANDSHAKE);
+      await vi.waitFor(() => {
+        expect(chunks.join('')).toContain('"id":0');
+      });
+      interrupt(signal);
+
+      await expect(exit).resolves.toBe(0);
+      expect(isListening).toBe(false);
+      expect(stdin.writableEnded).toBe(false);
+    },
+  );
+
   it('serves stdio until the input ends, denying a client nobody approved', async () => {
     const root = createScratchDir('mcp-wiring-');
 
