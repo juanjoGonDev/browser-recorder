@@ -1,4 +1,5 @@
 import type { Target } from '../../shared/domain/locator.ts';
+import type { InputSource } from '../../shared/domain/recording-inputs.ts';
 import type {
   Modifier,
   RecordingEvent,
@@ -11,7 +12,7 @@ import {
   renderTarget,
   renderTargetChain,
 } from './render-target.ts';
-import { renderFillValue } from './render-value.ts';
+import { renderFillValue, renderInputSource } from './render-value.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
@@ -96,6 +97,21 @@ function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
     context,
     `rt.fill(${target}, ${value}${focusOption(context.siblings)})`,
   );
+}
+
+/**
+ * A fill of a whole date input has no plan: only at run time does the field
+ * tell whether it takes a native value or typed text, so the runtime decides
+ * after the marker.
+ */
+export function renderDayFill(
+  event: EventOf<'fill'>,
+  source: InputSource,
+  siblings: Siblings,
+): string {
+  assertPageVariable(event.pageId);
+  const target = renderTarget(event.pageId, event.target);
+  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focusOption(siblings)});`;
 }
 
 function renderCheck(event: EventOf<'check'>, context: PlanContext): string {
