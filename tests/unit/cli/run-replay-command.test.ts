@@ -584,6 +584,26 @@ describe('src/cli/application/run-replay-command.ts', () => {
       );
     });
 
+    it('prints a taken then branch in order, before the skipped else branch', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep], [passwordStep])],
+        [
+          view(['done', 'running', 'pending', 'pending'], 1),
+          view(['done', 'done', 'pending', 'skipped'], 1),
+          view(['done', 'done', 'done', 'skipped'], 2),
+        ],
+      );
+      expect(stdout).toContain(
+        [
+          '[1/4] goto https://example.com/ (100ms)',
+          '[2/4] if button "Accept" is visible within 5 s',
+          '[3/4] click Save button (300ms)',
+          '[4/4] fill Password (skipped)',
+        ].join('\n'),
+      );
+      expect(stdout.match(/\[3\/4\]/gu)).toHaveLength(1);
+    });
+
     it('prints skipped steps at the end of the run, after the last marker', async () => {
       const stdout = await replay(
         [gotoStep, visibleIf(200, [saveStep])],
