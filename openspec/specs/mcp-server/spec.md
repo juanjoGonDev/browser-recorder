@@ -5,7 +5,7 @@
 Expose saved recordings to local AI clients over the Model Context Protocol
 (stdio), gated by per-client permissions the owner manages in the TUI.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Stdio transport
 
@@ -98,7 +98,8 @@ when the client is allowed and holds the tool's permission (`read` or
 `replay`). Grants MUST be re-read on every call so a change in the TUI applies
 to the next call. A denied call MUST be a tool error that says how to grant it
 in the TUI. The store MUST keep at most 50 clients; beyond that a new client is
-denied without being stored. An unreadable store MUST deny every call.
+denied without being stored. An unreadable store MUST deny every call. The
+server and the TUI MUST NOT undo each other's change to the store.
 
 #### Scenario: Unknown client
 - GIVEN a client never seen before
@@ -114,6 +115,11 @@ denied without being stored. An unreadable store MUST deny every call.
 - GIVEN a revoked client
 - WHEN it calls any tool
 - THEN the call is denied and says the access was revoked
+
+#### Scenario: Revoke while the client connects
+- GIVEN the owner revokes a client in the TUI
+- WHEN that client initializes at the same moment
+- THEN the store still holds the client as revoked
 
 ### Requirement: Activity log
 

@@ -136,8 +136,9 @@ SECURITY.md says so.
 
 `<appDataRoot>/mcp/clients.json` holds `{ "version": 1, "clients": [...] }`,
 written atomically with the library's `atomicWriteFile` (injected by
-composition). Every update re-reads the file and applies one change, so the
-TUI and a server process lose at most a last-seen time when they race. The
+composition). Every update takes `clients.json.lock` (created exclusively,
+taken over after 5 s), re-reads the file and applies one change, so the TUI
+and a server process never undo each other's change, a revoke included. The
 server re-reads it on every call, which is how a grant applies at once
 without a channel between processes. A missing file is an empty list; an
 unreadable one denies everything and is replaced on the next write. At most 50
@@ -154,7 +155,8 @@ Requests are answered as they finish, so `ping` is answered during a replay.
 Only one replay runs per server process; another call gets a tool error.
 `notifications/cancelled` aborts the named call; its response is dropped, as
 the spec asks. When stdin ends or SIGINT/SIGTERM arrives, the session aborts
-running calls and the server waits for them, so the replay's profile copy is
+running calls and the server waits for them (each still answers, a replay as
+cancelled), so the replay's profile copy is
 deleted before the process exits with 0.
 
 ### D7. Headed by default, like the CLI
@@ -166,8 +168,9 @@ tests off screen.
 
 ### D8. TUI screen
 
-`MCP` is a main-menu entry before `Quit`. The screen shows clients (status and
-`[x] read [ ] replay`), the 8 newest activity entries and the keys. It reuses
+`MCP` is a main-menu entry before `Quit`. The screen shows clients (status,
+`read on` / `replay off`, last seen), as many of the newest activity entries
+as the frame holds (up to 50 are loaded) and the keys. It reuses
 the library's refresh timer to reload while shown, so a client that connects
 appears without leaving the screen. `c` opens the connect instructions, built
 from `process.execPath` and `<packageRoot>/dist/main.js`. Keys: `r` read, `p`

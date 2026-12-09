@@ -31,6 +31,6 @@ unknown subcommand MUST exit 2 with usage on stderr. `-h`/`--help` and
 - THEN the stdio MCP server starts, nothing but protocol messages reach stdout, and the exit code is 0 once stdin ends
 
 #### Scenario: MCP takes no arguments
-- GIVEN `browser-recorder mcp extra`
+- GIVEN `browser-recorder mcp extra`, or `mcp` with `-r`, `-d` or `--headless`
 - WHEN run
 - THEN usage goes to stderr and the exit code is 2
