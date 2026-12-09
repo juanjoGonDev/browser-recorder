@@ -216,6 +216,21 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
     expect(harness.fake.live.resumeCount).toBe(1);
   });
 
+  it('keeps a submitted form as submitted while the recording starts', async () => {
+    const harness = setup();
+    await harness.controller.start();
+    await harness.press(named('return'));
+    for (const letter of 'Demo') await harness.press(char(letter));
+    const submitting = harness.controller.handleKey(named('return'));
+    const typing = harness.controller.handleKey(char('x'));
+    const { screen } = harness.store.getState();
+    const nameWhileStarting =
+      screen.kind === 'new-recording' ? screen.name.value : null;
+    await Promise.all([submitting, typing]);
+    expect(nameWhileStarting).toBe('Demo');
+    expect(harness.fake.startRequests).toMatchObject([{ name: 'Demo' }]);
+  });
+
   it('stops and saves after a restart, back in the library', async () => {
     const harness = setup();
     await startPaused(harness);
