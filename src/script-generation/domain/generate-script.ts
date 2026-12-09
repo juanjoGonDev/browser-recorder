@@ -154,12 +154,36 @@ function indent(lines: readonly string[]): string[] {
   return lines.map((line) => `${INDENT}${line}`);
 }
 
+/**
+ * A branch starts where the steps the other branch recorded before it end,
+ * so it keeps its own pauses and never waits out the branch that did not run.
+ */
+function branchEntry(
+  event: IfStep,
+  branch: readonly RecordingEvent[],
+  other: readonly RecordingEvent[],
+): string[] {
+  const first = flattenSteps(branch)[0];
+  if (first === undefined) return [];
+  const earlier = flattenSteps(other)
+    .map((step) => step.offsetMs)
+    .filter((offsetMs) => offsetMs <= first.offsetMs);
+  const entryMs = Math.max(event.offsetMs, ...earlier);
+  return entryMs > event.offsetMs ? [`rt.reach(${jsNumber(entryMs)});`] : [];
+}
+
 // The clock moves past the whole block afterwards, so the recorded time of
 // the branch that did not run is never waited out.
 function renderIfBlock(event: IfStep, index: number, walk: Walk): string[] {
   const elseIndex = index + 1 + flattenSteps(event.then).length;
-  const thenLines = renderSteps(event.then, index + 1, walk);
-  const elseLines = renderSteps(event.else, elseIndex, walk);
+  const thenLines = [
+    ...branchEntry(event, event.then, event.else),
+    ...renderSteps(event.then, index + 1, walk),
+  ];
+  const elseLines = [
+    ...branchEntry(event, event.else, event.then),
+    ...renderSteps(event.else, elseIndex, walk),
+  ];
   return [
     `await ${renderWait(event, [], index)}; rt.mark(${jsNumber(index)});`,
     `if (${renderDecision(event, index)}) {`,

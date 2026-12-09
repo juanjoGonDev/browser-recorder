@@ -558,11 +558,41 @@ describe('src/script-generation/domain/generate-script.ts', () => {
           '  if (await rt.decide({ page: page1, windowMs: 5000, then: [2, 2], else: [3, 3] }, async (probe) => await probe.state(page1.getByRole("button", { name: "Accept", exact: true }), "visible"))) {\n' +
           '    const input2 = rt.click(page1.locator("#x"));\n',
       );
-      expect(script).toContain('  } else {\n    const input3 = rt.click(');
+      expect(script).toContain(
+        '  } else {\n    rt.reach(2000);\n    const input3 = rt.click(',
+      );
       expect(script).toContain(
         '  }\n  rt.reach(9000);\n  const input4 = rt.click(page1.locator("#x"));\n  await rt.at(9500, { input: input4, page: page1 }); rt.mark(4);',
       );
       expect(checkModuleSyntax(script)).toEqual({ isValid: true, stderr: '' });
+    });
+
+    it('starts a branch where the other one recorded before it ends, keeping its own pause', () => {
+      const thenFirst = scriptOf([
+        visibleIf(
+          1000,
+          [clickAt(2000), clickAt(20_000)],
+          [clickAt(21_000, 'Other')],
+        ),
+      ]);
+      expect(thenFirst).toContain(') {\n    const input1 = rt.click(');
+      expect(thenFirst).toContain(
+        '  } else {\n    rt.reach(20000);\n    const input3 = rt.click(',
+      );
+      expect(thenFirst).toContain('await rt.at(21000, { input: input3');
+
+      const elseFirst = scriptOf([
+        visibleIf(
+          1000,
+          [clickAt(21_000, 'Late')],
+          [clickAt(2000), clickAt(20_000)],
+        ),
+      ]);
+      expect(elseFirst).toContain(
+        ') {\n    rt.reach(20000);\n    const input1 = rt.click(',
+      );
+      expect(elseFirst).toContain('  } else {\n    const input2 = rt.click(');
+      expect(checkModuleSyntax(elseFirst).isValid).toBe(true);
     });
 
     it('numbers nested branches in run order and omits an empty else', () => {

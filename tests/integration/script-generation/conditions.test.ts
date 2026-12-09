@@ -407,6 +407,25 @@ describe('generated script with conditions', () => {
     expect(server.reports()).toEqual(['continued']);
   });
 
+  it('starts either branch after what the other recorded before it', async () => {
+    const startedAt = performance.now();
+    const run = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=0')),
+      when(100, visible(button('Accept')), {
+        then: [shift(200), shift(LONG_BRANCH_MS)],
+        else: [shift(LONG_BRANCH_MS + 100)],
+      }),
+      when(LONG_BRANCH_MS + 200, visible(button('Continue')), {
+        then: [shift(2 * LONG_BRANCH_MS + 300)],
+        else: [shift(LONG_BRANCH_MS + 300), shift(2 * LONG_BRANCH_MS + 200)],
+      }),
+    ]);
+    expect(run.exitCode).toBe(0);
+    expect(skips(run)).toEqual(['3-4', '8-9']);
+    expect(performance.now() - startedAt).toBeLessThan(SKIPPED_RUN_LIMIT_MS);
+  });
+
   it('decides every predicate, nests, keeps dialogs on the path and fails when ambiguous', async () => {
     const cases = matrixSteps();
     const after = CASE_SPACING_MS * (cases.length + 2);
