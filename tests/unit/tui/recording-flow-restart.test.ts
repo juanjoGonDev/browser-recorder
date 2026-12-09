@@ -188,6 +188,34 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
     expect(harness.recording().isRestarting).toBe(false);
   });
 
+  it('keeps prompt typing while a resume drains, still ignoring other keys', async () => {
+    const harness = setup();
+    await startRecording(harness);
+    const pendingDialog = {
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultValue: '',
+    } as const;
+    harness.fake.live.emit(recordingUpdateView({ pendingDialog }));
+    await harness.press(named('p', { ctrl: true }));
+    harness.fake.live.emit(
+      recordingUpdateView({ pendingDialog, isPaused: true }),
+    );
+    let finish: () => void = () => undefined;
+    harness.fake.live.resume = () => {
+      harness.fake.live.resumeCount += 1;
+      return new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    };
+    const resuming = harness.press(named('p', { ctrl: true }));
+    await harness.press(char('o'), char('k'), named('p', { ctrl: true }));
+    finish();
+    await resuming;
+    expect(harness.recording().promptText.value).toBe('ok');
+    expect(harness.fake.live.resumeCount).toBe(1);
+  });
+
   it('stops and saves after a restart, back in the library', async () => {
     const harness = setup();
     await startPaused(harness);

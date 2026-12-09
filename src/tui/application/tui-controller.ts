@@ -118,7 +118,13 @@ class IntentController implements TuiController {
     // then does its normal job.
     this.library.dismissNotice();
     const intent = keymap(this.deps.store.getState(), key);
-    if (intent === null || (this.isBusy && intent.kind !== 'quit')) return;
+    if (intent === null) return;
+    if (this.isBusy && intent.kind === 'edit-text') {
+      // Typing only edits a field, so it lands even while a step still runs.
+      void this.run(intent);
+      return;
+    }
+    if (this.isBusy && intent.kind !== 'quit') return;
     try {
       const pending = this.run(intent);
       // Synchronous intents (typing, moving) never block the next key, so a
