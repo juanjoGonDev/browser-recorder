@@ -38,6 +38,28 @@ describe('src/recording-capture/adapters/page-crash-watch.ts', () => {
     expect(signals).toEqual([{ kind: 'page-crashed', pageId: 'page2' }]);
   });
 
+  it('emits the crash only after the signals queued before it', async () => {
+    const { signals, life } = setup();
+    const only = fakePage();
+    watchCrash(only.page, life);
+    let finishEarlierSignal: () => void = () => undefined;
+    life.queue.enqueue(
+      () =>
+        new Promise<void>((resolve) => {
+          finishEarlierSignal = resolve;
+        }),
+    );
+    only.crash();
+    await Promise.resolve();
+    const signalsWhileEarlierPending = [...signals];
+
+    finishEarlierSignal();
+    await life.queue.idle();
+
+    expect(signalsWhileEarlierPending).toEqual([]);
+    expect(signals).toEqual([{ kind: 'page-crashed', pageId: 'page1' }]);
+  });
+
   it('emits one signal per crash of each watched page', async () => {
     const { signals, life } = setup();
     const only = fakePage();

@@ -254,15 +254,26 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       harness.live.pause();
       const replacement = harness.fake.browsers[1];
 
+      let finishNewFlush: () => void = () => undefined;
+      replacement.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishNewFlush = resolve;
+          }),
+      );
       const newResume = harness.live.resume();
       await Promise.resolve();
       const didFlushReplacement =
         replacement.flushPendingSignals.mock.calls.length === 1;
 
       finishOldFlush();
-      await Promise.all([oldResume, newResume]);
+      await oldResume;
+      const isPausedAfterOldFlush = harness.updates.at(-1)?.isPaused;
+      finishNewFlush();
+      await newResume;
 
       expect(didFlushReplacement).toBe(true);
+      expect(isPausedAfterOldFlush).toBe(true);
       expect(harness.updates.at(-1)?.isPaused).toBe(false);
     });
   });
