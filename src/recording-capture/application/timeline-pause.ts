@@ -280,13 +280,14 @@ export function applyGatedSignal(
 ): Timeline {
   const gatedSignal = gateReceiptPausedSignal(timeline, signal);
   if (gatedSignal !== null) return gatedSignal;
-  if (wasReceivedBeforeActivePause(timeline, signal)) {
-    return applyPrePauseSignal(timeline, signal);
+  if (
+    timeline.pause !== null &&
+    !wasReceivedBeforeActivePause(timeline, signal)
+  ) {
+    return applyPausedSignal(timeline, signal);
   }
-  if (timeline.pause === null) {
-    return isStaleHover(timeline, signal)
-      ? timeline
-      : applySignal(timeline, signal);
-  }
-  return applyPausedSignal(timeline, signal);
+  // A late delivery after the next pause began is still a stale hover.
+  return isStaleHover(timeline, signal)
+    ? timeline
+    : applyPrePauseSignal(timeline, signal);
 }

@@ -835,5 +835,17 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
       expect(kinds(after)).toEqual(['hover']);
     });
+
+    it('drops a stale hover delivered only after the next pause began', () => {
+      const pausedAgain = pauseTimeline(resumedAt(10_000), 10_200);
+      const stale = feed(pausedAgain, [domSignal(10_100, hoverPayload(5000))]);
+      const fresh = feed(pausedAgain, [domSignal(10_100, hoverPayload(50))]);
+      const click = feed(pausedAgain, [domSignal(10_100, clickPayload(5000))]);
+      expect([stale, fresh, click].map(kinds)).toEqual([
+        [],
+        ['hover'],
+        ['click'],
+      ]);
+    });
   });
 });
