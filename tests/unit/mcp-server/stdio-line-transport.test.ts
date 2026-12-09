@@ -21,6 +21,36 @@ describe('src/mcp-server/adapters/stdio-line-transport.ts', () => {
     await expect(reading).resolves.toStrictEqual(['{"a":1}', '{"b":2}']);
   });
 
+  it('keeps at most one character past the limit of a line too long, and reads on after it', async () => {
+    const input = new PassThrough();
+    const transport = createStdioLineTransport(input, new PassThrough(), 8);
+
+    const reading = collect(transport.lines());
+    for (let chunk = 0; chunk < 50; chunk += 1) input.write('x'.repeat(5));
+    input.write('\n{"ok":1}\n');
+    input.write('{"long":"0123456789"}\n');
+    input.end('é{}');
+
+    await expect(reading).resolves.toStrictEqual([
+      'xxxxxxxxx',
+      '{"ok":1}',
+      '{"long":"',
+      'é{}',
+    ]);
+  });
+
+  it('decodes a character split across two chunks', async () => {
+    const input = new PassThrough();
+    const transport = createStdioLineTransport(input, new PassThrough());
+
+    const reading = collect(transport.lines());
+    const bytes = Buffer.from('"é"\n');
+    input.write(bytes.subarray(0, 2));
+    input.end(bytes.subarray(2));
+
+    await expect(reading).resolves.toStrictEqual(['"é"']);
+  });
+
   it('writes each message as one line', async () => {
     const output = new PassThrough();
     const transport = createStdioLineTransport(new PassThrough(), output);
