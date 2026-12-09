@@ -781,32 +781,40 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       ]);
     });
 
-    it('goes back natively to the page a paused action opened', () => {
-      const start = feed(createTimeline(T0), [domSignal(1900, clickPayload())]);
-      const paused = feed(pauseTimeline(start, 2000), [
-        pageOpenedSignal(2100, 'page2', 'about:blank'),
-        navigationSignal(2200, 'https://a.test/a', {
-          pageId: 'page2',
-          entryIndex: 0,
-          entryId: 20,
-        }),
-      ]);
-      const back = feed(resumeTimeline(paused, 3000), [
-        navigationSignal(6000, 'https://a.test/b', {
-          pageId: 'page2',
-          entryIndex: 1,
-          entryId: 21,
-        }),
-        navigationSignal(8000, 'https://a.test/a', {
-          pageId: 'page2',
-          navigationType: 'back_forward',
-          entryIndex: 0,
-          entryId: 20,
-        }),
-      ]);
+    it.each([
+      { when: 'after the resume', pausedPaths: ['a'], laterPaths: ['b'] },
+      { when: 'while paused', pausedPaths: ['a', 'b'], laterPaths: [] },
+    ])(
+      'goes back natively to the page a paused action opened, moved on $when',
+      ({ pausedPaths, laterPaths }) => {
+        const popupAt = (receivedAt: number, path: string, index: number) =>
+          navigationSignal(receivedAt, `https://a.test/${path}`, {
+            pageId: 'page2',
+            entryIndex: index,
+            entryId: 20 + index,
+          });
+        const start = feed(createTimeline(T0), [
+          domSignal(1900, clickPayload()),
+        ]);
+        const paused = feed(pauseTimeline(start, 2000), [
+          pageOpenedSignal(2100, 'page2', 'about:blank'),
+          ...pausedPaths.map((path, index) =>
+            popupAt(2200 + index * 100, path, index),
+          ),
+        ]);
+        const back = feed(resumeTimeline(paused, 3000), [
+          ...laterPaths.map((path) => popupAt(6000, path, 1)),
+          navigationSignal(8000, 'https://a.test/a', {
+            pageId: 'page2',
+            ...BACK,
+            entryIndex: 0,
+            entryId: 20,
+          }),
+        ]);
 
-      expect(kinds(back).slice(-2)).toEqual(['goto', 'go-back']);
-    });
+        expect(kinds(back).slice(-2)).toEqual(['goto', 'go-back']);
+      },
+    );
 
     it('keeps the recorded URL for a late pre-pause click, not a navigation', () => {
       const start = feed(createTimeline(T0), [

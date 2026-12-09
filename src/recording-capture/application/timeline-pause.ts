@@ -59,7 +59,8 @@ function withoutChangedMappings(
 
 /**
  * Replay opens an action popup on the entry its action produced, so a popup
- * the resume binds without a goto starts its replay history there.
+ * the resume binds starts its replay history there: on its current entry
+ * when no goto follows, else on its opening entry, ahead of the goto.
  */
 function seedBoundActionPopups(
   navigation: Map<PageId, PageNavigation>,
@@ -71,8 +72,11 @@ function seedBoundActionPopups(
   for (const event of catchUp) {
     const page = navigation.get(event.pageId);
     if (event.kind !== 'page-opened' || event.cause !== 'action') continue;
-    if (gotoPageIds.has(event.pageId) || page?.url == null) continue;
-    const entry = { id: page.entryId, url: page.url };
+    if (page?.url == null) continue;
+    const entry = gotoPageIds.has(event.pageId)
+      ? page.actionOpenedEntry
+      : { id: page.entryId, url: page.url };
+    if (entry === null) continue;
     const replayHistory = initialReplayEntry(page.replayHistory, entry);
     navigation.set(event.pageId, { ...page, replayHistory });
   }

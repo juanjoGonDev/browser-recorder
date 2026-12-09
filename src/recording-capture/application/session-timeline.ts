@@ -219,7 +219,7 @@ function applyPageOpened(
     wasOpenedByAction: cause === 'action',
     openingCause: cause,
     openingUrl: signal.url,
-    actionOpenedUrl: null,
+    actionOpenedEntry: null,
   };
   const navigation = new Map(timeline.navigation).set(signal.pageId, opened);
   const pages = registerPage(

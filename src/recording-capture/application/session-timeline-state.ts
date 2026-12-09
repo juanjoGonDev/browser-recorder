@@ -7,7 +7,10 @@ import { createPageRegistry } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
 import { emptyReplayHistory } from '../domain/replay-history.ts';
-import type { ReplayHistory } from '../domain/replay-history.ts';
+import type {
+  LiveHistoryEntry,
+  ReplayHistory,
+} from '../domain/replay-history.ts';
 import { stampOffset } from '../domain/stamp-offset.ts';
 import type {
   DialogAnswer,
@@ -38,7 +41,7 @@ export const NO_NAVIGATION: PageNavigation = {
   wasOpenedByAction: false,
   openingCause: 'user',
   openingUrl: null,
-  actionOpenedUrl: null,
+  actionOpenedEntry: null,
   replayHistory: emptyReplayHistory(),
 };
 
@@ -57,8 +60,8 @@ export interface PageNavigation {
   readonly openingCause: 'action' | 'user';
   /** URL reported when the browser first opened the page. */
   readonly openingUrl: string | null;
-  /** First URL produced by an action-opened popup. */
-  readonly actionOpenedUrl: string | null;
+  /** First entry an action-opened popup produced; resume seeds it for back. */
+  readonly actionOpenedEntry: LiveHistoryEntry | null;
   readonly replayHistory: ReplayHistory;
 }
 
@@ -161,9 +164,9 @@ function pageOpeningDetails(navigation: PageNavigation | undefined) {
     ...(navigation?.openingUrl == null
       ? {}
       : { openingUrl: navigation.openingUrl }),
-    ...(navigation?.actionOpenedUrl == null
+    ...(navigation?.actionOpenedEntry == null
       ? {}
-      : { actionOpenedUrl: navigation.actionOpenedUrl }),
+      : { actionOpenedUrl: navigation.actionOpenedEntry.url }),
   };
 }
 
@@ -215,10 +218,10 @@ export function pageNavigationAfterSignal({
     wasOpenedByAction: false,
     openingCause: previous.openingCause,
     openingUrl: previous.openingUrl,
-    actionOpenedUrl:
-      previous.actionOpenedUrl ??
+    actionOpenedEntry:
+      previous.actionOpenedEntry ??
       (previous.wasOpenedByAction && signal.navigationType === 'navigate'
-        ? signal.url
+        ? { id: signal.entryId ?? null, url: signal.url }
         : null),
     replayHistory: replayHistoryAfterNavigation({
       history: previous.replayHistory,
