@@ -194,7 +194,10 @@ class RecordingRun implements LiveRecording {
     } catch (error) {
       throw restartSnapshotFailure(error);
     }
+    // A stop or discard requested meanwhile owns the cleanup: launch nothing.
+    if (this.isEnding()) return;
     const renewed = await this.deps.renewer.renew();
+    if (this.isEnding()) return;
     this.request = { ...this.request, target: renewed.target };
     this.publish(renewed.warnings);
     const session = await launchSession(this.deps, this.request);
@@ -236,6 +239,10 @@ class RecordingRun implements LiveRecording {
     this.outcome = this.finish();
     // A failed save is reported to whoever calls stop(); nobody awaits this one.
     this.outcome.catch(() => undefined);
+  }
+
+  private isEnding(): boolean {
+    return this.outcome !== null;
   }
 
   private async finish(): Promise<Recording> {

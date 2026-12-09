@@ -4,8 +4,9 @@ import {
   DEBOUNCE_MS,
   START_MS,
   begin,
+  createFakeBrowser,
 } from '../../support/recording-run-rig.ts';
-import type { Harness } from '../../support/recording-run-rig.ts';
+import type { FakeBrowser, Harness } from '../../support/recording-run-rig.ts';
 import { clickPayload, domSignal } from '../../support/session-signals.ts';
 
 const SECURE = 'https://secure.test';
@@ -19,6 +20,21 @@ function lastSave(harness: Harness) {
   const save = harness.saves.at(-1);
   if (save === undefined) throw new Error('Nothing was saved');
   return save;
+}
+
+/** Holds the next launch open until `release` hands out its browser. */
+function holdNextLaunch(harness: Harness) {
+  const browser = createFakeBrowser();
+  let release: () => void = () => undefined;
+  const launched = new Promise<FakeBrowser>((resolve) => {
+    release = () => {
+      resolve(browser);
+    };
+  });
+  const launch = vi
+    .spyOn(harness.fake.launcher, 'launch')
+    .mockReturnValueOnce(launched);
+  return { browser, release, launch };
 }
 
 async function withFiveEvents(startUrl: string | null = 'https://a.test/') {
@@ -276,22 +292,65 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       expect(harness.launches).toHaveLength(2);
     });
 
-    it('lets stop wait for a restart and then closes the new browser', async () => {
+    it('renews and launches nothing once stop arrives during the empty save', async () => {
       const harness = await begin();
       const restarting = harness.live.restart();
       const recording = await harness.live.stop();
       await restarting;
       expect(recording.status).toBe('complete');
-      expect(harness.fake.browsers[1]?.close).toHaveBeenCalledTimes(1);
+      expect(harness.renewer.renewCount()).toBe(0);
+      expect(harness.launches).toHaveLength(1);
       expect(harness.browser.close).toHaveBeenCalledTimes(1);
     });
 
-    it('lets discard wait for a restart and then closes the new browser', async () => {
+    it('launches nothing once discard arrives during the renewal', async () => {
       const harness = await begin();
+      let finishRenewal: () => void = () => undefined;
+      const renewed = harness.renewer.renew();
+      const renew = vi.spyOn(harness.renewer, 'renew').mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRenewal = () => {
+            resolve(renewed);
+          };
+        }),
+      );
       const restarting = harness.live.restart();
-      await harness.live.discard();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(renew).toHaveBeenCalledTimes(1);
+      const discarding = harness.live.discard();
+      finishRenewal();
+      await discarding;
       await restarting;
-      expect(harness.fake.browsers[1]?.close).toHaveBeenCalledTimes(1);
+      expect(harness.launches).toHaveLength(1);
+      expect(harness.updates.at(-1)?.isClosed).toBe(true);
+    });
+
+    it('lets stop wait for a launch under way and then closes the new browser', async () => {
+      const harness = await begin();
+      const launch = holdNextLaunch(harness);
+      const restarting = harness.live.restart();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(launch.launch).toHaveBeenCalledTimes(1);
+      const stopping = harness.live.stop();
+      launch.release();
+      const recording = await stopping;
+      await restarting;
+      expect(recording.status).toBe('complete');
+      expect(launch.browser.close).toHaveBeenCalledTimes(1);
+      expect(harness.browser.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets discard wait for a launch under way and then closes the new browser', async () => {
+      const harness = await begin();
+      const launch = holdNextLaunch(harness);
+      const restarting = harness.live.restart();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(launch.launch).toHaveBeenCalledTimes(1);
+      const discarding = harness.live.discard();
+      launch.release();
+      await discarding;
+      await restarting;
+      expect(launch.browser.close).toHaveBeenCalledTimes(1);
       expect(harness.updates.at(-1)?.isClosed).toBe(true);
     });
 
