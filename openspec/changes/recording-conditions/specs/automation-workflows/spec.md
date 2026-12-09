@@ -81,11 +81,11 @@ The generated script MUST run only the branch the condition selects and MUST rep
 
 ### Requirement: Conditions in every view
 
-The timeline, the editor, the replay screen, the CLI, the run log and MCP `describe_recording` MUST list the steps of every branch in pre-order with the same numbers, and MUST describe an `if` by its condition (check, target, operator, value and window). Typed values inside branches MUST be redacted from the run log like any other.
+The timeline, the editor, the replay screen, the CLI and the run log MUST list the steps of every branch in pre-order with the same numbers, and MUST describe an `if` by its condition (check, target, operator, value and window). Typed values inside branches MUST be redacted from the run log like any other.
 
 #### Scenario: Describe a condition
 - GIVEN a recording with an `if` that a button is visible
-- WHEN MCP `describe_recording` lists it
+- WHEN the CLI lists it
 - THEN the step's kind is `if` and its target names the check and the button
 
 ### Requirement: Editing conditions
