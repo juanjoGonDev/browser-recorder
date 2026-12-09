@@ -190,10 +190,11 @@ export class SessionCapture {
       (signal.kind === 'dom' || signal.kind === 'dialog-closed') &&
       wasReceivedWhilePaused(this.timeline, signal.receivedAt);
     const next = applyGatedSignal(this.timeline, signal);
-    if (next.hasEnded) return 'ended';
-    if (next === this.timeline) return 'none';
+    const didChange = next !== this.timeline;
     const didRecordEvent = next.events !== this.timeline.events;
     this.timeline = next;
+    if (next.hasEnded) return 'ended';
+    if (!didChange) return 'none';
     if (wasReceivedDuringPause) return 'none';
     if (didRecordEvent) return 'timeline';
     return next.pause === null ? 'timeline' : 'none';
