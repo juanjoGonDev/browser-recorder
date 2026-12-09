@@ -1,3 +1,4 @@
+import type { Condition } from './condition.ts';
 import type { Target } from './locator.ts';
 
 export type PageId = `page${number}`;
@@ -62,6 +63,12 @@ export type RecordingEvent =
       readonly openerPageId: PageId | null;
       readonly cause: 'action' | 'user';
       readonly url: string;
+    })
+  /** Runs `then` when the condition holds on its tab, else `else`. */
+  | (Base<'if'> & {
+      readonly condition: Condition;
+      readonly then: readonly RecordingEvent[];
+      readonly else: readonly RecordingEvent[];
     });
 
 export type RecordingEventKind = RecordingEvent['kind'];

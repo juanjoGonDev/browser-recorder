@@ -53,7 +53,10 @@ function performPlan(_event: RecordingEvent, context: StepContext): string[] {
   return [`await ${inputName(context.index)}.perform();`];
 }
 
-const RENDERERS: { readonly [K in RecordingEventKind]: Renderer<K> } = {
+/** An `if` is a block of other steps: `generate-script` renders it. */
+const RENDERERS: {
+  readonly [K in Exclude<RecordingEventKind, 'if'>]: Renderer<K>;
+} = {
   goto: (event, { page }) => [`await ${page}.goto(${jsString(event.url)});`],
   // Waits for a NEW navigation armed before the triggering action: waitForURL
   // would resolve at once when the page already shows that URL.

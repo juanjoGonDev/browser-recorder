@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
 import type { RecordingFiles } from '../../../src/script-library/application/ports/recording-repository.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
   BASIC_RECORDING,
   recordingOf,
 } from '../../support/golden-recordings.ts';
 import { MemoryRepository } from '../../support/logging-recording-repository.ts';
+import { visibleIf } from '../../support/tui-fixtures.ts';
 
 const SAVED_AT = new Date('2026-03-04T05:06:07.000Z');
 const EDITED_AT = new Date('2026-03-04T05:09:00.000Z');
@@ -90,6 +92,30 @@ describe('src/script-library/application/library-service.ts saveSteps', () => {
     expect(repository.files.get(FOLDER)?.scriptMjs).toBe(
       '// 2 steps, goto go-back\n',
     );
+  });
+
+  it('writes version 3 with a condition and version 2 again without one', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    const [first, ...rest] = THREE_STEPS.events as [
+      RecordingEvent,
+      ...RecordingEvent[],
+    ];
+    const wrapped = [visibleIf(0, [first]), ...rest];
+    const saved = await service.saveSteps(opened, {
+      events: wrapped,
+      durationMs: THREE_STEPS.durationMs,
+    });
+    expect(onDisk(repository)).toMatchObject({
+      schemaVersion: 3,
+      events: wrapped,
+    });
+    await service.saveSteps(saved, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+    });
+    expect(onDisk(repository)).toMatchObject({ schemaVersion: 2 });
   });
 
   it('saves to the folder it opened, whatever slug the file names', async () => {
