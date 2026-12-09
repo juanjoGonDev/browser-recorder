@@ -1,11 +1,11 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, CDPSession, Page } from 'patchright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 import type { WiringDeps } from '../../../src/recording-capture/adapters/page-wiring.ts';
+import { createScratchDir } from '../../support/scratch-root.ts';
 
 const wirePageControl = vi.hoisted(() => ({
   hook: null as null | ((page: unknown, deps: unknown) => Promise<void>),
@@ -53,7 +53,7 @@ function fakeContext(firstPage: Page) {
 }
 
 async function startSession(firstPage: Page) {
-  const dir = mkdtempSync(join(tmpdir(), 'br-session-'));
+  const dir = createScratchDir('br-session-');
   const scriptPath = join(dir, 'capture-script.js');
   writeFileSync(scriptPath, '');
   const { context, events } = fakeContext(firstPage);
