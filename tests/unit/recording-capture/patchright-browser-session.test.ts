@@ -9,10 +9,12 @@ import type { WiringDeps } from '../../../src/recording-capture/adapters/page-wi
 
 const wirePageControl = vi.hoisted(() => ({
   hook: null as null | ((page: unknown, deps: unknown) => Promise<void>),
+  lastDeps: null as WiringDeps | null,
 }));
 
 vi.mock('../../../src/recording-capture/adapters/page-wiring.ts', () => ({
   wirePage: async (page: unknown, deps: unknown) => {
+    wirePageControl.lastDeps = deps as WiringDeps;
     await wirePageControl.hook?.(page, deps);
     return {
       settled: () => Promise.resolve(),
@@ -61,9 +63,11 @@ async function startSession(firstPage: Page) {
     inPageScriptPath: scriptPath,
     startUrl: null,
   });
+  const wiring = wirePageControl.lastDeps;
+  if (wiring === null) throw new Error('the first page was not wired');
   const signals: SessionSignal[] = [];
   session.onSignal((signal) => signals.push(signal));
-  return { signals, events, session };
+  return { signals, events, session, wiring };
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -120,13 +124,14 @@ function announceNavigation(events: EventEmitter, url: string): void {
   events.emit('Page.frameNavigated', { frame: { url } });
 }
 
-async function startPendingHistory(url: string) {
+async function startPendingHistory(url: string, wiring: WiringDeps) {
   const history = delayedHistoryCdp();
-  await trackNavigation(history.cdp, {
+  const reader = await trackNavigation(history.cdp, {
     now: () => 0,
     onNavigation: () => undefined,
     sleep: () => Promise.resolve(),
   });
+  wiring.navigationReaders.add(reader);
   announceNavigation(history.events, url);
   await tick();
   return history;
@@ -164,12 +169,13 @@ function gatePopupNavigation(firstPage: Page, popup: Page, now: () => number) {
     await wiringGate.promise;
     const wiring = deps as WiringDeps;
     const pageId = wiring.ids.idOf(popup);
-    await trackNavigation(history.cdp, {
+    const reader = await trackNavigation(history.cdp, {
       now,
       onNavigation: (report) => {
         wiring.emit({ kind: 'navigation', pageId, ...report });
       },
     });
+    wiring.navigationReaders.add(reader);
     announceNavigation(history.events, 'https://a.test/popup');
   };
   return {
@@ -184,6 +190,7 @@ function gatePopupNavigation(firstPage: Page, popup: Page, now: () => number) {
 describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
   afterEach(() => {
     wirePageControl.hook = null;
+    wirePageControl.lastDeps = null;
     vi.useRealTimers();
   });
 
@@ -212,9 +219,12 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
 
   it('waits for pending navigation reports before flushing session signals', async () => {
     const first = fakePage();
-    const firstHistory = await startPendingHistory('https://a.test/first');
+    const { session, wiring } = await startSession(first.page);
+    const firstHistory = await startPendingHistory(
+      'https://a.test/first',
+      wiring,
+    );
     expect(firstHistory.historyReadCount()).toBe(1);
-    const { session } = await startSession(first.page);
     let didFinish = false;
     const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
       () => {
@@ -224,7 +234,10 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     await tick();
 
     expect(didFinish).toBe(false);
-    const secondHistory = await startPendingHistory('https://a.test/second');
+    const secondHistory = await startPendingHistory(
+      'https://a.test/second',
+      wiring,
+    );
     resolveHistory(firstHistory, 'https://a.test/first', 1);
     await tick();
     expect(didFinish).toBe(false);
@@ -234,14 +247,39 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     expect(didFinish).toBe(true);
   });
 
+  it('does not wait for a pending reader of another session', async () => {
+    const other = await startSession(fakePage().page);
+    const otherHistory = await startPendingHistory(
+      'https://a.test/other',
+      other.wiring,
+    );
+    const { session } = await startSession(fakePage().page);
+    await tick();
+    let didFinish = false;
+    const flushing = Promise.resolve(session.flushPendingSignals?.()).then(
+      () => {
+        didFinish = true;
+      },
+    );
+    await tick();
+    await tick();
+    const didFinishBeforeOtherRead = didFinish;
+    resolveHistory(otherHistory, 'https://a.test/other', 1);
+    await flushing;
+
+    expect(otherHistory.historyReadCount()).toBe(1);
+    expect(didFinishBeforeOtherRead).toBe(true);
+  });
+
   it('waits for readers registered while queued popup wiring drains', async () => {
     const first = fakePage();
-    const firstHistory = await startPendingHistory('https://a.test/first');
-    const { signals, events, session } = await startSession(first.page);
+    const { signals, events, session, wiring } = await startSession(first.page);
+    const firstHistory = await startPendingHistory(
+      'https://a.test/first',
+      wiring,
+    );
     const popup = fakePage();
     const popupHistory = delayedHistoryCdp();
-    let keepPopupReader: Awaited<ReturnType<typeof trackNavigation>> | null =
-      null;
     let releasePopupWiring: () => void = () => undefined;
     let signalPopupWiringStarted: () => void = () => undefined;
     const popupWiringStarted = new Promise<void>((resolve) => {
@@ -254,14 +292,15 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
       if (page === first.page) return;
       signalPopupWiringStarted();
       await popupWiringGate;
-      const wiring = deps as WiringDeps;
-      const pageId = wiring.ids.idOf(page as Page);
-      keepPopupReader = await trackNavigation(popupHistory.cdp, {
+      const popupWiring = deps as WiringDeps;
+      const pageId = popupWiring.ids.idOf(page as Page);
+      const reader = await trackNavigation(popupHistory.cdp, {
         now: () => 0,
         onNavigation: (report) => {
-          wiring.emit({ kind: 'navigation', pageId, ...report });
+          popupWiring.emit({ kind: 'navigation', pageId, ...report });
         },
       });
+      popupWiring.navigationReaders.add(reader);
       announceNavigation(popupHistory.events, 'https://a.test/popup');
     };
     let didFinish = false;
@@ -283,7 +322,6 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
     await tick();
 
     expect(didFinish).toBe(false);
-    expect(keepPopupReader).not.toBeNull();
     popupHistory.resolveFirst({
       currentIndex: 0,
       entries: [{ id: 2, url: 'https://a.test/popup' }],
@@ -484,9 +522,11 @@ describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
     announceNavigation(first.events, 'https://a.test/first');
     await tick();
     let didFinish = false;
-    const flushing = flushPendingNavigationReports().then(() => {
-      didFinish = true;
-    });
+    const flushing = flushPendingNavigationReports(new Set(readers)).then(
+      () => {
+        didFinish = true;
+      },
+    );
     await tick();
     announceNavigation(second.events, 'https://a.test/second');
     await tick();

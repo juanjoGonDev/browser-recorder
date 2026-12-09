@@ -12,6 +12,7 @@ import {
   flushPendingNavigationReports,
   settlesBeforeDeadline,
 } from './navigation-tracker.ts';
+import type { NavigationReader } from './navigation-tracker.ts';
 import { wirePage } from './page-wiring.ts';
 import type { WiringDeps } from './page-wiring.ts';
 import { createSignalHub } from './signal-hub.ts';
@@ -33,6 +34,7 @@ interface Lifecycle {
   readonly emit: WiringDeps['emit'];
   readonly clock: MonotonicClock;
   readonly context: BrowserContext;
+  readonly navigationReaders: Set<NavigationReader>;
 }
 
 async function flushPendingSignals(life: Lifecycle): Promise<void> {
@@ -46,7 +48,10 @@ async function flushPendingSignals(life: Lifecycle): Promise<void> {
       deadlineMs,
     );
     if (!didDrainQueue) return;
-    const didDrainReaders = await flushPendingNavigationReports(deadlineMs);
+    const didDrainReaders = await flushPendingNavigationReports(
+      life.navigationReaders,
+      deadlineMs,
+    );
     if (!didDrainReaders) return;
   } while (revision !== life.queueRevision());
 }
@@ -124,6 +129,7 @@ function createParts(deps: PatchrightSessionDeps) {
     emit,
     clock: deps.clock,
     context: deps.context,
+    navigationReaders: new Set(),
   };
   const dialogs = createDialogRegistry();
   const wiring: WiringDeps = {

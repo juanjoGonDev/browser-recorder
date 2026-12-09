@@ -154,6 +154,8 @@ type Reporter = (
 export interface NavigationReader {
   /** Resolves after every committed navigation announced so far is reported. */
   idle(): Promise<void>;
+  /** Navigations announced so far; a drain that saw fewer must look again. */
+  reportCount(): number;
 }
 
 export async function settlesBeforeDeadline(
@@ -175,33 +177,27 @@ export async function settlesBeforeDeadline(
   }
 }
 
-const pendingReaders = new Set<WeakRef<NavigationReader>>();
-let readerVersion = 0;
-let reportVersion = 0;
+/** Readers and their report counts only grow, so the sum moves on any change. */
+function revisionOf(readers: ReadonlySet<NavigationReader>): number {
+  let revision = readers.size;
+  for (const reader of readers) revision += reader.reportCount();
+  return revision;
+}
 
+/** Drains one session's readers until none joined or reported meanwhile. */
 export async function flushPendingNavigationReports(
+  readers: ReadonlySet<NavigationReader>,
   deadlineMs = performance.now() + RESUME_DRAIN_TIMEOUT_MS,
 ): Promise<boolean> {
-  let flushedReaderVersion = -1;
-  let flushedReportVersion = -1;
-  while (
-    flushedReaderVersion !== readerVersion ||
-    flushedReportVersion !== reportVersion
-  ) {
-    flushedReaderVersion = readerVersion;
-    flushedReportVersion = reportVersion;
-    const readers: NavigationReader[] = [];
-    for (const reference of pendingReaders) {
-      const reader = reference.deref();
-      if (reader === undefined) pendingReaders.delete(reference);
-      else readers.push(reader);
-    }
+  let flushedRevision: number;
+  do {
+    flushedRevision = revisionOf(readers);
     const didSettle = await settlesBeforeDeadline(
-      Promise.all(readers.map((reader) => reader.idle())),
+      Promise.all([...readers].map((reader) => reader.idle())),
       deadlineMs,
     );
     if (!didSettle) return false;
-  }
+  } while (flushedRevision !== revisionOf(readers));
   return true;
 }
 
@@ -244,7 +240,6 @@ function createHistoryReporter(
   let latestSequence = 0;
   const report: Reporter = (url, navigationType, isPageInitiated) => {
     if (NOT_REPORTED.test(url)) return;
-    reportVersion += 1;
     const receivedAt = deps.now();
     const sequence = ++latestSequence;
     const reported = previous.then(async () => {
@@ -262,6 +257,7 @@ function createHistoryReporter(
     previous = reported.catch(() => undefined);
   };
   const reader: NavigationReader = {
+    reportCount: () => latestSequence,
     async idle() {
       let pending = previous;
       let hasNewReports = true;
@@ -319,7 +315,5 @@ export async function trackNavigation(
     if (event.frameId !== mainFrameId) return;
     reportAnnounced(event.url, event.navigationType);
   });
-  readerVersion += 1;
-  pendingReaders.add(new WeakRef(history.reader));
   return history.reader;
 }
