@@ -1,6 +1,11 @@
-# Automation workflows: conditions
+# Automation Workflows Specification
 
-## ADDED Requirements
+## Purpose
+
+Recordings that adapt to the page: conditional steps, how they are stored,
+observed, replayed, reported and edited.
+
+## Requirements
 
 ### Requirement: Conditional step model
 
@@ -81,7 +86,7 @@ The generated script MUST run only the branch the condition selects and MUST rep
 
 ### Requirement: Conditions in every view
 
-The timeline, the editor, the replay screen, the CLI and the run log MUST list the steps of every branch in pre-order with the same numbers, and MUST describe an `if` by its condition (check, target, operator, value and window). Typed values inside branches MUST be redacted from the run log like any other.
+The editor, the replay screen, the CLI and the run log MUST list the steps of every branch in pre-order with the same numbers, and every view, the timeline included, MUST describe an `if` by its condition (check, target, operator, value and window). The timeline MAY list only top-level steps until it lists the tree. Typed values inside branches MUST be redacted from the run log like any other.
 
 #### Scenario: Describe a condition
 - GIVEN a recording with an `if` that a button is visible
@@ -90,7 +95,7 @@ The timeline, the editor, the replay screen, the CLI and the run log MUST list t
 
 ### Requirement: Editing conditions
 
-The editor MUST show the step tree indented by level with an `else` row before a non-empty else branch. It MUST offer: `i` wrap the selected step and its follow-ups into an `if`; `e` on an `if` edit its condition in a form adapted to the check; `o` send a step to the other branch; `x` unwrap an `if`; `d` delete, asking first for an `if` that holds steps; `m` move, entering and leaving branches one slot at a time. The form MUST edit one group of up to four clauses joined by all or any, each with negate, check, target, read source, operator, value and the window, and MUST refuse invalid values inline. Wrap, unwrap, `o` and moves across a branch MUST NOT change any offset. The tab-order guard MUST refuse an edit that uses, after an `if`, a tab opened in only one of its branches. Undo MUST cover every operation, and the key hints MUST fit 80 columns.
+The editor MUST show the step tree in pre-order, indented by level, with the first step of a non-empty else branch marked `else`. It MUST offer: `i` wrap the selected step and its follow-ups into an `if`; `e` on an `if` edit its condition in a form adapted to the check; `o` send a step to the other branch; `x` unwrap an `if`; `d` delete, asking first for an `if` that holds steps; `m` move, entering and leaving branches one slot at a time. The form MUST edit one group of up to `MAX_GROUP_SIZE` checks joined by all or any, each with negate, check, target, read source, operator, value and the window, MUST refuse invalid values inline, and MUST refuse with a message a condition nested deeper than one group. Wrap, unwrap, `o` and moves across a branch MUST NOT change any offset. The tab-order guard MUST refuse an edit that uses, after an `if`, a tab opened in only one of its branches. Undo MUST cover every operation, and the key hints MUST fit 80 columns.
 
 #### Scenario: Wrap and save
 - GIVEN the click on "Accept" selected
