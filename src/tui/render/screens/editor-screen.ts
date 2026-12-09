@@ -39,7 +39,8 @@ const ROWS_RANK = 1;
 const RULE_RANK = 2;
 const DETAIL_RANK = 3;
 const SUMMARY_RANK = 4;
-const NO_STEPS = 'No steps left: press u to undo or esc to leave.';
+const NO_STEPS_LEFT = 'No steps left: press u to undo or esc to leave.';
+const NO_STEPS = 'No steps: press esc to leave.';
 const DISCARD_QUESTION = 'Discard unsaved changes? [y/N]';
 const PASSWORD_LABEL = 'Password: ';
 const FIELD_LABELS: Readonly<Record<EditorField, string>> = {
@@ -102,7 +103,10 @@ function markerOf(screen: EditorScreen, index: number): StepMarker {
 function stepBlocks(view: EditorView, rows: number): BodyBlock[] {
   const { screen, context, effects } = view;
   const { events } = screen.draft;
-  if (events.length === 0) return [required(context.style.muted(NO_STEPS))];
+  if (events.length === 0) {
+    const text = screen.history.length > 0 ? NO_STEPS_LEFT : NO_STEPS;
+    return [required(context.style.muted(text))];
+  }
   const plan = planStepColumns(context.width, events.length);
   const range = visibleRange(screen.cursor, { count: events.length, rows });
   return events.slice(range.start, range.end).map((_, offset) => {

@@ -177,6 +177,15 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
     );
   });
 
+  it('offers no undo for a recording that opened without steps', () => {
+    const state = appReducer(initialState(), {
+      type: 'editor-opened',
+      opened: editableWith([]),
+    });
+    expect(body(state)).toContain('No steps: press esc to leave.');
+    expect(body(state)).not.toContain('undo');
+  });
+
   it('never shows the password, at any size and in any mode', () => {
     const states = [
       editorState(SELECT_PASSWORD),
