@@ -122,6 +122,10 @@ class IntentController implements TuiController {
     }
   }
 
+  private keepsBusyEdits(): boolean {
+    return this.deps.store.getState().screen.kind === 'recording';
+  }
+
   async handleKey(key: KeyPress): Promise<void> {
     if (this.tracksPaste(key)) return;
     // Any key closes a drawn notice, even one that means nothing; the key
@@ -129,8 +133,9 @@ class IntentController implements TuiController {
     this.library.dismissNotice();
     const intent = this.intentOf(key);
     if (intent === null) return;
-    if (this.isBusy && intent.kind === 'edit-text') {
-      // Typing only edits a field, so it lands even while a step still runs.
+    if (this.isBusy && intent.kind === 'edit-text' && this.keepsBusyEdits()) {
+      // A prompt keeps its text through a resume drain; a submitted form does
+      // not, so its fields stay as submitted.
       void this.run(intent);
       return;
     }
