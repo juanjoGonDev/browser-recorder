@@ -43,6 +43,13 @@ export type Intent =
   | { readonly kind: 'begin-browser-change' }
   | { readonly kind: 'begin-certificate-assign' }
   | { readonly kind: 'cancel-replay' }
+  | { readonly kind: 'open-editor' }
+  | { readonly kind: 'delete-step' }
+  | { readonly kind: 'toggle-move' }
+  | { readonly kind: 'move-step'; readonly delta: -1 | 1 }
+  | { readonly kind: 'edit-step'; readonly target: 'value' | 'pause' }
+  | { readonly kind: 'undo' }
+  | { readonly kind: 'save-edits' }
   | { readonly kind: 'toggle-grant'; readonly permission: 'read' | 'replay' }
   | { readonly kind: 'revoke-client' }
   | { readonly kind: 'begin-forget' }

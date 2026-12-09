@@ -124,7 +124,7 @@ describe('src/tui/render/render-app.ts', () => {
         │                                                                              │
         │                                                                              │
         ╰──────────────────────────────────────────────────────────────────────────────╯
-         ↑↓ move enter play h mode t steps r name b browser c cert d del n new esc back "
+         enter play h mode t steps e edit r name b browser c cert d del n new esc back  "
       `);
   });
 

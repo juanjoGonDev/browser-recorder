@@ -72,8 +72,9 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    fails, `r` tries again and `x` discards. Press `s` to stop and save, or `x`
    to discard. If a page crashes, a notice says so: pause and start over, or
    stop and save. Closing the browser window also saves and ends the recording.
-3. **Library**: pick a recording to replay, view its timeline, rename or delete
-   it, or change its browser and profile. While it reads the recordings it
+3. **Library**: pick a recording to replay, view its timeline, rename it or
+   change its browser and profile, edit its steps (see
+   [Editing a recording](#editing-a-recording)), or delete it. While it reads the recordings it
    says "Loading recordings…"; "No recordings yet." appears only once the
    list came back empty.
 4. A replay opens a browser, runs the script and shows each step with how far
@@ -110,6 +111,39 @@ reload to the same URL; a browser-started reload remains `reload`.
 Consecutive `wait-for-url` steps on one page merge only within one origin, so
 every cross-origin hop of a login chain stays its own step.
 
+### Editing a recording
+
+Press `e` on a recording in the library to fix it without touching
+`recording.json` by hand. Each row shows the step number, its offset from the
+start, its kind, its tab, what it does to the page and a short summary.
+Passwords are always shown as `••••••••`.
+
+The navigation column tells which step reloads the page: `loads` (`goto`),
+`reloads`, `back`, `forward`, `new tab`, `closes tab`, and `navigates` for a
+click or key press that a later `wait-for-url` waits for. A `wait-for-url`
+shows `after #N`, the step whose navigation it waits for, or `no trigger` in
+yellow when no earlier step on its tab can cause one. A tab a click opens shows
+`no opener` in yellow when no earlier action on its opener tab can open it. The
+line under the list describes the selected step in words.
+
+| Key                   | What it does                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `d`                   | Delete the step. Every other step keeps its time, so the next one waits out the deleted pause.                                     |
+| `m`, then `Up`/`Down` | Move the step; `Enter`, `Esc` or `m` drops it. Both swapped steps keep the pause before them.                                      |
+| `e`                   | Edit the text a fill types, or the URL of a `goto` or `wait-for-url`. A password starts empty and masked; an empty one is refused. |
+| `p`                   | Edit the pause before the step, in seconds (`1.5` or `1,5`, up to 3600). Every later step moves by the same amount.                |
+| `u`                   | Undo the last change (up to 100; a whole move is one change).                                                                      |
+| `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
+| `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
+
+Nothing is written before `s`, and it writes to the folder the editor opened,
+even when a hand-copied folder still names another slug inside. A change that
+would run a step on a tab before the step that opens it, or after the one that
+closes it, or that would leave a tab a click opens without that click before
+it, is refused with the reason. A paste only types: its newlines never apply a
+field and its letters never run a command. `q` does nothing in the editor, and
+`Ctrl+C` quits without saving.
+
 ### Keys
 
 | Where                                   | Keys                                                                                                                                                                                                                                                         |
@@ -121,8 +155,9 @@ every cross-origin hop of a login chain stays its own step.
 | Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                            |
 | Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard                                                                    |
 | Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                           |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                           |
 | Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                    |
+| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel                                                                                                            |
 | Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                   |
 | Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                  |
 

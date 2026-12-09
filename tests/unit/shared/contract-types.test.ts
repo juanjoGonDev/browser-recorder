@@ -202,8 +202,12 @@ describe('frozen contracts', () => {
       | 'certificates'
       | 'mcp'
       | 'timeline'
+      | 'editor'
       | 'replay'
     >();
+    expectTypeOf<
+      AppServices['library']['saveSteps']
+    >().returns.resolves.toHaveProperty('folder');
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
   });

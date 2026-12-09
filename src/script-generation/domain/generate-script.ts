@@ -11,7 +11,11 @@ import { assertPageVariable } from './render-target.ts';
 import { inputName, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
-import { isFollowUp, isPassive } from './step-kinds.ts';
+import {
+  armsNavigation,
+  isFollowUp,
+  isPassive,
+} from '../../shared/domain/step-kinds.ts';
 
 const INDENT = '  ';
 const FIRST_PAGE = 'page1';
@@ -77,8 +81,7 @@ function renderHeader(recording: Recording): string[] {
  * or a passive step arms nothing.
  */
 function armsItsPage(event: RecordingEvent): boolean {
-  if (isFollowUp(event) || isPassive(event) || event.kind === 'page-opened')
-    return false;
+  if (!armsNavigation(event)) return false;
   assertPageVariable(event.pageId);
   return true;
 }

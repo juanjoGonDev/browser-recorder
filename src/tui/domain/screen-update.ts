@@ -1,6 +1,6 @@
 import type { AppState, Screen } from './app-state.ts';
 
-type ScreenOf<K extends Screen['kind']> = Extract<Screen, { kind: K }>;
+export type ScreenOf<K extends Screen['kind']> = Extract<Screen, { kind: K }>;
 
 /**
  * Applies `update` only while the app is on a `kind` screen. A late action

@@ -14,6 +14,8 @@ import {
   createCertificatesFlow,
   type CertificatesFlow,
 } from './certificates-flow.ts';
+import { createEditorFlow, type EditorFlow } from './editor-flow.ts';
+import { editorHandlers, type EditorHandlers } from './editor-intents.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import { createMcpFlow, mcpHandlers, type McpFlow } from './mcp-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
@@ -43,8 +45,13 @@ export function createTuiController(deps: TuiControllerDeps): TuiController {
   return new IntentController(deps);
 }
 
+/** Key names readline gives the markers around a bracketed paste. */
+const PASTE_START = 'paste-start';
+const PASTE_END = 'paste-end';
+
 class IntentController implements TuiController {
   private isBusy = false;
+  private isPasting = false;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
@@ -60,14 +67,16 @@ class IntentController implements TuiController {
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
     this.certificates = createCertificatesFlow(deps);
+    const editor = createEditorFlow(deps, this.library);
     this.mcp = createMcpFlow(deps);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      editor,
       mcp: this.mcp,
     });
-    this.handlers = this.buildHandlers();
+    this.handlers = this.buildHandlers(editor);
   }
 
   async start(): Promise<void> {
@@ -122,10 +131,11 @@ class IntentController implements TuiController {
   }
 
   async handleKey(key: KeyPress): Promise<void> {
+    if (this.tracksPaste(key)) return;
     // Any key closes a drawn notice, even one that means nothing; the key
     // then does its normal job.
     this.library.dismissNotice();
-    const intent = keymap(this.deps.store.getState(), key);
+    const intent = this.intentOf(key);
     if (intent === null) return;
     if (this.isBusy && intent.kind === 'edit-text' && this.keepsBusyEdits()) {
       // A prompt keeps its text through a resume drain; a submitted form does
@@ -146,6 +156,20 @@ class IntentController implements TuiController {
     } finally {
       this.isBusy = false;
     }
+  }
+
+  /** True for a paste marker, which only opens or closes a paste. */
+  private tracksPaste(key: KeyPress): boolean {
+    if (key.name !== PASTE_START && key.name !== PASTE_END) return false;
+    this.isPasting = key.name === PASTE_START;
+    return true;
+  }
+
+  /** A paste only types: its newlines and letters never run a command. */
+  private intentOf(key: KeyPress): Intent | null {
+    const intent = keymap(this.deps.store.getState(), key);
+    if (this.isPasting && intent?.kind !== 'edit-text') return null;
+    return intent;
   }
 
   async refreshLibrary(): Promise<void> {
@@ -226,8 +250,12 @@ class IntentController implements TuiController {
     }
   }
 
-  private buildHandlers(): Handlers {
-    return { ...this.screenHandlers(), ...this.flowHandlers() };
+  private buildHandlers(editor: EditorFlow): Handlers {
+    return {
+      ...this.screenHandlers(),
+      ...this.flowHandlers(),
+      ...editorHandlers(editor),
+    };
   }
 
   private screenHandlers(): Pick<
@@ -271,7 +299,7 @@ class IntentController implements TuiController {
 
   private flowHandlers(): Omit<
     Handlers,
-    keyof ReturnType<IntentController['screenHandlers']>
+    keyof ReturnType<IntentController['screenHandlers']> | keyof EditorHandlers
   > {
     const { store } = this.deps;
     return {

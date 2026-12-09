@@ -68,9 +68,17 @@ const describers: Describers = {
   'page-opened': (event) => event.url,
 };
 
+/** What the step acts on, without its tab; secrets are masked. */
+export function describeEventDetail(event: RecordingEvent): string {
+  const describe = describers[event.kind] as (value: RecordingEvent) => string;
+  return sanitize(describe(event));
+}
+
 /** A one-line, terminal-safe summary of an event; secrets are masked. */
 export function describeEvent(event: RecordingEvent): EventDescription {
-  const describe = describers[event.kind] as (value: RecordingEvent) => string;
   const tag = event.pageId === FIRST_PAGE ? '' : `[${event.pageId}] `;
-  return { label: event.kind, detail: sanitize(tag + describe(event)) };
+  return {
+    label: event.kind,
+    detail: sanitize(tag) + describeEventDetail(event),
+  };
 }

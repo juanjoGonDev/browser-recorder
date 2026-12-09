@@ -1,11 +1,13 @@
 import type { AppStore } from './app-store.ts';
 import type { CertificatesFlow } from './certificates-flow.ts';
+import type { EditorFlow } from './editor-flow.ts';
 import type { LibraryFlow } from './library-flow.ts';
 import type { McpFlow } from './mcp-flow.ts';
 import type { RecordingFlow } from './recording-flow.ts';
 
 export interface ScreenFlows {
   readonly certificates: CertificatesFlow;
+  readonly editor: EditorFlow;
   readonly library: LibraryFlow;
   readonly recording: RecordingFlow;
   readonly mcp: McpFlow;
@@ -43,6 +45,7 @@ class StoreScreenRouter implements ScreenRouter {
     if (kind === 'new-recording') await this.flows.recording.submitForm();
     else if (kind === 'library') await this.flows.library.submit();
     else if (kind === 'certificates') await this.flows.certificates.submit();
+    else if (kind === 'editor') this.flows.editor.submit();
   }
 
   cancel(): Promise<void> | undefined {
@@ -53,6 +56,8 @@ class StoreScreenRouter implements ScreenRouter {
       this.store.dispatch({ type: 'cancel-mode' });
     } else if (kind === 'certificates') {
       this.flows.certificates.cancel();
+    } else if (kind === 'editor') {
+      return this.flows.editor.cancel();
     } else if (kind === 'mcp') {
       this.flows.mcp.cancel();
     } else {
@@ -66,6 +71,8 @@ class StoreScreenRouter implements ScreenRouter {
     if (kind === 'recording') await this.answerRecording(isYes);
     else if (kind === 'certificates') {
       await this.flows.certificates.answerDelete(isYes);
+    } else if (kind === 'editor') {
+      await this.flows.editor.answerDiscard(isYes);
     } else if (kind === 'mcp') await this.flows.mcp.answerForget(isYes);
     else await this.flows.library.answerDelete(isYes);
   }
@@ -86,6 +93,8 @@ class StoreScreenRouter implements ScreenRouter {
       this.store.dispatch({ type: 'library-error', message });
     } else if (kind === 'certificates') {
       this.store.dispatch({ type: 'certificates-error', message });
+    } else if (kind === 'editor') {
+      this.flows.editor.change({ kind: 'failed', message });
     } else if (kind === 'mcp') {
       this.store.dispatch({ type: 'mcp-error', message });
     }

@@ -24,6 +24,12 @@ function setup(kind: ScreenKind, extra: object = {}) {
       show: vi.fn(() => Promise.resolve()),
       answerDelete: vi.fn(() => Promise.resolve()),
     },
+    editor: {
+      submit: vi.fn(),
+      cancel: vi.fn(),
+      answerDiscard: vi.fn(),
+      change: vi.fn(),
+    },
     recording: {
       submitForm: vi.fn(() => Promise.resolve()),
       answerDiscard: vi.fn(() => Promise.resolve()),
@@ -113,6 +119,23 @@ describe('src/tui/application/screen-router.ts', () => {
       expect(dispatch).toHaveBeenCalledWith(action);
     },
   );
+
+  it('routes enter, esc, a yes or no and a failure to the editor', async () => {
+    const { router, flows } = setup('editor');
+    await router.submit();
+    expect(flows.editor.submit).toHaveBeenCalledOnce();
+    await router.cancel();
+    expect(flows.editor.cancel).toHaveBeenCalledOnce();
+    expect(flows.library.show).not.toHaveBeenCalled();
+    await router.answerConfirm(true);
+    expect(flows.editor.answerDiscard).toHaveBeenCalledWith(true);
+    expect(flows.library.answerDelete).not.toHaveBeenCalled();
+    router.report('boom');
+    expect(flows.editor.change).toHaveBeenCalledWith({
+      kind: 'failed',
+      message: 'boom',
+    });
+  });
 
   it('has nowhere to report on a screen without an error line', () => {
     const { router, dispatch } = setup('main-menu');

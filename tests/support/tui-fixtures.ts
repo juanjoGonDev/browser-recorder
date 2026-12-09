@@ -7,6 +7,7 @@ import type {
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   LibraryEntryView,
   McpClientView,
   McpView,
@@ -92,6 +93,17 @@ export function recordingWith(events: readonly RecordingEvent[]): Recording {
     display: WINDOW_DISPLAY,
     browser: BUNDLED_CHOICE,
     events,
+  };
+}
+
+/** A recording as the editor opens it from its Library folder. */
+export function editableWith(
+  events: readonly RecordingEvent[],
+): EditableRecording {
+  return {
+    folder: 'checkout-flow',
+    revision: 'opened',
+    recording: recordingWith(events),
   };
 }
 

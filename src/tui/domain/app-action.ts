@@ -5,6 +5,7 @@ import type {
   BrowserOptionView,
   CertificatePreviewView,
   CertificateView,
+  EditableRecording,
   LibraryCertificateView,
   LibraryEntryView,
   McpView,
@@ -13,6 +14,20 @@ import type {
 } from './app-views.ts';
 import type { McpMode } from './app-state.ts';
 import type { MenuTarget, TextEdit } from './intent.ts';
+
+/** A change to the editor screen; see `reduce-editor`. */
+export type EditorChange =
+  | { readonly kind: 'delete-step' }
+  | { readonly kind: 'toggle-move' }
+  | { readonly kind: 'move-step'; readonly delta: -1 | 1 }
+  | { readonly kind: 'begin-edit'; readonly target: 'value' | 'pause' }
+  | { readonly kind: 'apply-edit' }
+  | { readonly kind: 'undo' }
+  | { readonly kind: 'request-discard' }
+  | { readonly kind: 'close-mode' }
+  | { readonly kind: 'saved'; readonly opened: EditableRecording }
+  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'notice'; readonly message: string };
 
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =
@@ -105,6 +120,8 @@ export type AppAction =
     }
   | { readonly type: 'toggle-timing' }
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
+  | { readonly type: 'editor-opened'; readonly opened: EditableRecording }
+  | { readonly type: 'editor'; readonly change: EditorChange }
   | {
       readonly type: 'replay-started';
       readonly recording: Recording;
