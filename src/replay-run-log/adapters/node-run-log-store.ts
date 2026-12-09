@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { BROWSER_DIRECTORY_REMOVAL } from '../../shared/domain/browser-directory-removal.ts';
@@ -66,6 +66,14 @@ class NodeRunLogStore implements RunLogStore {
       join(this.folderPath(slug, name), RUN_FILE_NAME),
       json,
     );
+  }
+
+  async readRunJson(slug: string, name: string): Promise<string | null> {
+    const file = join(this.folderPath(slug, name), RUN_FILE_NAME);
+    return readFile(file, 'utf8').catch((error: unknown) => {
+      if (isCode(error, 'ENOENT')) return null;
+      throw error;
+    });
   }
 
   async listFolders(slug: string): Promise<readonly string[]> {
