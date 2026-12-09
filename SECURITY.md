@@ -129,14 +129,49 @@ vault](#client-certificates-and-the-vault), below.
   rights and never reads around the block. Granting Full Disk Access gives that
   terminal, and everything started from it, read access to protected data of
   other apps, so grant it only to a terminal you trust.
-- **No service of its own and no telemetry.** The app hosts no server and
-  sends no usage data anywhere. Its network access is Patchright downloading
+- **No service of its own and no telemetry.** The app hosts no network
+  server and sends no usage data anywhere. Its network access is Patchright downloading
   Chromium on first use, the pages you visit and, when a client certificate is
   in use, the connections described under "Client certificates and the vault"
   below (including a local proxy port).
 - **No privilege escalation.** The app never runs `sudo` or an installer with
   elevated rights. On Linux it prints the command for missing system libraries
   and leaves running it to you.
+
+## The MCP server
+
+`browser-recorder mcp` is a stdio MCP server that an AI client starts as a
+child process. What it does and does not protect:
+
+- **stdio only.** It opens no port and accepts no remote connection. stdout
+  carries protocol messages only; nothing else in the process writes to it.
+- **The client name is a consent record, not authentication.** A client is
+  known by the name it announces in `initialize`. Any program running as your
+  user can announce any name, just as it can run `browser-recorder replay`
+  itself, so the permissions stop an AI client from doing more than you
+  allowed it, not a hostile local program. A new client starts pending and
+  every call is denied until you turn a permission on in the TUI (**MCP**).
+  Revoking turns every permission off; forgetting deletes the record.
+- **Grants are read at every call** from `mcp/clients.json` in the app data
+  folder. A file that cannot be read denies every call; an unknown status in
+  it counts as pending. At most 50 clients are stored, so a client that keeps
+  changing its name cannot grow the file. The file is plain JSON with no
+  secret in it; anyone who can write it can grant access, which is the same
+  user who can already run the tool.
+- **No typed value reaches a client.** Descriptions and run results are built
+  with the run log's redaction: steps show what they act on, never what they
+  type, passwords included; addresses keep only origin and path, never the
+  query or fragment. A file the server fails to parse is reported without
+  its content. Requests, navigations, script stderr and evidence paths are
+  never returned. The run folder path is returned; its `run.json` holds the
+  same redacted record.
+- **The activity log holds no arguments.** `mcp/activity.jsonl` records the
+  time, the client, the tool, the outcome and a fixed summary (a slug, a
+  count, a run outcome).
+- **No tool changes a recording**, and there is no confirmation prompt: a
+  granted Replay permission lets the client replay any recording, which
+  sends what you typed during that recording to its site again. Grant Replay
+  only to a client you would let run `browser-recorder replay`.
 
 ## Client certificates and the vault
 
