@@ -107,8 +107,28 @@ describe('src/cli/domain/interpret-arguments.ts', () => {
   it('asks for a command when only flags were given', () => {
     expect(interpretArguments(parsed([], { isHeadless: true }))).toStrictEqual({
       kind: 'usage-error',
-      message: 'Missing command: use "replay <name|slug>".',
+      message: 'Missing command: use "replay <name|slug>" or "mcp".',
     });
+  });
+
+  it('starts the MCP server for mcp', () => {
+    expect(interpretArguments(parsed(['mcp']))).toStrictEqual({ kind: 'mcp' });
+  });
+
+  it('refuses an argument or a replay option after mcp', () => {
+    expect(interpretArguments(parsed(['mcp', 'extra']))).toStrictEqual({
+      kind: 'usage-error',
+      message: 'Unexpected argument "extra".',
+    });
+    expect(
+      interpretArguments(parsed(['mcp'], { isHeadless: true })),
+    ).toStrictEqual({
+      kind: 'usage-error',
+      message: 'mcp takes no options: each replay call says how to run.',
+    });
+    expect(interpretArguments(parsed(['mcp'], { delay: '1-2' }))).toMatchObject(
+      { kind: 'usage-error' },
+    );
   });
 
   it('names the missing recording argument', () => {

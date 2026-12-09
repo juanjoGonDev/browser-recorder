@@ -27,6 +27,7 @@ export type CliCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'version' }
   | { readonly kind: 'usage-error'; readonly message: string }
+  | { readonly kind: 'mcp' }
   | {
       readonly kind: 'replay';
       readonly query: string;
@@ -35,6 +36,7 @@ export type CliCommand =
     };
 
 const REPLAY_COMMAND = 'replay';
+const MCP_COMMAND = 'mcp';
 
 function usageError(message: string): CliCommand {
   return { kind: 'usage-error', message };
@@ -69,6 +71,20 @@ function interpretReplay(
   return { kind: 'replay', query, timing, isHeadless: flags.isHeadless };
 }
 
+/** Replay options would be silently ignored: refuse them instead. */
+function interpretMcp(
+  positionals: readonly string[],
+  flags: RawFlags,
+): CliCommand {
+  const [, extra] = positionals;
+  if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
+  const hasReplayOption =
+    flags.isRandom || flags.delay !== null || flags.isHeadless;
+  return hasReplayOption
+    ? usageError('mcp takes no options: each replay call says how to run.')
+    : { kind: 'mcp' };
+}
+
 /** Turns tokens into one command; every mistake is a usage error. */
 export function interpretArguments(parsed: ParsedArguments): CliCommand {
   if (parsed.kind === 'rejected') return usageError(parsed.message);
@@ -77,8 +93,9 @@ export function interpretArguments(parsed: ParsedArguments): CliCommand {
   if (flags.isVersion) return { kind: 'version' };
   const [command] = positionals;
   if (command === undefined) {
-    return usageError('Missing command: use "replay <name|slug>".');
+    return usageError('Missing command: use "replay <name|slug>" or "mcp".');
   }
+  if (command === MCP_COMMAND) return interpretMcp(positionals, flags);
   if (command !== REPLAY_COMMAND) {
     return usageError(`Unknown command "${command}".`);
   }
