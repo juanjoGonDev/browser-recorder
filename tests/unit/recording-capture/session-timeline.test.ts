@@ -28,8 +28,13 @@ function navigationSignal(
 ): PageSignal {
   const { entryId, ...signalOptions } = options;
   return Object.assign(signalFromSupport(receivedAt, url, signalOptions), {
-    entryId: entryId ?? signalOptions.entryIndex ?? null,
+    entryId: entryId ?? null,
   });
+}
+
+/** A history entry whose ID equals its index, for tests that need identity. */
+function knownEntry(index: number) {
+  return { entryIndex: index, entryId: index };
 }
 
 function run(signals: readonly PageSignal[]): Timeline {
@@ -101,19 +106,19 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
     it('records reload, back and forward from the entry index', () => {
       const timeline = run([
-        navigationSignal(2000, 'https://a.test/a', { entryIndex: 1 }),
-        navigationSignal(6000, 'https://a.test/b', { entryIndex: 2 }),
+        navigationSignal(2000, 'https://a.test/a', knownEntry(1)),
+        navigationSignal(6000, 'https://a.test/b', knownEntry(2)),
         navigationSignal(9000, 'https://a.test/a', {
           navigationType: 'traverse',
-          entryIndex: 1,
+          ...knownEntry(1),
         }),
         navigationSignal(12_000, 'https://a.test/b', {
           navigationType: 'traverse',
-          entryIndex: 2,
+          ...knownEntry(2),
         }),
         navigationSignal(15_000, 'https://a.test/b', {
           navigationType: 'reload',
-          entryIndex: 2,
+          ...knownEntry(2),
         }),
       ]);
       expect(kinds(timeline)).toEqual([
@@ -281,26 +286,26 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
     it('does not add an entry for an action-triggered reload', () => {
       const timeline = run([
-        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+        navigationSignal(1100, 'https://a.test/start', knownEntry(0)),
         domSignal(1200, clickPayload()),
         navigationSignal(1300, 'https://a.test/a', {
-          entryIndex: 1,
+          ...knownEntry(1),
           isPageInitiated: true,
         }),
         domSignal(1400, clickPayload()),
         navigationSignal(1500, 'https://a.test/b', {
-          entryIndex: 2,
+          ...knownEntry(2),
           isPageInitiated: true,
         }),
         domSignal(1600, clickPayload()),
         navigationSignal(1700, 'https://a.test/b', {
           navigationType: 'reload',
-          entryIndex: 2,
+          ...knownEntry(2),
           isPageInitiated: true,
         }),
         navigationSignal(1800, 'https://a.test/a', {
           navigationType: 'back_forward',
-          entryIndex: 1,
+          ...knownEntry(1),
         }),
       ]);
 
@@ -309,26 +314,26 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
 
     it('keeps Back to one step after a recorded click replaces the current entry', () => {
       const timeline = run([
-        navigationSignal(1100, 'https://a.test/start', { entryIndex: 0 }),
+        navigationSignal(1100, 'https://a.test/start', knownEntry(0)),
         domSignal(1200, clickPayload()),
         navigationSignal(1300, 'https://a.test/a', {
-          entryIndex: 1,
+          ...knownEntry(1),
           isPageInitiated: true,
         }),
         domSignal(1400, clickPayload()),
         navigationSignal(1500, 'https://a.test/b', {
-          entryIndex: 2,
+          ...knownEntry(2),
           isPageInitiated: true,
         }),
         domSignal(1600, clickPayload()),
         navigationSignal(1700, 'https://a.test/c', {
           navigationType: 'replace',
-          entryIndex: 2,
+          ...knownEntry(2),
           isPageInitiated: true,
         }),
         navigationSignal(1800, 'https://a.test/a', {
           navigationType: 'back_forward',
-          entryIndex: 1,
+          ...knownEntry(1),
         }),
       ]);
 
@@ -627,17 +632,17 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         pageOpenedSignal(5300, 'page2', 'https://a.test/popup'),
         navigationSignal(5400, 'https://a.test/popup', {
           pageId: 'page2',
-          entryIndex: 0,
+          ...knownEntry(0),
         }),
         domSignal(5600, clickPayload(), { pageId: 'page2' }),
         navigationSignal(6000, 'https://a.test/next', {
           pageId: 'page2',
-          entryIndex: 1,
+          ...knownEntry(1),
           isPageInitiated: true,
         }),
         navigationSignal(9000, 'https://a.test/popup', {
           pageId: 'page2',
-          entryIndex: 0,
+          ...knownEntry(0),
           navigationType: 'back_forward',
         }),
       ]);

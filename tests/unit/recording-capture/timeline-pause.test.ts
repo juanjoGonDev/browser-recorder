@@ -30,8 +30,13 @@ function navigationSignal(
 ): PageSignal {
   const { entryId, ...signalOptions } = options;
   return Object.assign(signalFromSupport(receivedAt, url, signalOptions), {
-    entryId: entryId ?? signalOptions.entryIndex ?? null,
+    entryId: entryId ?? null,
   });
+}
+
+/** A history entry whose ID equals its index, for tests that need identity. */
+function knownEntry(index: number) {
+  return { entryIndex: index, entryId: index };
 }
 
 function feed(timeline: Timeline, signals: readonly PageSignal[]): Timeline {
@@ -264,16 +269,16 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('keeps Back when one paused navigation leaves replay history aligned', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
       ]);
       const paused = feed(pauseTimeline(start, 2000), [
-        navigationSignal(2500, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(2500, 'https://a.test/b', knownEntry(1)),
       ]);
       const resumed = resumeTimeline(paused, 3000);
       const backed = feed(resumed, [
         navigationSignal(3100, 'https://a.test/', {
           navigationType: 'back_forward',
-          entryIndex: 0,
+          ...knownEntry(0),
         }),
       ]);
 
@@ -308,25 +313,25 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('keeps Back when paused traversal returns to aligned history', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
-        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
+        navigationSignal(2200, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
         navigationSignal(4500, 'https://a.test/b', {
           navigationType: 'back_forward',
-          entryIndex: 1,
+          ...knownEntry(1),
         }),
         navigationSignal(4600, 'https://a.test/c', {
           navigationType: 'back_forward',
-          entryIndex: 2,
+          ...knownEntry(2),
         }),
       ]);
       const resumed = resumeTimeline(paused, 5000);
       const backed = feed(resumed, [
         navigationSignal(5100, 'https://a.test/b', {
           navigationType: 'back_forward',
-          entryIndex: 1,
+          ...knownEntry(1),
         }),
       ]);
 
@@ -335,14 +340,14 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('invalidates a paused forward branch even when its final URL is unchanged', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/a', { entryIndex: 0 }),
-        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(1100, 'https://a.test/a', knownEntry(0)),
+        navigationSignal(2200, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
         navigationSignal(4500, 'https://a.test/a', {
           navigationType: 'back_forward',
-          entryIndex: 0,
+          ...knownEntry(0),
         }),
         navigationSignal(5000, 'https://a.test/c', {
           entryIndex: 1,
@@ -354,7 +359,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       const traversed = feed(resumed, [
         navigationSignal(6100, 'https://a.test/a', {
           navigationType: 'back_forward',
-          entryIndex: 0,
+          ...knownEntry(0),
         }),
         navigationSignal(6200, 'https://a.test/c', {
           navigationType: 'back_forward',
@@ -382,8 +387,8 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('keeps native Back when a paused action caused no navigation', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/a', { entryIndex: 0 }),
-        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
+        navigationSignal(1100, 'https://a.test/a', knownEntry(0)),
+        navigationSignal(2200, 'https://a.test/b', knownEntry(1)),
       ]);
       const paused = feed(pauseTimeline(start, 3000), [
         domSignal(3100, clickPayload()),
@@ -392,7 +397,7 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
       const backed = feed(resumed, [
         navigationSignal(4100, 'https://a.test/a', {
           navigationType: 'back_forward',
-          entryIndex: 0,
+          ...knownEntry(0),
         }),
       ]);
 
