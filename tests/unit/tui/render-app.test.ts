@@ -78,8 +78,8 @@ describe('src/tui/render/render-app.ts', () => {
       │   ❯ New recording                                                            │
       │     Library                                                                  │
       │     Certificates                                                             │
+      │     MCP                                                                      │
       │     Quit                                                                     │
-      │                                                                              │
       │                                                                              │
       │                                                                              │
       │                                                                              │

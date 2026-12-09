@@ -1,0 +1,436 @@
+import { describe, expect, it } from 'vitest';
+
+import type { LaunchedReplay } from '../../../src/composition/launch-replay.ts';
+import {
+  abortableSpawner,
+  createMcpRecorderTools,
+} from '../../../src/composition/mcp-recorder-tools.ts';
+import type {
+  ProcessSpawner,
+  SpawnedProcess,
+} from '../../../src/replay/application/ports/process-spawner.ts';
+import type { LiveReplay } from '../../../src/replay/application/replay-runner.ts';
+import {
+  createReplayProgress,
+  type ReplayProgress,
+} from '../../../src/replay/domain/replay-progress.ts';
+import type { LatestRun } from '../../../src/replay-run-log/application/run-log-service.ts';
+import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+import {
+  clickAt,
+  passwordFill,
+  recordingWith,
+} from '../../support/tui-fixtures.ts';
+
+const SECRET = 'hunter2-secret';
+/** In addresses only, never typed: only cutting the query hides them. */
+const UNTYPED_TOKEN = 'session-never-typed-77';
+const FRAGMENT_TOKEN = 'fragment-never-typed-88';
+const NOW = new Date('2026-12-09T10:00:00.000Z');
+const SIGNAL = new AbortController().signal;
+
+function typed(value: string): RecordingEvent {
+  return {
+    kind: 'fill',
+    offsetMs: 500,
+    pageId: 'page1',
+    target: {
+      locator: { kind: 'label', text: 'Search' },
+      nth: null,
+      framePath: [],
+      description: 'Search',
+    },
+    value,
+    isSensitive: false,
+  };
+}
+
+const RECORDING: Recording = {
+  ...recordingWith([
+    {
+      kind: 'goto',
+      offsetMs: 0,
+      pageId: 'page1',
+      url: `https://shop.test/search?q=${SECRET}&session=${UNTYPED_TOKEN}#access_token=${FRAGMENT_TOKEN}`,
+    },
+    typed(SECRET),
+    passwordFill(800, 'p4ssw0rd-value'),
+    clickAt(1000, 'Send'),
+  ]),
+  startUrl: `https://shop.test/start?token=${UNTYPED_TOKEN}#${FRAGMENT_TOKEN}`,
+};
+
+interface FakeLive {
+  readonly launched: LaunchedReplay;
+  finish(progress: Partial<ReplayProgress>): void;
+  /** Deletes the profile copy: until then the run is not over. */
+  release(): void;
+  readonly cancels: number[];
+}
+
+function fakeLaunch(
+  runDirectory: string | null = '/lib/checkout-flow/runs/R1',
+  options: { readonly isReleasedByHand?: boolean } = {},
+): FakeLive {
+  let finish: (progress: ReplayProgress) => void = () => undefined;
+  let release: () => void = () => undefined;
+  const cancels: number[] = [];
+  const finished = new Promise<ReplayProgress>((resolve) => {
+    finish = resolve;
+  });
+  const byHand = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const live: LiveReplay = {
+    isSpawned: true,
+    subscribe: () => () => undefined,
+    cancel: () => {
+      cancels.push(1);
+      finish({ ...createReplayProgress([0, 0, 0, 0]), status: 'cancelled' });
+      return Promise.resolve();
+    },
+    finished,
+  };
+  return {
+    launched: {
+      recording: RECORDING,
+      live,
+      warnings: ['The profile is copied.'],
+      released:
+        options.isReleasedByHand === true
+          ? finished.then(() => byHand)
+          : finished.then(() => undefined),
+      runDirectory,
+    },
+    finish: (progress) => {
+      finish({ ...createReplayProgress([0, 0, 0, 0]), ...progress });
+    },
+    release,
+    cancels,
+  };
+}
+
+function tools(
+  options: {
+    readonly launch?: () => Promise<LaunchedReplay>;
+    readonly latest?: LatestRun | null;
+    readonly load?: () => Promise<Recording>;
+  } = {},
+) {
+  const launches: unknown[] = [];
+  const created = createMcpRecorderTools({
+    library: {
+      list: () =>
+        Promise.resolve([
+          {
+            kind: 'valid',
+            summary: {
+              slug: 'checkout-flow',
+              name: 'Checkout flow',
+              startUrl: null,
+              createdAt: '2026-10-05T12:30:00.000Z',
+              durationMs: 60_000,
+              stepCount: 4,
+              browser: RECORDING.browser,
+            },
+          },
+          { kind: 'invalid', slug: 'broken', reason: 'bad json' },
+        ]),
+      load: options.load ?? (() => Promise.resolve(RECORDING)),
+    },
+    launch: (slug, launchOptions, signal) => {
+      launches.push({ slug, ...launchOptions, signal });
+      return options.launch?.() ?? Promise.reject(new Error('no launch'));
+    },
+    runLog: { latestRun: () => Promise.resolve(options.latest ?? null) },
+    isHeadlessForced: false,
+    now: () => NOW,
+  });
+  return { tools: created, launches };
+}
+
+describe('src/composition/mcp-recorder-tools.ts', () => {
+  it('lists readable and unreadable recordings', async () => {
+    await expect(tools().tools.listRecordings()).resolves.toStrictEqual([
+      {
+        slug: 'checkout-flow',
+        name: 'Checkout flow',
+        isReadable: true,
+        stepCount: 4,
+        createdAt: '2026-10-05T12:30:00.000Z',
+      },
+      {
+        slug: 'broken',
+        name: null,
+        isReadable: false,
+        stepCount: null,
+        createdAt: null,
+      },
+    ]);
+  });
+
+  it('finds a recording by its name, ignoring case', async () => {
+    await expect(
+      tools().tools.findRecording('CHECKOUT FLOW'),
+    ).resolves.toStrictEqual({ kind: 'found', slug: 'checkout-flow' });
+    await expect(tools().tools.findRecording('other')).resolves.toStrictEqual({
+      kind: 'not-found',
+    });
+  });
+
+  it('describes the steps without a typed value, a password or a query', async () => {
+    const description = await tools().tools.describeRecording('checkout-flow');
+
+    expect(description).toMatchObject({
+      slug: 'checkout-flow',
+      name: 'Checkout flow',
+      startUrl: 'https://shop.test/start',
+      stepCount: 4,
+      isTruncated: false,
+    });
+    expect(description.steps.map((step) => step.kind)).toStrictEqual([
+      'goto',
+      'fill',
+      'fill',
+      'click',
+    ]);
+    expect(description.steps[0].target).toContain('https://shop.test/search');
+    expect(description.steps[3].target).toBe('Send');
+    const text = JSON.stringify(description);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain('p4ssw0rd-value');
+    expect(text).not.toContain(UNTYPED_TOKEN);
+    expect(text).not.toContain(FRAGMENT_TOKEN);
+  });
+
+  it('cuts a long recording short and says so', async () => {
+    const long = recordingWith(
+      Array.from({ length: 600 }, (_, index) =>
+        clickAt(index, `Step ${String(index)}`),
+      ),
+    );
+    const description = await tools({
+      load: () => Promise.resolve(long),
+    }).tools.describeRecording('checkout-flow');
+
+    expect(description.steps).toHaveLength(500);
+    expect(description).toMatchObject({ stepCount: 600, isTruncated: true });
+  });
+
+  it('never repeats the parser error of a damaged recording', async () => {
+    const { tools: damaged } = tools({
+      load: () =>
+        Promise.reject(new SyntaxError(`Unexpected token "${SECRET}"`)),
+    });
+
+    const error: unknown = await damaged
+      .describeRecording('checkout-flow')
+      .catch((caught: unknown) => caught);
+
+    expect(String(error)).toContain('could not be read');
+    expect(String(error)).not.toContain(SECRET);
+  });
+
+  describe('replay', () => {
+    it('launches with the asked options and summarizes the run without secrets', async () => {
+      const live = fakeLaunch();
+      const { tools: created, launches } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: true,
+        timing: 'human',
+        signal: SIGNAL,
+      });
+      live.finish({
+        status: 'failed',
+        errorMessage: `Timeout filling ${SECRET}\ncall log`,
+        errorStepIndex: 3,
+      });
+      const summary = await pending;
+
+      expect(launches).toMatchObject([
+        { slug: 'checkout-flow', isHeadless: true, timing: { kind: 'human' } },
+      ]);
+      expect(summary).toMatchObject({
+        runId: 'R1',
+        slug: 'checkout-flow',
+        outcome: 'failed',
+        startedAt: NOW.toISOString(),
+        failedStep: { index: 3, kind: 'click', target: 'Send' },
+        isBlocked: false,
+        runFolder: '/lib/checkout-flow/runs/R1',
+      });
+      expect(summary.warnings).toContain('The profile is copied.');
+      expect(summary.errorMessage).not.toContain(SECRET);
+      expect(summary.errorMessage).not.toContain('call log');
+    });
+
+    it('cancels the replay when the call is aborted', async () => {
+      const live = fakeLaunch(null);
+      const controller = new AbortController();
+      const { tools: created } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: false,
+        timing: 'recorded',
+        signal: controller.signal,
+      });
+      await Promise.resolve();
+      controller.abort();
+
+      await expect(pending).resolves.toMatchObject({
+        outcome: 'cancelled',
+        runId: null,
+        runFolder: null,
+      });
+      expect(live.cancels).toHaveLength(1);
+    });
+
+    it('cancels at once a replay whose call was aborted while it launched', async () => {
+      const live = fakeLaunch();
+      const controller = new AbortController();
+      let launched: (value: LaunchedReplay) => void = () => undefined;
+      const { tools: created, launches } = tools({
+        launch: () =>
+          new Promise((resolve) => {
+            launched = resolve;
+          }),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: false,
+        timing: 'recorded',
+        signal: controller.signal,
+      });
+      await Promise.resolve();
+      controller.abort();
+      launched(live.launched);
+
+      await expect(pending).resolves.toMatchObject({ outcome: 'cancelled' });
+      expect(launches).toHaveLength(1);
+      expect((launches[0] as { signal?: unknown }).signal).toBe(
+        controller.signal,
+      );
+    });
+
+    it('does not launch for a call aborted before it started', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      const { tools: created, launches } = tools({
+        launch: () => Promise.resolve(fakeLaunch().launched),
+      });
+
+      await expect(
+        created.replay('checkout-flow', {
+          isHeadless: false,
+          timing: 'recorded',
+          signal: controller.signal,
+        }),
+      ).rejects.toThrow(/cancelled before the replay started/u);
+      expect(launches).toStrictEqual([]);
+    });
+
+    it('answers only once the profile copy of the run is deleted', async () => {
+      const live = fakeLaunch(null, { isReleasedByHand: true });
+      const { tools: created } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+      let isAnswered = false;
+
+      const pending = created
+        .replay('checkout-flow', {
+          isHeadless: false,
+          timing: 'recorded',
+          signal: SIGNAL,
+        })
+        .then((summary) => {
+          isAnswered = true;
+          return summary;
+        });
+      live.finish({ status: 'succeeded' });
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+
+      expect(isAnswered).toBe(false);
+      live.release();
+      await expect(pending).resolves.toMatchObject({ outcome: 'succeeded' });
+    });
+
+    it('passes on a launch failure, except a parser error', async () => {
+      const designed = tools({
+        launch: () => Promise.reject(new Error('Chromium is not installed.')),
+      });
+      const damaged = tools({
+        launch: () => Promise.reject(new SyntaxError(`token ${SECRET}`)),
+      });
+      const request = {
+        isHeadless: false,
+        timing: 'recorded',
+        signal: SIGNAL,
+      } as const;
+
+      await expect(
+        designed.tools.replay('checkout-flow', request),
+      ).rejects.toThrow('Chromium is not installed.');
+      const error: unknown = await damaged.tools
+        .replay('checkout-flow', request)
+        .catch((caught: unknown) => caught);
+      expect(String(error)).not.toContain(SECRET);
+    });
+  });
+
+  it('reads the newest saved run', async () => {
+    const latest: LatestRun = {
+      name: 'R9',
+      path: '/lib/checkout-flow/runs/R9',
+      summary: {
+        slug: 'checkout-flow',
+        name: 'Checkout flow',
+        startedAt: '2026-12-08T10:00:00.000Z',
+        durationMs: 5,
+        outcome: 'succeeded',
+        errorMessage: null,
+        failedStep: null,
+        isBlocked: false,
+        warnings: [],
+      },
+    };
+
+    await expect(
+      tools({ latest }).tools.lastRun('checkout-flow'),
+    ).resolves.toMatchObject({
+      runId: 'R9',
+      outcome: 'succeeded',
+      runFolder: latest.path,
+    });
+    await expect(tools().tools.lastRun('checkout-flow')).resolves.toBeNull();
+  });
+
+  describe('abortableSpawner', () => {
+    it('starts no browser once the call is aborted', () => {
+      const child = {} as SpawnedProcess;
+      const spawned: string[] = [];
+      const spawner: ProcessSpawner = {
+        spawn: (request) => {
+          spawned.push(request.command);
+          return child;
+        },
+      };
+      const controller = new AbortController();
+      const guarded = abortableSpawner(spawner, controller.signal);
+      const request = { command: 'node', args: [], cwd: '/', env: {} };
+
+      expect(guarded.spawn(request)).toBe(child);
+      controller.abort();
+
+      expect(() => guarded.spawn(request)).toThrow(/cancelled/u);
+      expect(spawned).toStrictEqual(['node']);
+    });
+  });
+});

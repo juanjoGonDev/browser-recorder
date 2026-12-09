@@ -69,15 +69,35 @@ export interface AppServicesRig {
   readonly importCertificate: (kind: CertificateKind) => Promise<string>;
 }
 
-/** The certificate deps over a memory vault: never the real keystore. */
+/** Nothing is stored and nothing ever connects. */
+const NO_MCP: AppServicesDeps['mcp'] = {
+  load: () =>
+    Promise.resolve({
+      clients: [],
+      activity: [],
+      connect: { claudeCode: '', json: '' },
+    }),
+  toggleGrant: () => Promise.resolve(),
+  revoke: () => Promise.resolve(),
+  forget: () => Promise.resolve(),
+};
+
+/**
+ * The certificate deps over a memory vault, never the real keystore, plus
+ * an MCP screen that never touches app data.
+ */
 export function certificateDeps(
   vaultRig: VaultRig,
   overrides: Pick<
     Overrides,
     'environment' | 'loadFailure' | 'serverTrust'
   > = {},
-): Pick<AppServicesDeps, 'certificates' | 'relaunchNotice' | 'serverTrust'> {
+): Pick<
+  AppServicesDeps,
+  'certificates' | 'relaunchNotice' | 'serverTrust' | 'mcp'
+> {
   return {
+    mcp: NO_MCP,
     serverTrust: overrides.serverTrust ?? createFakeServerTrust(),
     certificates: {
       vault: vaultRig.build(),

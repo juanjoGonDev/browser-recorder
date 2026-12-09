@@ -10,6 +10,8 @@ import type {
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  McpPermissionView,
+  McpView,
   PendingImportView,
 } from '../../domain/app-views.ts';
 
@@ -92,5 +94,13 @@ export interface AppServices {
   };
   readonly replay: {
     start(slug: string, timing: ReplayTiming): Promise<LiveReplayView>;
+  };
+  /** The MCP clients and their grants; every change applies to the next call. */
+  readonly mcp: {
+    load(): Promise<McpView>;
+    /** Flips one grant and allows the client. */
+    toggleGrant(key: string, permission: McpPermissionView): Promise<void>;
+    revoke(key: string): Promise<void>;
+    forget(key: string): Promise<void>;
   };
 }

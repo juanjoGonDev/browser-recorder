@@ -27,6 +27,9 @@ export interface PatchrightSessionDeps {
   readonly startUrl: string | null;
 }
 
+/** A hung renderer must not keep a stop or a restart from closing. */
+const CLOSE_DRAIN_TIMEOUT_MS = RESUME_DRAIN_TIMEOUT_MS;
+
 interface Lifecycle {
   readonly queue: SignalQueue;
   readonly queueRevision: () => number;
@@ -190,7 +193,11 @@ export async function startPatchrightSession(
     async close() {
       if (state.isClosing) return;
       state.isClosing = true;
-      await life.queue.idle();
+      // Signals are already dropped; the wait only lets wiring finish cleanly.
+      await settlesBeforeDeadline(
+        life.queue.idle(),
+        performance.now() + CLOSE_DRAIN_TIMEOUT_MS,
+      );
       await deps.context.close();
     },
   };

@@ -52,6 +52,8 @@ export interface AppServicesDeps {
   readonly relaunchNotice: RelaunchNotice;
   /** Completes server chains for certificate launches only. */
   readonly serverTrust: ServerTrust;
+  /** The MCP screen, over the files the MCP server reads at every call. */
+  readonly mcp: AppServices['mcp'];
 }
 
 /** `AppServices` plus what the entry point needs when the process is cut short. */
@@ -135,6 +137,7 @@ class Composition {
         start: (request) => this.startRecording(request),
       },
       replay: { start: (slug, timing) => this.startReplay(slug, timing) },
+      mcp: this.deps.mcp,
       persistActiveRecording: () => this.persistActiveRecording(),
     };
   }

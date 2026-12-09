@@ -175,7 +175,8 @@ pnpm replay <name|slug> [options]      # builds first, then the same command
 The argument is matched against the recording's slug first, then against its
 name ignoring case. No match, or a name that two recordings share, exits with
 code 2 and (for a shared name) lists the slugs to choose from. Running
-`browser-recorder` with no argument still opens the terminal UI.
+`browser-recorder` with no argument still opens the terminal UI, and
+`browser-recorder mcp` starts the [MCP server](#mcp-server).
 
 | Option                  | What it does                                                                                    |
 | ----------------------- | ----------------------------------------------------------------------------------------------- |
@@ -276,6 +277,66 @@ for a plan that is not compressed; recorded mode compresses a plan to fit the
 recorded window and can go lower), `MOVE_FLOOR_MS` and `KEY_FLOOR_MS` (below these
 the motion is skipped) and `LEAD_END_MARGIN_MS` (how long before the offset the
 motion ends).
+
+## MCP server
+
+`browser-recorder mcp` lets an AI client such as Claude Code list, inspect and
+replay your recordings through the [Model Context
+Protocol](https://modelcontextprotocol.io). It speaks MCP over stdio only:
+the client starts it, stdout carries protocol messages and nothing else, and
+it exits with code 0 once the client closes stdin. There is no network
+listener and no tool that changes a recording.
+
+| Tool                 | Permission | What it returns                                                                              |
+| -------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| `list_recordings`    | Read       | Slug, name, step count and creation time of every recording                                  |
+| `describe_recording` | Read       | The start address (origin and path) and up to 500 steps: kind and target, never typed values |
+| `get_last_run`       | Read       | The outcome of the newest saved run: status, failed step, error message and run folder       |
+| `replay_recording`   | Replay     | Runs one replay and waits for it: the same result as `get_last_run`, for this run            |
+
+`replay_recording` takes `recording` (name or slug, matched as the command line
+does), `headless` (default `false`) and `timing` (`recorded`, the default, or
+`human`). One replay runs at a time per server process, and each client starts
+its own server, so two clients can replay at once; a client that cancels the call
+cancels the replay, and the profile copy is deleted before the answer.
+
+**Permissions.** A client is known by the name it announces when it connects.
+The first time, it is added as _pending_ and every call is denied with a
+message that tells you what to do. Open `browser-recorder`, choose **MCP** in
+the main menu and pick the client:
+
+| Key   | Action                                                        |
+| ----- | ------------------------------------------------------------- |
+| `r`   | Turn the Read permission on or off                            |
+| `p`   | Turn the Replay permission on or off                          |
+| `x`   | Revoke: every permission off, every call denied               |
+| `f`   | Forget the client after a y/n prompt; it is pending next time |
+| `c`   | Show the connect instructions                                 |
+| `Esc` | Back to the main menu                                         |
+
+Either switch also allows a pending or revoked client. A change applies to the
+client's next call, without restarting it. The screen also lists the recent
+calls: time, client, tool, outcome (`ok`, `denied`, `error`) and a fixed
+summary such as a recording's slug or a run outcome, never the arguments a
+client sent.
+
+**Connecting.** The `c` key shows the exact command for this installation, for
+example:
+
+```sh
+claude mcp add --scope user browser-recorder -- '/usr/local/bin/node' '/path/to/browser-recorder/dist/main.js' mcp
+```
+
+and the `mcpServers` JSON entry most other clients read. Both point at this
+copy of the package: moving or reinstalling it changes the paths.
+
+**Files.** Grants live in `mcp/clients.json` and the activity in
+`mcp/activity.jsonl`, both in the app data folder (see [Browsers and
+profiles](#browsers-and-profiles)). The activity file keeps the newest 200
+entries once it passes 128 KiB. A grants file that cannot be understood is
+moved aside to `mcp/clients.json.damaged-<time>` before a new one is written;
+one written by a newer version is left alone, and every call is denied until
+browser-recorder is updated.
 
 ## Client certificates
 

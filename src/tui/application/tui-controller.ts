@@ -17,6 +17,7 @@ import {
 import { createEditorFlow, type EditorFlow } from './editor-flow.ts';
 import { editorHandlers, type EditorHandlers } from './editor-intents.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
+import { createMcpFlow, mcpHandlers, type McpFlow } from './mcp-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
@@ -30,7 +31,7 @@ export interface TuiController {
   /** Checks (and if needed installs) Chromium, then opens the main menu. */
   start(): Promise<void>;
   handleKey(key: KeyPress): Promise<void>;
-  /** Called on a timer: reloads the library list while it is on screen. */
+  /** Called on a timer: reloads the library or MCP list while it is shown. */
   refreshLibrary(): Promise<void>;
 }
 
@@ -56,6 +57,7 @@ class IntentController implements TuiController {
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
   private readonly certificates: CertificatesFlow;
+  private readonly mcp: McpFlow;
   private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
@@ -66,11 +68,13 @@ class IntentController implements TuiController {
     this.replay = createReplayFlow(deps);
     this.certificates = createCertificatesFlow(deps);
     const editor = createEditorFlow(deps, this.library);
+    this.mcp = createMcpFlow(deps);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
       editor,
+      mcp: this.mcp,
     });
     this.handlers = this.buildHandlers(editor);
   }
@@ -122,6 +126,10 @@ class IntentController implements TuiController {
     }
   }
 
+  private keepsBusyEdits(): boolean {
+    return this.deps.store.getState().screen.kind === 'recording';
+  }
+
   async handleKey(key: KeyPress): Promise<void> {
     if (this.tracksPaste(key)) return;
     // Any key closes a drawn notice, even one that means nothing; the key
@@ -129,8 +137,9 @@ class IntentController implements TuiController {
     this.library.dismissNotice();
     const intent = this.intentOf(key);
     if (intent === null) return;
-    if (this.isBusy && intent.kind === 'edit-text') {
-      // Typing only edits a field, so it lands even while a step still runs.
+    if (this.isBusy && intent.kind === 'edit-text' && this.keepsBusyEdits()) {
+      // A prompt keeps its text through a resume drain; a submitted form does
+      // not, so its fields stay as submitted.
       void this.run(intent);
       return;
     }
@@ -163,8 +172,9 @@ class IntentController implements TuiController {
     return intent;
   }
 
-  refreshLibrary(): Promise<void> {
-    return this.library.refresh();
+  async refreshLibrary(): Promise<void> {
+    await this.library.refresh();
+    await this.mcp.refresh();
   }
 
   private run(intent: Intent): Promise<void> | undefined {
@@ -189,6 +199,7 @@ class IntentController implements TuiController {
     this.certificates.discardPending();
     if (target === 'library') return this.library.show();
     if (target === 'certificates') return this.certificates.show();
+    if (target === 'mcp') return this.mcp.show();
     if (target === 'new-recording' && !this.isBrowserAvailable()) {
       this.explainBrowserRequired();
       return undefined;
@@ -300,6 +311,7 @@ class IntentController implements TuiController {
         recording: this.recording,
         router: this.router,
       }),
+      ...mcpHandlers(this.mcp),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },

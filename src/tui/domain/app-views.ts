@@ -164,3 +164,31 @@ export interface LiveReplayView {
   cancel(): Promise<void>;
   readonly finished: Promise<ReplayView>;
 }
+
+export type McpPermissionView = 'read' | 'replay';
+
+/** An MCP client as the owner decides on it; its name is plain text. */
+export interface McpClientView {
+  readonly key: string;
+  readonly name: string;
+  readonly status: 'pending' | 'allowed' | 'revoked';
+  readonly grants: Readonly<Record<McpPermissionView, boolean>>;
+  readonly lastSeenAt: string;
+}
+
+/** One tool call, with no argument: only a fixed-vocabulary summary. */
+export interface McpActivityView {
+  readonly at: string;
+  readonly client: string;
+  readonly tool: string;
+  readonly outcome: 'ok' | 'denied' | 'error';
+  readonly summary: string | null;
+}
+
+export interface McpView {
+  readonly clients: readonly McpClientView[];
+  /** Oldest first. */
+  readonly activity: readonly McpActivityView[];
+  /** Commands built from this installation's Node and entry paths. */
+  readonly connect: { readonly claudeCode: string; readonly json: string };
+}

@@ -234,16 +234,20 @@ function pageOpenCause(
   timeline: Timeline,
   signal: PageOpenedSignal,
 ): 'action' | 'user' {
-  const openerActionAtMs =
-    signal.openerPageId === null
-      ? null
-      : (timeline.navigation.get(signal.openerPageId)?.lastActionAtMs ?? null);
+  const opener = signal.openerPageId;
+  const pending = timeline.pendingPausedNavigationTriggers;
+  const triggered = timeline.pause?.triggeredPageIds ?? new Set<PageId>();
+  // An opener that closed at once is unknown, so any recorded action or
+  // paused trigger may have opened the popup.
   const hasUnrecordedAction =
-    signal.openerPageId !== null &&
-    (timeline.pause?.triggeredPageIds.has(signal.openerPageId) === true ||
-      timeline.pendingPausedNavigationTriggers.has(signal.openerPageId));
+    opener === null
+      ? triggered.size + pending.size > 0
+      : triggered.has(opener) || pending.has(opener);
   return classifyPageOpenCauseForOpener({
-    lastActionAtMs: openerActionAtMs,
+    lastActionAtMs:
+      opener === null
+        ? timeline.lastActionAtMs
+        : (timeline.navigation.get(opener)?.lastActionAtMs ?? null),
     nowMs: signal.receivedAt,
     hasUnrecordedAction,
     resumedAtMs: timeline.resumedAtMs,

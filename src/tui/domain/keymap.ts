@@ -1,11 +1,13 @@
 import type {
   AppState,
+  McpScreen,
   NewRecordingScreen,
   RecordingScreen,
   ReplayScreen,
   Screen,
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
+import type { ScreenOf } from './screen-update.ts';
 import { keyId, type KeyInput } from './key-input.ts';
 import {
   forAssignCertificate,
@@ -93,6 +95,17 @@ const RUNNING_REPLAY_KEYS: KeyTable = {
   escape: { kind: 'cancel-replay' },
 };
 const FINISHED_REPLAY_KEYS: KeyTable = { escape: BACK };
+const MCP_KEYS: KeyTable = {
+  ...LIST_KEYS,
+  r: { kind: 'toggle-grant', permission: 'read' },
+  p: { kind: 'toggle-grant', permission: 'replay' },
+  x: { kind: 'revoke-client' },
+  f: { kind: 'begin-forget' },
+  c: { kind: 'show-connect' },
+  escape: OPEN_MENU,
+  q: QUIT,
+};
+const MCP_CONNECT_KEYS: KeyTable = { escape: BACK, return: BACK, c: BACK };
 
 function forSetup(screen: Screen, key: KeyInput): Intent | null {
   const isRetry = screen.kind === 'setup' && screen.phase === 'failed';
@@ -150,32 +163,46 @@ function forLibrary(screen: Screen, key: KeyInput): Intent | null {
   }
 }
 
+function forMcp(screen: McpScreen, key: KeyInput): Intent | null {
+  switch (screen.mode) {
+    case 'browse':
+      return lookup(MCP_KEYS, key);
+    case 'confirm-forget':
+      return lookup(CONFIRM_KEYS, key);
+    case 'connect':
+      return lookup(MCP_CONNECT_KEYS, key);
+  }
+}
+
 function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
   const isRunning = screen.view.status === 'running';
   return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
 }
 
+type ScreenKeymap<K extends Screen['kind']> = (
+  screen: ScreenOf<K>,
+  key: KeyInput,
+) => Intent | null;
+
+/** One keymap per screen kind; a table keeps adding a screen to one line. */
+const SCREEN_KEYMAPS: { readonly [K in Screen['kind']]: ScreenKeymap<K> } = {
+  setup: forSetup,
+  'main-menu': (_screen, key) => lookup(MENU_KEYS, key),
+  'new-recording': forForm,
+  recording: forRecording,
+  library: forLibrary,
+  certificates: forCertificates,
+  mcp: forMcp,
+  timeline: (_screen, key) => lookup(TIMELINE_KEYS, key),
+  editor: forEditor,
+  replay: forReplay,
+};
+
 function forScreen(screen: Screen, key: KeyInput): Intent | null {
-  switch (screen.kind) {
-    case 'setup':
-      return forSetup(screen, key);
-    case 'main-menu':
-      return lookup(MENU_KEYS, key);
-    case 'new-recording':
-      return forForm(screen, key);
-    case 'recording':
-      return forRecording(screen, key);
-    case 'library':
-      return forLibrary(screen, key);
-    case 'certificates':
-      return forCertificates(screen, key);
-    case 'timeline':
-      return lookup(TIMELINE_KEYS, key);
-    case 'editor':
-      return forEditor(screen, key);
-    case 'replay':
-      return forReplay(screen, key);
-  }
+  // The table pairs each kind with its keymap; TypeScript cannot correlate
+  // the union on its own.
+  const forKind = SCREEN_KEYMAPS[screen.kind] as ScreenKeymap<Screen['kind']>;
+  return forKind(screen, key);
 }
 
 /** What a key press means on the current screen; pure, `null` when nothing. */

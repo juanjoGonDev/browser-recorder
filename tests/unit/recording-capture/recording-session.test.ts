@@ -225,6 +225,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       const resuming = harness.live.resume();
       await Promise.resolve();
       expect(harness.updates.at(-1)?.isPaused).toBe(true);
+      // The reports arrive inside a pause that has already lasted 400 ms.
+      harness.clock.advance(400);
       finishHistoryReads();
       await resuming;
 

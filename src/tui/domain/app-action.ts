@@ -8,9 +8,11 @@ import type {
   EditableRecording,
   LibraryCertificateView,
   LibraryEntryView,
+  McpView,
   RecordingUpdateView,
   ReplayView,
 } from './app-views.ts';
+import type { McpMode } from './app-state.ts';
 import type { MenuTarget, TextEdit } from './intent.ts';
 
 /** A change to the editor screen; see `reduce-editor`. */
@@ -128,4 +130,7 @@ export type AppAction =
       readonly timing: ReplayTiming;
     }
   | { readonly type: 'replay-updated'; readonly view: ReplayView }
+  | { readonly type: 'mcp-loaded'; readonly view: McpView }
+  | { readonly type: 'mcp-error'; readonly message: string | null }
+  | { readonly type: 'mcp-mode'; readonly mode: McpMode }
   | { readonly type: 'quit' };

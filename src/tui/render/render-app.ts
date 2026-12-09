@@ -1,4 +1,5 @@
 import type { AppState, Screen } from '../domain/app-state.ts';
+import type { ScreenOf } from '../domain/screen-update.ts';
 import { MIN_COLUMNS, MIN_ROWS } from '../domain/viewport.ts';
 import { createStyle } from './ansi.ts';
 import { box, center, padEnd } from './layout.ts';
@@ -6,6 +7,7 @@ import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderEditorScreen } from './screens/editor-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
+import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
 import { renderReplayScreen } from './screens/replay-screen.ts';
@@ -24,27 +26,30 @@ export interface FrameSize {
 const BORDER_COLUMNS = 4;
 const CHROME_ROWS = 3;
 
+type ScreenRenderer<K extends Screen['kind']> = (
+  screen: ScreenOf<K>,
+  context: RenderContext,
+) => ScreenView;
+
+/** One renderer per screen kind; a table keeps adding a screen to one line. */
+const RENDERERS: { readonly [K in Screen['kind']]: ScreenRenderer<K> } = {
+  setup: renderSetupScreen,
+  'main-menu': renderMainMenuScreen,
+  'new-recording': renderNewRecordingScreen,
+  recording: renderRecordingScreen,
+  library: renderLibraryScreen,
+  certificates: renderCertificatesScreen,
+  mcp: renderMcpScreen,
+  timeline: renderTimelineScreen,
+  editor: renderEditorScreen,
+  replay: renderReplayScreen,
+};
+
 function renderScreen(screen: Screen, context: RenderContext): ScreenView {
-  switch (screen.kind) {
-    case 'setup':
-      return renderSetupScreen(screen, context);
-    case 'main-menu':
-      return renderMainMenuScreen(screen, context);
-    case 'new-recording':
-      return renderNewRecordingScreen(screen, context);
-    case 'recording':
-      return renderRecordingScreen(screen, context);
-    case 'library':
-      return renderLibraryScreen(screen, context);
-    case 'certificates':
-      return renderCertificatesScreen(screen, context);
-    case 'timeline':
-      return renderTimelineScreen(screen, context);
-    case 'editor':
-      return renderEditorScreen(screen, context);
-    case 'replay':
-      return renderReplayScreen(screen, context);
-  }
+  // The table pairs each kind with its renderer; TypeScript cannot correlate
+  // the union on its own.
+  const render = RENDERERS[screen.kind] as ScreenRenderer<Screen['kind']>;
+  return render(screen, context);
 }
 
 function tooSmall(size: FrameSize): string[] {

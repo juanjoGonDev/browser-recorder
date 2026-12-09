@@ -9,6 +9,8 @@ import type {
   CertificateView,
   EditableRecording,
   LibraryEntryView,
+  McpClientView,
+  McpView,
   PendingImportView,
   RecordingUpdateView,
 } from '../../src/tui/domain/app-views.ts';
@@ -254,6 +256,35 @@ export function recordingUpdateView(
     isPaused: false,
     hasCrashedPage: false,
     certificateRequests: [],
+    ...overrides,
+  };
+}
+
+/** A known MCP client; pending with no grant unless a test says otherwise. */
+export function mcpClient(
+  key: string,
+  overrides: Partial<McpClientView> = {},
+): McpClientView {
+  return {
+    key,
+    name: key,
+    status: 'pending',
+    grants: { read: false, replay: false },
+    lastSeenAt: '2026-12-09T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** What the MCP screen loads; no client and no activity by default. */
+export function mcpView(overrides: Partial<McpView> = {}): McpView {
+  return {
+    clients: [],
+    activity: [],
+    connect: {
+      claudeCode:
+        "claude mcp add --scope user browser-recorder -- '/usr/bin/node' '/app/dist/main.js' mcp",
+      json: '{\n  "mcpServers": {}\n}',
+    },
     ...overrides,
   };
 }
