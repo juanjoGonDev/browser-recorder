@@ -23,6 +23,9 @@ export interface LibraryServiceDeps {
   readonly now: () => Date;
 }
 
+/** The steps an editor changes; every other field is kept from the disk. */
+export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+
 export interface LibraryService {
   createDraft(name: string, startUrl: string | null): Promise<Recording>;
   /** Newest first; a corrupt entry is listed as `invalid`, never thrown. */
@@ -30,6 +33,12 @@ export interface LibraryService {
   load(slug: string): Promise<Recording>;
   /** Writes `recording.json` and the regenerated `script.mjs` atomically. */
   save(recording: Recording): Promise<void>;
+  /**
+   * Replaces the steps of `opened`, the recording as an editor loaded or last
+   * saved it, and returns what was written. Refuses, writing nothing, when the
+   * file changed since or the new steps do not load or render.
+   */
+  saveSteps(opened: Recording, steps: RecordingSteps): Promise<Recording>;
   /** Rewrites `script.mjs` from `recording.json`; the recording is untouched. */
   regenerateScript(slug: string): Promise<Recording>;
   rename(slug: string, name: string): Promise<Recording>;
@@ -56,6 +65,8 @@ const DEFAULT_DISPLAY: Recording['display'] = {
 };
 
 const JSON_INDENT = 2;
+const CHANGED_ON_DISK =
+  'The recording changed on disk since it was opened. Discard and open it again.';
 
 function assertValid(message: string | null): void {
   if (message !== null) throw new Error(message);
@@ -63,6 +74,11 @@ function assertValid(message: string | null): void {
 
 function describeFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Both sides come from `parseRecording`, so their keys share one order. */
+function isSameRecording(a: Recording, b: Recording): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function byNewestFirst(a: RecordingListing, b: RecordingListing): number {
@@ -128,10 +144,23 @@ class RepositoryLibraryService implements LibraryService {
     return parseRecording(await this.deps.repository.read(slug));
   }
 
-  save(recording: Recording): Promise<void> {
-    return this.serializer.run(recording.slug, () =>
-      this.writeFiles(recording),
-    );
+  async save(recording: Recording): Promise<void> {
+    await this.serializer.run(recording.slug, () => this.writeFiles(recording));
+  }
+
+  async saveSteps(
+    opened: Recording,
+    steps: RecordingSteps,
+  ): Promise<Recording> {
+    return await this.serializer.run(opened.slug, async () => {
+      const current = await this.load(opened.slug);
+      // A hand edit keeps `updatedAt`, so only the content can tell.
+      if (!isSameRecording(current, opened)) throw new Error(CHANGED_ON_DISK);
+      const { events, durationMs } = steps;
+      return await this.writeFiles(
+        parseRecording({ ...current, events, durationMs }),
+      );
+    });
   }
 
   async regenerateScript(slug: string): Promise<Recording> {
@@ -177,12 +206,14 @@ class RepositoryLibraryService implements LibraryService {
     return this.serializer.run(slug, () => this.deps.repository.remove(slug));
   }
 
-  private async writeFiles(recording: Recording): Promise<void> {
+  /** Renders before writing, so a step that cannot render writes nothing. */
+  private async writeFiles(recording: Recording): Promise<Recording> {
     const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
     await this.deps.repository.write(recording.slug, {
       recordingJson: `${JSON.stringify(stamped, null, JSON_INDENT)}\n`,
       scriptMjs: this.deps.renderScript(stamped),
     });
+    return stamped;
   }
 
   private async reserveSlug(name: string): Promise<string> {
