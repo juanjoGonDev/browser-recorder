@@ -63,8 +63,10 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    certificate (see [Client certificates](#client-certificates)). A browser
    window opens; use it as you normally would.
 2. The timeline fills in live. Press `p` to pause (the header shows `PAUSED`,
-   nothing is recorded and the clock stops), then `p` again to continue. If an
-   alert or confirm is pending, `p` pauses or continues without answering it;
+   nothing done while paused is recorded, though an action from just before
+   the pause can still land, and the clock stops), then `p` again to
+   continue. If an alert or confirm is pending, `p` pauses or continues
+   without answering it;
    for a prompt, use `Ctrl+P` so the key is not typed into its answer. While
    paused, `r` starts over after a `[y/N]` question; if a prompt is pending, use
    `Ctrl+R`. The browser is relaunched with the same setup and the timeline is

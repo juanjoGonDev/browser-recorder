@@ -19,7 +19,7 @@ export type PageStates = ReadonlyMap<PageId, PageState>;
 
 const BLANK_URL = 'about:blank';
 
-function isBlank(url: string | null): boolean {
+export function isBlank(url: string | null): boolean {
   return url === null || url === BLANK_URL;
 }
 
