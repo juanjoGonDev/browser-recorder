@@ -5,6 +5,7 @@ import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
@@ -34,11 +35,16 @@ export interface AppServices {
   readonly library: {
     list(): Promise<readonly LibraryEntryView[]>;
     load(slug: string): Promise<Recording>;
+    /** Loads the recording in the Library folder `slug` for the editor. */
+    openForEdit(slug: string): Promise<EditableRecording>;
     /**
-     * Writes edited steps and regenerates the script. Refuses when the file
-     * no longer matches `opened`; resolves with the recording as saved.
+     * Writes edited steps to the folder `opened` came from and regenerates
+     * the script. Refuses when the file no longer matches `opened`.
      */
-    saveSteps(opened: Recording, steps: RecordingSteps): Promise<Recording>;
+    saveSteps(
+      opened: EditableRecording,
+      steps: RecordingSteps,
+    ): Promise<EditableRecording>;
     /** An error message, or `null` when the name is acceptable. */
     validateName(name: string): string | null;
     /** An error message, or `null` when the URL is empty or http/https. */

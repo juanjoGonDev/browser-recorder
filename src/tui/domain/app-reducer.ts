@@ -252,7 +252,7 @@ const handlers: ReducerHandlers = {
   'library-notice-drawn': libraryNoticeDrawn,
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
-  'editor-opened': (state, action) => editorOpened(state, action.recording),
+  'editor-opened': (state, action) => editorOpened(state, action.opened),
   editor: (state, action) => reduceEditor(state, action.change),
   'replay-started': (state, action) => ({
     ...state,

@@ -5,6 +5,7 @@ import type {
   BrowserOptionView,
   CertificatePreviewView,
   CertificateView,
+  EditableRecording,
   LibraryCertificateView,
   LibraryEntryView,
   RecordingUpdateView,
@@ -22,7 +23,7 @@ export type EditorChange =
   | { readonly kind: 'undo' }
   | { readonly kind: 'request-discard' }
   | { readonly kind: 'close-mode' }
-  | { readonly kind: 'saved'; readonly recording: Recording }
+  | { readonly kind: 'saved'; readonly opened: EditableRecording }
   | { readonly kind: 'failed'; readonly message: string }
   | { readonly kind: 'notice'; readonly message: string };
 
@@ -117,7 +118,7 @@ export type AppAction =
     }
   | { readonly type: 'toggle-timing' }
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
-  | { readonly type: 'editor-opened'; readonly recording: Recording }
+  | { readonly type: 'editor-opened'; readonly opened: EditableRecording }
   | { readonly type: 'editor'; readonly change: EditorChange }
   | {
       readonly type: 'replay-started';

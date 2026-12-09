@@ -1,6 +1,6 @@
-import type { Recording } from '../../shared/domain/recording.ts';
 import type { EditorChange } from './app-action.ts';
 import type { AppState, EditorMode, EditorScreen } from './app-state.ts';
+import type { EditableRecording } from './app-views.ts';
 import { beginEdit, editedDraft } from './editor-edits.ts';
 import { deleteStep, moveStep, type StepDraft } from './edit-steps.ts';
 import type { TextEdit } from './intent.ts';
@@ -23,20 +23,28 @@ type Handler<K extends EditorChange['kind']> = (
 
 /** Undoing every change counts as clean: undo restores the very arrays. */
 export function isDirty(screen: EditorScreen): boolean {
-  const { draft, recording } = screen;
+  const { draft } = screen;
+  const { recording } = screen.opened;
   return (
     draft.events !== recording.events ||
     draft.durationMs !== recording.durationMs
   );
 }
 
-export function editorOpened(state: AppState, recording: Recording): AppState {
+function draftOf({ recording }: EditableRecording): StepDraft {
+  return { events: recording.events, durationMs: recording.durationMs };
+}
+
+export function editorOpened(
+  state: AppState,
+  opened: EditableRecording,
+): AppState {
   return {
     ...state,
     screen: {
       kind: 'editor',
-      recording,
-      draft: { events: recording.events, durationMs: recording.durationMs },
+      opened,
+      draft: draftOf(opened),
       history: [],
       cursor: { selected: 0, top: 0 },
       mode: BROWSE,
@@ -88,7 +96,7 @@ function commitDraft(
  */
 function orderRefusal(screen: EditorScreen, draft: StepDraft): string | null {
   const problem = pageOrderProblem(draft.events);
-  const wasSound = pageOrderProblem(screen.recording.events) === null;
+  const wasSound = pageOrderProblem(screen.opened.recording.events) === null;
   return problem !== null && wasSound ? describePageProblem(problem) : null;
 }
 
@@ -168,11 +176,8 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
   'close-mode': (screen) => ({ ...screen, mode: BROWSE, error: null }),
   saved: (screen, change) => ({
     ...screen,
-    recording: change.recording,
-    draft: {
-      events: change.recording.events,
-      durationMs: change.recording.durationMs,
-    },
+    opened: change.opened,
+    draft: draftOf(change.opened),
     error: null,
     notice: SAVED,
   }),

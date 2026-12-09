@@ -9,11 +9,11 @@ import type { AppState } from '../../../src/tui/domain/app-state.ts';
 import { keymap } from '../../../src/tui/domain/keymap.ts';
 import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import { char, named } from '../../support/keys.ts';
-import { clicks, recordingWith } from '../../support/tui-fixtures.ts';
+import { clicks, editableWith } from '../../support/tui-fixtures.ts';
 
 function editorIn(...changes: AppAction[]): AppState {
   return [
-    { type: 'editor-opened', recording: recordingWith(clicks(3)) } as const,
+    { type: 'editor-opened', opened: editableWith(clicks(3)) } as const,
     ...changes,
   ].reduce<AppState>(appReducer, initialState());
 }

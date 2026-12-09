@@ -196,7 +196,7 @@ export function renderEditorScreen(
 ): ScreenView {
   const effects = navigationEffects(screen.draft.events);
   return {
-    title: `Edit · ${sanitize(screen.recording.name)}`,
+    title: `Edit · ${sanitize(screen.opened.recording.name)}`,
     body: fitBody(editorBlocks({ screen, context, effects }), context.height),
     hints: HINTS[screen.mode.kind],
   };

@@ -115,6 +115,7 @@ class Composition {
       library: {
         list: () => this.listEntries(),
         load: (slug) => library.load(slug),
+        openForEdit: (slug) => library.openForEdit(slug),
         saveSteps: (opened, steps) => library.saveSteps(opened, steps),
         validateName,
         validateStartUrl,

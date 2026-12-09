@@ -206,7 +206,7 @@ describe('frozen contracts', () => {
     >();
     expectTypeOf<
       AppServices['library']['saveSteps']
-    >().returns.resolves.toEqualTypeOf<Recording>();
+    >().returns.resolves.toHaveProperty('folder');
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
   });

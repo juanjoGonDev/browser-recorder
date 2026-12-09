@@ -52,7 +52,11 @@ describe('src/tui/application/editor-flow.ts', () => {
   it('opens the selected recording from the Library with e', async () => {
     const harness = setup();
     await openEditor(harness);
-    expect(editor(harness).recording).toBe(harness.fake.recording);
+    expect(harness.fake.openedForEdit).toEqual(['checkout-flow']);
+    expect(editor(harness).opened).toMatchObject({
+      folder: 'checkout-flow',
+      recording: harness.fake.recording,
+    });
     expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
   });
 
@@ -82,10 +86,11 @@ describe('src/tui/application/editor-flow.ts', () => {
     await harness.press(named('down'), char('d'), char('s'));
     expect(harness.fake.savedSteps).toHaveLength(1);
     const [call] = harness.fake.savedSteps;
-    expect(call.opened).toBe(harness.fake.recording);
+    expect(call.opened.folder).toBe('checkout-flow');
+    expect(call.opened.recording).toBe(harness.fake.recording);
     expect(call.steps.events.map((event) => event.offsetMs)).toEqual([0, 2000]);
     expect(editor(harness).notice).toBe('Saved.');
-    expect(editor(harness).recording.updatedAt).toBe('saved');
+    expect(editor(harness).opened.revision).toBe('saved');
   });
 
   it('writes nothing when there is nothing to save', async () => {

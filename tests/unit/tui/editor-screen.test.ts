@@ -18,7 +18,7 @@ import { plainContext } from '../../support/render-context.ts';
 import {
   clickAt,
   passwordFill,
-  recordingWith,
+  editableWith,
 } from '../../support/tui-fixtures.ts';
 
 const GOTO: RecordingEvent = {
@@ -49,7 +49,7 @@ function editorState(...changes: (EditorChange | AppAction)[]): AppState {
     'type' in item ? item : { type: 'editor', change: item },
   );
   return [
-    { type: 'editor-opened', recording: recordingWith(STEPS) } as const,
+    { type: 'editor-opened', opened: editableWith(STEPS) } as const,
     ...actions,
   ].reduce<AppState>(appReducer, initialState());
 }
@@ -168,7 +168,7 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
 
   it('says so when every step was deleted', () => {
     const emptied = [
-      { type: 'editor-opened', recording: recordingWith([GOTO]) },
+      { type: 'editor-opened', opened: editableWith([GOTO]) },
       { type: 'editor', change: { kind: 'delete-step' } },
     ] as const satisfies readonly AppAction[];
     const state = emptied.reduce<AppState>(appReducer, initialState());

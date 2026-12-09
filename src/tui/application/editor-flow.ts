@@ -40,8 +40,8 @@ class StoreEditorFlow implements EditorFlow {
     if (entry === null) return;
     const { store, services } = this.deps;
     try {
-      const recording = await services.library.load(entry.slug);
-      store.dispatch({ type: 'editor-opened', recording });
+      const opened = await services.library.openForEdit(entry.slug);
+      store.dispatch({ type: 'editor-opened', opened });
     } catch (error) {
       store.dispatch({ type: 'library-error', message: messageOf(error) });
     }
@@ -56,11 +56,11 @@ class StoreEditorFlow implements EditorFlow {
       return;
     }
     try {
-      const recording = await this.deps.services.library.saveSteps(
-        screen.recording,
+      const opened = await this.deps.services.library.saveSteps(
+        screen.opened,
         screen.draft,
       );
-      this.change({ kind: 'saved', recording });
+      this.change({ kind: 'saved', opened });
     } catch (error) {
       this.change({ kind: 'failed', message: messageOf(error) });
     }

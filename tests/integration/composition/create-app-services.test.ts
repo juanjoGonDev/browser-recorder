@@ -202,21 +202,22 @@ describe('src/composition/create-app-services.ts', () => {
       clock.advance(800);
       launcher.sessions[0]?.emit(domSignal(clock.now(), clickPayload()));
       await live.stop();
-      const opened = await services.library.load('edited-flow');
-      expect(opened.events).toHaveLength(1);
+      const opened = await services.library.openForEdit('edited-flow');
+      expect(opened.folder).toBe('edited-flow');
+      expect(opened.recording.events).toHaveLength(1);
       const saved = await services.library.saveSteps(opened, {
         events: [],
-        durationMs: opened.durationMs,
+        durationMs: opened.recording.durationMs,
       });
       const stored = repository.files.get('edited-flow');
       expect(JSON.parse(stored?.recordingJson ?? '{}')).toMatchObject({
         name: 'Edited flow',
         events: [],
       });
-      expect(stored?.scriptMjs).toBe(generateScript(saved));
-      await expect(services.library.saveSteps(opened, saved)).rejects.toThrow(
-        /changed on disk/,
-      );
+      expect(stored?.scriptMjs).toBe(generateScript(saved.recording));
+      await expect(
+        services.library.saveSteps(opened, { events: [], durationMs: 1 }),
+      ).rejects.toThrow(/changed on disk/);
     });
 
     it('removes a recording', async () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Recording } from '../../../src/shared/domain/recording.ts';
 import type {
   PageId,
   RecordingEvent,
@@ -17,11 +16,12 @@ import type {
   AppState,
   EditorScreen,
 } from '../../../src/tui/domain/app-state.ts';
+import type { EditableRecording } from '../../../src/tui/domain/app-views.ts';
 import { isDirty } from '../../../src/tui/domain/reduce-editor.ts';
 import {
   clickAt,
+  editableWith,
   passwordFill,
-  recordingWith,
 } from '../../support/tui-fixtures.ts';
 
 const GOTO: RecordingEvent = {
@@ -38,7 +38,7 @@ function run(state: AppState, ...actions: AppAction[]): AppState {
 function opened(events: readonly RecordingEvent[]): AppState {
   return run(initialState(), {
     type: 'editor-opened',
-    recording: recordingWith(events),
+    opened: editableWith(events),
   });
 }
 
@@ -93,7 +93,7 @@ describe('src/tui/domain/reduce-editor.ts', () => {
     const screen = editor(threeClicks());
     expect(screen.mode).toEqual({ kind: 'browse' });
     expect(screen.cursor.selected).toBe(0);
-    expect(screen.draft.events).toBe(screen.recording.events);
+    expect(screen.draft.events).toBe(screen.opened.recording.events);
     expect(isDirty(screen)).toBe(false);
   });
 
@@ -298,13 +298,18 @@ describe('src/tui/domain/reduce-editor.ts', () => {
 
   it('takes the saved recording as the clean base', () => {
     const deleted = change(threeClicks(), { kind: 'delete-step' });
-    const saved: Recording = {
-      ...editor(deleted).recording,
-      events: editor(deleted).draft.events,
-      updatedAt: '2026-10-05T13:00:00.000Z',
+    const { opened } = editor(deleted);
+    const saved: EditableRecording = {
+      ...opened,
+      revision: 'saved',
+      recording: {
+        ...opened.recording,
+        events: editor(deleted).draft.events,
+        updatedAt: '2026-10-05T13:00:00.000Z',
+      },
     };
-    const after = change(deleted, { kind: 'saved', recording: saved });
-    expect(editor(after).recording).toBe(saved);
+    const after = change(deleted, { kind: 'saved', opened: saved });
+    expect(editor(after).opened).toBe(saved);
     expect(isDirty(editor(after))).toBe(false);
     expect(editor(after).notice).toBe('Saved.');
     expect(isDirty(editor(change(after, { kind: 'undo' })))).toBe(true);

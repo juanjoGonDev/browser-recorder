@@ -8,6 +8,7 @@ import type {
   CertificatePreviewView,
   CertificateView,
   DialogView,
+  EditableRecording,
   LibraryEntryView,
   ReplayView,
 } from './app-views.ts';
@@ -206,7 +207,7 @@ export type EditorMode =
 export interface EditorScreen {
   readonly kind: 'editor';
   /** As opened or last saved: Save refuses when the file no longer matches. */
-  readonly recording: Recording;
+  readonly opened: EditableRecording;
   readonly draft: StepDraft;
   /** Earlier drafts, newest last; undo restores the last one. */
   readonly history: readonly StepDraft[];
