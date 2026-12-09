@@ -73,7 +73,9 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    to discard. If a page crashes, a notice says so: pause and start over, or
    stop and save. Closing the browser window also saves and ends the recording.
 3. **Library**: pick a recording to replay, view its timeline, rename or delete
-   it, or change its browser and profile.
+   it, or change its browser and profile. While it reads the recordings it
+   says "Loading recordings…"; "No recordings yet." appears only once the
+   list came back empty.
 4. A replay opens a browser, runs the script and shows each step with how far
    it drifted from the recorded time. Press `h` in the library first to replay
    with human-like pauses instead (see below); the choice is for that replay

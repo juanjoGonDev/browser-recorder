@@ -35,6 +35,16 @@ The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay
 - WHEN the screen renders
 - THEN an empty-state message with the "new" hint is shown
 
+### Requirement: Library loading state
+
+Opening the Library MUST show `Loading recordings…` until its first listing arrives or fails, and MUST NOT show the empty-state message or its "new" hint meanwhile. The empty state MUST appear only after a listing finished with no recordings. A background refresh of an open Library MUST keep the rows it shows.
+
+#### Scenario: Library opened while the listing is pending
+- GIVEN one recording and a listing that has not returned yet
+- WHEN the user opens the Library
+- THEN `Loading recordings…` is shown and `No recordings yet.` and `Press n to create` are not
+- AND once the listing returns, the recording's row is shown and the loading line is gone
+
 ### Requirement: Create flow
 
 Creating MUST prompt for name (required), start URL (optional, validated as http/https), browser and profile mode, then start recording. The browser picker MUST list bundled Chromium first, then the detected installed browsers. Mode `copy-of-real` MUST additionally prompt for a profile from `Local State`. The default MUST be bundled Chromium with `managed`; when bundled Chromium is unavailable (its install failed), the default MUST be the first detected installed browser with `managed`.
