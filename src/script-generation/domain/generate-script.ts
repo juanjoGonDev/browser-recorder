@@ -8,17 +8,32 @@ import { certificatePrelude } from './certificate-prelude.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
 import { assertPageVariable } from './render-target.ts';
-import { inputName, renderInputPlan } from './render-input.ts';
+import {
+  blockEndMs,
+  pagesOpenedInBranches,
+  renderDecision,
+} from './render-condition.ts';
+import { inputName, renderInputPlan, type Siblings } from './render-input.ts';
 import { renderStep } from './render-step.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import {
   armsNavigation,
+  flattenSteps,
   isFollowUp,
   isPassive,
 } from '../../shared/domain/step-kinds.ts';
 
 const INDENT = '  ';
 const FIRST_PAGE = 'page1';
+
+type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
+
+/** What every step block needs to know about the whole recording. */
+interface Walk {
+  /** Every step in run order: the numbers markers and hooks use. */
+  readonly flat: readonly RecordingEvent[];
+  readonly declaredPages: ReadonlySet<string>;
+}
 
 const UNKNOWN_BROWSER = 'unknown browser';
 
@@ -112,13 +127,18 @@ function renderWait(
 function renderStepBlock(
   event: RecordingEvent,
   index: number,
-  events: readonly RecordingEvent[],
+  context: { readonly siblings: Siblings; readonly walk: Walk },
 ): string[] {
-  const plan = renderInputPlan(event, index, events);
-  const statements = renderStep(event, index);
+  const { siblings, walk } = context;
+  const plan = renderInputPlan(event, index, siblings);
+  const statements = renderStep(
+    event,
+    index,
+    walk.declaredPages.has(event.pageId),
+  );
   const hooks =
     event.kind === 'page-opened' && event.pageId !== FIRST_PAGE
-      ? renderPageHooks(event.pageId, events)
+      ? renderPageHooks(event.pageId, walk.flat)
       : [];
   return [
     ...plan,
@@ -128,13 +148,58 @@ function renderStepBlock(
   ];
 }
 
+function indent(lines: readonly string[]): string[] {
+  return lines.map((line) => `${INDENT}${line}`);
+}
+
+// The clock moves past the whole block afterwards, so the recorded time of
+// the branch that did not run is never waited out.
+function renderIfBlock(event: IfStep, index: number, walk: Walk): string[] {
+  const elseIndex = index + 1 + flattenSteps(event.then).length;
+  const thenLines = renderSteps(event.then, index + 1, walk);
+  const elseLines = renderSteps(event.else, elseIndex, walk);
+  return [
+    `await ${renderWait(event, [], index)}; rt.mark(${jsNumber(index)});`,
+    `if (${renderDecision(event, index)}) {`,
+    ...indent(thenLines),
+    ...(elseLines.length === 0 ? [] : ['} else {', ...indent(elseLines)]),
+    '}',
+    `rt.reach(${jsNumber(blockEndMs(event))});`,
+  ];
+}
+
+/** Steps of one list, numbered in run order from `firstIndex`. */
+function renderSteps(
+  events: readonly RecordingEvent[],
+  firstIndex: number,
+  walk: Walk,
+): string[] {
+  const lines: string[] = [];
+  let index = firstIndex;
+  events.forEach((event, position) => {
+    lines.push(
+      ...(event.kind === 'if'
+        ? renderIfBlock(event, index, walk)
+        : renderStepBlock(event, index, {
+            siblings: { events, position },
+            walk,
+          })),
+    );
+    index += flattenSteps([event]).length;
+  });
+  return lines;
+}
+
 function renderBody(recording: Recording): string[] {
   const { events } = recording;
+  const flat = flattenSteps(events);
+  const declaredPages = pagesOpenedInBranches(events);
   return [
     `const ${FIRST_PAGE} = context.pages()[0] ?? (await context.newPage());`,
-    ...renderPageHooks(FIRST_PAGE, events),
+    ...renderPageHooks(FIRST_PAGE, flat),
+    ...[...declaredPages].map((page) => `let ${page};`),
     'rt.start();',
-    ...events.flatMap((event, index) => renderStepBlock(event, index, events)),
+    ...renderSteps(events, 0, { flat, declaredPages }),
     // Only on success: a failure or an abort never reaches this line.
     'await rt.settle();',
     'rt.done();',

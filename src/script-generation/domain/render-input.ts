@@ -17,11 +17,18 @@ type EventOf<K extends RecordingEventKind> = Extract<
   { kind: K }
 >;
 
+/** The steps that run next to a step: its own list, a branch or the top. */
+export interface Siblings {
+  readonly events: readonly RecordingEvent[];
+  readonly position: number;
+}
+
 interface PlanContext {
+  /** The step's number in run order, which names its plan. */
   readonly index: number;
   /** The page variable the event happened on. */
   readonly page: string;
-  readonly events: readonly RecordingEvent[];
+  readonly siblings: Siblings;
 }
 
 type PlanRenderer<K extends RecordingEventKind> = (
@@ -76,7 +83,10 @@ function renderScroll(event: EventOf<'scroll'>, context: PlanContext): string {
 
 function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   // Decided here, from the recording, so the output never depends on the run.
-  const options = isFieldFocused(context.events, context.index)
+  const options = isFieldFocused(
+    context.siblings.events,
+    context.siblings.position,
+  )
     ? optionsArgument(['isFocused: true'])
     : '';
   const target = on(context, event.target);
@@ -100,7 +110,7 @@ function renderDrag(
   event: EventOf<'drag-and-drop'>,
   context: PlanContext,
 ): string {
-  const next = nextOffsetMs(context.events, context.index);
+  const next = nextOffsetMs(context.siblings.events, context.siblings.position);
   const options = next === null ? '' : `, { nextOffsetMs: ${jsNumber(next)} }`;
   const source = on(context, event.source);
   return declare(
@@ -139,7 +149,7 @@ const PLAN_RENDERERS: {
 export function renderInputPlan(
   event: RecordingEvent,
   index: number,
-  events: readonly RecordingEvent[],
+  siblings: Siblings,
 ): string[] {
   const renderer = (
     PLAN_RENDERERS as Readonly<
@@ -148,5 +158,5 @@ export function renderInputPlan(
   )[event.kind];
   if (renderer === undefined) return [];
   assertPageVariable(event.pageId);
-  return [renderer(event, { index, page: event.pageId, events })];
+  return [renderer(event, { index, page: event.pageId, siblings })];
 }
