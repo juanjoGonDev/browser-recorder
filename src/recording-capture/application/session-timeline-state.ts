@@ -5,6 +5,7 @@ import type {
 } from '../domain/classify-navigation.ts';
 import { createPageRegistry } from '../domain/page-registry.ts';
 import type { PageRegistry } from '../domain/page-registry.ts';
+import { isBlank } from '../domain/reconcile-pages.ts';
 import type { PageStates } from '../domain/reconcile-pages.ts';
 import { emptyReplayHistory } from '../domain/replay-history.ts';
 import type {
@@ -199,6 +200,23 @@ export interface PageNavigationAfterSignalInput {
   readonly replayNavigationType: NavigationType;
 }
 
+/**
+ * A popup's first seen navigation is its opening entry, unless page-opened
+ * already reported another URL: wiring then missed the opening commit.
+ */
+function actionOpenedEntryAfter(
+  previous: PageNavigation,
+  signal: NavigationSignal,
+): LiveHistoryEntry | null {
+  if (previous.actionOpenedEntry !== null) return previous.actionOpenedEntry;
+  if (!previous.wasOpenedByAction || signal.navigationType !== 'navigate') {
+    return null;
+  }
+  const isOpeningSeen =
+    isBlank(previous.openingUrl) || previous.openingUrl === signal.url;
+  return isOpeningSeen ? { id: signal.entryId ?? null, url: signal.url } : null;
+}
+
 export function pageNavigationAfterSignal({
   previous,
   signal,
@@ -218,11 +236,7 @@ export function pageNavigationAfterSignal({
     wasOpenedByAction: false,
     openingCause: previous.openingCause,
     openingUrl: previous.openingUrl,
-    actionOpenedEntry:
-      previous.actionOpenedEntry ??
-      (previous.wasOpenedByAction && signal.navigationType === 'navigate'
-        ? { id: signal.entryId ?? null, url: signal.url }
-        : null),
+    actionOpenedEntry: actionOpenedEntryAfter(previous, signal),
     replayHistory: replayHistoryAfterNavigation({
       history: previous.replayHistory,
       previousLiveEntryId: previous.entryId,
