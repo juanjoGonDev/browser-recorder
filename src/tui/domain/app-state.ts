@@ -3,6 +3,7 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
+import type { ConditionForm } from './condition-form.ts';
 import type { StepDraft } from './edit-steps.ts';
 import type {
   CertificatePreviewView,
@@ -198,7 +199,11 @@ export type EditorMode =
       readonly field: EditorField;
       readonly input: TextField;
     }
-  | { readonly kind: 'confirm-discard' };
+  | { readonly kind: 'confirm-discard' }
+  /** The condition of the selected `if`, open in its form. */
+  | { readonly kind: 'condition'; readonly form: ConditionForm }
+  /** Deleting an `if` takes `count` steps with it, so it asks first. */
+  | { readonly kind: 'confirm-delete'; readonly count: number };
 
 /**
  * Edits a draft of one recording's steps. Nothing is written until Save; the

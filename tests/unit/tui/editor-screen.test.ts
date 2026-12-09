@@ -19,6 +19,7 @@ import {
   clickAt,
   passwordFill,
   editableWith,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 
 const GOTO: RecordingEvent = {
@@ -44,14 +45,21 @@ const SIZES = [
   [200, 40],
 ] as const;
 
-function editorState(...changes: (EditorChange | AppAction)[]): AppState {
+function editorOf(
+  steps: readonly RecordingEvent[],
+  changes: readonly (EditorChange | AppAction)[],
+): AppState {
   const actions = changes.map((item): AppAction =>
     'type' in item ? item : { type: 'editor', change: item },
   );
   return [
-    { type: 'editor-opened', opened: editableWith(STEPS) } as const,
+    { type: 'editor-opened', opened: editableWith(steps) } as const,
     ...actions,
   ].reduce<AppState>(appReducer, initialState());
+}
+
+function editorState(...changes: (EditorChange | AppAction)[]): AppState {
+  return editorOf(STEPS, changes);
 }
 
 function body(state: AppState, width = 76, height = 21): string {
@@ -103,6 +111,7 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
       'e edit',
       'p pause',
       'm move',
+      'i if',
       'd del',
       'u undo',
       's save',
@@ -232,5 +241,132 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
       false,
     ).join('\n');
     expect(asking).toContain('Discard unsaved changes? [y/N]');
+  });
+
+  describe('conditions', () => {
+    // In run order: the goto, the if, Accept, the inner if, Inner, Continue.
+    const tree = [
+      GOTO,
+      visibleIf(1000, [
+        clickAt(1500, 'Accept'),
+        visibleIf(1600, [clickAt(1700, 'Inner')]),
+      ]),
+      clickAt(3000, 'Continue'),
+    ];
+    const openCondition: EditorChange = { kind: 'begin-edit', target: 'value' };
+
+    function treeState(...changes: (EditorChange | AppAction)[]): AppState {
+      return editorOf(tree, changes);
+    }
+
+    function select(index: number): AppAction {
+      return { type: 'move-selection', delta: index };
+    }
+
+    function onForm(action: 'next' | 'cycle-forward' | 'add'): EditorChange {
+      return { kind: 'edit-condition', action };
+    }
+
+    function statusBar(state: AppState, columns: number): string {
+      const frame = renderApp(
+        { ...state, listRows: listRowsFor(24) },
+        { columns, rows: 24 },
+        false,
+      );
+      return frame.at(-1) ?? '';
+    }
+
+    it('counts every step of every branch, in run order', () => {
+      expect(body(treeState(select(5)))).toContain('6 steps');
+      expect(body(treeState(select(5)))).toContain('6/6');
+      expect(body(treeState(select(4)))).toMatch(/click .* {4}Inner/u);
+    });
+
+    it('offers wrap always, unwrap on an if and the other branch inside one', () => {
+      const browse = [
+        '↑↓ select',
+        'e edit',
+        'p pause',
+        'm move',
+        'i if',
+        'd del',
+        'u undo',
+        's save',
+        'esc back',
+      ];
+      expect(hints(treeState())).toEqual(browse);
+      expect(hints(treeState(select(1)))).toContain('x unwrap');
+      expect(hints(treeState(select(1)))).not.toContain('o other');
+      expect(hints(treeState(select(2)))).toContain('o other');
+      expect(hints(treeState(select(2)))).not.toContain('x unwrap');
+      const both = hints(treeState(select(3)));
+      expect(both).toEqual(
+        expect.arrayContaining(['i if', 'x unwrap', 'o other', 'esc back']),
+      );
+      for (const index of [0, 1, 2, 3]) {
+        expect(statusBar(treeState(select(index)), 80)).toContain('esc back');
+      }
+    });
+
+    it('opens the condition of an if as a form with its hints', () => {
+      const state = treeState(select(1), openCondition);
+      expect(hints(state)).toEqual([
+        '↑↓ field',
+        '←→ change',
+        'ctrl+n add',
+        'ctrl+r remove',
+        'enter apply',
+        'esc cancel',
+      ]);
+      const text = body(state);
+      expect(text).toContain('❯ Window (s): 5');
+      expect(text).toContain('  Check: element');
+      expect(text).toContain('  Negate: no');
+      expect(text).toContain('  Target: button "Accept"');
+      expect(text).toContain('  State: visible');
+      expect(statusBar(state, 80)).toContain('esc cancel');
+    });
+
+    it('shows the focused choice and numbers the checks of a group', () => {
+      const one = treeState(
+        select(1),
+        openCondition,
+        onForm('next'),
+        onForm('cycle-forward'),
+      );
+      expect(body(one)).toContain('❯ Check: ‹ text ›');
+      expect(body(one)).toContain('  Read: text');
+      const two = treeState(select(1), openCondition, onForm('add'));
+      expect(body(two)).toContain('  Join: all of these');
+      expect(body(two)).toContain('  1. Check: element');
+      expect(body(two)).toContain('❯ 2. Check: ‹ element ›');
+    });
+
+    it('asks before deleting an if together with the steps inside it', () => {
+      const state = treeState(select(1), { kind: 'delete-step' });
+      expect(body(state)).toContain(
+        'Delete step 2 and the 3 steps inside it? [y/N]',
+      );
+      expect(hints(state)).toEqual(['y delete', 'n keep']);
+    });
+
+    it('fits every size while a condition is open or a delete is asked', () => {
+      const states = [
+        treeState(select(1), openCondition, onForm('add'), onForm('add')),
+        treeState(select(1), { kind: 'delete-step' }),
+      ];
+      for (const [columns, rows] of SIZES) {
+        for (const state of states) {
+          const frame = renderApp(
+            { ...state, listRows: listRowsFor(rows) },
+            { columns, rows },
+            false,
+          );
+          expect(frame).toHaveLength(rows);
+          for (const line of frame) expect(cellWidth(line)).toBe(columns);
+          expect(frame.some((line) => line.includes('❯'))).toBe(true);
+        }
+      }
+    });
   });
 });

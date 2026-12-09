@@ -4,6 +4,13 @@ export type TextEdit =
   | { readonly kind: 'clear-line' }
   | { readonly kind: 'move'; readonly direction: 'left' | 'right' };
 
+/** What a key does to the open condition form. */
+export type ConditionAction =
+  'previous' | 'next' | 'cycle-back' | 'cycle-forward' | 'add' | 'remove';
+
+/** `wrap` in an `if`, `unwrap` an `if`, or send to the `other` branch. */
+export type BranchAction = 'wrap' | 'unwrap' | 'other';
+
 export type MenuTarget =
   'main-menu' | 'library' | 'new-recording' | 'certificates';
 
@@ -49,4 +56,6 @@ export type Intent =
   | { readonly kind: 'move-step'; readonly delta: -1 | 1 }
   | { readonly kind: 'edit-step'; readonly target: 'value' | 'pause' }
   | { readonly kind: 'undo' }
-  | { readonly kind: 'save-edits' };
+  | { readonly kind: 'save-edits' }
+  | { readonly kind: 'branch-step'; readonly action: BranchAction }
+  | { readonly kind: 'edit-condition'; readonly action: ConditionAction };

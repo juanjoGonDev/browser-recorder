@@ -11,7 +11,12 @@ import type {
   RecordingUpdateView,
   ReplayView,
 } from './app-views.ts';
-import type { MenuTarget, TextEdit } from './intent.ts';
+import type {
+  BranchAction,
+  ConditionAction,
+  MenuTarget,
+  TextEdit,
+} from './intent.ts';
 
 /** A change to the editor screen; see `reduce-editor`. */
 export type EditorChange =
@@ -25,7 +30,10 @@ export type EditorChange =
   | { readonly kind: 'close-mode' }
   | { readonly kind: 'saved'; readonly opened: EditableRecording }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'notice'; readonly message: string };
+  | { readonly kind: 'notice'; readonly message: string }
+  | { readonly kind: 'branch-step'; readonly action: BranchAction }
+  | { readonly kind: 'edit-condition'; readonly action: ConditionAction }
+  | { readonly kind: 'confirm-delete'; readonly isYes: boolean };
 
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =

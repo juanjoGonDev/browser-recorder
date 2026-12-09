@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../../src/shared/domain/recording-event.ts';
 import { navigationEffects } from '../../../src/tui/domain/step-navigation.ts';
 import { cellWidth } from '../../../src/tui/render/layout.ts';
 import {
@@ -172,5 +175,40 @@ describe('src/tui/render/screens/editor-rows.ts', () => {
     });
     expect(text).toContain('if  ');
     expect(text).toContain('button "Accept" is visible within 5 s');
+  });
+
+  describe('steps in branches', () => {
+    const tree = [
+      clickAt(1000, 'First'),
+      visibleIf(2000, [clickAt(2500, 'Accept')], [clickAt(2600, 'Decline')]),
+      clickAt(4000, 'Last'),
+    ];
+
+    function branchRow(index: number): string {
+      return stepRow({
+        events: tree,
+        effects: navigationEffects(flattenSteps(tree)),
+        index,
+        marker: 'none',
+        plan: planStepColumns(96, 5),
+        context: plainContext({ width: 96 }),
+      });
+    }
+
+    it('indents the steps of a branch and marks where else starts', () => {
+      const column = branchRow(0).indexOf('First');
+      expect(branchRow(2).indexOf('Accept')).toBe(column + 2);
+      expect(branchRow(2)).not.toContain('else');
+      expect(branchRow(3).indexOf('else Decline')).toBe(column + 2);
+      expect(branchRow(4).indexOf('Last')).toBe(column);
+    });
+
+    it('counts a pause from the if inside a branch and from the branches after it', () => {
+      const effects = navigationEffects(flattenSteps(tree));
+      expect(stepDetail(tree, effects, 3)).toContain('0.6 s after step 2');
+      expect(stepDetail(tree, effects, 4)).toContain(
+        '1.4 s after the branches of step 2',
+      );
+    });
   });
 });

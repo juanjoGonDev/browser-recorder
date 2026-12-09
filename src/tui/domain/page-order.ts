@@ -1,7 +1,8 @@
-import type {
-  PageId,
-  RecordingEvent,
-  RecordingEventKind,
+import {
+  flattenSteps,
+  type PageId,
+  type RecordingEvent,
+  type RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
 import { isFollowUp, isPassive } from '../../shared/domain/step-kinds.ts';
 
@@ -14,13 +15,22 @@ import { isFollowUp, isPassive } from '../../shared/domain/step-kinds.ts';
 export interface PageOrderProblem {
   readonly index: number;
   readonly pageId: PageId;
-  readonly kind: 'before-open' | 'never-opened' | 'after-close' | 'no-opener';
+  readonly kind:
+    'before-open' | 'never-opened' | 'after-close' | 'no-opener' | 'one-branch';
 }
 
-interface TabSpan {
-  readonly events: readonly RecordingEvent[];
-  readonly openedAt: ReadonlyMap<PageId, number>;
-  readonly closedAt: ReadonlyMap<PageId, number>;
+/** The tabs as a step finds them. */
+interface Tabs {
+  readonly open: ReadonlySet<PageId>;
+  readonly closed: ReadonlySet<PageId>;
+  /** Opened by only one branch of an earlier `if`. */
+  readonly partly: ReadonlySet<PageId>;
+}
+
+interface Run {
+  /** Every step in run order, for the opener check. */
+  readonly flat: readonly RecordingEvent[];
+  readonly opened: ReadonlySet<PageId>;
 }
 
 /** The first tab exists before any step, so it needs no opening step. */
@@ -57,52 +67,66 @@ export function hasOpener(
   return nearest !== undefined && !OPENS_NO_TAB.has(nearest.kind);
 }
 
-function firstIndexes(
-  events: readonly RecordingEvent[],
-  kind: RecordingEvent['kind'],
-): Map<PageId, number> {
-  const indexes = new Map<PageId, number>();
-  events.forEach((event, index) => {
-    if (event.kind === kind && !indexes.has(event.pageId)) {
-      indexes.set(event.pageId, index);
-    }
-  });
-  return indexes;
-}
-
 function problemAt(
   event: RecordingEvent,
   index: number,
-  span: TabSpan,
+  context: { readonly tabs: Tabs; readonly run: Run },
 ): PageOrderProblem | null {
   const { pageId } = event;
-  const closedAt = span.closedAt.get(pageId);
-  if (closedAt !== undefined && index > closedAt) {
-    return { index, pageId, kind: 'after-close' };
-  }
-  if (!hasOpener(span.events, index)) {
-    return { index, pageId, kind: 'no-opener' };
-  }
-  if (pageId === FIRST_PAGE) return null;
-  const openedAt = span.openedAt.get(pageId);
-  if (openedAt === undefined) return { index, pageId, kind: 'never-opened' };
-  return index < openedAt ? { index, pageId, kind: 'before-open' } : null;
+  const { tabs, run } = context;
+  if (tabs.closed.has(pageId)) return { index, pageId, kind: 'after-close' };
+  if (!hasOpener(run.flat, index)) return { index, pageId, kind: 'no-opener' };
+  if (tabs.open.has(pageId) || event.kind === 'page-opened') return null;
+  if (tabs.partly.has(pageId)) return { index, pageId, kind: 'one-branch' };
+  const kind = run.opened.has(pageId) ? 'before-open' : 'never-opened';
+  return { index, pageId, kind };
+}
+
+function afterStep(event: RecordingEvent, tabs: Tabs): Tabs {
+  const add = (set: ReadonlySet<PageId>) => new Set([...set, event.pageId]);
+  if (event.kind === 'page-opened') return { ...tabs, open: add(tabs.open) };
+  if (event.kind === 'page-closed')
+    return { ...tabs, closed: add(tabs.closed) };
+  return tabs;
+}
+
+/**
+ * After an `if` a tab is open only when both branches leave it open, and
+ * closed when either closes it.
+ */
+function joined(first: Tabs, second: Tabs): Tabs {
+  const open = [...first.open].filter((page) => second.open.has(page));
+  const either = [...first.open, ...second.open];
+  const partly = either.filter((page) => !open.includes(page));
+  return {
+    open: new Set(open),
+    closed: new Set([...first.closed, ...second.closed]),
+    partly: new Set([...first.partly, ...second.partly, ...partly]),
+  };
 }
 
 /** The first step whose tab is not open when it runs, or `null`. */
 export function pageOrderProblem(
   events: readonly RecordingEvent[],
 ): PageOrderProblem | null {
-  const span: TabSpan = {
-    events,
-    openedAt: firstIndexes(events, 'page-opened'),
-    closedAt: firstIndexes(events, 'page-closed'),
-  };
-  for (const [index, event] of events.entries()) {
-    const problem = problemAt(event, index, span);
-    if (problem !== null) return problem;
-  }
-  return null;
+  const flat = flattenSteps(events);
+  const opened = new Set(
+    flat.filter((step) => step.kind === 'page-opened').map((s) => s.pageId),
+  );
+  const run: Run = { flat, opened };
+  let index = 0;
+  let found: PageOrderProblem | null = null;
+  const visit = (list: readonly RecordingEvent[], start: Tabs): Tabs =>
+    list.reduce((tabs, event) => {
+      found ??= problemAt(event, index, { tabs, run });
+      index += 1;
+      const after = afterStep(event, tabs);
+      if (event.kind !== 'if') return after;
+      return joined(visit(event.then, after), visit(event.else, after));
+    }, start);
+  const first = new Set([FIRST_PAGE]);
+  visit(events, { open: first, closed: new Set(), partly: new Set() });
+  return found;
 }
 
 /** `tab 2` for `page2`: the name the editor shows a page by. */
@@ -122,5 +146,7 @@ export function describePageProblem(problem: PageOrderProblem): string {
       return `${step} would run on ${tab} after the step that closes it.`;
     case 'no-opener':
       return `${step} would wait for ${tab} to open with no earlier action to open it.`;
+    case 'one-branch':
+      return `${step} would run on ${tab}, which only one branch of an if opens.`;
   }
 }

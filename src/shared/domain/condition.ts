@@ -110,6 +110,7 @@ export interface Condition {
 }
 
 const CALENDAR_DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
+const ATTRIBUTE_NAME = /^[A-Za-z_:][-A-Za-z0-9_:.]*$/u;
 const QUANTIFIER = /[*+]|\{\d+,\d*\}/u;
 const LEADING_QUANTIFIER = /^(?:[*+]|\{\d+,\d*\})/u;
 const INNERMOST_GROUP = /\(([^()]*)\)/u;
@@ -161,4 +162,9 @@ export function isSafePattern(pattern: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Whether text is an HTML attribute name the replay may read. */
+export function isAttributeName(name: string): boolean {
+  return name.length <= MAX_ATTRIBUTE_NAME_LENGTH && ATTRIBUTE_NAME.test(name);
 }
