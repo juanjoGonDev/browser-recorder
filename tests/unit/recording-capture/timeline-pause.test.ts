@@ -254,16 +254,14 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('uses the destination when Back enters history omitted during a pause', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
       ]);
       const paused = feed(pauseTimeline(start, 2000), [
-        navigationSignal(2500, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(2600, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(2500, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(2600, 'https://a.test/c', knownEntry(2)),
       ]);
       const resumed = resumeTimeline(paused, 3000);
-      const backed = feed(resumed, [
-        navigationSignal(3100, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
-      ]);
+      const backed = feed(resumed, [traverseTo(3100, 'https://a.test/b', 1)]);
 
       expect(backed.events.at(-1)).toMatchObject({
         kind: 'goto',
@@ -286,16 +284,16 @@ describe('src/recording-capture/application/timeline-pause.ts', () => {
 
     it('uses the destination after traversing existing history while paused', () => {
       const start = feed(createTimeline(T0), [
-        navigationSignal(1100, 'https://a.test/', { entryIndex: 0 }),
-        navigationSignal(2200, 'https://a.test/b', { entryIndex: 1 }),
-        navigationSignal(3300, 'https://a.test/c', { entryIndex: 2 }),
+        navigationSignal(1100, 'https://a.test/', knownEntry(0)),
+        navigationSignal(2200, 'https://a.test/b', knownEntry(1)),
+        navigationSignal(3300, 'https://a.test/c', knownEntry(2)),
       ]);
       const paused = feed(pauseTimeline(start, 4000), [
-        navigationSignal(4500, 'https://a.test/b', { ...BACK, entryIndex: 1 }),
+        traverseTo(4500, 'https://a.test/b', 1),
       ]);
       const resumed = resumeTimeline(paused, 5000);
       const forwarded = feed(resumed, [
-        navigationSignal(5100, 'https://a.test/c', { ...BACK, entryIndex: 2 }),
+        traverseTo(5100, 'https://a.test/c', 2),
       ]);
 
       expect(forwarded.events.at(-1)).toMatchObject({
