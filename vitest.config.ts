@@ -4,10 +4,17 @@ const SLOW_TEST_THRESHOLD_MS = 300;
 const UNIT_TIMEOUT_MS = 15_000;
 const NON_LINUX_CI_MAX_WORKERS = 1;
 const DEFAULT_MAX_WORKERS = 2;
-const isNonLinuxCi = process.env.CI === 'true' && process.platform !== 'linux';
-const maxWorkers = isNonLinuxCi
-  ? NON_LINUX_CI_MAX_WORKERS
-  : DEFAULT_MAX_WORKERS;
+
+// Real-browser timing tests disturb each other on the slower Windows and
+// macOS runners, so those run one file at a time.
+export function maxWorkersFor(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): number {
+  const isNonLinuxCi = env['CI'] === 'true' && platform !== 'linux';
+  return isNonLinuxCi ? NON_LINUX_CI_MAX_WORKERS : DEFAULT_MAX_WORKERS;
+}
+
 // Integration tests spawn real browsers and processes.
 const INTEGRATION_TIMEOUT_MS = 30_000;
 // A record, generate and replay round trip waits on real page timing.
@@ -15,7 +22,7 @@ const E2E_TIMEOUT_MS = 90_000;
 
 export default defineConfig({
   test: {
-    maxWorkers,
+    maxWorkers: maxWorkersFor(process.env, process.platform),
     reporters: ['tree', 'hanging-process'],
     // Generated scripts and browsers spawned by tests stay off-screen.
     // The real keystore is the developer's own keychain: tests, and the CLIs
