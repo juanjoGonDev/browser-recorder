@@ -55,6 +55,15 @@ function closingEvent(pageId: PageId, offsetMs: number): RecordingEvent {
   return { kind: 'page-closed', offsetMs, pageId };
 }
 
+/** A recorded page that closed, or an action popup that came and went. */
+function closesOnResume(
+  recorded: PageState | undefined,
+  current: PageState,
+): boolean {
+  if (current.isOpen) return false;
+  return recorded === undefined ? current.cause === 'action' : recorded.isOpen;
+}
+
 interface PageChange {
   readonly pageId: PageId;
   readonly recorded: PageState | undefined;
@@ -65,11 +74,9 @@ interface PageChange {
 function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
   const { pageId, recorded, current } = change;
   if (!current.isOpen) {
+    // A transient action popup opens here; the closing pass closes it.
     if (recorded !== undefined || current.cause !== 'action') return [];
-    return [
-      ...openingEvents(pageId, current, offsetMs),
-      closingEvent(pageId, offsetMs),
-    ];
+    return openingEvents(pageId, current, offsetMs);
   }
   if (recorded === undefined) return openingEvents(pageId, current, offsetMs);
   const { url } = current;
@@ -113,9 +120,7 @@ export function reconcilePages({
     ),
   );
   const closings = entries
-    .filter(([pageId, state]) => {
-      return !state.isOpen && recorded.get(pageId)?.isOpen === true;
-    })
+    .filter(([pageId, state]) => closesOnResume(recorded.get(pageId), state))
     .map(([pageId]) => closingEvent(pageId, offsetMs));
   return [...changes, ...closings];
 }

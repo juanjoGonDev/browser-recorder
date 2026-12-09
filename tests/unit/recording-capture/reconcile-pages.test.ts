@@ -242,5 +242,30 @@ describe('src/recording-capture/domain/reconcile-pages.ts', () => {
         'page-closed:page1',
       ]);
     });
+
+    it('closes a transient action popup after later openings and navigations', () => {
+      const popup = {
+        url: 'https://b.test/result',
+        isOpen: false,
+        openerPageId: 'page1',
+        cause: 'action',
+        actionOpenedUrl: 'https://b.test/result',
+      } as PageState;
+      const current = states([
+        ['page1', open('https://a.test/')],
+        ['page2', popup],
+        ['page3', open('https://c.test/')],
+      ]);
+      const kinds = reconcile(
+        states([['page1', open('https://a.test/')]]),
+        current,
+      ).map((event) => `${event.kind}:${event.pageId}`);
+      expect(kinds).toEqual([
+        'page-opened:page2',
+        'page-opened:page3',
+        'goto:page3',
+        'page-closed:page2',
+      ]);
+    });
   });
 });
