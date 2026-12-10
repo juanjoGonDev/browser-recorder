@@ -693,7 +693,7 @@ describe('src/tui/domain/reduce-editor.ts', () => {
       });
       expect(editor(refused).mode).toEqual({ kind: 'browse' });
       expect(editor(refused).error).toBe(
-        'This condition nests groups deeper than the form edits; change it in the file.',
+        'This condition nests groups deeper than the form edits or uses an input; change it in the file.',
       );
     });
 

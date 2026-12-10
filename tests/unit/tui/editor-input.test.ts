@@ -377,9 +377,11 @@ describe('src/tui/domain/condition-form.ts', () => {
       buildCondition(withClause(count, { value }));
     const number = (value: string) => {
       const built = read(value);
-      return built.isValid && built.value.predicate.kind === 'count'
-        ? built.value.predicate.value.number
-        : null;
+      if (!built.isValid || built.value.predicate.kind !== 'count') {
+        return null;
+      }
+      const counted = built.value.predicate.value;
+      return counted.kind === 'literal' ? counted.number : null;
     };
     expect(number('1 234,5')).toBe(1234.5);
     expect(number('1\u00a0234')).toBe(1234);
