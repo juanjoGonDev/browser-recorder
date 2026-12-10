@@ -310,7 +310,7 @@ export function renderEditorScreen(
   screen: EditorScreen,
   context: RenderContext,
 ): ScreenView {
-  const effects = navigationEffects(flattenSteps(screen.draft.events));
+  const effects = navigationEffects(screen.draft.events);
   return {
     title: `Edit · ${sanitize(screen.opened.recording.name)}`,
     body: fitBody(editorBlocks({ screen, context, effects }), context.height),

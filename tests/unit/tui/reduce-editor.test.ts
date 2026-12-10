@@ -388,6 +388,83 @@ describe('src/tui/domain/reduce-editor.ts', () => {
     expect(change(state, { kind: 'delete-step' })).toBe(state);
   });
 
+  describe('follow-ups', () => {
+    function alert(): RecordingEvent {
+      return {
+        kind: 'dialog',
+        offsetMs: 1100,
+        pageId: 'page1',
+        dialogType: 'alert',
+        message: 'Sure?',
+        action: 'accept',
+        promptText: null,
+      };
+    }
+
+    function grabbed(state: AppState, delta: -1 | 1): AppState {
+      return change(
+        state,
+        { kind: 'toggle-move' },
+        { kind: 'move-step', delta },
+      );
+    }
+
+    it('refuses a move that hands a dialog to another step', () => {
+      const state = select(
+        opened([clickAt(0, 'A'), alert(), clickAt(2000, 'B')]),
+        2,
+      );
+      const refused = grabbed(state, -1);
+      expect(editor(refused).draft).toBe(editor(state).draft);
+      expect(editor(refused).error).toBe(
+        'Step 3 would no longer follow the step that causes it.',
+      );
+    });
+
+    it('refuses to move the trigger away from its dialog', () => {
+      const state = opened([clickAt(0, 'A'), alert(), clickAt(2000, 'B')]);
+      const refused = grabbed(state, 1);
+      expect(editor(refused).draft).toBe(editor(state).draft);
+      expect(editor(refused).error).toBe(
+        'Step 1 would no longer follow the step that causes it.',
+      );
+    });
+
+    it('moves a step that no follow-up depends on', () => {
+      const state = opened([
+        clickAt(0, 'B'),
+        clickAt(500, 'C'),
+        clickAt(900, 'A'),
+        alert(),
+      ]);
+      expect(names(grabbed(state, 1))).toEqual(['C', 'B', 'A', 'dialog']);
+    });
+
+    it('refuses to send a dialog to the other branch of its if', () => {
+      const state = select(
+        opened([
+          clickAt(0, 'A'),
+          visibleIf(1000, [clickAt(1500, 'B'), alert()]),
+        ]),
+        3,
+      );
+      const refused = change(state, { kind: 'branch-step', action: 'other' });
+      expect(editor(refused).draft).toBe(editor(state).draft);
+      expect(editor(refused).error).toBe(
+        'Step 4 would no longer follow the step that causes it.',
+      );
+    });
+
+    it('sends a step nothing follows to the other branch', () => {
+      const state = select(
+        opened([clickAt(0, 'A'), visibleIf(1000, [clickAt(1500, 'B')])]),
+        2,
+      );
+      const sent = change(state, { kind: 'branch-step', action: 'other' });
+      expect(editor(sent).error).toBeNull();
+    });
+  });
+
   describe('conditions', () => {
     /** A, then an if around B and C, then D. */
     function branchy(): AppState {

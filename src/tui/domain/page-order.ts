@@ -1,5 +1,4 @@
 import {
-  flattenSteps,
   type PageId,
   type RecordingEvent,
   type RecordingEventKind,
@@ -28,9 +27,16 @@ interface Tabs {
 }
 
 interface Run {
-  /** Every step in run order, for the opener check. */
-  readonly flat: readonly RecordingEvent[];
+  /** Every step in run order with its own path, for the opener check. */
+  readonly paths: readonly PathStep[];
   readonly opened: ReadonlySet<PageId>;
+}
+
+/** A step, its number in run order and what can run before it on its path. */
+export interface PathStep {
+  readonly event: RecordingEvent;
+  readonly index: number;
+  readonly before: readonly RecordingEvent[];
 }
 
 /** The first tab exists before any step, so it needs no opening step. */
@@ -45,6 +51,31 @@ const OPENS_NO_TAB: ReadonlySet<RecordingEventKind> = new Set([
   'page-opened',
   'page-closed',
 ]);
+
+/**
+ * Every step in run order with the steps that can run before it. A branch
+ * never sees its sibling branch; a step after an `if` sees both, as either may
+ * have run.
+ */
+export function stepsOnPath(
+  events: readonly RecordingEvent[],
+): readonly PathStep[] {
+  const steps: PathStep[] = [];
+  const walk = (
+    list: readonly RecordingEvent[],
+    start: readonly RecordingEvent[],
+  ): readonly RecordingEvent[] =>
+    list.reduce((seen, event) => {
+      steps.push({ event, index: steps.length, before: seen });
+      const withEvent = [...seen, event];
+      if (event.kind !== 'if') return withEvent;
+      const afterThen = walk(event.then, withEvent);
+      const afterElse = walk(event.else, withEvent);
+      return [...afterThen, ...afterElse.slice(withEvent.length)];
+    }, start);
+  walk(events, []);
+  return steps;
+}
 
 /**
  * False for a tab an action opens (`rt.nextPage()` in the script) when the
@@ -67,6 +98,11 @@ export function hasOpener(
   return nearest !== undefined && !OPENS_NO_TAB.has(nearest.kind);
 }
 
+function hasOpenerOnPath(step: PathStep | undefined): boolean {
+  if (step === undefined) return true;
+  return hasOpener([...step.before, step.event], step.before.length);
+}
+
 function problemAt(
   event: RecordingEvent,
   index: number,
@@ -75,7 +111,9 @@ function problemAt(
   const { pageId } = event;
   const { tabs, run } = context;
   if (tabs.closed.has(pageId)) return { index, pageId, kind: 'after-close' };
-  if (!hasOpener(run.flat, index)) return { index, pageId, kind: 'no-opener' };
+  if (!hasOpenerOnPath(run.paths[index])) {
+    return { index, pageId, kind: 'no-opener' };
+  }
   if (tabs.open.has(pageId) || event.kind === 'page-opened') return null;
   if (tabs.partly.has(pageId)) return { index, pageId, kind: 'one-branch' };
   const kind = run.opened.has(pageId) ? 'before-open' : 'never-opened';
@@ -109,11 +147,13 @@ function joined(first: Tabs, second: Tabs): Tabs {
 export function pageOrderProblem(
   events: readonly RecordingEvent[],
 ): PageOrderProblem | null {
-  const flat = flattenSteps(events);
+  const paths = stepsOnPath(events);
   const opened = new Set(
-    flat.filter((step) => step.kind === 'page-opened').map((s) => s.pageId),
+    paths
+      .filter(({ event }) => event.kind === 'page-opened')
+      .map(({ event }) => event.pageId),
   );
-  const run: Run = { flat, opened };
+  const run: Run = { paths, opened };
   let index = 0;
   let found: PageOrderProblem | null = null;
   const visit = (list: readonly RecordingEvent[], start: Tabs): Tabs =>
@@ -149,4 +189,50 @@ export function describePageProblem(problem: PageOrderProblem): string {
     case 'one-branch':
       return `${step} would run on ${tab}, which only one branch of an if opens.`;
   }
+}
+
+const SEPARATED = 'would no longer follow the step that causes it.';
+
+function withoutOffset(event: RecordingEvent): string {
+  return JSON.stringify({ ...event, offsetMs: 0 });
+}
+
+/** Each follow-up with the step it follows, ignoring pauses. */
+function attachments(events: readonly RecordingEvent[]) {
+  return stepsOnPath(events)
+    .filter(({ event }) => isFollowUp(event) && event.kind !== 'if')
+    .map(({ event, index, before }) => {
+      const trigger = before
+        .filter((step) => !isFollowUp(step) && !isPassive(step))
+        .at(-1);
+      const key = [event, trigger].map((step) =>
+        step === undefined ? null : withoutOffset(step),
+      );
+      return { index, key: JSON.stringify(key) };
+    });
+}
+
+/**
+ * The run-order number of the first follow-up (dialog, popup, file chooser,
+ * wait) of `after` that follows a different step than it did in `before`, or
+ * `null` when every follow-up still follows its own trigger.
+ */
+export function separatedFollowUp(
+  before: readonly RecordingEvent[],
+  after: readonly RecordingEvent[],
+): number | null {
+  const kept = new Map<string, number>();
+  for (const { key } of attachments(before)) {
+    kept.set(key, (kept.get(key) ?? 0) + 1);
+  }
+  for (const { index, key } of attachments(after)) {
+    const left = kept.get(key) ?? 0;
+    if (left === 0) return index;
+    kept.set(key, left - 1);
+  }
+  return null;
+}
+
+export function describeSeparation(index: number): string {
+  return `Step ${String(index + 1)} ${SEPARATED}`;
 }
