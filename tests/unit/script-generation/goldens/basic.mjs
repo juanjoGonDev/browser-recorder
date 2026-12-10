@@ -2580,6 +2580,7 @@ function createBlockDetection(context, settings) {
 
 const CONDITION_POLL_MS = 100;
 const CONDITION_READ_TIMEOUT_MS = 1000;
+const MIN_READ_TIMEOUT_MS = 250;
 const MAX_READ_LENGTH = 2000;
 const PATTERN_TIMEOUT_MS = 100;
 const DAY_MS = 86400000;
@@ -2591,25 +2592,28 @@ const MONTH_NAMES = [
 
 class ConditionError extends Error {}
 
-// The first number in the text. With both marks the last one is the decimal
+// The first number in the text, as shared/domain/condition.ts reads it: a tab
+// or a newline ends the number, a space, no-break space, narrow no-break space
+// or thin space groups digits. With both marks the last one is the decimal
 // mark; one mark repeated groups; a single mark before exactly three digits of
 // a non-zero integer groups (1.234, 1,234), otherwise it is decimal (1,5).
 function parseLocaleNumber(text) {
-  const match = /[-+]?\d+(?:[\s\u00a0.,]\d+)*/u.exec(text);
+  const match = /[-+\u2212]?\d+(?:[ \u00a0\u202f\u2009.,]\d+)*/u.exec(text);
   if (match === null) return Number.NaN;
-  const token = match[0].replace(/[\s\u00a0]/gu, '');
-  const lastDot = token.lastIndexOf('.');
-  const lastComma = token.lastIndexOf(',');
+  const token = match[0].replace(/\u2212/gu, '-').replace(/[ \u00a0\u202f\u2009]/gu, '');
+  const [lastDot, lastComma] = [token.lastIndexOf('.'), token.lastIndexOf(',')];
+  let number = Number(token);
   if (lastDot >= 0 && lastComma >= 0) {
     const decimal = lastDot > lastComma ? '.' : ',';
-    return Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
+    number = Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    number = parseOneMark(token, lastDot >= 0 ? '.' : ',');
   }
-  return parseOneMark(token, lastDot >= 0 ? '.' : ',');
+  return Number.isFinite(number) ? number : Number.NaN;
 }
 
 function parseOneMark(token, mark) {
   const parts = token.split(mark);
-  if (parts.length === 1) return Number(token);
   const isGrouping = parts.length > 2 || (parts[1].length === 3 && !/^[-+]?0$/u.test(parts[0]));
   return Number(isGrouping ? parts.join('') : parts.join('.'));
 }
@@ -2637,10 +2641,24 @@ function firstDay(pattern, text, toDay) {
 }
 
 const ISO_DAY = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
+const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?)?(?!\d)/gu;
 const SLASH_DAY = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/gu;
 const NAMED_DAY = /(?<!\d)(\d{1,2})\s+(?:de\s+)?(\p{L}+\.?)\s+(?:de\s+)?(\d{4})(?!\d)/giu;
+// A date-time with a zone names the instant, so the day is the one the replay
+// machine sees at that instant; a date or a date-time without a zone keeps the
+// day it is written with.
+function isoDay(match) {
+  const [, date, time, seconds = '00', zone] = match;
+  const [year, month, day] = date.split('-');
+  if (zone === undefined) return dayOf(year, month, day);
+  const offset = zone.replace(/^([+-]\d{2}):?(\d{2})?$/u, (_, hours, minutes = '00') => hours + ':' + minutes);
+  const instant = new Date(date + 'T' + time + ':' + seconds + offset);
+  if (Number.isNaN(instant.getTime())) return null;
+  return dayOf(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
+}
+
 const DATE_READERS = {
-  'iso': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
+  'iso': (text) => firstDay(ISO_ZONED_DAY, text, isoDay),
   'yyyy-MM-dd': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
   'dd/MM/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[2], m[1])),
   'MM/dd/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[1], m[2])),
@@ -2751,33 +2769,33 @@ async function isPresent(locator) {
   return count === 1;
 }
 
-async function readSource(locator, source) {
+async function readSource(locator, source, timeout) {
   if (!(await isPresent(locator))) return null;
-  const options = { timeout: CONDITION_READ_TIMEOUT_MS };
+  const options = { timeout };
   if (source.kind === 'value') return (await locator.inputValue(options)).slice(0, MAX_READ_LENGTH);
   if (source.kind === 'text') return (await locator.innerText(options)).slice(0, MAX_READ_LENGTH);
   const value = await locator.getAttribute(source.name, options);
   return value === null ? null : value.slice(0, MAX_READ_LENGTH);
 }
 
-async function readState(locator, state) {
+async function readState(locator, state, timeout) {
   const isThere = await isPresent(locator);
   if (state === 'exists') return isThere;
   if (state === 'hidden') return !isThere || !(await locator.isVisible());
   if (!isThere) return false;
   if (state === 'visible') return locator.isVisible();
-  return (await locator.isEnabled()) === (state === 'enabled');
+  return (await locator.isEnabled({ timeout })) === (state === 'enabled');
 }
 
-async function readNumber(locator, source) {
-  const text = await readSource(locator, source);
+async function readNumber(locator, source, timeout) {
+  const text = await readSource(locator, source, timeout);
   if (text === null) return null;
   const number = parseLocaleNumber(text);
   return Number.isNaN(number) ? unreadable('a number') : number;
 }
 
-async function readDate(locator, source, formats) {
-  const text = await readSource(locator, source);
+async function readDate(locator, source, { formats, timeout }) {
+  const text = await readSource(locator, source, timeout);
   if (text === null) return null;
   const day = parseDay(text, formats);
   return day === null ? unreadable('a date') : day;
@@ -2817,15 +2835,20 @@ function compared(actual, comparison, expected) {
   return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
 }
 
+// A page read waits no longer than what is left of the window, but every read
+// gets a short floor so the page can answer, one that starts near the end too.
+const readTimeout = (check) =>
+  Math.max(MIN_READ_TIMEOUT_MS, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
+
 function createProbe(page, check) {
   const resolve = (value) => resolveCheck(value, check);
   return {
     url: () => page.url(),
     count: (locator) => locator.count(),
-    read: readSource,
-    number: readNumber,
-    date: readDate,
-    state: async (locator, state) => resolve(await readState(locator, state)),
+    read: (locator, source) => readSource(locator, source, readTimeout(check)),
+    number: (locator, source) => readNumber(locator, source, readTimeout(check)),
+    date: (locator, source, formats) => readDate(locator, source, { formats, timeout: readTimeout(check) }),
+    state: async (locator, state) => resolve(await readState(locator, state, readTimeout(check))),
     text: (actual, match) => resolve(matchesText(actual, match)),
     compare: (actual, comparison, expected) => resolve(compared(actual, comparison, expected)),
     inRange: (day, range) => resolve(isUnreadable(day) ? day : isInRange(day, range, check.today)),
@@ -2857,7 +2880,7 @@ async function observeCondition(spec, evaluate, options) {
   for (;;) {
     if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
     const isFinal = performance.now() >= deadline;
-    const result = await evaluateOnce(evaluate, page, { isFinal, today });
+    const result = await evaluateOnce(evaluate, page, { isFinal, today, deadline });
     // At the last look every check resolves, so nothing is pending then.
     if (result !== PENDING || isFinal) return result === HOLDS;
     await options.sleep(Math.max(1, Math.min(CONDITION_POLL_MS, deadline - performance.now())));

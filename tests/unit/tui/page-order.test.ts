@@ -7,7 +7,10 @@ import type {
 import {
   describePageProblem,
   hasOpener,
+  describeSeparation,
   pageOrderProblem,
+  separatedFollowUp,
+  stepsOnPath,
   tabLabel,
 } from '../../../src/tui/domain/page-order.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
@@ -25,6 +28,18 @@ function opened(pageId: PageId): RecordingEvent {
 
 function closed(pageId: PageId): RecordingEvent {
   return { kind: 'page-closed', offsetMs: 0, pageId };
+}
+
+function dialog(): RecordingEvent {
+  return {
+    kind: 'dialog',
+    offsetMs: 0,
+    pageId: 'page1',
+    dialogType: 'alert',
+    message: 'Sure?',
+    action: 'accept',
+    promptText: null,
+  };
 }
 
 function clickOn(pageId: PageId): RecordingEvent {
@@ -166,5 +181,82 @@ describe('src/tui/domain/page-order.ts', () => {
   it('names a tab by its number', () => {
     expect(tabLabel('page1')).toBe('tab 1');
     expect(tabLabel('page12')).toBe('tab 12');
+  });
+  it('does not take a click in the sibling branch as the opener of a popup', () => {
+    const steps = [visibleIf(0, [clickAt(0)], [opened('page2')])];
+    expect(pageOrderProblem(steps)).toEqual({
+      index: 2,
+      pageId: 'page2',
+      kind: 'no-opener',
+    });
+    const sameBranch = [visibleIf(0, [], [clickAt(0), opened('page2')])];
+    expect(pageOrderProblem(sameBranch)).toBeNull();
+  });
+
+  describe('stepsOnPath', () => {
+    const first = clickAt(0, 'First');
+    const inThen = clickAt(1, 'Then');
+    const inElse = clickAt(2, 'Else');
+    const last = clickAt(3, 'Last');
+    const host = visibleIf(0, [inThen], [inElse]);
+    const steps = stepsOnPath([first, host, last]);
+    const before = (at: number) => steps[at]?.before;
+
+    it('numbers the steps in run order, branches included', () => {
+      expect(steps.map((step) => step.index)).toEqual([0, 1, 2, 3, 4]);
+      expect(steps.map((step) => step.event)).toEqual([
+        first,
+        host,
+        inThen,
+        inElse,
+        last,
+      ]);
+    });
+
+    it('keeps the sibling branch off the path of a branch step', () => {
+      expect(before(2)).toEqual([first, host]);
+      expect(before(3)).toEqual([first, host]);
+    });
+
+    it('lets both branches precede a step after the if', () => {
+      expect(before(4)).toEqual([first, host, inThen, inElse]);
+    });
+  });
+
+  describe('separatedFollowUp', () => {
+    const open = clickAt(0, 'Open');
+    const other = clickAt(1, 'Other');
+
+    it('is null when every follow-up still follows its trigger', () => {
+      expect(
+        separatedFollowUp([other, open, dialog()], [open, dialog(), other]),
+      ).toBeNull();
+    });
+
+    it('finds the follow-up that now follows another step', () => {
+      expect(
+        separatedFollowUp([open, dialog(), other], [open, other, dialog()]),
+      ).toBe(2);
+    });
+
+    it('finds a follow-up left with no step before it', () => {
+      expect(separatedFollowUp([open, dialog()], [dialog(), open])).toBe(0);
+    });
+
+    it('ignores a pause change and the if around the trigger', () => {
+      const later = { ...open, offsetMs: 900 };
+      expect(
+        separatedFollowUp([open, dialog()], [visibleIf(0, [later, dialog()])]),
+      ).toBeNull();
+    });
+
+    it('finds a follow-up that crosses into the other branch of its trigger', () => {
+      const before = [visibleIf(0, [open, dialog()], [])];
+      const after = [visibleIf(0, [open], [dialog()])];
+      expect(separatedFollowUp(before, after)).toBe(2);
+      expect(describeSeparation(3)).toBe(
+        'Step 4 would no longer follow the step that causes it.',
+      );
+    });
   });
 });

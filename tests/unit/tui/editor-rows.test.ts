@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  flattenSteps,
-  type RecordingEvent,
-} from '../../../src/shared/domain/recording-event.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import { navigationEffects } from '../../../src/tui/domain/step-navigation.ts';
 import { cellWidth } from '../../../src/tui/render/layout.ts';
 import {
@@ -187,7 +184,7 @@ describe('src/tui/render/screens/editor-rows.ts', () => {
     function branchRow(index: number): string {
       return stepRow({
         events: tree,
-        effects: navigationEffects(flattenSteps(tree)),
+        effects: navigationEffects(tree),
         index,
         marker: 'none',
         plan: planStepColumns(96, 5),
@@ -204,7 +201,7 @@ describe('src/tui/render/screens/editor-rows.ts', () => {
     });
 
     it('counts a pause from the if inside a branch and from the branches after it', () => {
-      const effects = navigationEffects(flattenSteps(tree));
+      const effects = navigationEffects(tree);
       expect(stepDetail(tree, effects, 3)).toContain('0.6 s after step 2');
       expect(stepDetail(tree, effects, 4)).toContain(
         '1.4 s after the branches of step 2',

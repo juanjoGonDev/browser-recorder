@@ -4,7 +4,9 @@ import {
   MAX_WINDOW_MS,
   isAttributeName,
   isCalendarDay,
+  isReversedRange,
   isSafePattern,
+  parseWholeNumber,
   type Condition,
   type DateRange,
   type DateValue,
@@ -97,7 +99,6 @@ export function checkFillText(
   return isSensitive && text === '' ? invalid(PASSWORD_HELP) : valid(text);
 }
 
-const NUMBER = /^[-+]?\d+(?:[.,]\d+)?$/u;
 const RELATIVE_DAY = /^[-+]\d{1,4}$/u;
 
 /** A refusal inside a clause, named by its number once it reaches the form. */
@@ -143,11 +144,11 @@ function textMatch(clause: Clause) {
 }
 
 function comparisonOf(clause: Clause) {
-  const text = clause.value.trim();
-  if (!NUMBER.test(text)) refuse('type a number, such as 2 or 1.5');
+  const number = parseWholeNumber(clause.value);
+  if (Number.isNaN(number)) refuse('type a number, such as 2 or 1.5');
   return {
     comparison: oneOf(COMPARISONS, clause.operator),
-    value: { kind: 'literal', number: Number(text.replace(',', '.')) },
+    value: { kind: 'literal', number },
   } as const;
 }
 
@@ -169,9 +170,7 @@ function rangeOf(clause: Clause): DateRange {
   const ends = clause.value.split(RANGE_SEPARATOR);
   if (ends.length !== 2) refuse('type a range as a..b, such as today..+7');
   const [from, to] = ends.map(dayOf) as [DateValue, DateValue];
-  const isReversed =
-    from.kind === 'absolute' && to.kind === 'absolute' && to.date < from.date;
-  return isReversed
+  return isReversedRange(from, to)
     ? refuse('end the range on or after its start')
     : { kind, from, to };
 }

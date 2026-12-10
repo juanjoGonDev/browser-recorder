@@ -157,9 +157,11 @@ export function pausedHints(): KeyHint[] {
   ];
 }
 
-export function failedRestartHints(): KeyHint[] {
+/** A capture kept by a close failure can still be saved. */
+export function failedRestartHints(canSave: boolean): KeyHint[] {
   return [
     { key: 'r', label: 'try again' },
+    ...(canSave ? [{ key: 's', label: 'save' }] : []),
     { key: 'x', label: 'discard' },
   ];
 }

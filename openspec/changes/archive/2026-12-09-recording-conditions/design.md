@@ -53,43 +53,80 @@ schemaVersion 3; this version reads 1 and 2."; this release words the same
 error as "… reads 1 to 3. Update browser-recorder to open it."
 
 Regular expressions are validated when read: at most `MAX_PATTERN_LENGTH`
-characters, compiled with the `u` flag, and a quantified group that holds a
-quantifier (`(a+)+`) is refused. Absolute dates must be real calendar days,
-and `between` must not end before it starts when both ends are absolute.
+characters, compiled with the `u` flag, and a repeated group that repeats
+something or chooses between alternatives (`(a+)+`, `(a|a)+`, `(.*a){12}`) is
+refused. That shape check is only a first filter; the replay runs every
+pattern again under a hard limit (see Observation). Absolute dates must be
+real calendar days, and `between` must not end before it starts when both ends
+are absolute or both are relative (`+3..today`); an absolute end against a
+relative one cannot be compared before the day of the replay.
 
 ## Observation
 
 `rt.decide({ page, windowMs, then, else }, evaluate)` waits for the page's
-`domcontentloaded`, then evaluates the predicate every 100 ms until it is true
-or the window ends; the last evaluation runs at or after the deadline, so a
-window of 0 is one immediate check. True as soon as it holds; false when it
-never held. Technical errors fail the run and are never false:
+`domcontentloaded`, then evaluates the predicate every 100 ms until it is
+decided or the window ends; the last evaluation runs at or after the deadline,
+so a window of 0 is one immediate check.
 
-- the page is closed;
+Every check resolves to one of three states: it holds, it fails or it is
+pending. Before the window ends a check only ever holds: a check that does not
+hold yet, or whose value cannot be read yet, stays pending, and at the last
+evaluation every check resolves to holds or fails. The probe combines the
+states: `not` swaps holds and fails and keeps pending, `all` stops at the first
+part that fails and `any` at the first that holds, and a pending part never
+decides a group. So `X` is true as soon as it holds and false when the window
+ends without it, and `not X` is false as soon as X holds and true only when the
+window ends without X ever holding (it is never true the moment X is merely
+absent). `input-is-true` renders as `rt.input("x") === true` and needs no
+probe method. Technical errors fail the run and are never false:
+
+- the page is closed, before the first look or while the window runs;
 - a single-element target matches more than one element (ambiguous);
 - at the last evaluation, a present element whose number or date cannot be
   parsed, or an `inputValue` on an element that is not a field.
 
 Errors from the page that come and go (a navigation tearing down the frame)
-are retried inside the window and thrown only at the last evaluation. Element
+keep the check pending inside the window and are thrown only at the last
+evaluation. A page read (`isEnabled`, `inputValue`, `innerText`,
+`getAttribute`) never waits past the end of the window: its timeout is the
+smaller of 1 s and the time left, but never below 250 ms
+(`MIN_READ_TIMEOUT_MS`): every read has that floor, so a read that starts near
+the end of the window, the last look included, can still be answered; 1 ms
+made the integration run fail on a plain `innerText`.
+
+A `matches` pattern runs in a context of its own (`node:vm`) with a limit of
+100 ms, because the shape check cannot rule out every pattern that backtracks
+without end; running out of time fails the run with an error naming the
+pattern. Element
 text is `innerText`, an input's value is `inputValue`, an attribute is
 `getAttribute`; each read is truncated to 2000 characters. Text `contains` and
 `equals` compare whitespace-collapsed, trimmed text; `isCaseSensitive: false` lowercases
 both sides. A missing attribute reads as absent.
 
-Numbers: the first numeric token of the text; spaces and no-break spaces
-inside it are dropped; with both `.` and `,` the last one is the decimal mark;
-one kind repeated is grouping; a single separator followed by exactly three
-digits after a non-zero integer part is grouping (`1.234` and `1,234` are
-1234), otherwise decimal (`1,5`, `12.50`).
+Numbers: the first numeric token of the text; a sign (the Unicode minus
+`\u2212` too) may lead it, and a space, a no-break space, a narrow no-break
+space or a thin space inside it are dropped (a tab or a newline ends the
+number); with both `.` and `,` the last one is the decimal mark; one kind
+repeated is grouping; a single separator followed by exactly three digits
+after a non-zero integer part is grouping (`1.234` and `1,234` are 1234),
+otherwise decimal (`1,5`, `12.50`). A value too large to be finite is
+unreadable. One parser, `parseLocaleNumber` in `shared/domain/condition.ts`,
+is the specification; the condition form reads its number through
+`parseWholeNumber` (the same rules on a text that must be one number), and
+the script carries the same rules in `condition-prelude.ts`. A test holds
+both to one table of inputs.
 
 Dates: the format list is explicit and tried in order; the first format that
 finds a date anywhere in the text wins. Formats: `iso` (the date part of an
-ISO 8601 date or date-time, as `datetime` attributes hold), `yyyy-MM-dd`,
+ISO 8601 date or date-time, as `datetime` attributes hold; a date-time with a
+zone, such as `2026-12-09T23:30:00-05:00` or `...Z`, names an instant, so its
+day is the local day of the replay machine at that instant, while a date or a
+date-time without a zone keeps the day it is written with), `yyyy-MM-dd`,
 `dd/MM/yyyy`, `MM/dd/yyyy`, `d MMMM yyyy` (Spanish or English month names,
 optional "de"). Comparison is by calendar day, with no times. Today is the
 replay machine's local date, or `BROWSER_RECORDER_TODAY` (`yyyy-MM-dd`) when
-set, which is how tests inject the clock.
+set, which is how tests inject the clock. A pinned value that is not a real
+`yyyy-MM-dd` day fails the run.
 
 ## Generated script
 
@@ -108,13 +145,19 @@ The predicate renders to probe calls joined by `&&`, `||` and `!`; every value
 goes through `jsString`, `jsNumber` or `renderTarget`, never `eval`. An `if`
 is a follow-up for pacing (no human delay) and arms no navigation wait.
 
-Branches: `decide` prints `::skip <first> <last>` for the untaken branch and
+Branches: `decide` prints `::skip <first> <last>` for the untaken branch (the
+CLI prints a taken branch before the skipped one, as steps print in run order)
+and
 remembers the range. Dialog and file-chooser queues keep their per-page FIFO
 in pre-order, and every answer first drops entries of skipped steps, so only
 the expectations of the path that runs are ever answered. A tab opened inside
 a branch is declared `let pageN;` at the top and assigned in the branch; the
 editor refuses a step that uses a tab opened in only one branch after the
-`if`.
+`if`. The tab, opener, `wait-for-url` and dialog checks look only at the steps
+on the same execution path: a branch never sees its sibling branch, and a step
+after the `if` sees both. The editor also refuses a move (`m`), a wrap or a
+send to the other branch (`o`) that would leave a follow-up (dialog, popup,
+file chooser, URL wait) after a different step than the one that causes it.
 
 Neighbours: a fill's focus and a drag's next offset are read among the step's
 siblings, so a branch never looks into the other branch.
@@ -125,7 +168,10 @@ Recorded mode keeps absolute offsets on a schedule clock:
 
 1. The time a condition spends observing is not charged: the clock pauses
    while `decide` runs.
-2. Steps inside the taken branch keep their recorded offsets on that clock.
+2. Steps inside the taken branch keep their recorded offsets on that clock. A
+   branch starts where the steps the other branch recorded before its first
+   step end (`rt.reach` at the top of the branch), so it keeps its own pauses
+   and never waits out the branch that did not run.
 3. After the block, `rt.reach(blockEnd)` moves the clock forward to the
    block's last recorded offset (the `if` and both branches), never backward.
    The next step waits only its own pause after the block, and the untaken

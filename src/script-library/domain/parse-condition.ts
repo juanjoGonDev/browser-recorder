@@ -21,6 +21,7 @@ import {
   type ValueSource,
   isAttributeName,
   isCalendarDay,
+  isReversedRange,
   isSafePattern,
 } from '../../shared/domain/condition.ts';
 import type { Locator, Target } from '../../shared/domain/locator.ts';
@@ -185,9 +186,7 @@ function readRange(node: Node): DateRange {
   }
   const from = readDateValue(child(node, 'from'));
   const to = readDateValue(child(node, 'to'));
-  const isReversed =
-    from.kind === 'absolute' && to.kind === 'absolute' && to.date < from.date;
-  return isReversed
+  return isReversedRange(from, to)
     ? fail(pathOf(node, 'to'), 'on or after from')
     : { kind, from, to };
 }

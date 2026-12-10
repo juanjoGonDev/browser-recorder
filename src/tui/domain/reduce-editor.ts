@@ -22,7 +22,12 @@ import {
 } from './edit-steps.ts';
 import type { BranchAction, TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
-import { describePageProblem, pageOrderProblem } from './page-order.ts';
+import {
+  describePageProblem,
+  describeSeparation,
+  pageOrderProblem,
+  separatedFollowUp,
+} from './page-order.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 
@@ -127,13 +132,21 @@ function orderRefusal(screen: EditorScreen, draft: StepDraft): string | null {
   return problem !== null && wasSound ? describePageProblem(problem) : null;
 }
 
+/** The reason an edit is refused: broken tab order or a lost trigger. */
+function treeRefusal(screen: EditorScreen, draft: StepDraft): string | null {
+  const order = orderRefusal(screen, draft);
+  if (order !== null) return order;
+  const index = separatedFollowUp(screen.draft.events, draft.events);
+  return index === null ? null : describeSeparation(index);
+}
+
 /** A tree edit, refused when it would break the order of the tabs. */
 function commitTreeEdit(
   screen: EditorScreen,
   edit: TreeEdit,
   rows: number,
 ): EditorScreen {
-  const refusal = orderRefusal(screen, edit.draft);
+  const refusal = treeRefusal(screen, edit.draft);
   if (refusal !== null) return { ...screen, error: refusal, notice: null };
   const cursor = { ...screen.cursor, selected: edit.selected };
   return commitDraft({ ...screen, cursor }, edit.draft, rows);
@@ -198,7 +211,7 @@ const moveSelected: Handler<'move-step'> = (screen, change, rows) => {
   if (mode.kind !== 'move') return screen;
   const edit = moveStep(screen.draft, cursor.selected, change.delta);
   if (edit === null) return screen;
-  const refusal = orderRefusal(screen, edit.draft);
+  const refusal = treeRefusal(screen, edit.draft);
   if (refusal !== null) return { ...screen, error: refusal };
   const size = { count: countOf(edit.draft), rows };
   return {

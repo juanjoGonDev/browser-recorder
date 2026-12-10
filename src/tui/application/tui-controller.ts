@@ -51,6 +51,7 @@ const PASTE_END = 'paste-end';
 class IntentController implements TuiController {
   private isBusy = false;
   private isPasting = false;
+  private busyIntent: Intent['kind'] | null = null;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
@@ -122,8 +123,12 @@ class IntentController implements TuiController {
     }
   }
 
+  /** A submitted prompt answer is final; only a resume drain keeps typing. */
   private keepsBusyEdits(): boolean {
-    return this.deps.store.getState().screen.kind === 'recording';
+    return (
+      this.deps.store.getState().screen.kind === 'recording' &&
+      this.busyIntent !== 'respond-dialog'
+    );
   }
 
   async handleKey(key: KeyPress): Promise<void> {
@@ -146,11 +151,13 @@ class IntentController implements TuiController {
       // paste that arrives as many key presses in one tick is not dropped.
       if (pending === undefined) return;
       this.isBusy = true;
+      this.busyIntent = intent.kind;
       await pending;
     } catch (error) {
       this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
+      this.busyIntent = null;
     }
   }
 

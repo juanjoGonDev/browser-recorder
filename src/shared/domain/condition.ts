@@ -133,6 +133,75 @@ const INNERMOST_GROUP = /\(([^()]*)\)/u;
 /** Stands for a group already known to repeat something. */
 const REPEATING = '\u0001';
 
+// A number the way a page may write it: a sign (the Unicode minus too), then
+// digit groups joined by a space, a no-break space, a narrow no-break space, a
+// thin space, a dot or a comma. A tab or a newline ends the number.
+const NUMBER_TEXT = String.raw`[-+\u2212]?\d+(?:[ \u00a0\u202f\u2009.,]\d+)*`;
+const FIRST_NUMBER = new RegExp(NUMBER_TEXT, 'u');
+const WHOLE_NUMBER = new RegExp(`^${NUMBER_TEXT}$`, 'u');
+const MINUS_SIGN = /\u2212/u;
+const SPACE_MARKS = /[ \u00a0\u202f\u2009]/gu;
+const ZERO_INTEGER = /^[-+]?0$/u;
+const GROUP_SIZE = 3;
+
+/** One mark alone groups thousands before three digits of a non-zero integer. */
+function readOneMark(token: string, mark: string): number {
+  const parts = token.split(mark);
+  const [integer = '', fraction = ''] = parts;
+  const isGrouping =
+    parts.length > 2 ||
+    (fraction.length === GROUP_SIZE && !ZERO_INTEGER.test(integer));
+  return Number(isGrouping ? parts.join('') : parts.join('.'));
+}
+
+function readNumber(match: string): number {
+  const token = match.replace(MINUS_SIGN, '-').replace(SPACE_MARKS, '');
+  const lastDot = token.lastIndexOf('.');
+  const lastComma = token.lastIndexOf(',');
+  if (lastDot < 0 && lastComma < 0) return Number(token);
+  if (lastDot >= 0 && lastComma >= 0) {
+    const [group, decimal] = lastDot > lastComma ? [',', '.'] : ['.', ','];
+    return Number(token.split(group).join('').replace(decimal, '.'));
+  }
+  return readOneMark(token, lastDot >= 0 ? '.' : ',');
+}
+
+function finite(value: number): number {
+  return Number.isFinite(value) ? value : Number.NaN;
+}
+
+/**
+ * The first number in a text, `NaN` when there is none. With both marks the
+ * last one is the decimal mark; one mark repeated groups; a single mark before
+ * exactly three digits of a non-zero integer groups (1.234, 1,234), otherwise
+ * it is decimal (1,5). The generated script carries the same rules in
+ * `condition-prelude.ts`; a test holds the two to one table.
+ */
+export function parseLocaleNumber(text: string): number {
+  const match = FIRST_NUMBER.exec(text);
+  return match === null ? Number.NaN : finite(readNumber(match[0]));
+}
+
+/** A number that is the whole text, as a form field takes it; else `NaN`. */
+export function parseWholeNumber(text: string): number {
+  const trimmed = text.trim();
+  return WHOLE_NUMBER.test(trimmed) ? finite(readNumber(trimmed)) : Number.NaN;
+}
+
+/**
+ * Whether a range ends before it starts. Two absolute days or two relative
+ * ones can be compared now; an absolute and a relative one only on the day of
+ * the replay, so they are never refused here.
+ */
+export function isReversedRange(from: DateValue, to: DateValue): boolean {
+  if (from.kind === 'absolute' && to.kind === 'absolute') {
+    return to.date < from.date;
+  }
+  return from.kind === 'relative' && to.kind === 'relative'
+    ? to.days < from.days
+    : false;
+}
+
 /** Whether text is a real calendar day written `yyyy-MM-dd`. */
 export function isCalendarDay(text: unknown): text is string {
   const match = typeof text === 'string' ? CALENDAR_DAY.exec(text) : null;
