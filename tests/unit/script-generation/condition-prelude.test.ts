@@ -393,9 +393,10 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
       '2026-12-09T01:00:00+02:00',
       '2026-12-08T23:00:00Z',
     ])('reads the zone of %s in hours, hours and minutes, or Z', (text) => {
-      expect(withZone('Pacific/Kiritimati', () => localDay(text))).toBe(
+      // Every spelling is the instant 2026-12-08T23:00Z: 13:00 on the 9th at +14.
+      expect(
         withZone('Pacific/Kiritimati', () => runtime.parseDay(text, ['iso'])),
-      );
+      ).toBe(utcDay(2026, 12, 9));
     });
 
     it.each([
