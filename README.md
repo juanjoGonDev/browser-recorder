@@ -157,7 +157,10 @@ runs. The usual case is a cookie banner that only shows on the first visit:
 record the click on Accept, select it, press `i`, and save. The new `if` waits
 up to 5 s for that button to be visible. A replay with the banner clicks
 Accept; a replay without it marks the click `skipped` and goes on without
-waiting out the recorded time of the skipped steps.
+waiting out the recorded time of the skipped steps. A branch starts where the
+steps the other branch recorded before its first step end, so it keeps its own
+pauses, and `browser-recorder replay` prints a taken branch before the skipped
+one.
 
 The editor indents the steps of a branch under their `if` and writes `else`
 before the first step of the else branch. Moving a grabbed step enters and
@@ -166,7 +169,10 @@ leaves branches one place at a time, an `if` moves with its branches, and an
 `Delete step N and the M steps inside it? [y/N]` first. Wrapping, unwrapping,
 sending to the other branch and moving across a branch never change when a
 step runs. A step that would use, after an `if`, a tab only one of its
-branches opens is refused with the reason.
+branches opens is refused with the reason. The tab, opener and URL-wait checks
+look only at the steps on the same path, never at the other branch, and a move
+(`m`), a wrap or `o` that would leave a dialog, popup, file chooser or URL wait
+after a different step than the one that causes it is refused too.
 
 Press `e` on an `if` to edit its condition. Each row is one field: `Up`,
 `Down` or `Tab` to change row, `Left` / `Right` to change a choice (or move the
@@ -185,12 +191,21 @@ focused one, `Enter` to apply and `Esc` to cancel. A check is one of:
 Every check can be negated, and up to 8 checks join with "all of these" or
 "any of these". A date is read with the formats listed for the check
 (`dd/MM/yyyy`, `MM/dd/yyyy`, `d MMMM yyyy` with English or Spanish month names,
-`yyyy-MM-dd`, `iso`) and compared by calendar day. A day is typed as
+`yyyy-MM-dd`, `iso`) and compared by calendar day; an `iso` date-time with a
+zone (`2026-12-09T23:30:00-05:00`, `...Z`) counts as the local day of the
+machine that replays. A number may use a space, a no-break space, a narrow
+no-break space, a thin space, `.` or `,` between digit groups and the Unicode
+minus; a tab or a newline ends it, and the form reads the number you type by
+the same rules. A day is typed as
 `yyyy-MM-dd`, `today`, `+N` or `-N` days from the day of the replay, and
-`between` as `a..b`, such as `today..+7`. `BROWSER_RECORDER_TODAY=yyyy-MM-dd`
-pins today for a reproducible run. The window, in seconds (0 to 60), is how
-long the replay keeps checking: the condition is true as soon as it holds and
-false when the window ends without it. A closed tab, a target that matches
+`between` as `a..b`, such as `today..+7`; a range that ends before it starts
+(`+3..today`) is refused. `BROWSER_RECORDER_TODAY=yyyy-MM-dd` pins today for a
+reproducible run; a value that is not a real day stops the replay. The window,
+in seconds (0 to 60), is how long the replay keeps checking: each check holds,
+fails or stays pending, so the condition is true as soon as it holds and false
+when the window ends without it, and `not` a check is false as soon as the
+check holds and true only when the window ends without it. A page read never
+waits past the end of the window (the last look keeps 250 ms). A closed tab, a target that matches
 more than one element (except for `count`), or a value that is there but
 cannot be read as a number or a date stops the replay with an error instead of
 choosing a branch.
@@ -204,7 +219,10 @@ Security notes:
 - A `matches` value is a regular expression run by the replay on the URL or on
   at most 2000 characters read from the page. It is refused when it is longer
   than 200 characters, does not compile with the `u` flag, or repeats a group
-  that itself repeats (`(a+)+`), which is how a pattern takes exponential time.
+  that itself repeats or chooses between alternatives (`(a+)+`, `(a|a)+`,
+  `(.*a){12}`), which is how a pattern takes exponential time. The replay also
+  runs every pattern in an isolated context with a 100 ms limit, and a pattern
+  that runs out of time stops the replay with an error.
 - Targets, values and patterns are written into `script.mjs` only as string
   and number literals, and the locator is built by Patchright from that data;
   nothing in a recording is ever run as code. A recording still drives a real

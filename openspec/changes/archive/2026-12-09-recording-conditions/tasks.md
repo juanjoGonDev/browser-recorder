@@ -54,13 +54,28 @@ is RED (failing test seen) → GREEN → triangulate → REFACTOR.
     keep polling, unreadable at the end fails the run (7438267).
 15. [x] CLI prints a taken branch before the skipped one (4f65e02).
 16. [x] A branch starts where the other branch's earlier steps end (b4e45de).
-17. [ ] Pending: opener, trigger and tab checks on the execution path only;
-    refuse edits that separate a follow-up from its trigger.
-18. [ ] Pending: one number parser shared by form and replay (NBSP, narrow
-    NBSP, thin space, thousands groups, Unicode minus).
-19. [ ] Pending: `isEnabled()` timeout bounded by the remaining window.
-20. [ ] Pending: ISO date-time with a zone converted to the local date.
-21. [ ] Pending: refuse a reversed `between` range with relative ends.
-22. [ ] Pending: tests for the closed page, parseLocaleNumber, month names and
-    an invalid `BROWSER_RECORDER_TODAY`; README, spec and design
-    reconciliation for items 13-16.
+17. [x] Opener, trigger, URL-wait and tab checks look only at the steps on the
+    same execution path (`stepsOnPath`); the editor refuses a move, a wrap or
+    `o` that leaves a follow-up after a different step (2756b3a).
+18. [x] One number parser (`parseLocaleNumber`, `parseWholeNumber`) shared by the
+    form and the replay; the prelude and the domain agree on one table; the
+    five golden scripts were regenerated and reviewed (a557674).
+19. [x] Page reads, `isEnabled()` included, are bounded by the remaining window
+    (c7e756a); the last look keeps a 250 ms floor, because 1 ms made a real
+    `innerText` time out in the headless integration run (65095e1).
+20. [x] An ISO date-time with a zone converts to the local day (617d703).
+21. [x] A reversed `between` range is refused, relative ends included, in the
+    form and when a file is loaded (1165139).
+22. [x] Tests for the closed page, the decision and skip printing, month names,
+    `parseLocaleNumber` and an invalid `BROWSER_RECORDER_TODAY` (65095e1); README, the
+    spec and this design reconciled for items 13-21 (the docs of items 17-21
+    were written together here, in the last commit of the group).
+23. [x] Behavior tests for the condition form edits in `editor-edits.ts`, which
+    the per-file coverage threshold asked for (e338e76).
+
+Reconciliation notes: the design named `{n}` repeats and alternations in the
+ReDoS guard only as "a quantified group"; the code (and now the design and
+spec) refuses any repeated group that repeats something or chooses between
+alternatives. A reversed range that mixes an absolute and a relative end is
+still accepted at load and in the form: it cannot be compared before the day of
+the replay.
