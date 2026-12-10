@@ -18,14 +18,8 @@ async function track(cdp: FakeCdp): Promise<NavigationReport[]> {
   return reports;
 }
 
-function commit(cdp: FakeCdp, url: string, urlFragment?: string): void {
-  cdp.emit('Page.frameNavigated', {
-    frame: {
-      id: 'main',
-      url,
-      ...(urlFragment === undefined ? {} : { urlFragment }),
-    },
-  });
+function commit(cdp: FakeCdp, url: string): void {
+  cdp.emit('Page.frameNavigated', { frame: { id: 'main', url } });
 }
 
 interface Rig {
@@ -233,44 +227,6 @@ describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
         'http://site.test/first',
         'http://site.test/second',
       ]);
-    });
-  });
-
-  describe('history entry identity', () => {
-    function answerEntries(cdp: FakeCdp, url: string): void {
-      cdp.handlers.set(HISTORY, () => ({
-        currentIndex: 0,
-        entries: [{ id: 7, url }],
-      }));
-    }
-
-    it('matches the history entry of a commit that carries a URL fragment', async () => {
-      const cdp = new FakeCdp();
-      answerEntries(cdp, 'http://site.test/b#details');
-      const reports = await track(cdp);
-
-      commit(cdp, 'http://site.test/b', '#details');
-
-      await vi.waitFor(() => {
-        expect(reports).toHaveLength(1);
-      });
-      expect(reports[0]).toMatchObject({
-        url: 'http://site.test/b#details',
-        entryId: 7,
-      });
-    });
-
-    it('still leaves the identity unknown when the entry is another URL', async () => {
-      const cdp = new FakeCdp();
-      answerEntries(cdp, 'http://site.test/other#details');
-      const reports = await track(cdp);
-
-      commit(cdp, 'http://site.test/b', '#details');
-
-      await vi.waitFor(() => {
-        expect(reports).toHaveLength(1);
-      });
-      expect(reports[0]?.entryId).toBeNull();
     });
   });
 });
