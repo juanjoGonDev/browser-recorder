@@ -79,3 +79,26 @@ spec) refuses any repeated group that repeats something or chooses between
 alternatives. A reversed range that mixes an absolute and a relative end is
 still accepted at load and in the form: it cannot be compared before the day of
 the replay.
+
+## 7. CodeRabbit round
+
+Docs reconciled with the fixes of the review round (README, the design, the
+spec and `openspec/specs/`):
+
+- Loading refuses a `pageId` that is not `page<number>` (it becomes a variable
+  name in the script) and a step that uses a tab only one branch opens, as the
+  editor does.
+- A URL condition is redacted in the run log before the URL is shortened.
+- Follow-up triggers (popup, dialog, file chooser, URL wait) are checked per
+  occurrence and along their own path: a URL wait follows its own tab, a popup
+  its opener's tab; a move that would let a different step become the trigger is
+  refused.
+- A whole-number threshold is written without an exponent and keeps its value
+  on reopen.
+- ISO dates: an impossible calendar date or an invalid clock field is refused
+  before conversion; years below 100 are kept.
+- The condition read timeout is computed after the presence check; the 250 ms
+  floor per read stays.
+- Saving keeps the on-disk fields the loader does not read; a partial save
+  exposes the committed steps to the editor, which keeps the draft unsaved.
+- The undo hint is hidden when there is no history.

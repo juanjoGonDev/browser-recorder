@@ -59,7 +59,7 @@ refused. That shape check is only a first filter; the replay runs every
 pattern again under a hard limit (see Observation). Absolute dates must be
 real calendar days, and `between` must not end before it starts when both ends
 are absolute or both are relative (`+3..today`); an absolute end against a
-relative one cannot be compared before the day of the replay.
+relative one cannot be compared before the day of the replay. An impossible calendar date or an invalid clock field in an ISO date is refused before conversion, and years below 100 are kept. A stored whole-number threshold is written back without an exponent, so reopening the form keeps its value.
 
 ## Observation
 
@@ -90,7 +90,7 @@ keep the check pending inside the window and are thrown only at the last
 evaluation. A page read (`isEnabled`, `inputValue`, `innerText`,
 `getAttribute`) never waits past the end of the window: its timeout is the
 smaller of 1 s and the time left, but never below 250 ms
-(`MIN_READ_TIMEOUT_MS`): every read has that floor, so a read that starts near
+(`MIN_READ_TIMEOUT_MS`), counted after the presence check: every read has that floor, so a read that starts near
 the end of the window, the last look included, can still be answered; 1 ms
 made the integration run fail on a plain `innerText`.
 
@@ -155,7 +155,7 @@ a branch is declared `let pageN;` at the top and assigned in the branch; the
 editor refuses a step that uses a tab opened in only one branch after the
 `if`. The tab, opener, `wait-for-url` and dialog checks look only at the steps
 on the same execution path: a branch never sees its sibling branch, and a step
-after the `if` sees both. The editor also refuses a move (`m`), a wrap or a
+after the `if` sees both. Loading applies the same rules: a `pageId` that is not `page<number>` (it becomes a variable name in the script) and a step on a tab only one branch opens are refused. A follow-up is checked per occurrence and along its own path: a URL wait follows its own tab and a popup its opener's tab. The editor also refuses a move (`m`), a wrap or a
 send to the other branch (`o`) that would leave a follow-up (dialog, popup,
 file chooser, URL wait) after a different step than the one that causes it.
 
@@ -191,7 +191,7 @@ done. The TUI replay screen shows skipped rows muted with "skipped"; the CLI
 prints `skipped` instead of a time; the run log records `skipped`.
 `stepOffsetsMs`, the CLI step list and the run log
 read the flattened tree, so every index lines up with the script's markers.
-Redaction collects typed values from the whole tree.
+Redaction collects typed values from the whole tree, and a URL condition is redacted before the run log shortens it.
 
 ## Editor
 
