@@ -163,6 +163,16 @@ describe('src/tui/render/screens/recording-screen.ts pause and restart', () => {
     expect(hintKeys(failed)).toEqual(['r', 'x']);
   });
 
+  it('adds save to the hints while the failed restart kept events', () => {
+    const retained = recordingScreen({
+      restartError: 'close failed',
+      events: clicks(2),
+    });
+
+    expect(hintKeys(retained)).toEqual(['r', 's', 'x']);
+    expect(hintLabel(retained, 's')).toBe('save');
+  });
+
   it('does not show REC or PAUSED after a restart failure', () => {
     const firstLine = bodyOf(
       recordingScreen({ restartError: 'launch failed' }),

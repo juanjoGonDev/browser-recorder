@@ -9,6 +9,8 @@ import type {
   LibraryScreen,
 } from '../../../src/tui/domain/app-state.ts';
 import type { LibraryEntryView } from '../../../src/tui/domain/app-views.ts';
+import { createAppStore } from '../../../src/tui/application/app-store.ts';
+import { createTuiController } from '../../../src/tui/application/tui-controller.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { createStyle } from '../../../src/tui/render/ansi.ts';
 import { cellWidth } from '../../../src/tui/render/layout.ts';
@@ -16,6 +18,9 @@ import { renderLibraryScreen } from '../../../src/tui/render/screens/library-scr
 import type { ScreenView } from '../../../src/tui/render/screen-view.ts';
 import { plainContext } from '../../support/render-context.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
+import { createFakeServices } from '../../support/fake-app-services.ts';
+import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
+import { named } from '../../support/keys.ts';
 import { BROWSER_VIEWS, validEntry } from '../../support/tui-fixtures.ts';
 
 function screen(
@@ -399,4 +404,56 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       'esc',
     ]);
   });
+});
+
+describe('src/tui/application/library-flow.ts listing of an earlier visit', () => {
+  it.each(['completes', 'fails'] as const)(
+    'keeps the current visit loading when a refresh from an earlier visit %s',
+    async (outcome) => {
+      const fake = createFakeServices();
+      const listings: {
+        resolve: (entries: readonly never[]) => void;
+        reject: (error: Error) => void;
+      }[] = [];
+      const services = {
+        ...fake.services,
+        library: {
+          ...fake.services.library,
+          list: () =>
+            new Promise<readonly never[]>((resolve, reject) => {
+              listings.push({ resolve, reject });
+            }),
+        },
+      };
+      const store = createAppStore();
+      const controller = createTuiController({
+        services,
+        store,
+        timers: createFakeTimers(createFakeClock(1000)),
+      });
+      const library = (): LibraryScreen => {
+        const current = store.getState().screen;
+        if (current.kind !== 'library') throw new Error('not the library');
+        return current;
+      };
+      await controller.start();
+      await controller.handleKey(named('down'));
+      const firstVisit = controller.handleKey(named('return'));
+      listings[0]?.resolve([]);
+      await firstVisit;
+      const staleRefresh = controller.refreshLibrary();
+      await controller.handleKey(named('escape'));
+      await controller.handleKey(named('down'));
+      const secondVisit = controller.handleKey(named('return'));
+      if (outcome === 'completes') listings[1]?.resolve([]);
+      else listings[1]?.reject(new Error('EACCES: permission denied'));
+      await staleRefresh;
+      const afterStale = library();
+      listings[2]?.resolve([]);
+      await secondVisit;
+
+      expect(afterStale).toMatchObject({ isLoading: true, error: null });
+      expect(library().isLoading).toBe(false);
+    },
+  );
 });

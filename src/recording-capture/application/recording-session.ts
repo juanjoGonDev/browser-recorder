@@ -3,7 +3,11 @@ import type {
   BrowserSession,
   SessionSignal,
 } from './ports/browser-launcher.ts';
-import { DEFAULT_DISPLAY } from './recording-contracts.ts';
+import {
+  DEFAULT_DISPLAY,
+  launchSession,
+  restartFailure,
+} from './recording-contracts.ts';
 import type {
   LiveRecording,
   RecordingUpdate,
@@ -33,26 +37,6 @@ interface ResumeOperation {
   promise: Promise<void>;
 }
 
-function launchSession(
-  deps: StartRecordingDeps,
-  request: StartRecordingRequest,
-): Promise<BrowserSession> {
-  return deps.launcher.launch({
-    startUrl: request.startUrl,
-    display: DEFAULT_DISPLAY,
-    isHeadless: deps.isHeadless ?? false,
-    target: request.target,
-    ...(request.clientCertificate === undefined
-      ? {}
-      : { clientCertificate: request.clientCertificate }),
-  });
-}
-
-function restartFailure(step: string, error: unknown): Error {
-  const detail = error instanceof Error ? error.message : String(error);
-  return new Error(`${step}: ${detail}`, { cause: error });
-}
-
 /** One live session: owns the capture, the debounced saves, restarts and the end. */
 class RecordingRun implements LiveRecording {
   private capture: SessionCapture;
@@ -69,6 +53,11 @@ class RecordingRun implements LiveRecording {
   private browser: BrowserSession | null = null;
   /** A detached browser whose close failed; a retry or the end closes it. */
   private unclosed: BrowserSession | null = null;
+  /**
+   * The duration of a capture kept because its browser did not close; `null`
+   * once the capture was reset, when no browser means a duration of 0.
+   */
+  private retainedDurationMs: number | null = null;
 
   constructor(
     deps: StartRecordingDeps,
@@ -119,8 +108,10 @@ class RecordingRun implements LiveRecording {
   }
 
   /**
-   * Starts over with the same setup. A failure leaves the live capture empty
-   * and the run without a browser, so the caller can try again or discard.
+   * Starts over with the same setup. A failure leaves the run without a
+   * browser, so the caller can try again or discard. The capture is empty
+   * unless the old browser would not close: that one keeps its events and
+   * duration, and a stop saves them.
    */
   restart(): Promise<void> {
     if (this.outcome !== null) return Promise.resolve();
@@ -183,6 +174,9 @@ class RecordingRun implements LiveRecording {
 
   private async relaunch(): Promise<void> {
     // Detached first: nothing the old browser says reaches the new capture.
+    if (this.browser !== null) {
+      this.retainedDurationMs = this.capture.durationMs(this.deps.clock.now());
+    }
     this.unclosed = this.browser ?? this.unclosed;
     this.browser = null;
     this.saves.cancel();
@@ -192,8 +186,11 @@ class RecordingRun implements LiveRecording {
       await this.unclosed?.close();
       this.unclosed = null;
     } catch (error) {
+      // The old capture stays, so a stop saves what it recorded.
+      this.publish();
       throw restartFailure('The previous browser could not be closed', error);
     }
+    this.retainedDurationMs = null;
     this.capture = this.freshCapture();
     this.publish();
     const emptySnapshot = this.snapshot('recording');
@@ -308,7 +305,7 @@ class RecordingRun implements LiveRecording {
       // Nothing is recording without a browser, however long the run waits.
       durationMs:
         this.browser === null
-          ? 0
+          ? (this.retainedDurationMs ?? 0)
           : this.capture.durationMs(this.deps.clock.now()),
       display: DEFAULT_DISPLAY,
       browser: this.request.browser,
