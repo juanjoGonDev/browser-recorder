@@ -172,6 +172,20 @@ export function parseWholeNumber(text: string): number {
   return WHOLE_NUMBER.test(trimmed) ? finite(readNumber(trimmed)) : Number.NaN;
 }
 
+/**
+ * Whether a range ends before it starts. Two absolute days or two relative
+ * ones can be compared now; an absolute and a relative one only on the day of
+ * the replay, so they are never refused here.
+ */
+export function isReversedRange(from: DateValue, to: DateValue): boolean {
+  if (from.kind === 'absolute' && to.kind === 'absolute') {
+    return to.date < from.date;
+  }
+  return from.kind === 'relative' && to.kind === 'relative'
+    ? to.days < from.days
+    : false;
+}
+
 /** Whether text is a real calendar day written `yyyy-MM-dd`. */
 export function isCalendarDay(text: unknown): text is string {
   const match = typeof text === 'string' ? CALENDAR_DAY.exec(text) : null;

@@ -4,6 +4,7 @@ import {
   MAX_WINDOW_MS,
   isAttributeName,
   isCalendarDay,
+  isReversedRange,
   isSafePattern,
   parseWholeNumber,
   type Condition,
@@ -169,9 +170,7 @@ function rangeOf(clause: Clause): DateRange {
   const ends = clause.value.split(RANGE_SEPARATOR);
   if (ends.length !== 2) refuse('type a range as a..b, such as today..+7');
   const [from, to] = ends.map(dayOf) as [DateValue, DateValue];
-  const isReversed =
-    from.kind === 'absolute' && to.kind === 'absolute' && to.date < from.date;
-  return isReversed
+  return isReversedRange(from, to)
     ? refuse('end the range on or after its start')
     : { kind, from, to };
 }

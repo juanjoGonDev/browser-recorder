@@ -358,6 +358,16 @@ describe('parseRecording', () => {
           }),
         ),
       ],
+      [
+        'predicate.range.to',
+        withPredicate(
+          date({
+            kind: 'between',
+            from: { kind: 'relative', days: 3 },
+            to: { kind: 'relative', days: 0 },
+          }),
+        ),
+      ],
       ['predicate.predicates', withPredicate({ kind: 'any', predicates: [] })],
       [
         'predicate.predicates',
