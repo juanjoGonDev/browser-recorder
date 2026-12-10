@@ -15,11 +15,11 @@ import type {
 import type { NavigationType, PageSignal } from './ports/browser-launcher.ts';
 import {
   isOpeningNavigation,
-  isTraversalOrReload,
   isUnexplainedSameUrlChange,
   preservesPendingNavigationTrigger,
 } from './replay-history-events.ts';
 import type { PendingTriggerContext } from './replay-history-events.ts';
+import { isReplacementEntry } from './paused-history-changes.ts';
 import type {
   DialogAnswerInput,
   PageNavigation,
@@ -128,26 +128,13 @@ function pendingContextOf(
   };
 }
 
-/**
- * Chromium keeps at most this many history entries; a push at the cap drops
- * the oldest one and commits at the same last index.
- */
-const MAX_HISTORY_ENTRIES = 50;
-
-/**
- * Chromium's location.replace commits a new entry ID at the same index, so
- * only the unchanged index tells it apart from a push, below the cap.
- */
 function replayNavigationTypeOf(
   signal: NavigationSignal,
   previous: PageNavigation,
 ): NavigationType {
-  const isReplacement =
-    !isTraversalOrReload(signal) &&
-    signal.entryIndex !== null &&
-    signal.entryIndex < MAX_HISTORY_ENTRIES - 1 &&
-    signal.entryIndex === previous.entryIndex;
-  return isReplacement ? 'replace' : signal.navigationType;
+  return isReplacementEntry(signal, previous)
+    ? 'replace'
+    : signal.navigationType;
 }
 
 function pendingTriggersAfter(
