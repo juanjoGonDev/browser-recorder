@@ -278,6 +278,14 @@ describe('src/shared/domain/describe-step.ts', () => {
         'https://clinic.example/slots',
       ],
       ['https://clinic.example/{room}', 'https://clinic.example/{room}'],
+      [
+        'https://user:pw0rd@clinic.example/{room}',
+        'https://clinic.example/{room}',
+      ],
+      [
+        'https://user:pw0rd@clinic.example/{room}?token=t0k3n&day={from|iso}',
+        'https://clinic.example/{room} ← {from|iso}',
+      ],
     ])(
       'strips the query of URL template %s and keeps its inputs',
       (text, shown) => {

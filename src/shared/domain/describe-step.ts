@@ -87,9 +87,13 @@ export function valueSourceText(
     .join(' ');
 }
 
+/** `user:password@` of a literal authority, like `reduceUrl` drops it. */
+const CREDENTIALS = /^([a-z][a-z\d+.-]*:\/\/)[^/?#]*@/iu;
+
 // The query is stripped as for a recorded URL, where it may carry a token;
 // the inputs it uses stay visible.
-function urlTemplateText(text: string): string {
+function urlTemplateText(written: string): string {
+  const text = written.replace(CREDENTIALS, '$1');
   const cut = text.search(/[?#]/u);
   if (cut < 0) return text;
   const tail = { kind: 'template', text: text.slice(cut) } as const;

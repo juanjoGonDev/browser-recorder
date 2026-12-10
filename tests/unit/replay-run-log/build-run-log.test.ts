@@ -124,6 +124,61 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
       ]);
     });
 
+    describe.each(['abc', 'abcd'])('a supplied text value %s', (value) => {
+      const query = { name: 'q', type: 'string', isRequired: true } as const;
+      const run = () => {
+        const base = input({
+          inputs: { q: value },
+          stderrTail: [`typed ${value} into the field`],
+          navigations: {
+            entries: [
+              {
+                step: 0,
+                tab: 1,
+                status: 200,
+                method: 'GET',
+                url: `https://shop.test/${value}`,
+                atMs: 5,
+              },
+            ],
+            droppedCount: 0,
+          },
+        });
+        return buildRunLog({
+          ...base,
+          recording: { ...base.recording, inputs: [query] },
+        });
+      };
+
+      it('is redacted from free text', () => {
+        expect(run().stderrTail).toStrictEqual([
+          'typed [redacted] into the field',
+        ]);
+      });
+
+      it('is redacted from a navigation URL', () => {
+        const [entry] = run().navigations.entries;
+        expect(entry.url).not.toContain(value);
+      });
+    });
+
+    it('keeps the four-character floor for text a recording typed', () => {
+      const typed: RecordingEvent = {
+        ...BASE,
+        offsetMs: 1,
+        kind: 'fill',
+        target: PASSWORD,
+        value: 'abc',
+        isSensitive: false,
+      };
+      const base = input({ stderrTail: ['abc stays'] });
+      const log = buildRunLog({
+        ...base,
+        recording: { ...base.recording, events: [typed] },
+      });
+      expect(log.stderrTail).toStrictEqual(['abc stays']);
+    });
+
     it('masks a text value it finds no declaration for', () => {
       expect(buildRunLog(input({ inputs })).inputs).toMatchObject({
         from: '•••',

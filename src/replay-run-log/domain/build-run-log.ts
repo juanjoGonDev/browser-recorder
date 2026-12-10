@@ -157,12 +157,14 @@ function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
   };
 }
 
-function typedValues(input: RunLogInput): readonly string[] {
-  const supplied = Object.entries(input.inputs ?? {})
+function suppliedValues(input: RunLogInput): readonly string[] {
+  return Object.entries(input.inputs ?? {})
     .filter(([name, value]) => isMasked(input, name, value))
     .map(([, value]) => String(value));
-  const steps = flattenSteps(input.recording.events);
-  return [...collectTypedValues(steps), ...supplied];
+}
+
+function recordedValues(input: RunLogInput): readonly string[] {
+  return collectTypedValues(flattenSteps(input.recording.events));
 }
 
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
@@ -240,7 +242,7 @@ export function redactionWork(
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
   const textLength = freeTextWork(input, limit);
-  const typed = typedValues(input);
+  const typed = [...recordedValues(input), ...suppliedValues(input)];
   return textLength + variantWorkBound(typed, limit - textLength);
 }
 
@@ -250,7 +252,9 @@ function redactorWithin(
   workBudget: number,
 ): ValueRedactor | null {
   if (redactionWork(input, workBudget) > workBudget) return null;
-  return createRedactor(prepareValues(typedValues(input)));
+  return createRedactor(
+    prepareValues(recordedValues(input), suppliedValues(input)),
+  );
 }
 
 /**
