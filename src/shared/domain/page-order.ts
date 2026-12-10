@@ -2,8 +2,8 @@ import {
   type PageId,
   type RecordingEvent,
   type RecordingEventKind,
-} from '../../shared/domain/recording-event.ts';
-import { isFollowUp, isPassive } from '../../shared/domain/step-kinds.ts';
+} from './recording-event.ts';
+import { isFollowUp, isPassive } from './step-kinds.ts';
 
 /**
  * A step the generated script cannot run: its tab's variable is used before
@@ -143,10 +143,10 @@ function joined(first: Tabs, second: Tabs): Tabs {
   };
 }
 
-/** The first step whose tab is not open when it runs, or `null`. */
-export function pageOrderProblem(
+/** Every step whose tab is not open when it runs, in run order. */
+export function pageOrderProblems(
   events: readonly RecordingEvent[],
-): PageOrderProblem | null {
+): readonly PageOrderProblem[] {
   const paths = stepsOnPath(events);
   const opened = new Set(
     paths
@@ -155,10 +155,11 @@ export function pageOrderProblem(
   );
   const run: Run = { paths, opened };
   let index = 0;
-  let found: PageOrderProblem | null = null;
+  const found: PageOrderProblem[] = [];
   const visit = (list: readonly RecordingEvent[], start: Tabs): Tabs =>
     list.reduce((tabs, event) => {
-      found ??= problemAt(event, index, { tabs, run });
+      const problem = problemAt(event, index, { tabs, run });
+      if (problem !== null) found.push(problem);
       index += 1;
       const after = afterStep(event, tabs);
       if (event.kind !== 'if') return after;
@@ -167,6 +168,13 @@ export function pageOrderProblem(
   const first = new Set([FIRST_PAGE]);
   visit(events, { open: first, closed: new Set(), partly: new Set() });
   return found;
+}
+
+/** The first step whose tab is not open when it runs, or `null`. */
+export function pageOrderProblem(
+  events: readonly RecordingEvent[],
+): PageOrderProblem | null {
+  return pageOrderProblems(events)[0] ?? null;
 }
 
 /** `tab 2` for `page2`: the name the editor shows a page by. */

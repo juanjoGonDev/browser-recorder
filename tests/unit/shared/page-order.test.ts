@@ -10,7 +10,7 @@ import {
   pageOrderProblem,
   stepsOnPath,
   tabLabel,
-} from '../../../src/tui/domain/page-order.ts';
+} from '../../../src/shared/domain/page-order.ts';
 import {
   describeSeparation,
   separatedFollowUp,
@@ -48,7 +48,7 @@ function clickOn(pageId: PageId): RecordingEvent {
   return { ...clickAt(0), pageId };
 }
 
-describe('src/tui/domain/page-order.ts', () => {
+describe('src/shared/domain/page-order.ts', () => {
   it('accepts tabs used between their opening and closing steps', () => {
     expect(
       pageOrderProblem([

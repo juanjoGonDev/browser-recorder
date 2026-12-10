@@ -9,7 +9,7 @@ import {
   stepAt,
 } from '../../domain/edit-steps.ts';
 import { formatSeconds } from '../../domain/editor-input.ts';
-import { tabLabel } from '../../domain/page-order.ts';
+import { tabLabel } from '../../../shared/domain/page-order.ts';
 import type { NavigationEffect } from '../../domain/step-navigation.ts';
 import { describeEventDetail } from '../describe-event.ts';
 import { padEnd } from '../layout.ts';

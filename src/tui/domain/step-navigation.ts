@@ -3,7 +3,11 @@ import type {
   RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
 import { armsNavigation } from '../../shared/domain/step-kinds.ts';
-import { hasOpener, stepsOnPath, type PathStep } from './page-order.ts';
+import {
+  hasOpener,
+  stepsOnPath,
+  type PathStep,
+} from '../../shared/domain/page-order.ts';
 
 /** What a step does to the page it runs on, as the replay will do it. */
 export type NavigationEffect =

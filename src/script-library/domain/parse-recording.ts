@@ -10,6 +10,10 @@ import {
   containsCondition,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+import {
+  describePageProblem,
+  pageOrderProblems,
+} from '../../shared/domain/page-order.ts';
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
@@ -195,6 +199,15 @@ function readSteps(
   );
 }
 
+// A tab only one branch opens is never assigned when the other runs, so a
+// later step on it would fail mid-replay: refuse it as the editor does.
+function refuseBranchOnlyTabs(events: readonly RecordingEvent[]): void {
+  const problem = pageOrderProblems(events).find(
+    (found) => found.kind === 'one-branch',
+  );
+  if (problem !== undefined) throw new Error(describePageProblem(problem));
+}
+
 function readStatus(fields: Fields): Recording['status'] {
   const value = fields['status'];
   return STATUSES.has(value)
@@ -216,6 +229,7 @@ export function parseRecording(raw: unknown): Recording {
     );
   }
   const events = readSteps(raw['events'], 'events', 0);
+  refuseBranchOnlyTabs(events);
   return {
     schemaVersion: containsCondition(events)
       ? CONDITIONS_SCHEMA_VERSION

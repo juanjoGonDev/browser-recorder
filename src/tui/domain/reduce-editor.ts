@@ -22,7 +22,10 @@ import {
 } from './edit-steps.ts';
 import type { BranchAction, TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
-import { describePageProblem, pageOrderProblem } from './page-order.ts';
+import {
+  describePageProblem,
+  pageOrderProblem,
+} from '../../shared/domain/page-order.ts';
 import {
   draftOf,
   failedScreen,

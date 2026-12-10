@@ -274,6 +274,27 @@ describe('parseRecording', () => {
       },
     );
 
+    it('refuses a tab that only one branch opens and a later step uses', () => {
+      const popup: RecordingEvent = {
+        kind: 'page-opened',
+        offsetMs: 5,
+        pageId: 'page2',
+        openerPageId: 'page1',
+        cause: 'user',
+        url: 'https://x.test/',
+      };
+      const later: RecordingEvent = { ...clickAt(20), pageId: 'page2' };
+      const file = withEvents([goto(), visibleIf(1000, [popup], []), later]);
+      expect(() => parseRecording(file)).toThrow(
+        /Step 4.*tab 2.*only one branch/u,
+      );
+      const together = withEvents([
+        goto(),
+        visibleIf(1000, [popup, later], []),
+      ]);
+      expect(() => parseRecording(together)).not.toThrow();
+    });
+
     it('refuses an if nested deeper than the limit', () => {
       expect(() =>
         parseRecording(withEvents([nested(MAX_BRANCH_DEPTH + 1)])),
