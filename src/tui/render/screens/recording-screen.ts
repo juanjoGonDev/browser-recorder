@@ -142,7 +142,7 @@ function restartHints(screen: RecordingScreen): KeyHint[] | null {
   if (screen.isConfirmingRestart) return restartConfirmHints();
   const isFailedAndIdle =
     screen.restartError !== null && !screen.isConfirmingDiscard;
-  return isFailedAndIdle ? failedRestartHints() : null;
+  return isFailedAndIdle ? failedRestartHints(screen.events.length > 0) : null;
 }
 
 function pendingDialogHints(screen: RecordingScreen): KeyHint[] {
