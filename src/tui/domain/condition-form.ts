@@ -4,6 +4,7 @@ import {
   type DateRange,
   type DateValue,
   type ElementState,
+  formatWholeNumber,
   type NumberComparison,
   type Predicate,
   type PredicateKind,
@@ -245,7 +246,10 @@ function fieldsOf(leaf: Leaf, targets: readonly Target[]): Partial<Clause> {
         }
       : {}),
     ...('comparison' in leaf
-      ? { operator: leaf.comparison, value: String(leaf.value.number) }
+      ? {
+          operator: leaf.comparison,
+          value: formatWholeNumber(leaf.value.number),
+        }
       : {}),
     ...('range' in leaf
       ? {
