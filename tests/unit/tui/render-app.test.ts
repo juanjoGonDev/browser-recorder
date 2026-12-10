@@ -320,19 +320,6 @@ describe('src/tui/render/render-app.ts', () => {
     expect(lines.at(-1)).toContain('↑↓ move');
     expect(lines.at(-1)).toContain('q quit');
   });
-});
-
-describe('src/tui/render/frame-text.ts', () => {
-  it('writes from the home position and clears the rest of every line', () => {
-    expect(toFrameText(['one', 'two'])).toBe(
-      '\u001b[H' + 'one\u001b[K\r\ntwo\u001b[K' + '\u001b[J',
-    );
-  });
-
-  it('does not end the last line with a newline, so the terminal never scrolls', () => {
-    expect(toFrameText(['only']).endsWith('\r\n\u001b[J')).toBe(false);
-    expect(toFrameText([])).toBe('\u001b[H\u001b[J');
-  });
 
   it('lists the steps of every branch of a replay in run order and marks skipped ones', () => {
     const recording = recordingWith([
@@ -363,5 +350,18 @@ describe('src/tui/render/frame-text.ts', () => {
       /│ – .*click .*Accept .*skipped │/u,
     );
     expect(lines.find((line) => /click +Decline/u.test(line))).toMatch(/│ ▶ /u);
+  });
+});
+
+describe('src/tui/render/frame-text.ts', () => {
+  it('writes from the home position and clears the rest of every line', () => {
+    expect(toFrameText(['one', 'two'])).toBe(
+      '\u001b[H' + 'one\u001b[K\r\ntwo\u001b[K' + '\u001b[J',
+    );
+  });
+
+  it('does not end the last line with a newline, so the terminal never scrolls', () => {
+    expect(toFrameText(['only']).endsWith('\r\n\u001b[J')).toBe(false);
+    expect(toFrameText([])).toBe('\u001b[H\u001b[J');
   });
 });
