@@ -159,6 +159,8 @@ function readIf(fields: Fields, field: string, depth: number): RecordingEvent {
   };
 }
 
+const PAGE_ID = /^page\d+$/u;
+
 // Other kinds keep the loose check they always had: generating the script
 // refuses a kind it does not know.
 function readStep(
@@ -172,6 +174,11 @@ function readStep(
     typeof value['offsetMs'] === 'number' &&
     typeof value['pageId'] === 'string';
   if (!isEvent) return fail(field, 'an event with kind, offsetMs and pageId');
+  // The page id becomes a variable name in the generated script: only the
+  // shape the recorder writes may pass.
+  if (!PAGE_ID.test(value['pageId'] as string)) {
+    return fail(`${field}.pageId`, "a page id like 'page1'");
+  }
   return value['kind'] === 'if'
     ? readIf(value, field, depth)
     : (value as unknown as RecordingEvent);

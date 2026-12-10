@@ -15,6 +15,11 @@ import { createScratchDir } from '../../support/scratch-root.ts';
 const ENV = {
   BROWSER_RECORDER_HEADLESS: '1',
   BROWSER_RECORDER_TODAY: '2026-12-10',
+  // The date matrix reads 2026-12-12T09:30:00Z as a day of this zone.
+  TZ: 'UTC',
+  // An empty path or flag is unset: never a real profile or keychain.
+  BROWSER_RECORDER_USER_DATA_DIR: '',
+  BROWSER_RECORDER_REAL_KEYCHAIN: '',
 };
 const LONG_BRANCH_MS = 15_000;
 // Browser start-up and a slow runner stay far below the skipped branch.

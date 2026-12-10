@@ -11,7 +11,7 @@ import {
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
-import { assertPageVariable, renderTarget } from './render-target.ts';
+import { pageVariable, renderTarget } from './render-target.ts';
 
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
 type PredicateOf<K extends PredicateKind> = Extract<Predicate, { kind: K }>;
@@ -116,16 +116,16 @@ function renderRangeOf(first: number, count: number): string {
  * reports the branch it does not take, by the run-order numbers of its steps.
  */
 export function renderDecision(event: IfStep, index: number): string {
-  assertPageVariable(event.pageId);
+  const page = pageVariable(event.pageId);
   const thenCount = flattenSteps(event.then).length;
   const elseCount = flattenSteps(event.else).length;
   const spec = [
-    `page: ${event.pageId}`,
+    `page: ${page}`,
     `windowMs: ${jsNumber(event.condition.windowMs)}`,
     `then: ${renderRangeOf(index + 1, thenCount)}`,
     `else: ${renderRangeOf(index + 1 + thenCount, elseCount)}`,
   ].join(', ');
-  const predicate = renderPredicate(event.condition.predicate, event.pageId);
+  const predicate = renderPredicate(event.condition.predicate, page);
   return `await rt.decide({ ${spec} }, async (probe) => ${predicate})`;
 }
 

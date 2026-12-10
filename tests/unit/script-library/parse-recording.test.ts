@@ -260,6 +260,20 @@ describe('parseRecording', () => {
       expect(parseRecording(withEvents([goto()])).schemaVersion).toBe(2);
     });
 
+    it.each(['page1; process.exit(1)', 'page', 'Page1', '`page1`', 'page1\n'])(
+      'refuses the page id %j before it can reach generated code',
+      (pageId) => {
+        const step = { ...goto(), pageId } as unknown as RecordingEvent;
+        expect(() => parseRecording(withEvents([step]))).toThrow(
+          /events\[0\]\.pageId.*page/u,
+        );
+        const nestedStep = visibleIf(1000, [step], []);
+        expect(() => parseRecording(withEvents([nestedStep]))).toThrow(
+          /events\[0\]\.then\[0\]\.pageId/u,
+        );
+      },
+    );
+
     it('refuses an if nested deeper than the limit', () => {
       expect(() =>
         parseRecording(withEvents([nested(MAX_BRANCH_DEPTH + 1)])),

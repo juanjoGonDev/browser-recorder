@@ -195,7 +195,9 @@ export function isCalendarDay(text: unknown): text is string {
     number,
     number,
   ];
-  const date = new Date(Date.UTC(year, month - 1, day));
+  // setUTCFullYear keeps a year below 100 as written; Date.UTC reads it as 19xx.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 

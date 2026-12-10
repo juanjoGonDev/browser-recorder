@@ -2,6 +2,7 @@ import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  isCalendarDay,
   parseLocaleNumber,
   parseWholeNumber,
 } from '../../../src/shared/domain/condition.ts';
@@ -325,9 +326,12 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
         (probe) => probe.state(recording(waits), 'enabled'),
         shortWindowMs,
       );
-      expect(Math.max(...waits)).toBeLessThanOrEqual(
-        Math.max(shortWindowMs, runtime.minReadTimeoutMs),
-      );
+      expect(waits.length).toBeGreaterThan(0);
+      expect(
+        waits.every(
+          (wait) => wait === Math.max(shortWindowMs, runtime.minReadTimeoutMs),
+        ),
+      ).toBe(true);
     });
 
     it('bounds the read of a number the same way', async () => {
@@ -342,9 +346,32 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
           ),
         shortWindowMs,
       );
-      expect(Math.max(...waits)).toBeLessThanOrEqual(
-        Math.max(shortWindowMs, runtime.minReadTimeoutMs),
+      expect(waits.length).toBeGreaterThan(0);
+      expect(
+        waits.every(
+          (wait) => wait === Math.max(shortWindowMs, runtime.minReadTimeoutMs),
+        ),
+      ).toBe(true);
+    });
+
+    it('takes the timeout of a read after the slow presence check, not before', async () => {
+      const waits: number[] = [];
+      const slowMs = 600;
+      const windowMs = 1200;
+      const slow: FakeLocator = {
+        ...recording(waits),
+        count: async () => {
+          await new Promise((resolve) => setTimeout(resolve, slowMs));
+          return 1;
+        },
+      };
+      await decide(
+        async (probe) =>
+          probe.compare(await probe.number(slow, NUMBER_SOURCE), '>', 100),
+        windowMs,
       );
+      expect(waits.length).toBeGreaterThan(0);
+      expect(Math.max(...waits)).toBeLessThan(windowMs - slowMs + 150);
     });
   });
 
@@ -485,6 +512,8 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
     });
 
     it('uses the local day of the machine when nothing is pinned or it is empty', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 10, 23, 59, 59));
       const now = new Date();
       const today = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       const day = runtime.parseDay(today, ['iso']);
@@ -494,8 +523,43 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
           0,
           env,
         );
-      expect((await check({})).isTrue).toBe(true);
-      expect((await check({ BROWSER_RECORDER_TODAY: '' })).isTrue).toBe(true);
+      try {
+        expect((await check({})).isTrue).toBe(true);
+        expect((await check({ BROWSER_RECORDER_TODAY: '' })).isTrue).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('calendar edges', () => {
+    const iso = (text: string) => runtime.parseDay(text, ['iso']);
+
+    it.each([
+      '2026-02-30T12:00:00Z',
+      '2026-02-30T12:00:00+02:00',
+      '2024-02-29T25:00',
+      '2024-02-29T10:60',
+      '2024-02-29T10:30:61',
+      '2026-13-01',
+    ])('finds no date in %s', (text) => {
+      expect(iso(text)).toBeNull();
+    });
+
+    it('keeps the written day of a valid unzoned date-time', () => {
+      expect(iso('2024-02-29T23:59')).toBe(iso('2024-02-29'));
+      expect(iso('2024-02-29T00:00:59')).toBe(iso('2024-02-29'));
+    });
+
+    it('keeps years below 100 apart and real', () => {
+      const first = iso('0099-12-31');
+      const next = iso('0100-01-01');
+      expect(first).not.toBeNull();
+      expect((next ?? 0) - (first ?? 0)).toBe(1);
+      expect(iso('0000-02-29')).not.toBeNull();
+      expect(iso('0001-02-29')).toBeNull();
+      expect(isCalendarDay('0000-02-29')).toBe(true);
+      expect(isCalendarDay('0001-02-29')).toBe(false);
     });
   });
 
