@@ -157,10 +157,11 @@ function lateElement(before: string | null, after: string | null): FakeLocator {
 /** The decision and how long it took. */
 async function decide(
   evaluate: (probe: Probe) => Promise<Result>,
+  windowMs: number = WINDOW_MS,
 ): Promise<{ readonly isTrue: boolean; readonly tookMs: number }> {
   const startedAt = performance.now();
   const isTrue = await runtime.observeCondition(
-    { page: OPEN_PAGE, windowMs: WINDOW_MS },
+    { page: OPEN_PAGE, windowMs },
     evaluate,
     {
       env: {},
@@ -243,6 +244,66 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
       );
       expect(allOf.isTrue).toBe(false);
       expect(allOf.tookMs).toBeLessThan(WINDOW_MS);
+    });
+  });
+
+  describe('waits inside the window', () => {
+    /** An element whose probes record the timeout they were given. */
+    function recording(waits: number[]): FakeLocator {
+      const wait = (options?: { timeout: number }) => {
+        waits.push(options?.timeout ?? Number.POSITIVE_INFINITY);
+      };
+      return {
+        count: () => Promise.resolve(1),
+        isVisible: () => Promise.resolve(true),
+        isEnabled: (options) => {
+          wait(options);
+          return Promise.resolve(false);
+        },
+        innerText: (options) => {
+          wait(options);
+          return Promise.resolve('12');
+        },
+      };
+    }
+
+    it('never waits for isEnabled past the end of the window', async () => {
+      const waits: number[] = [];
+      const button = recording(waits);
+      const decision = await decide(
+        (probe) => probe.state(button, 'enabled'),
+        WINDOW_MS,
+      );
+      expect(decision.isTrue).toBe(false);
+      expect(waits.length).toBeGreaterThan(2);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(WINDOW_MS);
+      expect(waits.at(-1)).toBeLessThan(waits[0] ?? 0);
+      expect(Math.min(...waits)).toBeGreaterThanOrEqual(1);
+    });
+
+    it('bounds a short window below the read timeout', async () => {
+      const waits: number[] = [];
+      const shortWindowMs = 50;
+      await decide(
+        (probe) => probe.state(recording(waits), 'enabled'),
+        shortWindowMs,
+      );
+      expect(Math.max(...waits)).toBeLessThanOrEqual(shortWindowMs);
+    });
+
+    it('bounds the read of a number the same way', async () => {
+      const waits: number[] = [];
+      const shortWindowMs = 50;
+      await decide(
+        async (probe) =>
+          probe.compare(
+            await probe.number(recording(waits), NUMBER_SOURCE),
+            '>',
+            100,
+          ),
+        shortWindowMs,
+      );
+      expect(Math.max(...waits)).toBeLessThanOrEqual(shortWindowMs);
     });
   });
 

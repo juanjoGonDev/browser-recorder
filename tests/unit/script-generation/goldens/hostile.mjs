@@ -2755,33 +2755,33 @@ async function isPresent(locator) {
   return count === 1;
 }
 
-async function readSource(locator, source) {
+async function readSource(locator, source, timeout) {
   if (!(await isPresent(locator))) return null;
-  const options = { timeout: CONDITION_READ_TIMEOUT_MS };
+  const options = { timeout };
   if (source.kind === 'value') return (await locator.inputValue(options)).slice(0, MAX_READ_LENGTH);
   if (source.kind === 'text') return (await locator.innerText(options)).slice(0, MAX_READ_LENGTH);
   const value = await locator.getAttribute(source.name, options);
   return value === null ? null : value.slice(0, MAX_READ_LENGTH);
 }
 
-async function readState(locator, state) {
+async function readState(locator, state, timeout) {
   const isThere = await isPresent(locator);
   if (state === 'exists') return isThere;
   if (state === 'hidden') return !isThere || !(await locator.isVisible());
   if (!isThere) return false;
   if (state === 'visible') return locator.isVisible();
-  return (await locator.isEnabled()) === (state === 'enabled');
+  return (await locator.isEnabled({ timeout })) === (state === 'enabled');
 }
 
-async function readNumber(locator, source) {
-  const text = await readSource(locator, source);
+async function readNumber(locator, source, timeout) {
+  const text = await readSource(locator, source, timeout);
   if (text === null) return null;
   const number = parseLocaleNumber(text);
   return Number.isNaN(number) ? unreadable('a number') : number;
 }
 
-async function readDate(locator, source, formats) {
-  const text = await readSource(locator, source);
+async function readDate(locator, source, { formats, timeout }) {
+  const text = await readSource(locator, source, timeout);
   if (text === null) return null;
   const day = parseDay(text, formats);
   return day === null ? unreadable('a date') : day;
@@ -2821,15 +2821,21 @@ function compared(actual, comparison, expected) {
   return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
 }
 
+// A page read never waits past the end of the window, and at least 1 ms so the
+// last look still asks the page.
+function readTimeout(check) {
+  return Math.max(1, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
+}
+
 function createProbe(page, check) {
   const resolve = (value) => resolveCheck(value, check);
   return {
     url: () => page.url(),
     count: (locator) => locator.count(),
-    read: readSource,
-    number: readNumber,
-    date: readDate,
-    state: async (locator, state) => resolve(await readState(locator, state)),
+    read: (locator, source) => readSource(locator, source, readTimeout(check)),
+    number: (locator, source) => readNumber(locator, source, readTimeout(check)),
+    date: (locator, source, formats) => readDate(locator, source, { formats, timeout: readTimeout(check) }),
+    state: async (locator, state) => resolve(await readState(locator, state, readTimeout(check))),
     text: (actual, match) => resolve(matchesText(actual, match)),
     compare: (actual, comparison, expected) => resolve(compared(actual, comparison, expected)),
     inRange: (day, range) => resolve(isUnreadable(day) ? day : isInRange(day, range, check.today)),
@@ -2861,7 +2867,7 @@ async function observeCondition(spec, evaluate, options) {
   for (;;) {
     if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
     const isFinal = performance.now() >= deadline;
-    const result = await evaluateOnce(evaluate, page, { isFinal, today });
+    const result = await evaluateOnce(evaluate, page, { isFinal, today, deadline });
     // At the last look every check resolves, so nothing is pending then.
     if (result !== PENDING || isFinal) return result === HOLDS;
     await options.sleep(Math.max(1, Math.min(CONDITION_POLL_MS, deadline - performance.now())));
