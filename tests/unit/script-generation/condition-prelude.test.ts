@@ -359,6 +359,18 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
       );
     }
 
+    /** Runs `work` with the machine zone set to `zone`, then restores it. */
+    function withZone<T>(zone: string, work: () => T): T {
+      const saved = process.env['TZ'];
+      process.env['TZ'] = zone;
+      try {
+        return work();
+      } finally {
+        if (saved === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = saved;
+      }
+    }
+
     function utcDay(year: number, month: number, day: number): number {
       return Date.UTC(year, month - 1, day) / msPerDay;
     }
@@ -372,6 +384,28 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
     ])('converts the date-time %s to the local day', (text) => {
       expect(runtime.parseDay(`Posted ${text} by Ana`, ['iso'])).toBe(
         localDay(text),
+      );
+    });
+
+    it.each([
+      '2026-12-09T01:00:00+02',
+      '2026-12-09T01:00:00+0200',
+      '2026-12-09T01:00:00+02:00',
+      '2026-12-08T23:00:00Z',
+    ])('reads the zone of %s in hours, hours and minutes, or Z', (text) => {
+      expect(withZone('Pacific/Kiritimati', () => localDay(text))).toBe(
+        withZone('Pacific/Kiritimati', () => runtime.parseDay(text, ['iso'])),
+      );
+    });
+
+    it.each([
+      ['2026-12-10T02:00:00Z', 'America/New_York', utcDay(2026, 12, 9)],
+      ['2026-12-09T23:30:00-05:00', 'America/New_York', utcDay(2026, 12, 9)],
+      ['2026-12-09T01:00:00+02', 'America/New_York', utcDay(2026, 12, 8)],
+      ['2026-12-09T23:00:00Z', 'Pacific/Kiritimati', utcDay(2026, 12, 10)],
+    ])('puts %s on a fixed local day in %s', (text, zone, expected) => {
+      expect(withZone(zone, () => runtime.parseDay(text, ['iso']))).toBe(
+        expected,
       );
     });
 

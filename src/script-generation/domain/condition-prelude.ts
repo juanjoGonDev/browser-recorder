@@ -64,7 +64,7 @@ function firstDay(pattern, text, toDay) {
 }
 
 const ISO_DAY = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
-const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?(?!\d)/gu;
+const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?)?(?!\d)/gu;
 const SLASH_DAY = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/gu;
 const NAMED_DAY = /(?<!\d)(\d{1,2})\s+(?:de\s+)?(\p{L}+\.?)\s+(?:de\s+)?(\d{4})(?!\d)/giu;
 // A date-time with a zone names the instant, so the day is the one the replay
@@ -74,7 +74,7 @@ function isoDay(match) {
   const [, date, time, seconds = '00', zone] = match;
   const [year, month, day] = date.split('-');
   if (zone === undefined) return dayOf(year, month, day);
-  const offset = zone.replace(/^([+-]\d{2})(\d{2})$/u, '$1:$2');
+  const offset = zone.replace(/^([+-]\d{2}):?(\d{2})?$/u, (_, hours, minutes = '00') => hours + ':' + minutes);
   const instant = new Date(date + 'T' + time + ':' + seconds + offset);
   if (Number.isNaN(instant.getTime())) return null;
   return dayOf(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
@@ -258,8 +258,8 @@ function compared(actual, comparison, expected) {
   return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
 }
 
-// A page read waits no longer than what is left of the window; the last look,
-// at or after the end, still gets a short budget so the page can answer.
+// A page read waits no longer than what is left of the window, but every read
+// gets a short floor so the page can answer, one that starts near the end too.
 const readTimeout = (check) =>
   Math.max(MIN_READ_TIMEOUT_MS, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
 
