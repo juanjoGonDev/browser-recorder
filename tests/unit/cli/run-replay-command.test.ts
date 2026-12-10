@@ -143,6 +143,52 @@ describe('src/cli/application/run-replay-command.ts', () => {
       expect(output.stdout().split('\n')[0]).toBe('inputs  people=2');
     });
 
+    it('exits 130 at once when Ctrl+C arrives while the inputs file is read', async () => {
+      const signals = createFakeSignals();
+      const services = createFakeServices(CHOICES, () => {
+        throw new Error('must not start');
+      });
+      const pending = new Promise<never>(() => undefined);
+      const inputs = { pairs: [], file: '-' };
+      const done = runReplayCommand(command({ inputs }), {
+        services: { ...services, readInputFile: () => pending },
+        output: createFakeOutput(),
+        signals,
+      });
+      await tick();
+      signals.emit('SIGINT');
+      expect(await done).toBe(130);
+    });
+
+    it('keeps the signal exit code when the interrupted read then ends as invalid', async () => {
+      const signals = createFakeSignals();
+      const services = createFakeServices(CHOICES, () => {
+        throw new Error('must not start');
+      });
+      const empty = {
+        kind: 'invalid',
+        message: 'The inputs file must hold one JSON object.',
+      } as const;
+      let finish: () => void = () => undefined;
+      const read = new Promise<typeof empty>((resolve) => {
+        finish = () => {
+          resolve(empty);
+        };
+      });
+      const done = runReplayCommand(
+        command({ inputs: { pairs: [], file: '-' } }),
+        {
+          services: { ...services, readInputFile: () => read },
+          output: createFakeOutput(),
+          signals,
+        },
+      );
+      await tick();
+      signals.emit('SIGTERM');
+      finish();
+      expect(await done).toBe(143);
+    });
+
     it('exits 2 without starting when an input is missing', async () => {
       const { services, output, execute } = inputsRig();
       expect(await execute(command())).toBe(2);

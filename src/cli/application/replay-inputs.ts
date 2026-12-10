@@ -4,6 +4,7 @@ import {
   type InputDeclaration,
   type ResolvedInputs,
 } from '../../shared/domain/recording-inputs.ts';
+import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { resolveInputs } from '../../shared/domain/resolve-inputs.ts';
 import { exitCodeFor } from '../domain/exit-code.ts';
 import { formatInputs } from '../domain/format-result.ts';
@@ -25,6 +26,7 @@ type Supplied =
   | { readonly kind: 'refused'; readonly problems: readonly string[] };
 
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
+const EXIT_FAILURE = exitCodeFor({ kind: 'failure' });
 
 // The process list shows argv to every local user: a secret comes on stdin
 // or from a file. Checked first, so a refused run reads nothing.
@@ -68,8 +70,30 @@ async function suppliedValues(
   };
 }
 
+type Loaded =
+  | {
+      readonly kind: 'loaded';
+      readonly declarations: readonly InputDeclaration[];
+    }
+  | { readonly kind: 'failed'; readonly message: string };
+
+// A recording that fails to parse stays selectable by slug: its message may
+// quote recorded text.
+async function loadDeclarations(
+  slug: string,
+  services: ReplayCommandServices,
+): Promise<Loaded> {
+  try {
+    return { kind: 'loaded', declarations: await services.inputsOf(slug) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: 'failed', message };
+  }
+}
+
 function refuse(problems: readonly string[], output: CommandOutput) {
-  output.err(problems.map((problem) => `${problem}\n`).join(''));
+  // A declared option can hold an escape sequence or a newline.
+  output.err(problems.map((problem) => `${sanitize(problem)}\n`).join(''));
   return { kind: 'exit', exitCode: EXIT_USAGE } as const;
 }
 
@@ -83,7 +107,12 @@ export async function prepareInputs(
   deps: InputsDeps,
 ): Promise<PreparedInputs> {
   const { services, output } = deps;
-  const declarations = await services.inputsOf(slug);
+  const loaded = await loadDeclarations(slug, services);
+  if (loaded.kind === 'failed') {
+    output.err(`${sanitize(loaded.message)}\n`);
+    return { kind: 'exit', exitCode: EXIT_FAILURE };
+  }
+  const { declarations } = loaded;
   const values = await suppliedValues(supplied, declarations, services);
   if (values.kind === 'refused') return refuse(values.problems, output);
   const isEmpty = Object.keys(values.values).length === 0;

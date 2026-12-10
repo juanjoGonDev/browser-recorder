@@ -295,6 +295,16 @@ On POSIX, SIGHUP (closing the terminal or a dropped SSH session) MUST be handled
 - WHEN `replay book-dentist` runs without it
 - THEN stderr names `from`, no browser starts and the exit code is 2
 
+#### Scenario: Interrupt while the inputs file is read
+- GIVEN `replay book-dentist --input-file -` waits on an open pipe
+- WHEN Ctrl+C or SIGTERM arrives
+- THEN the command stops waiting, no browser starts and the exit code is the signal's (130 or 143), even if the stream then ends empty
+
+#### Scenario: Input problems are printed without control characters
+- GIVEN a string input whose declared option holds a newline or an escape sequence
+- WHEN a supplied value is outside the options, or the declarations cannot be loaded
+- THEN each problem is printed on one line with control characters replaced, and a load failure exits 1
+
 ### Requirement: Inputs line
 
 Before the step list, a replay with inputs MUST print one line listing every resolved input as `name=value` in declaration order, with sensitive values shown as `•••`, sanitized for the terminal.

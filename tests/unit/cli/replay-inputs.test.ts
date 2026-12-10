@@ -125,4 +125,34 @@ describe('src/cli/application/replay-inputs.ts', () => {
       'Input "x" is not declared; this recording declares no inputs.\n',
     );
   });
+
+  it('prints each problem without control characters', async () => {
+    const mood: InputDeclaration = {
+      name: 'mood',
+      type: 'string',
+      isRequired: true,
+      options: ['a\nb', '\u001b[2J'],
+    };
+    const { output, prepare } = rig({ declarations: [mood] });
+    const flags = { pairs: [{ name: 'mood', value: 'c' }], file: null };
+    expect(await prepare(flags)).toStrictEqual({ kind: 'exit', exitCode: 2 });
+    expect(output.stderr()).toBe(
+      output.stderr().replace(/[\u0000-\u0009\u000b-\u001f]/gu, ''),
+    );
+    expect(output.stderr().split('\n')).toHaveLength(2);
+  });
+
+  it('reports a declaration that cannot be loaded, sanitized, with exit 1', async () => {
+    const { services, output } = rig({});
+    const failing = {
+      ...services,
+      inputsOf: () => Promise.reject(new Error('bad key "\u001b[2J"\nmore')),
+    };
+    const prepared = await prepareInputs(NONE, 'demo', {
+      services: failing,
+      output,
+    });
+    expect(prepared).toStrictEqual({ kind: 'exit', exitCode: 1 });
+    expect(output.stderr()).toBe('bad key "·[2J"·more\n');
+  });
 });

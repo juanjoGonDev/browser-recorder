@@ -42,6 +42,8 @@ const FALLBACK_STEP_KIND = 'step';
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
 interface InterruptWatch {
   received(): InterruptSignal | null;
+  /** Settles with the first signal, so a pending read can be abandoned. */
+  whenInterrupted(): Promise<InterruptSignal>;
   /** Cancels at once when a signal already arrived. */
   attach(run: ReplayRun): void;
   dispose(): void;
@@ -54,13 +56,19 @@ function cancelQuietly(run: ReplayRun): void {
 function watchInterrupts(signals: InterruptSignals): InterruptWatch {
   let signal: InterruptSignal | null = null;
   let attached: ReplayRun | null = null;
+  let notify: (received: InterruptSignal) => void = () => undefined;
+  const interrupted = new Promise<InterruptSignal>((resolve) => {
+    notify = resolve;
+  });
   const stop = signals.listen((received) => {
     if (signal !== null) return;
     signal = received;
+    notify(received);
     if (attached !== null) cancelQuietly(attached);
   });
   return {
     received: () => signal,
+    whenInterrupted: () => interrupted,
     attach(run) {
       attached = run;
       if (signal !== null) cancelQuietly(run);
@@ -302,8 +310,16 @@ export async function runReplayCommand(
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
-    const prepared = await prepareInputs(command.inputs, resolution.slug, deps);
-    if (prepared.kind === 'exit') return prepared.exitCode;
+    // An open stdin pipe can hold the read forever: a signal abandons it, and
+    // the process exit closes the stream.
+    const prepared = await Promise.race([
+      prepareInputs(command.inputs, resolution.slug, deps),
+      watch.whenInterrupted(),
+    ]);
+    if (typeof prepared === 'string') return interruptedOr(watch, EXIT_FAILURE);
+    if (prepared.kind === 'exit') {
+      return interruptedOr(watch, prepared.exitCode);
+    }
     if (watch.received() !== null) return interruptedOr(watch, EXIT_FAILURE);
     const { timing, isHeadless } = command;
     const { inputs } = prepared;
