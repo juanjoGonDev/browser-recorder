@@ -1,10 +1,6 @@
 import { flattenSteps } from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
-import type {
-  EditorField,
-  EditorMode,
-  EditorScreen,
-} from '../../domain/app-state.ts';
+import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
 import {
   formRows,
   type ConditionForm,
@@ -37,6 +33,15 @@ import {
   stepRows,
   type StepMarker,
 } from './editor-rows.ts';
+import {
+  BROWSE_HINTS,
+  HINTS,
+  OTHER,
+  SELECT,
+  UNDO,
+  UNWRAP,
+  WRAP_AT,
+} from './editor-hints.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
 /**
@@ -74,49 +79,6 @@ const FORM_LABELS: Readonly<Record<FormField, string>> = {
   formats: 'Formats',
 };
 const JOIN_TEXTS = { all: 'all of these', any: 'any of these' } as const;
-const SELECT: KeyHint = { key: '↑↓', label: 'select' };
-const UNWRAP: KeyHint = { key: 'x', label: 'unwrap' };
-const OTHER: KeyHint = { key: 'o', label: 'other' };
-const BROWSE_HINTS: readonly KeyHint[] = [
-  SELECT,
-  { key: 'e', label: 'edit' },
-  { key: 'p', label: 'pause' },
-  { key: 'm', label: 'move' },
-  { key: 'i', label: 'if' },
-  { key: 'd', label: 'del' },
-  { key: 'u', label: 'undo' },
-  { key: 's', label: 'save' },
-  { key: 'esc', label: 'back' },
-];
-const WRAP_AT = BROWSE_HINTS.findIndex((hint) => hint.key === 'i') + 1;
-type ModeKind = Exclude<EditorMode['kind'], 'browse'>;
-const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
-  move: [
-    { key: '↑↓', label: 'move' },
-    { key: 'enter', label: 'drop' },
-  ],
-  edit: [
-    { key: 'enter', label: 'apply' },
-    { key: 'esc', label: 'cancel' },
-  ],
-  'confirm-discard': [
-    { key: 'y', label: 'discard' },
-    { key: 'n', label: 'keep' },
-  ],
-  condition: [
-    { key: '↑↓', label: 'field' },
-    { key: '←→', label: 'change' },
-    { key: 'ctrl+n', label: 'add' },
-    { key: 'ctrl+r', label: 'remove' },
-    { key: 'enter', label: 'apply' },
-    { key: 'esc', label: 'cancel' },
-  ],
-  'confirm-delete': [
-    { key: 'y', label: 'delete' },
-    { key: 'n', label: 'keep' },
-  ],
-};
-
 interface EditorView {
   readonly screen: EditorScreen;
   readonly context: RenderContext;
@@ -215,8 +177,16 @@ function formValue(form: ConditionForm, row: FormRow): string {
   return form.targets[Number(clause?.target)]?.description ?? 'none';
 }
 
-function focusedValue(form: ConditionForm, row: FormRow, view: EditorView) {
-  const { style, width } = view.context;
+/** What the marker and the label take of a row before its value starts. */
+const MARKER_WIDTH = 2;
+
+function focusedValue(
+  form: ConditionForm,
+  row: FormRow,
+  view: { readonly context: RenderContext; readonly prefixWidth: number },
+) {
+  const { style } = view.context;
+  const width = Math.max(1, view.context.width - view.prefixWidth);
   const value = sanitize(formValue(form, row));
   if (!isTypingCondition(form)) return `‹ ${value} ›`;
   const field = { value, cursor: form.caret };
@@ -236,7 +206,10 @@ function formBlocks(form: ConditionForm, view: EditorView): BodyBlock[] {
     const label = `${number}${FORM_LABELS[row.field]}: `;
     const marker = isFocused ? style.accent('❯') : ' ';
     const value = isFocused
-      ? focusedValue(form, row, view)
+      ? focusedValue(form, row, {
+          context: view.context,
+          prefixWidth: MARKER_WIDTH + cellWidth(label),
+        })
       : sanitize(formValue(form, row));
     const line = `${marker} ${style.bold(label)}${value}`;
     return {
@@ -274,7 +247,11 @@ function statusBlocks(view: EditorView): BodyBlock[] {
 }
 
 /** Unwrap shows on an `if`, the other branch inside one; then the arrows go. */
-function browseHints({ draft, cursor }: EditorScreen): readonly KeyHint[] {
+function browseHints({
+  draft,
+  cursor,
+  history,
+}: EditorScreen): readonly KeyHint[] {
   const step = stepAt(draft.events, cursor.selected);
   const depth = stepRows(draft.events)[cursor.selected]?.depth ?? 0;
   const extras = [
@@ -286,7 +263,9 @@ function browseHints({ draft, cursor }: EditorScreen): readonly KeyHint[] {
     ...extras,
     ...BROWSE_HINTS.slice(WRAP_AT),
   ];
-  return extras.length > 1 ? hints.filter((hint) => hint !== SELECT) : hints;
+  const shown =
+    history.length === 0 ? hints.filter((hint) => hint !== UNDO) : hints;
+  return extras.length > 1 ? shown.filter((hint) => hint !== SELECT) : shown;
 }
 
 /**
