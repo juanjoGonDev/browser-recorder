@@ -6,15 +6,13 @@ import type {
 } from '../../../src/shared/domain/recording-event.ts';
 import {
   describePageProblem,
+  describeSeparation,
   hasOpener,
   pageOrderProblem,
+  separatedFollowUp,
   stepsOnPath,
   tabLabel,
 } from '../../../src/shared/domain/page-order.ts';
-import {
-  describeSeparation,
-  separatedFollowUp,
-} from '../../../src/tui/domain/follow-up-attachments.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
 
 function opened(pageId: PageId): RecordingEvent {

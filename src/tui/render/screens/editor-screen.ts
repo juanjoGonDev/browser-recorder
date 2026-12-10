@@ -32,8 +32,6 @@ import {
   stepRow,
   stepRows,
   type StepMarker,
-} from './editor-rows.ts';
-import {
   BROWSE_HINTS,
   HINTS,
   OTHER,
@@ -41,7 +39,7 @@ import {
   UNDO,
   UNWRAP,
   WRAP_AT,
-} from './editor-hints.ts';
+} from './editor-rows.ts';
 import { wrappedErrorLines } from './wrapped-error.ts';
 
 /**
