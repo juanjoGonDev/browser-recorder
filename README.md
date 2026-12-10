@@ -308,7 +308,8 @@ A recording can ask for values when it is replayed. `recording.json` lists
 them in `inputs`: a `name`, a `type` (`string`, `number`, `boolean` or
 `date`), either `isRequired: true` or a `default`, and optional bounds
 (`minLength`/`maxLength`/`options`, `min`/`max`/`isInteger`, or days for a
-date). A required `string` can be `isSensitive`. Steps refer to inputs:
+date). A required `string` can be `isSensitive`; only a string input can be marked
+sensitive and masked, so use a string input for a secret such as a PIN. Steps refer to inputs:
 
 - a fill types a whole input, `{ "kind": "input", "name": "from", "format": "dd/MM/yyyy" }`
   (a date in `iso`, `yyyy-MM-dd`, `dd/MM/yyyy`, `MM/dd/yyyy` or
@@ -330,8 +331,13 @@ browser-recorder replay book-dentist --input from=+3 --input people=2
 printf '{"pin":"4321"}' | browser-recorder replay bank --input-file -
 ```
 
-Values from `--input-file` come first and each `--input` replaces its name. A
-date is `yyyy-MM-dd`, `today`, `+N` or `-N` days. A sensitive input is refused
+Values from `--input-file` come first and each `--input` replaces its name; give
+`--input-file` once. The file is at most 16 KiB (a UTF-8 byte order mark is
+fine), as are all the resolved values together: the run reads them from one
+environment variable and Windows limits the whole environment. A date is
+`yyyy-MM-dd`, `today`, `+N` or `-N` days. A number is written with a dot and
+no thousands separator (`1.234` is 1.234, `1,5` is refused), unlike a number
+in a condition, which reads the page's locale. A sensitive input is refused
 with `--input`, because every local user can read a command line: pass it in
 a file or on standard input. Every problem is printed on its own line and the
 command exits 2 before a browser starts. A replay with inputs prints them

@@ -33,6 +33,19 @@ describe('src/cli/adapters/read-input-file.ts', () => {
     });
   });
 
+  it('ignores the byte order mark Windows PowerShell 5 writes', async () => {
+    const file = fileWith('bom.json', '\uFEFF{"pin":"4321"}');
+    expect(await fromFile(file)).toStrictEqual({
+      kind: 'read',
+      values: { pin: '4321' },
+    });
+    const read = createInputFileReader(Readable.from(['\uFEFF{"pin":"1"}']));
+    expect(await read('-')).toStrictEqual({
+      kind: 'read',
+      values: { pin: '1' },
+    });
+  });
+
   it('reads standard input, in chunks, for -', async () => {
     const read = createInputFileReader(Readable.from(['{"pin":', '"4321"}']));
     expect(await read('-')).toStrictEqual({
@@ -50,11 +63,11 @@ describe('src/cli/adapters/read-input-file.ts', () => {
     }
   });
 
-  it('refuses more than 64 KiB, from a file or from stdin', async () => {
-    const large = `{"a":"${'x'.repeat(65_536)}"}`;
+  it('refuses more than 16 KiB, from a file or from stdin', async () => {
+    const large = `{"a":"${'x'.repeat(16_384)}"}`;
     const tooLarge = {
       kind: 'invalid',
-      message: 'The inputs file must hold at most 64 KiB.',
+      message: 'The inputs file must hold at most 16 KiB.',
     };
     expect(await fromFile(fileWith('large.json', large))).toStrictEqual(
       tooLarge,

@@ -10,7 +10,7 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
   input: { type: 'string', multiple: true },
-  'input-file': { type: 'string' },
+  'input-file': { type: 'string', multiple: true },
 } as const;
 
 /**
@@ -23,6 +23,8 @@ function readableReason(error: unknown): string {
   return `${first.replaceAll("'", '"').replace(/\.$/u, '')}.`;
 }
 
+// A second file would silently replace the first one's values.
+const TWO_FILES = 'Give --input-file once: merge the files into one.';
 const DELAY_FLAGS = new Set(['-d', '--delay']);
 
 /**
@@ -53,6 +55,8 @@ export function tokenizeArgv(argv: readonly string[]): ParsedArguments {
       strict: true,
       allowPositionals: true,
     });
+    const files = values['input-file'] ?? [];
+    if (files.length > 1) return { kind: 'rejected', message: TWO_FILES };
     return {
       kind: 'parsed',
       positionals,
@@ -63,7 +67,7 @@ export function tokenizeArgv(argv: readonly string[]): ParsedArguments {
         isHelp: values.help === true,
         isVersion: values.version === true,
         inputs: values.input ?? [],
-        inputFile: values['input-file'] ?? null,
+        inputFile: files[0] ?? null,
       },
     };
   } catch (error) {

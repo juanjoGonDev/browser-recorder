@@ -129,8 +129,8 @@ describe('inputsPrelude', () => {
         'must hold a JSON object',
       );
       expect(
-        capturedError({ BROWSER_RECORDER_INPUTS: `"${'a'.repeat(65_537)}"` }),
-      ).toContain('must hold at most 65536 bytes');
+        capturedError({ BROWSER_RECORDER_INPUTS: `"${'a'.repeat(16_385)}"` }),
+      ).toContain('must hold at most 16384 bytes');
     });
 
     it('refuses a pinned day that does not exist', () => {

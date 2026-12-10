@@ -4,7 +4,7 @@
 // tests/support/input-cases.ts. Needs the condition prelude's day helpers.
 // Plain JavaScript inside a raw string: no backticks and no dollar-brace.
 export const inputsPrelude = String.raw`const INPUTS_ENV = 'BROWSER_RECORDER_INPUTS';
-const MAX_INPUTS_JSON_BYTES = 65536;
+const MAX_INPUTS_JSON_BYTES = 16384;
 const INPUTS_EXIT_CODE = 2;
 const INPUT_NAME_PATTERN = /^[a-z][A-Za-z0-9_]{0,31}$/u;
 const MAX_STRING_INPUT_LENGTH = 2000;

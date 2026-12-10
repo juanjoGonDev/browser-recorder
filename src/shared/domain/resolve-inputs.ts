@@ -1,6 +1,7 @@
 import { readDayText, resolveDay } from './calendar-day.ts';
 import {
   INPUT_NAME_PATTERN,
+  MAX_INPUTS_JSON_BYTES,
   MAX_STRING_INPUT_LENGTH,
   type InputDeclaration,
   type InputValue,
@@ -153,6 +154,21 @@ function unknownIssue(
   return { name, message: `${subject}; this recording ${declared}.` };
 }
 
+function exceedsEnvironmentLimit(values: InputValues): boolean {
+  const bytes = new TextEncoder().encode(JSON.stringify(values)).length;
+  return bytes > MAX_INPUTS_JSON_BYTES;
+}
+
+const TOO_LARGE: InputResolution = {
+  kind: 'invalid',
+  issues: [
+    {
+      name: 'inputs',
+      message: `The inputs hold more than ${String(MAX_INPUTS_JSON_BYTES)} bytes once resolved; shorten the values.`,
+    },
+  ],
+};
+
 /**
  * The values of a run: supplied ones checked and coerced, defaults for the
  * rest, relative days read against `today`. Every problem is reported, by
@@ -187,5 +203,7 @@ export function resolveInputs(
       });
   }
   if (issues.length > 0) return { kind: 'invalid', issues };
-  return { kind: 'resolved', values: Object.fromEntries(values) };
+  const resolved = Object.fromEntries(values);
+  if (exceedsEnvironmentLimit(resolved)) return TOO_LARGE;
+  return { kind: 'resolved', values: resolved };
 }

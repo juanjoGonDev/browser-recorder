@@ -7,6 +7,7 @@ import type { InputFileContent } from '../application/ports/replay-command-servi
 const STDIN_PATH = '-';
 const ERROR_CODE = /^[A-Z0-9_]{1,24}$/u;
 const TOO_LARGE = `The inputs file must hold at most ${String(MAX_INPUTS_JSON_BYTES / 1024)} KiB.`;
+const BYTE_ORDER_MARK = /^\uFEFF/u;
 const NOT_AN_OBJECT = 'The inputs file must hold one JSON object.';
 
 function invalid(message: string): InputFileContent {
@@ -32,7 +33,7 @@ async function readBounded(stream: Readable): Promise<Buffer | null> {
 function parseObject(text: string): InputFileContent {
   let value: unknown;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text.replace(BYTE_ORDER_MARK, ''));
   } catch {
     return invalid(NOT_AN_OBJECT);
   }
@@ -53,7 +54,7 @@ function unreadable(error: unknown): InputFileContent {
 }
 
 /**
- * Reads `--input-file`: a path, or `-` for standard input, at most 64 KiB of
+ * Reads `--input-file`: a path, or `-` for standard input, at most 16 KiB of
  * one JSON object. Never throws: every problem is a message safe to print.
  */
 export function createInputFileReader(

@@ -268,7 +268,7 @@ On POSIX, SIGHUP (closing the terminal or a dropped SSH session) MUST be handled
 
 ### Requirement: Replay inputs
 
-`browser-recorder replay <name|slug>` MUST accept `--input <name>=<value>`, any number of times, and `--input-file <path>`, where `-` reads standard input; the file MUST hold one JSON object of at most 64 KiB. Values from the file MUST be applied first and each `--input` MUST then override its name. A `--input` without `=`, with an empty name, or naming the same input twice MUST be a usage error. A sensitive input given with `--input` MUST be a usage error telling the user to use `--input-file`, so a secret never appears in the process list. Resolution problems MUST be printed to stderr, one line per problem naming the input, and MUST exit with code 2 before any browser starts. The help text MUST list both options.
+`browser-recorder replay <name|slug>` MUST accept `--input <name>=<value>`, any number of times, and `--input-file <path>`, where `-` reads standard input; the file MUST hold one JSON object of at most 16 KiB. Values from the file MUST be applied first and each `--input` MUST then override its name. The file MAY start with a UTF-8 byte order mark. `--input-file` given twice MUST be a usage error. A `--input` without `=`, with an empty name, or naming the same input twice MUST be a usage error. A sensitive input given with `--input` MUST be a usage error telling the user to use `--input-file`, so a secret never appears in the process list. Resolution problems MUST be printed to stderr, one line per problem naming the input, and MUST exit with code 2 before any browser starts. The help text MUST list both options.
 
 #### Scenario: Repeated flags
 - GIVEN a recording with inputs `from` (date) and `people` (number)

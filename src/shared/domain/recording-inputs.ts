@@ -10,8 +10,12 @@ export const MAX_STRING_INPUT_LENGTH = 2000;
 export const MAX_OPTIONS = 50;
 export const MAX_TEMPLATE_LENGTH = 2000;
 export const MAX_PLACEHOLDERS = 10;
-/** Bytes of the JSON object a run reads its inputs from. */
-export const MAX_INPUTS_JSON_BYTES = 65_536;
+/**
+ * Bytes of the JSON object a run reads its inputs from. The object travels in
+ * one environment variable and Windows caps the whole environment block at
+ * 32,767 characters, so this stays well under it.
+ */
+export const MAX_INPUTS_JSON_BYTES = 16_384;
 
 export type InputType = 'string' | 'number' | 'boolean' | 'date';
 /** The language of month names in a `d MMMM yyyy` date. */

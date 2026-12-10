@@ -50,7 +50,7 @@ the condition renderer and prelude.
 8. [x] RED/GREEN: `render-value.ts`: literal, input and template sources to
    `jsString`-safe runtime expressions; a hostile string stays a literal.
 9. [x] RED/GREEN: `inputs-prelude.ts`: reads `BROWSER_RECORDER_INPUTS`, the
-   64 KiB cap, resolution parity (the shared case table, run in a `vm`
+   16 KiB cap, resolution parity (the shared case table, run in a `vm`
    context), `::error -` and exit 2 before `openContext`, `rt.text`, `rt.url`
    with the origin re-check, native date fill.
 10. [x] RED/GREEN: `generate-script.ts` header lists inputs and the hand-run
@@ -73,7 +73,7 @@ the condition renderer and prelude.
 
 14. [x] RED/GREEN: tokenizer `--input` (multiple) and `--input-file`;
     `parse-input-pairs.ts`; `interpretArguments` refuses both on `mcp`.
-15. [x] RED/GREEN: `read-input-file.ts` (path and `-`, 64 KiB, JSON object
+15. [x] RED/GREEN: `read-input-file.ts` (path and `-`, 16 KiB, JSON object
     only) against the scratch directory and a piped stream.
 16. [x] RED/GREEN: `replay-inputs.ts` and the services port: file then flags,
     sensitive `--input` refused, issues to stderr, exit 2, the inputs line.
@@ -186,3 +186,10 @@ Decisions and reconciliations:
   create-replay-command-services, run-log-wiring, cli-replay). The full
   real-browser suite and `test:coverage` were left to CI. Release impact:
   minor inside the unreleased 0.3.0, no bump.
+- Review fixes: the inputs JSON cap is 16 KiB (was 64) and is checked on the
+  resolved values in `resolveInputs`, because Windows caps the whole
+  environment block at 32,767 characters; the error names the limit, never a
+  value. A number supplied as text keeps the strict ASCII rule (`1.234` is
+  1.234, `1,5` is refused), unlike condition values. `--input-file` reads past
+  a UTF-8 byte order mark and is refused when given twice. Only string inputs
+  can be sensitive, so a secret is a string input.

@@ -60,6 +60,21 @@ describe('src/cli/adapters/tokenize-argv.ts', () => {
     });
   });
 
+  it('refuses --input-file given twice instead of keeping the last', () => {
+    expect(
+      tokenizeArgv([
+        'replay',
+        'demo',
+        '--input-file',
+        'a.json',
+        '--input-file=b.json',
+      ]),
+    ).toStrictEqual({
+      kind: 'rejected',
+      message: 'Give --input-file once: merge the files into one.',
+    });
+  });
+
   it('keeps a name that contains spaces as one positional', () => {
     expect(tokenizeArgv(['replay', 'My Flow'])).toMatchObject({
       positionals: ['replay', 'My Flow'],

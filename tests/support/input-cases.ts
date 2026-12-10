@@ -112,6 +112,18 @@ export const INPUT_CASES: readonly InputCase[] = [
     expected: resolved({ from: '2027-01-14', price: -12.5 }),
   },
   {
+    title: 'a number written with a dot, never with a thousands separator',
+    declarations: [PRICE],
+    supplied: { price: '1.234' },
+    expected: resolved({ price: 1.234 }),
+  },
+  {
+    title: 'a number written with a decimal comma is refused',
+    declarations: [PRICE],
+    supplied: { price: '1,5' },
+    expected: invalid(['price', 'Input "price" must be a number.']),
+  },
+  {
     title: 'values in declaration order whatever the order supplied',
     declarations: [PEOPLE, FROM],
     supplied: { from: '2027-02-01', people: 3 },
