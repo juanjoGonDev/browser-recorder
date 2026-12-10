@@ -193,7 +193,7 @@ Every check can be negated, and up to 8 checks join with "all of these" or
 (`dd/MM/yyyy`, `MM/dd/yyyy`, `d MMMM yyyy` with English or Spanish month names,
 `yyyy-MM-dd`, `iso`) and compared by calendar day; an `iso` date-time with a
 zone (`2026-12-09T23:30:00-05:00`, `...Z`) counts as the local day of the
-machine that replays. A number may use a space, a no-break space, a narrow
+machine that replays; a date that does not exist (`2026-02-30`) or a clock field out of range is refused, and years below 100 are kept. A number may use a space, a no-break space, a narrow
 no-break space, a thin space, `.` or `,` between digit groups and the Unicode
 minus; a tab or a newline ends it, and the form reads the number you type by
 the same rules. A day is typed as
@@ -205,10 +205,12 @@ in seconds (0 to 60), is how long the replay keeps checking: each check holds,
 fails or stays pending, so the condition is true as soon as it holds and false
 when the window ends without it, and `not` a check is false as soon as the
 check holds and true only when the window ends without it. A page read never
-waits past the end of the window (every read keeps a 250 ms floor, so one that starts near the end still gets 250 ms). A closed tab, a target that matches
+waits past the end of the window (the time left is counted after the presence check, and every read keeps a 250 ms floor, so one that starts near the end still gets 250 ms). A closed tab, a target that matches
 more than one element (except for `count`), or a value that is there but
 cannot be read as a number or a date stops the replay with an error instead of
 choosing a branch.
+
+A whole-number threshold is written without an exponent and reads back as it was stored. A recording whose page id is not `page<number>`, or whose step uses a tab that only one branch opens, is refused when it is loaded. A URL condition is redacted in the run log before the URL is shortened. Saving keeps the fields of `recording.json` that the loader does not read.
 
 A recording with an `if` is saved as `schemaVersion` 3; one without stays
 version 2 and byte for byte what it was. Opening a file never rewrites it.

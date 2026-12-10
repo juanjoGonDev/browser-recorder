@@ -30,6 +30,12 @@ export type EditorChange =
   | { readonly kind: 'close-mode' }
   | { readonly kind: 'saved'; readonly opened: EditableRecording }
   | { readonly kind: 'failed'; readonly message: string }
+  /** The file already holds `opened`; the draft stays unsaved. */
+  | {
+      readonly kind: 'partly-saved';
+      readonly opened: EditableRecording;
+      readonly message: string;
+    }
   | { readonly kind: 'notice'; readonly message: string }
   | { readonly kind: 'branch-step'; readonly action: BranchAction }
   | { readonly kind: 'edit-condition'; readonly action: ConditionAction }

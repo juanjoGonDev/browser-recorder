@@ -252,17 +252,15 @@ function renderSteps(
   firstIndex: number,
   walk: Walk,
 ): string[] {
-  const lines: string[] = [];
   let index = firstIndex;
-  events.forEach((event) => {
-    lines.push(
-      ...(event.kind === 'if'
+  return events.flatMap((event) => {
+    const lines =
+      event.kind === 'if'
         ? renderIfBlock(event, index, walk)
-        : renderStepBlock(event, index, { siblings: events, walk })),
-    );
+        : renderStepBlock(event, index, { siblings: events, walk });
     index += flattenSteps([event]).length;
+    return lines;
   });
-  return lines;
 }
 
 function renderBody(recording: Recording): string[] {

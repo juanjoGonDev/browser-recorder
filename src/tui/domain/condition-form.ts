@@ -4,6 +4,7 @@ import {
   type DateRange,
   type DateValue,
   type ElementState,
+  formatWholeNumber,
   type NumberComparison,
   type Predicate,
   type PredicateKind,
@@ -224,7 +225,7 @@ function sourceFields(source: ValueSource): Partial<Clause> {
 // Only literals reach these: `clauseOf` leaves a check on an input to the file.
 function literalText(value: TextValue | NumberValue): string {
   if (value.kind === 'input') return '';
-  return 'text' in value ? value.text : String(value.number);
+  return 'text' in value ? value.text : formatWholeNumber(value.number);
 }
 
 function dayText(day: DateValue): string {

@@ -1,3 +1,5 @@
+import { datePrelude } from './date-prelude.ts';
+
 // Conditions at replay time: a bounded observation of the page that tells
 // expected absence (false) from a technical error (thrown). Plain JavaScript
 // inside a raw string, like every prelude: no backticks and no dollar-brace.
@@ -6,13 +8,6 @@ const CONDITION_READ_TIMEOUT_MS = 1000;
 const MIN_READ_TIMEOUT_MS = 250;
 const MAX_READ_LENGTH = 2000;
 const PATTERN_TIMEOUT_MS = 100;
-const DAY_MS = 86400000;
-const MONTH_NAMES = [
-  ['january', 'enero'], ['february', 'febrero'], ['march', 'marzo'], ['april', 'abril'],
-  ['may', 'mayo'], ['june', 'junio'], ['july', 'julio'], ['august', 'agosto'],
-  ['september', 'septiembre', 'setiembre'], ['october', 'octubre'], ['november', 'noviembre'], ['december', 'diciembre'],
-];
-
 class ConditionError extends Error {}
 
 // The first number in the text, as shared/domain/condition.ts reads it: a tab
@@ -41,96 +36,8 @@ function parseOneMark(token, mark) {
   return Number(isGrouping ? parts.join('') : parts.join('.'));
 }
 
-function dayOf(year, month, day) {
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  const isReal = date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day);
-  return isReal ? date.getTime() / DAY_MS : null;
-}
-
-function monthOf(word) {
-  const name = word.toLowerCase().replace(/\.$/u, '');
-  const index = MONTH_NAMES.findIndex((names) =>
-    names.some((full) => full === name || (name.length >= 3 && full.startsWith(name))),
-  );
-  return index < 0 ? null : index + 1;
-}
-
-function firstDay(pattern, text, toDay) {
-  for (const match of text.matchAll(pattern)) {
-    const day = toDay(match);
-    if (day !== null) return day;
-  }
-  return null;
-}
-
-const ISO_DAY = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
-const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?)?(?!\d)/gu;
-const SLASH_DAY = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/gu;
-const NAMED_DAY = /(?<!\d)(\d{1,2})\s+(?:de\s+)?(\p{L}+\.?)\s+(?:de\s+)?(\d{4})(?!\d)/giu;
-// A date-time with a zone names the instant, so the day is the one the replay
-// machine sees at that instant; a date or a date-time without a zone keeps the
-// day it is written with.
-function isoDay(match) {
-  const [, date, time, seconds = '00', zone] = match;
-  const [year, month, day] = date.split('-');
-  if (zone === undefined) return dayOf(year, month, day);
-  const offset = zone.replace(/^([+-]\d{2}):?(\d{2})?$/u, (_, hours, minutes = '00') => hours + ':' + minutes);
-  const instant = new Date(date + 'T' + time + ':' + seconds + offset);
-  if (Number.isNaN(instant.getTime())) return null;
-  return dayOf(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
-}
-
-const DATE_READERS = {
-  'iso': (text) => firstDay(ISO_ZONED_DAY, text, isoDay),
-  'yyyy-MM-dd': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
-  'dd/MM/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[2], m[1])),
-  'MM/dd/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[1], m[2])),
-  'd MMMM yyyy': (text) => firstDay(NAMED_DAY, text, (m) => {
-    const month = monthOf(m[2]);
-    return month === null ? null : dayOf(m[3], month, m[1]);
-  }),
-};
-
-function parseDay(text, formats) {
-  for (const format of formats) {
-    const day = DATE_READERS[format](text);
-    if (day !== null) return day;
-  }
-  return null;
-}
-
-// BROWSER_RECORDER_TODAY pins today, so a run is reproducible; otherwise it is
-// the local calendar day of the machine that replays.
-function todayOf(env, now) {
-  const pinned = env.BROWSER_RECORDER_TODAY;
-  if (pinned === undefined || pinned === '') {
-    return dayOf(now.getFullYear(), now.getMonth() + 1, now.getDate());
-  }
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(pinned);
-  const day = match === null ? null : dayOf(match[1], match[2], match[3]);
-  if (day === null) throw new ConditionError('BROWSER_RECORDER_TODAY must be a day written yyyy-MM-dd');
-  return day;
-}
-
-function resolveDay(reference, today) {
-  if (reference.kind === 'relative') return today + reference.days;
-  const [year, month, day] = reference.date.split('-');
-  return dayOf(year, month, day);
-}
-
-const DAY_RANGES = {
-  'before': (day, at) => day < at,
-  'on-or-before': (day, at) => day <= at,
-  'on': (day, at) => day === at,
-  'on-or-after': (day, at) => day >= at,
-  'after': (day, at) => day > at,
-};
-
-function isInRange(day, range, today) {
-  if (day === null) return false;
-  if (range.kind !== 'between') return DAY_RANGES[range.kind](day, resolveDay(range.date, today));
-  return day >= resolveDay(range.from, today) && day <= resolveDay(range.to, today);
-}
+// setUTCFullYear keeps a year below 100 as written; Date.UTC reads it as 19xx.
+${datePrelude}
 
 function normalizeText(text, isCaseSensitive) {
   const collapsed = text.replace(/\s+/gu, ' ').trim();
@@ -192,33 +99,35 @@ async function isPresent(locator) {
   return count === 1;
 }
 
-async function readSource(locator, source, timeout) {
+// The timeout is asked for after the presence check, so a slow count leaves
+// the read only what is left of the window.
+async function readSource(locator, source, timeoutOf) {
   if (!(await isPresent(locator))) return null;
-  const options = { timeout };
+  const options = { timeout: timeoutOf() };
   if (source.kind === 'value') return (await locator.inputValue(options)).slice(0, MAX_READ_LENGTH);
   if (source.kind === 'text') return (await locator.innerText(options)).slice(0, MAX_READ_LENGTH);
   const value = await locator.getAttribute(source.name, options);
   return value === null ? null : value.slice(0, MAX_READ_LENGTH);
 }
 
-async function readState(locator, state, timeout) {
+async function readState(locator, state, timeoutOf) {
   const isThere = await isPresent(locator);
   if (state === 'exists') return isThere;
   if (state === 'hidden') return !isThere || !(await locator.isVisible());
   if (!isThere) return false;
   if (state === 'visible') return locator.isVisible();
-  return (await locator.isEnabled({ timeout })) === (state === 'enabled');
+  return (await locator.isEnabled({ timeout: timeoutOf() })) === (state === 'enabled');
 }
 
-async function readNumber(locator, source, timeout) {
-  const text = await readSource(locator, source, timeout);
+async function readNumber(locator, source, timeoutOf) {
+  const text = await readSource(locator, source, timeoutOf);
   if (text === null) return null;
   const number = parseLocaleNumber(text);
   return Number.isNaN(number) ? unreadable('a number') : number;
 }
 
-async function readDate(locator, source, { formats, timeout }) {
-  const text = await readSource(locator, source, timeout);
+async function readDate(locator, source, { formats, timeoutOf }) {
+  const text = await readSource(locator, source, timeoutOf);
   if (text === null) return null;
   const day = parseDay(text, formats);
   return day === null ? unreadable('a date') : day;
@@ -265,13 +174,14 @@ const readTimeout = (check) =>
 
 function createProbe(page, check) {
   const resolve = (value) => resolveCheck(value, check);
+  const timeoutOf = () => readTimeout(check);
   return {
     url: () => page.url(),
     count: (locator) => locator.count(),
-    read: (locator, source) => readSource(locator, source, readTimeout(check)),
-    number: (locator, source) => readNumber(locator, source, readTimeout(check)),
-    date: (locator, source, formats) => readDate(locator, source, { formats, timeout: readTimeout(check) }),
-    state: async (locator, state) => resolve(await readState(locator, state, readTimeout(check))),
+    read: (locator, source) => readSource(locator, source, timeoutOf),
+    number: (locator, source) => readNumber(locator, source, timeoutOf),
+    date: (locator, source, formats) => readDate(locator, source, { formats, timeoutOf }),
+    state: async (locator, state) => resolve(await readState(locator, state, timeoutOf)),
     text: (actual, match) => resolve(matchesText(actual, match)),
     compare: (actual, comparison, expected) => resolve(compared(actual, comparison, expected)),
     inRange: (day, range) => resolve(isUnreadable(day) ? day : isInRange(day, range, check.today)),

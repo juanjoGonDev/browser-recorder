@@ -2,8 +2,8 @@ import {
   type PageId,
   type RecordingEvent,
   type RecordingEventKind,
-} from '../../shared/domain/recording-event.ts';
-import { isFollowUp, isPassive } from '../../shared/domain/step-kinds.ts';
+} from './recording-event.ts';
+import { isFollowUp, isPassive } from './step-kinds.ts';
 
 /**
  * A step the generated script cannot run: its tab's variable is used before
@@ -143,10 +143,10 @@ function joined(first: Tabs, second: Tabs): Tabs {
   };
 }
 
-/** The first step whose tab is not open when it runs, or `null`. */
-export function pageOrderProblem(
+/** Every step whose tab is not open when it runs, in run order. */
+export function pageOrderProblems(
   events: readonly RecordingEvent[],
-): PageOrderProblem | null {
+): readonly PageOrderProblem[] {
   const paths = stepsOnPath(events);
   const opened = new Set(
     paths
@@ -155,10 +155,11 @@ export function pageOrderProblem(
   );
   const run: Run = { paths, opened };
   let index = 0;
-  let found: PageOrderProblem | null = null;
+  const found: PageOrderProblem[] = [];
   const visit = (list: readonly RecordingEvent[], start: Tabs): Tabs =>
     list.reduce((tabs, event) => {
-      found ??= problemAt(event, index, { tabs, run });
+      const problem = problemAt(event, index, { tabs, run });
+      if (problem !== null) found.push(problem);
       index += 1;
       const after = afterStep(event, tabs);
       if (event.kind !== 'if') return after;
@@ -167,6 +168,13 @@ export function pageOrderProblem(
   const first = new Set([FIRST_PAGE]);
   visit(events, { open: first, closed: new Set(), partly: new Set() });
   return found;
+}
+
+/** The first step whose tab is not open when it runs, or `null`. */
+export function pageOrderProblem(
+  events: readonly RecordingEvent[],
+): PageOrderProblem | null {
+  return pageOrderProblems(events)[0] ?? null;
 }
 
 /** `tab 2` for `page2`: the name the editor shows a page by. */
@@ -192,30 +200,105 @@ export function describePageProblem(problem: PageOrderProblem): string {
 }
 
 const SEPARATED = 'would no longer follow the step that causes it.';
+const NO_TRIGGER = 'none';
+
+/** The steps that may have run last, as a whole or per tab, on some path. */
+interface Triggers {
+  readonly any: ReadonlySet<string>;
+  readonly pages: ReadonlyMap<PageId, ReadonlySet<string>>;
+}
+
+interface Walk {
+  readonly found: { index: number; key: string }[];
+  /** How many times each trigger has been met, so equal steps stay apart. */
+  readonly seen: Map<string, number>;
+  index: number;
+}
 
 function withoutOffset(event: RecordingEvent): string {
   return JSON.stringify({ ...event, offsetMs: 0 });
 }
 
-/** Each follow-up with the step it follows, ignoring pauses. */
+function isTrigger(event: RecordingEvent): boolean {
+  return event.kind !== 'if' && !isFollowUp(event) && !isPassive(event);
+}
+
+function union(
+  first: ReadonlySet<string> | undefined,
+  second: ReadonlySet<string> | undefined,
+): ReadonlySet<string> {
+  const none = new Set([NO_TRIGGER]);
+  return new Set([...(first ?? none), ...(second ?? none)]);
+}
+
+/** After an `if` either branch may have run, so both ends are possible. */
+function merged(first: Triggers, second: Triggers): Triggers {
+  const pages = new Map<PageId, ReadonlySet<string>>();
+  for (const page of [...first.pages.keys(), ...second.pages.keys()]) {
+    pages.set(page, union(first.pages.get(page), second.pages.get(page)));
+  }
+  return { any: union(first.any, second.any), pages };
+}
+
+/** A wait follows its own tab, a popup its opener tab; the rest, any step. */
+function triggersFor(event: RecordingEvent, triggers: Triggers): string[] {
+  const page =
+    event.kind === 'wait-for-url'
+      ? event.pageId
+      : event.kind === 'page-opened'
+        ? event.openerPageId
+        : null;
+  const found = page === null ? triggers.any : triggers.pages.get(page);
+  return [...(found ?? new Set([NO_TRIGGER]))].sort();
+}
+
+function identityOf(event: RecordingEvent, walk: Walk): string {
+  const content = withoutOffset(event);
+  const count = walk.seen.get(content) ?? 0;
+  walk.seen.set(content, count + 1);
+  return `${content}#${String(count)}`;
+}
+
+function step(event: RecordingEvent, triggers: Triggers, walk: Walk) {
+  if (event.kind === 'if') {
+    const then = visit(event.then, triggers, walk);
+    return merged(then, visit(event.else, triggers, walk));
+  }
+  if (isFollowUp(event)) {
+    const key = JSON.stringify([
+      withoutOffset(event),
+      triggersFor(event, triggers),
+    ]);
+    walk.found.push({ index: walk.index, key });
+    return triggers;
+  }
+  if (!isTrigger(event)) return triggers;
+  const only = new Set([identityOf(event, walk)]);
+  return { any: only, pages: new Map(triggers.pages).set(event.pageId, only) };
+}
+
+function visit(
+  events: readonly RecordingEvent[],
+  start: Triggers,
+  walk: Walk,
+): Triggers {
+  return events.reduce((triggers, event) => {
+    walk.index += 1;
+    return step(event, triggers, walk);
+  }, start);
+}
+
+/** Each follow-up with the steps that may cause it, ignoring pauses. */
 function attachments(events: readonly RecordingEvent[]) {
-  return stepsOnPath(events)
-    .filter(({ event }) => isFollowUp(event) && event.kind !== 'if')
-    .map(({ event, index, before }) => {
-      const trigger = before
-        .filter((step) => !isFollowUp(step) && !isPassive(step))
-        .at(-1);
-      const key = [event, trigger].map((step) =>
-        step === undefined ? null : withoutOffset(step),
-      );
-      return { index, key: JSON.stringify(key) };
-    });
+  const walk: Walk = { found: [], seen: new Map(), index: -1 };
+  visit(events, { any: new Set([NO_TRIGGER]), pages: new Map() }, walk);
+  return walk.found;
 }
 
 /**
  * The run-order number of the first follow-up (dialog, popup, file chooser,
- * wait) of `after` that follows a different step than it did in `before`, or
- * `null` when every follow-up still follows its own trigger.
+ * wait) of `after` whose possible triggers differ from those it had in
+ * `before`, or `null` when every follow-up still follows its own trigger.
  */
 export function separatedFollowUp(
   before: readonly RecordingEvent[],

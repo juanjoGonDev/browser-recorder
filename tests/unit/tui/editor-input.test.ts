@@ -187,6 +187,25 @@ describe('src/tui/domain/condition-form.ts', () => {
     windowMs: 1500,
   };
 
+  it.each([
+    1.234, -1.234, 12345.678, 0.123, 1e-7, 1.5e-10, 1e21, 123456789.012,
+  ])('reopens the threshold %s without changing it', (threshold) => {
+    const condition: Condition = {
+      windowMs: 1000,
+      predicate: {
+        kind: 'number',
+        target: slot,
+        source: { kind: 'value' },
+        comparison: '>=',
+        value: { kind: 'literal', number: threshold },
+      },
+    };
+    expect(buildCondition(formOf(condition))).toEqual({
+      isValid: true,
+      value: condition,
+    });
+  });
+
   it('opens a condition as clauses and builds the very same condition back', () => {
     expect(buildCondition(formOf(banner))).toEqual({
       isValid: true,

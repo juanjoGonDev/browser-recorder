@@ -105,14 +105,18 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
     expect(text).toContain('Step 2 · tab 1 · at +00:01.000 · 1 s after step 1');
   });
 
-  it('shows the hints of each mode', () => {
-    expect(hints(editorState())).toEqual([
+  it('shows the hints of each mode, undo only once there is something to undo', () => {
+    const browse = [
       '↑↓ select',
       'e edit',
       'p pause',
       'm move',
       'i if',
       'd del',
+    ];
+    expect(hints(editorState())).toEqual([...browse, 's save', 'esc back']);
+    expect(hints(editorState({ kind: 'delete-step' }))).toEqual([
+      ...browse,
       'u undo',
       's save',
       'esc back',
@@ -290,7 +294,6 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
         'm move',
         'i if',
         'd del',
-        'u undo',
         's save',
         'esc back',
       ];
@@ -341,6 +344,25 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
       expect(body(two)).toContain('  Join: all of these');
       expect(body(two)).toContain('  1. Check: element');
       expect(body(two)).toContain('❯ 2. Check: ‹ element ›');
+    });
+
+    it('keeps the caret and the last typed characters in view in a narrow terminal', () => {
+      const typed = `${'a'.repeat(59)}END`;
+      const state = treeState(
+        select(1),
+        openCondition,
+        onForm('next'),
+        onForm('cycle-forward'),
+        ...Array.from({ length: 5 }, () => onForm('next')),
+        { type: 'edit-text', edit: { kind: 'insert', text: typed } },
+      );
+      const frame = renderApp(
+        { ...state, listRows: listRowsFor(24) },
+        { columns: 40, rows: 24 },
+        false,
+      );
+      const line = frame.find((row) => row.includes('Value:')) ?? '';
+      expect(line).toContain('END');
     });
 
     it('asks before deleting an if together with the steps inside it', () => {

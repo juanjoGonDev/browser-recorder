@@ -182,6 +182,22 @@ export function parseLocaleNumber(text: string): number {
   return match === null ? Number.NaN : finite(readNumber(match[0]));
 }
 
+const MAX_FRACTION_DIGITS = 100;
+const THREE_DIGIT_FRACTION = /^-?[1-9]\d*\.\d{3}$/u;
+
+/**
+ * A number written so `parseWholeNumber` reads the very same value back: no
+ * exponent, and a trailing zero where exactly three decimals after a single
+ * mark would read as a thousands group.
+ */
+export function formatWholeNumber(value: number): string {
+  const text = value.toLocaleString('en-US', {
+    useGrouping: false,
+    maximumFractionDigits: MAX_FRACTION_DIGITS,
+  });
+  return THREE_DIGIT_FRACTION.test(text) ? `${text}0` : text;
+}
+
 /** A number that is the whole text, as a form field takes it; else `NaN`. */
 export function parseWholeNumber(text: string): number {
   const trimmed = text.trim();
@@ -211,7 +227,9 @@ export function isCalendarDay(text: unknown): text is string {
     number,
     number,
   ];
-  const date = new Date(Date.UTC(year, month - 1, day));
+  // setUTCFullYear keeps a year below 100 as written; Date.UTC reads it as 19xx.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 

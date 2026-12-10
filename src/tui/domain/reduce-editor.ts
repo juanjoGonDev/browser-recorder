@@ -27,7 +27,13 @@ import {
   describeSeparation,
   pageOrderProblem,
   separatedFollowUp,
-} from './page-order.ts';
+} from '../../shared/domain/page-order.ts';
+import {
+  draftOf,
+  failedScreen,
+  partlySavedScreen,
+  savedScreen,
+} from './step-navigation.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 
@@ -35,7 +41,6 @@ import { applyEdit } from './text-input.ts';
 const UNDO_LIMIT = 100;
 const BROWSE: EditorMode = { kind: 'browse' };
 const NOTHING_TO_UNDO = 'Nothing to undo.';
-const SAVED = 'Saved.';
 const BRANCH_REFUSALS: Readonly<Record<BranchAction, string>> = {
   wrap: `An if nests at most ${String(MAX_BRANCH_DEPTH)} deep.`,
   unwrap: 'Select an if to unwrap it.',
@@ -56,10 +61,6 @@ export function isDirty(screen: EditorScreen): boolean {
     draft.events !== recording.events ||
     draft.durationMs !== recording.durationMs
   );
-}
-
-function draftOf({ recording }: EditableRecording): StepDraft {
-  return { events: recording.events, durationMs: recording.durationMs };
 }
 
 export function editorOpened(
@@ -262,18 +263,9 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
     mode: { kind: 'confirm-discard' },
   }),
   'close-mode': (screen) => ({ ...screen, mode: BROWSE, error: null }),
-  saved: (screen, change) => ({
-    ...screen,
-    opened: change.opened,
-    draft: draftOf(change.opened),
-    error: null,
-    notice: SAVED,
-  }),
-  failed: (screen, change) => ({
-    ...screen,
-    error: change.message,
-    notice: null,
-  }),
+  saved: savedScreen,
+  'partly-saved': partlySavedScreen,
+  failed: failedScreen,
   notice: (screen, change) => ({
     ...screen,
     error: null,

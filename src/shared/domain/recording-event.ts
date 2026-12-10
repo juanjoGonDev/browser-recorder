@@ -96,5 +96,9 @@ export function containsCondition(events: readonly RecordingEvent[]): boolean {
 
 /** The last recorded offset of a step and, for an `if`, both its branches. */
 export function blockEndMs(event: RecordingEvent): number {
-  return Math.max(...flattenSteps([event]).map((step) => step.offsetMs));
+  // A reduction: a branch may hold more steps than a call takes arguments.
+  return flattenSteps([event]).reduce(
+    (latest, step) => Math.max(latest, step.offsetMs),
+    -Infinity,
+  );
 }

@@ -13,6 +13,10 @@ import {
 } from '../../shared/domain/recording-event.ts';
 import { failRecording as fail } from '../../shared/domain/recording-format-error.ts';
 import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
+import {
+  describePageProblem,
+  pageOrderProblems,
+} from '../../shared/domain/page-order.ts';
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
@@ -182,6 +186,8 @@ function readValues(fields: Fields, field: string): RecordingEvent {
   return event;
 }
 
+const PAGE_ID = /^page\d+$/u;
+
 // Other kinds keep the loose check they always had: generating the script
 // refuses a kind it does not know.
 function readStep(
@@ -195,6 +201,11 @@ function readStep(
     typeof value['offsetMs'] === 'number' &&
     typeof value['pageId'] === 'string';
   if (!isEvent) return fail(field, 'an event with kind, offsetMs and pageId');
+  // The page id becomes a variable name in the generated script: only the
+  // shape the recorder writes may pass.
+  if (!PAGE_ID.test(value['pageId'] as string)) {
+    return fail(`${field}.pageId`, "a page id like 'page1'");
+  }
   return value['kind'] === 'if'
     ? readIf(value, field, depth)
     : readValues(value, field);
@@ -209,6 +220,15 @@ function readSteps(
   return (value as readonly unknown[]).map((step, index) =>
     readStep(step, `${field}[${String(index)}]`, depth),
   );
+}
+
+// A tab only one branch opens is never assigned when the other runs, so a
+// later step on it would fail mid-replay: refuse it as the editor does.
+function refuseBranchOnlyTabs(events: readonly RecordingEvent[]): void {
+  const problem = pageOrderProblems(events).find(
+    (found) => found.kind === 'one-branch',
+  );
+  if (problem !== undefined) throw new Error(describePageProblem(problem));
 }
 
 function readStatus(fields: Fields): Recording['status'] {
@@ -252,6 +272,7 @@ export function parseRecording(raw: unknown): Recording {
   const inputs = parseInputs(raw['inputs']);
   const events = readSteps(raw['events'], 'events', 0);
   checkReferences(events, inputs);
+  refuseBranchOnlyTabs(events);
   return {
     schemaVersion: schemaVersionOf(events, inputs),
     name: readString(raw, 'name'),
