@@ -296,6 +296,24 @@ describe('src/tui/domain/condition-form.ts', () => {
     }
   });
 
+  it('reads a typed number the way the replay reads a page', () => {
+    const count = withClause(formOf(banner), { check: 'count', operator: '>' });
+    const read = (value: string) =>
+      buildCondition(withClause(count, { value }));
+    const number = (value: string) => {
+      const built = read(value);
+      return built.isValid && built.value.predicate.kind === 'count'
+        ? built.value.predicate.value.number
+        : null;
+    };
+    expect(number('1 234,5')).toBe(1234.5);
+    expect(number('1\u00a0234')).toBe(1234);
+    expect(number('\u22123')).toBe(-3);
+    expect(number('1,5')).toBe(1.5);
+    expect(read('5 items').isValid).toBe(false);
+    expect(read('1\t2').isValid).toBe(false);
+  });
+
   it('refuses an unsafe pattern, a missing number, a missing target and a long window', () => {
     const form = formOf(banner);
     const cases = [

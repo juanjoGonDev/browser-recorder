@@ -5,6 +5,7 @@ import {
   isAttributeName,
   isCalendarDay,
   isSafePattern,
+  parseWholeNumber,
   type Condition,
   type DateRange,
   type DateValue,
@@ -97,7 +98,6 @@ export function checkFillText(
   return isSensitive && text === '' ? invalid(PASSWORD_HELP) : valid(text);
 }
 
-const NUMBER = /^[-+]?\d+(?:[.,]\d+)?$/u;
 const RELATIVE_DAY = /^[-+]\d{1,4}$/u;
 
 /** A refusal inside a clause, named by its number once it reaches the form. */
@@ -143,11 +143,11 @@ function textMatch(clause: Clause) {
 }
 
 function comparisonOf(clause: Clause) {
-  const text = clause.value.trim();
-  if (!NUMBER.test(text)) refuse('type a number, such as 2 or 1.5');
+  const number = parseWholeNumber(clause.value);
+  if (Number.isNaN(number)) refuse('type a number, such as 2 or 1.5');
   return {
     comparison: oneOf(COMPARISONS, clause.operator),
-    value: { kind: 'literal', number: Number(text.replace(',', '.')) },
+    value: { kind: 'literal', number },
   } as const;
 }
 

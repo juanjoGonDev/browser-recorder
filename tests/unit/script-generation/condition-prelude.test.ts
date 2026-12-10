@@ -1,6 +1,10 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
+import {
+  parseLocaleNumber,
+  parseWholeNumber,
+} from '../../../src/shared/domain/condition.ts';
 import { conditionPrelude } from '../../../src/script-generation/domain/condition-prelude.ts';
 
 interface TextMatch {
@@ -45,6 +49,7 @@ interface ConditionRuntime {
   readonly conditionError: new (message: string) => Error;
   readonly patternTimeoutMs: number;
   readonly matchesText: (actual: string | null, match: TextMatch) => boolean;
+  readonly parseLocaleNumber: (text: string) => number;
   readonly observeCondition: (
     spec: Observation,
     evaluate: (probe: Probe) => Promise<Result>,
@@ -66,12 +71,59 @@ function loadRuntime(): ConditionRuntime {
   const factory = new Function(
     'vm',
     'DEFAULT_WAIT_MS',
-    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, matchesText, observeCondition };`,
+    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, matchesText, parseLocaleNumber, observeCondition };`,
   ) as (vmModule: typeof vm, waitMs: number) => ConditionRuntime;
   return factory(vm, DEFAULT_WAIT_MS);
 }
 
 const runtime = loadRuntime();
+
+const NBSP = '\u00a0';
+const NARROW_NBSP = '\u202f';
+const THIN_SPACE = '\u2009';
+const MINUS = '\u2212';
+const HUGE = '9'.repeat(400);
+
+/** The first number in a text, read by the domain and by the script alike. */
+const FIRST_NUMBERS: readonly (readonly [string, number])[] = [
+  ['42', 42],
+  ['Total: 42 items', 42],
+  ['+7', 7],
+  ['-3', -3],
+  [`${MINUS}5`, -5],
+  [`${MINUS}1.234,5`, -1234.5],
+  ['1 234', 1234],
+  [`1${NBSP}234`, 1234],
+  [`1${NARROW_NBSP}234,5`, 1234.5],
+  [`1${THIN_SPACE}234`, 1234],
+  ['1\t234', 1],
+  ['1\n234', 1],
+  ['1.234', 1234],
+  ['1,234', 1234],
+  ['1,5', 1.5],
+  ['0,123', 0.123],
+  ['1.234,56', 1234.56],
+  ['1,234.56', 1234.56],
+  ['1,234,567', 1234567],
+  ['12 345,67', 12345.67],
+  ['abc', Number.NaN],
+  ['', Number.NaN],
+  [HUGE, Number.NaN],
+];
+
+/** The whole text must be one number: what a form field accepts. */
+const WHOLE_NUMBERS: readonly (readonly [string, number])[] = [
+  ['2', 2],
+  [' 7 ', 7],
+  ['1,5', 1.5],
+  ['1.5', 1.5],
+  [`${MINUS}3`, -3],
+  ['1 234', 1234],
+  ['5 items', Number.NaN],
+  ['1\t2', Number.NaN],
+  ['', Number.NaN],
+  [HUGE, Number.NaN],
+];
 
 function matches(text: string, pattern: string): boolean {
   return runtime.matchesText(text, {
@@ -223,5 +275,21 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
         }),
       ).toBe(true);
     });
+  });
+  describe('number parsing', () => {
+    it.each(FIRST_NUMBERS)('reads %j as %d in the script', (text, expected) => {
+      expect(runtime.parseLocaleNumber(text)).toBe(expected);
+    });
+
+    it.each(FIRST_NUMBERS)('reads %j as %d in the domain', (text, expected) => {
+      expect(parseLocaleNumber(text)).toBe(expected);
+    });
+
+    it.each(WHOLE_NUMBERS)(
+      'reads the whole text %j as %d',
+      (text, expected) => {
+        expect(parseWholeNumber(text)).toBe(expected);
+      },
+    );
   });
 });

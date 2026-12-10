@@ -2591,25 +2591,29 @@ const MONTH_NAMES = [
 
 class ConditionError extends Error {}
 
-// The first number in the text. With both marks the last one is the decimal
+// The first number in the text, as shared/domain/condition.ts reads it: a tab
+// or a newline ends the number, a space, no-break space, narrow no-break space
+// or thin space groups digits. With both marks the last one is the decimal
 // mark; one mark repeated groups; a single mark before exactly three digits of
 // a non-zero integer groups (1.234, 1,234), otherwise it is decimal (1,5).
 function parseLocaleNumber(text) {
-  const match = /[-+]?\d+(?:[\s\u00a0.,]\d+)*/u.exec(text);
+  const match = /[-+\u2212]?\d+(?:[ \u00a0\u202f\u2009.,]\d+)*/u.exec(text);
   if (match === null) return Number.NaN;
-  const token = match[0].replace(/[\s\u00a0]/gu, '');
+  const token = match[0].replace(/\u2212/gu, '-').replace(/[ \u00a0\u202f\u2009]/gu, '');
   const lastDot = token.lastIndexOf('.');
   const lastComma = token.lastIndexOf(',');
+  let number = Number(token);
   if (lastDot >= 0 && lastComma >= 0) {
     const decimal = lastDot > lastComma ? '.' : ',';
-    return Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
+    number = Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    number = parseOneMark(token, lastDot >= 0 ? '.' : ',');
   }
-  return parseOneMark(token, lastDot >= 0 ? '.' : ',');
+  return Number.isFinite(number) ? number : Number.NaN;
 }
 
 function parseOneMark(token, mark) {
   const parts = token.split(mark);
-  if (parts.length === 1) return Number(token);
   const isGrouping = parts.length > 2 || (parts[1].length === 3 && !/^[-+]?0$/u.test(parts[0]));
   return Number(isGrouping ? parts.join('') : parts.join('.'));
 }
