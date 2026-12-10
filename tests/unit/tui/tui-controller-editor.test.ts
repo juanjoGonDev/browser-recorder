@@ -116,6 +116,29 @@ describe('src/tui/application/editor-flow.ts', () => {
     expect(descriptions(harness)).toEqual(['Step 1', 'Step 2']);
   });
 
+  it('keeps a half-finished save pending, so undo and esc still ask', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    const committed = {
+      folder: 'checkout-flow',
+      revision: 'half-written',
+      recording: recordingWith(clicks(2)),
+    };
+    harness.fake.saveStepsError = Object.assign(
+      new Error('script.mjs could not be written'),
+      { committed },
+    );
+    await harness.press(char('d'), char('s'));
+    expect(editor(harness).error).toBe('script.mjs could not be written');
+    expect(editor(harness).opened).toBe(committed);
+    await harness.press(char('u'), named('escape'));
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+    expect(editor(harness).mode).toEqual({ kind: 'confirm-discard' });
+    harness.fake.saveStepsError = null;
+    await harness.press(char('n'), char('s'));
+    expect(harness.fake.savedSteps.at(-1)?.opened).toBe(committed);
+  });
+
   it('goes back at once when nothing changed', async () => {
     const harness = setup();
     await openEditor(harness);

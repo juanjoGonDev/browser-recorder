@@ -1,3 +1,4 @@
+import { didDocumentLand, PartialSaveError } from './partial-save.ts';
 import {
   BUNDLED_EPHEMERAL,
   type BrowserChoice,
@@ -204,8 +205,12 @@ class RepositoryLibraryService implements LibraryService {
       // A hand edit keeps `updatedAt`, so only the content can tell.
       const onDisk = await this.deps.repository.read(folder);
       if (!isSafeToSave(onDisk, opened, next)) throw new Error(CHANGED_ON_DISK);
-      const written = await this.writeFiles(next, folder);
-      return { folder, revision: revisionOf(written), recording: written };
+      // Fields the loader does not read stay in the file, as they were.
+      const { recording, document } = await this.writeDocument(next, {
+        folder,
+        base: onDisk,
+      });
+      return { folder, revision: revisionOf(document), recording };
     });
   }
 
@@ -257,12 +262,33 @@ class RepositoryLibraryService implements LibraryService {
     recording: Recording,
     folder = recording.slug,
   ): Promise<Recording> {
+    return (await this.writeDocument(recording, { folder })).recording;
+  }
+
+  private async writeDocument(
+    recording: Recording,
+    where: { readonly folder: string; readonly base?: unknown },
+  ): Promise<{ recording: Recording; document: object }> {
+    const { repository } = this.deps;
+    const { folder, base } = where;
     const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
-    await this.deps.repository.write(folder, {
-      recordingJson: `${JSON.stringify(stamped, null, JSON_INDENT)}\n`,
-      scriptMjs: this.deps.renderScript(stamped),
-    });
-    return stamped;
+    const known = typeof base === 'object' && base !== null ? base : {};
+    const document = { ...known, ...stamped };
+    const scriptMjs = this.deps.renderScript(stamped);
+    try {
+      await repository.write(folder, {
+        recordingJson: `${JSON.stringify(document, null, JSON_INDENT)}\n`,
+        scriptMjs,
+      });
+    } catch (error) {
+      const revision = revisionOf(document);
+      if (!(await didDocumentLand(() => repository.read(folder), revision))) {
+        throw error;
+      }
+      const committed = { folder, revision, recording: stamped };
+      throw new PartialSaveError(error, committed);
+    }
+    return { recording: stamped, document };
   }
 
   private async reserveSlug(name: string): Promise<string> {

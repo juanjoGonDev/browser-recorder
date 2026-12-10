@@ -1,10 +1,21 @@
 import type { EditorChange } from '../domain/app-action.ts';
+import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
 const NO_CHANGES = 'No changes to save.';
+
+/** A save that wrote `recording.json` only carries what the file now holds. */
+function failureChange(error: unknown): EditorChange {
+  const message = messageOf(error);
+  const committed = (error as { committed?: EditableRecording } | null)
+    ?.committed;
+  return committed === undefined
+    ? { kind: 'failed', message }
+    : { kind: 'partly-saved', opened: committed, message };
+}
 
 export interface EditorFlow {
   /** Opens the highlighted Library recording; a load failure stays there. */
@@ -62,7 +73,7 @@ class StoreEditorFlow implements EditorFlow {
       );
       this.change({ kind: 'saved', opened });
     } catch (error) {
-      this.change({ kind: 'failed', message: messageOf(error) });
+      this.change(failureChange(error));
     }
   }
 
