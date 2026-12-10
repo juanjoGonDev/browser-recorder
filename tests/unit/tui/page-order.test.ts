@@ -7,12 +7,14 @@ import type {
 import {
   describePageProblem,
   hasOpener,
-  describeSeparation,
   pageOrderProblem,
-  separatedFollowUp,
   stepsOnPath,
   tabLabel,
 } from '../../../src/tui/domain/page-order.ts';
+import {
+  describeSeparation,
+  separatedFollowUp,
+} from '../../../src/tui/domain/follow-up-attachments.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
 
 function opened(pageId: PageId): RecordingEvent {
@@ -257,6 +259,56 @@ describe('src/tui/domain/page-order.ts', () => {
       expect(describeSeparation(3)).toBe(
         'Step 4 would no longer follow the step that causes it.',
       );
+    });
+
+    function waitOn(pageId: PageId): RecordingEvent {
+      return {
+        kind: 'wait-for-url',
+        offsetMs: 0,
+        pageId,
+        url: 'https://x.test/',
+      };
+    }
+
+    it('refuses a trigger moved into a branch its follow-up stays outside of', () => {
+      const hover = clickAt(0, 'Hover');
+      const click = clickAt(1, 'Click');
+      const before = [visibleIf(0, [hover], []), click, opened('page2')];
+      const after = [visibleIf(0, [hover, click], []), opened('page2')];
+      expect(separatedFollowUp(before, after)).toBe(3);
+    });
+
+    it('refuses a trigger moved into an empty branch while its wait stays outside', () => {
+      const [a, b] = [clickAt(0, 'A'), clickAt(1, 'B')];
+      const before = [a, visibleIf(0, [], []), b, waitOn('page1')];
+      const after = [a, visibleIf(0, [b], []), waitOn('page1')];
+      expect(separatedFollowUp(before, after)).not.toBeNull();
+    });
+
+    it('allows a trigger and its follow-up to move into a branch together', () => {
+      const before = [open, opened('page2'), other];
+      expect(
+        separatedFollowUp(before, [
+          visibleIf(0, [open, opened('page2')]),
+          other,
+        ]),
+      ).toBeNull();
+    });
+
+    it('follows a wait to the click on its own tab', () => {
+      const [first, second] = [clickOn('page1'), clickOn('page2')];
+      const wait = waitOn('page1');
+      expect(
+        separatedFollowUp([first, second, wait], [second, first, wait]),
+      ).toBeNull();
+    });
+
+    it('tells identical clicks apart by their place', () => {
+      const click = clickAt(0, 'Same');
+      const later = { ...click, offsetMs: 500 };
+      const before = [click, waitOn('page1'), later, waitOn('page1')];
+      const after = [click, later, waitOn('page1'), waitOn('page1')];
+      expect(separatedFollowUp(before, after)).toBe(3);
     });
   });
 });

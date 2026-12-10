@@ -22,18 +22,17 @@ import {
 } from './edit-steps.ts';
 import type { BranchAction, TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
-import {
-  describePageProblem,
-  describeSeparation,
-  pageOrderProblem,
-  separatedFollowUp,
-} from './page-order.ts';
+import { describePageProblem, pageOrderProblem } from './page-order.ts';
 import {
   draftOf,
   failedScreen,
   partlySavedScreen,
   savedScreen,
 } from './save-outcome.ts';
+import {
+  describeSeparation,
+  separatedFollowUp,
+} from './follow-up-attachments.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 
