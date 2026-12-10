@@ -22,8 +22,10 @@ const MAX_SHOWN_TYPE_LENGTH = 20;
 
 class InputError extends Error {}
 
+// null outside years 0000-9999, where toISOString writes a signed year.
 function inputDayText(day) {
-  return new Date(day * DAY_MS).toISOString().slice(0, 10);
+  const text = new Date(day * DAY_MS).toISOString().slice(0, 10);
+  return DAY_TEXT.test(text) ? text : null;
 }
 
 function inputDayNumber(text) {
@@ -53,7 +55,9 @@ const INPUT_COERCERS = {
   },
   number(raw) {
     if (typeof raw === 'number' && Number.isFinite(raw)) return inputValue(raw);
-    return typeof raw === 'string' && NUMBER_TEXT.test(raw) ? inputValue(Number(raw)) : inputProblem('must be a number');
+    // 400 digits pass the pattern and convert to Infinity.
+    const number = typeof raw === 'string' && NUMBER_TEXT.test(raw) ? Number(raw) : Number.NaN;
+    return Number.isFinite(number) ? inputValue(number) : inputProblem('must be a number');
   },
   date(raw, today) {
     const day = typeof raw === 'string' ? readInputDay(raw, today) : null;
@@ -76,9 +80,15 @@ function numberInputProblem(input, value) {
   return null;
 }
 
+// null: no bound; undefined: a bound outside years 0000-9999.
+function dayBound(bound, today) {
+  return bound === undefined ? null : (resolveInputDay(bound, today) ?? undefined);
+}
+
 function dayInputProblem(input, value, today) {
-  const min = input.min === undefined ? null : resolveInputDay(input.min, today);
-  const max = input.max === undefined ? null : resolveInputDay(input.max, today);
+  const min = dayBound(input.min, today);
+  const max = dayBound(input.max, today);
+  if (min === undefined || max === undefined) return 'has a bound outside the years 0000 to 9999';
   if (min !== null && value < min) return 'must be on or after ' + min;
   if (max !== null && value > max) return 'must be on or before ' + max;
   return null;
@@ -107,7 +117,7 @@ function unknownInputIssue(name, declarations) {
 
 function inputDefault(input, today) {
   if (input.type !== 'date' || input.default === undefined) return input.default;
-  return resolveInputDay(input.default, today);
+  return resolveInputDay(input.default, today) ?? '';
 }
 
 // Every problem, by input name; a supplied value is never quoted.
@@ -178,16 +188,25 @@ function formatInputDay(day, format = 'yyyy-MM-dd', language = 'en') {
 // A number as plain decimals: never 1e+21 or 1e-7.
 function plainNumber(value) {
   const text = String(value);
-  return /e/iu.test(text) ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : text;
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/iu.exec(text);
+  if (match === null) return text;
+  const [, sign, whole, fraction = '', exponent] = match;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (point <= 0) return sign + '0.' + '0'.repeat(-point) + digits;
+  if (point >= digits.length) return sign + digits + '0'.repeat(point - digits.length);
+  return sign + digits.slice(0, point) + '.' + digits.slice(point);
 }
 
 // The ISO week a day falls in: the week of its Thursday.
 function isoWeekOf(day) {
-  const time = Date.parse(day + 'T00:00:00Z');
+  const time = inputDayNumber(day) * DAY_MS;
   const thursday = new Date(time + (3 - ((new Date(time).getUTCDay() + 6) % 7)) * DAY_MS);
   const year = thursday.getUTCFullYear();
-  const week = 1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / DAY_MS / 7);
-  return year + '-W' + String(week).padStart(2, '0');
+  const january1 = new Date(0);
+  january1.setUTCFullYear(year, 0, 1);
+  const week = 1 + Math.floor((thursday.getTime() - january1.getTime()) / DAY_MS / 7);
+  return String(year).padStart(4, '0') + '-W' + String(week).padStart(2, '0');
 }
 
 const NATIVE_DAY_VALUES = {

@@ -10,7 +10,11 @@ import { INPUT_CASES, INPUT_CASES_TODAY } from '../../support/input-cases.ts';
 describe('src/shared/domain/resolve-inputs.ts', () => {
   it.each(INPUT_CASES)('resolves $title', (entry) => {
     expect(
-      resolveInputs(entry.declarations, entry.supplied, INPUT_CASES_TODAY),
+      resolveInputs(
+        entry.declarations,
+        entry.supplied,
+        entry.today ?? INPUT_CASES_TODAY,
+      ),
     ).toEqual(entry.expected);
   });
 

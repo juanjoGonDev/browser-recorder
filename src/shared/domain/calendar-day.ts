@@ -7,7 +7,6 @@ import {
 const TODAY_WORD = 'today';
 /** A signed whole number of days from today: `+3`, `-14`. */
 const DISTANCE = /^[+-]\d{1,4}$/u;
-const DAY_MS = 86_400_000;
 const PAD = 2;
 const YEAR_PAD = 4;
 
@@ -22,7 +21,9 @@ export function addDays(day: string, days: number): string {
     number,
     number,
   ];
-  const moved = new Date(Date.UTC(year, month - 1, date) + days * DAY_MS);
+  // setUTCFullYear keeps a year below 100 as written; Date.UTC reads it as 19xx.
+  const moved = new Date(0);
+  moved.setUTCFullYear(year, month - 1, date + days);
   return `${pad(moved.getUTCFullYear(), YEAR_PAD)}-${pad(moved.getUTCMonth() + 1)}-${pad(moved.getUTCDate())}`;
 }
 
@@ -35,11 +36,16 @@ export function readDayText(text: string, today: string): string | null {
   if (text === TODAY_WORD) return today;
   if (!DISTANCE.test(text)) return null;
   const days = Number(text);
-  return Math.abs(days) <= MAX_RELATIVE_DAYS ? addDays(today, days) : null;
+  if (Math.abs(days) > MAX_RELATIVE_DAYS) return null;
+  const day = addDays(today, days);
+  return isCalendarDay(day) ? day : null;
 }
 
-export function resolveDay(value: DayValue, today: string): string {
-  return value.kind === 'absolute' ? value.date : addDays(today, value.days);
+/** The day a value names, or `null` when it falls outside years 0000-9999. */
+export function resolveDay(value: DayValue, today: string): string | null {
+  const day =
+    value.kind === 'absolute' ? value.date : addDays(today, value.days);
+  return isCalendarDay(day) ? day : null;
 }
 
 /**

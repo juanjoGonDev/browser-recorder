@@ -166,6 +166,15 @@ Before a replay starts, supplied values MUST be resolved against the declaration
 - WHEN a replay starts without `from`
 - THEN `from` resolves to 2027-01-15
 
+#### Scenario: Days at the edge of the supported years
+- GIVEN a date input `on` with default `+1`
+- WHEN today is pinned to 0050-01-01 the default resolves to 0050-01-02, and when it is pinned to 9999-12-31 the replay does not start, because the result cannot be written `yyyy-MM-dd` (the same holds for a supplied `+N` and for a relative bound)
+
+#### Scenario: Numbers beyond the finite range
+- GIVEN a number input `price`
+- WHEN 400 nines are supplied as text
+- THEN the replay does not start and the message says `price` must be a number
+
 #### Scenario: Out of bounds
 - GIVEN a number input `people` with max 8
 - WHEN 9 is supplied

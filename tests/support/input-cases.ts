@@ -10,6 +10,8 @@ export interface InputCase {
   readonly declarations: readonly InputDeclaration[];
   readonly supplied: Readonly<Record<string, unknown>>;
   readonly expected: InputResolution;
+  /** The day relative dates read against; `INPUT_CASES_TODAY` when absent. */
+  readonly today?: string;
 }
 
 export const INPUT_CASES_TODAY = '2027-01-14';
@@ -56,6 +58,12 @@ const PRICE: InputDeclaration = {
   name: 'price',
   type: 'number',
   isRequired: true,
+};
+const NEXT_DAY: InputDeclaration = {
+  name: 'on',
+  type: 'date',
+  isRequired: false,
+  default: { kind: 'relative', days: 1 },
 };
 const ALL = [FROM, PEOPLE, SERVICE, BOOK];
 
@@ -116,6 +124,51 @@ export const INPUT_CASES: readonly InputCase[] = [
     declarations: [PRICE],
     supplied: { price: '1.234' },
     expected: resolved({ price: 1.234 }),
+  },
+  {
+    title: 'a number too large to be finite is refused',
+    declarations: [PRICE],
+    supplied: { price: '9'.repeat(400) },
+    expected: invalid(['price', 'Input "price" must be a number.']),
+  },
+  {
+    title: 'a relative day keeps a year below 100',
+    declarations: [NEXT_DAY],
+    supplied: {},
+    today: '0050-01-01',
+    expected: resolved({ on: '0050-01-02' }),
+  },
+  {
+    title: 'a relative default past year 9999 is refused',
+    declarations: [NEXT_DAY],
+    supplied: {},
+    today: '9999-12-31',
+    expected: invalid([
+      'on',
+      'Input "on" must be a day written yyyy-MM-dd, today, +N or -N.',
+    ]),
+  },
+  {
+    title: 'a relative value past year 9999 is refused',
+    declarations: [{ ...NEXT_DAY, default: undefined }],
+    supplied: { on: '+1' },
+    today: '9999-12-31',
+    expected: invalid([
+      'on',
+      'Input "on" must be a day written yyyy-MM-dd, today, +N or -N.',
+    ]),
+  },
+  {
+    title: 'a relative bound past year 9999 is refused',
+    declarations: [
+      { ...NEXT_DAY, default: undefined, max: { kind: 'relative', days: 1 } },
+    ],
+    supplied: { on: 'today' },
+    today: '9999-12-31',
+    expected: invalid([
+      'on',
+      'Input "on" has a bound outside the years 0000 to 9999.',
+    ]),
   },
   {
     title: 'a number written with a decimal comma is refused',

@@ -98,7 +98,7 @@ describe('inputsPrelude', () => {
       prelude.resolveInputValues(
         entry.declarations,
         entry.supplied,
-        INPUT_CASES_TODAY,
+        entry.today ?? INPUT_CASES_TODAY,
       ),
     ).toEqual(entry.expected);
   });
@@ -162,10 +162,21 @@ describe('inputsPrelude', () => {
     expect(prelude.plainNumber(1e-7)).toBe('0.0000001');
   });
 
+  it('expands a tiny or huge exponent without rounding', () => {
+    expect(prelude.plainNumber(1e-21)).toBe('0.000000000000000000001');
+    expect(prelude.plainNumber(-1.5e-21)).toBe('-0.0000000000000000000015');
+    expect(prelude.plainNumber(1.5e22)).toBe('15000000000000000000000');
+  });
+
   it('finds the ISO week of a day across a year boundary', () => {
     expect(prelude.isoWeekOf('2027-01-01')).toBe('2026-W53');
     expect(prelude.isoWeekOf('2027-01-04')).toBe('2027-W01');
     expect(prelude.isoWeekOf('2027-12-31')).toBe('2027-W52');
+  });
+
+  it('keeps a year below 100 in the ISO week', () => {
+    expect(prelude.isoWeekOf('0099-01-05')).toBe('0099-W02');
+    expect(prelude.isoWeekOf('2027-01-05')).toBe('2027-W01');
   });
 
   describe('withInputs', () => {

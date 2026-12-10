@@ -1,4 +1,5 @@
 import { readDayText, resolveDay } from './calendar-day.ts';
+import type { DayValue } from './condition.ts';
 import {
   INPUT_NAME_PATTERN,
   MAX_INPUTS_JSON_BYTES,
@@ -41,7 +42,9 @@ function invalid(problem: string): Checked {
 function toNumber(raw: unknown): Checked {
   if (typeof raw === 'number' && Number.isFinite(raw)) return valid(raw);
   const isText = typeof raw === 'string' && NUMBER_TEXT.test(raw);
-  return isText ? valid(Number(raw)) : invalid('must be a number');
+  // 400 digits pass the pattern and convert to Infinity.
+  const number = isText ? Number(raw) : Number.NaN;
+  return Number.isFinite(number) ? valid(number) : invalid('must be a number');
 }
 
 function toBoolean(raw: unknown): Checked {
@@ -81,13 +84,21 @@ function checkNumber(input: Of<'number'>, value: number): string | null {
   return null;
 }
 
+// null: no bound; undefined: a bound outside years 0000-9999.
+function dayBound(bound: DayValue | undefined, today: string) {
+  return bound === undefined ? null : (resolveDay(bound, today) ?? undefined);
+}
+
 function checkDay(
   input: Of<'date'>,
   day: string,
   today: string,
 ): string | null {
-  const min = input.min === undefined ? null : resolveDay(input.min, today);
-  const max = input.max === undefined ? null : resolveDay(input.max, today);
+  const min = dayBound(input.min, today);
+  const max = dayBound(input.max, today);
+  if (min === undefined || max === undefined) {
+    return 'has a bound outside the years 0000 to 9999';
+  }
   if (min !== null && day < min) return `must be on or after ${min}`;
   if (max !== null && day > max) return `must be on or before ${max}`;
   return null;
@@ -138,7 +149,7 @@ function checkValue(
 function defaultOf(input: InputDeclaration, today: string): unknown {
   if (input.type !== 'date' || input.default === undefined)
     return input.default;
-  return resolveDay(input.default, today);
+  return resolveDay(input.default, today) ?? '';
 }
 
 function unknownIssue(
