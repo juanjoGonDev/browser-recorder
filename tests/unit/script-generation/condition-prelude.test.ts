@@ -1,5 +1,5 @@
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   parseLocaleNumber,
@@ -32,6 +32,7 @@ interface Probe {
     source: { kind: 'text' },
   ) => Promise<unknown>;
   readonly compare: (actual: unknown, comparison: string, n: number) => Result;
+  readonly inRange: (day: unknown, range: unknown) => Result;
   readonly not: (result: Result) => Result;
   readonly all: (parts: readonly (() => Leaf)[]) => Promise<Result>;
   readonly any: (parts: readonly (() => Leaf)[]) => Promise<Result>;
@@ -45,11 +46,40 @@ interface Observation {
   readonly windowMs: number;
 }
 
+interface DecisionSpec extends Observation {
+  readonly then: readonly [number, number] | null;
+  readonly else: readonly [number, number] | null;
+}
+
+interface ConditionOptions {
+  readonly env: Record<string, string>;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly skipped: Set<number>;
+  readonly print: (line: string) => void;
+  readonly pause: (ms: number) => void;
+  readonly guard: <T>(work: Promise<T>) => Promise<T>;
+}
+
+interface QueuedStep {
+  readonly index: number;
+}
+
 interface ConditionRuntime {
   readonly conditionError: new (message: string) => Error;
   readonly patternTimeoutMs: number;
+  readonly minReadTimeoutMs: number;
   readonly matchesText: (actual: string | null, match: TextMatch) => boolean;
   readonly parseLocaleNumber: (text: string) => number;
+  readonly createConditions: (options: ConditionOptions) => {
+    decide: (
+      spec: DecisionSpec,
+      evaluate: (probe: Probe) => Promise<Result>,
+    ) => Promise<boolean>;
+  };
+  readonly nextLive: (
+    queue: QueuedStep[],
+    skipped: ReadonlySet<number>,
+  ) => QueuedStep | undefined;
   readonly parseDay: (
     text: string,
     formats: readonly string[],
@@ -75,7 +105,7 @@ function loadRuntime(): ConditionRuntime {
   const factory = new Function(
     'vm',
     'DEFAULT_WAIT_MS',
-    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, matchesText, parseLocaleNumber, parseDay, observeCondition };`,
+    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, minReadTimeoutMs: MIN_READ_TIMEOUT_MS, matchesText, parseLocaleNumber, parseDay, createConditions, nextLive, observeCondition };`,
   ) as (vmModule: typeof vm, waitMs: number) => ConditionRuntime;
   return factory(vm, DEFAULT_WAIT_MS);
 }
@@ -162,13 +192,14 @@ function lateElement(before: string | null, after: string | null): FakeLocator {
 async function decide(
   evaluate: (probe: Probe) => Promise<Result>,
   windowMs: number = WINDOW_MS,
+  env: Record<string, string> = {},
 ): Promise<{ readonly isTrue: boolean; readonly tookMs: number }> {
   const startedAt = performance.now();
   const isTrue = await runtime.observeCondition(
     { page: OPEN_PAGE, windowMs },
     evaluate,
     {
-      env: {},
+      env,
       sleep: (ms) =>
         new Promise((resolve) => {
           setTimeout(resolve, ms);
@@ -282,17 +313,21 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
       expect(waits.length).toBeGreaterThan(2);
       expect(Math.max(...waits)).toBeLessThanOrEqual(WINDOW_MS);
       expect(waits.at(-1)).toBeLessThan(waits[0] ?? 0);
-      expect(Math.min(...waits)).toBeGreaterThanOrEqual(1);
+      expect(Math.min(...waits)).toBeGreaterThanOrEqual(
+        runtime.minReadTimeoutMs,
+      );
     });
 
-    it('bounds a short window below the read timeout', async () => {
+    it('gives a window shorter than the floor only the floor', async () => {
       const waits: number[] = [];
       const shortWindowMs = 50;
       await decide(
         (probe) => probe.state(recording(waits), 'enabled'),
         shortWindowMs,
       );
-      expect(Math.max(...waits)).toBeLessThanOrEqual(shortWindowMs);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(
+        Math.max(shortWindowMs, runtime.minReadTimeoutMs),
+      );
     });
 
     it('bounds the read of a number the same way', async () => {
@@ -307,7 +342,9 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
           ),
         shortWindowMs,
       );
-      expect(Math.max(...waits)).toBeLessThanOrEqual(shortWindowMs);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(
+        Math.max(shortWindowMs, runtime.minReadTimeoutMs),
+      );
     });
   });
 
@@ -349,6 +386,181 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
         utcDay(2026, 12, 9),
       );
       expect(runtime.parseDay('2026-12-09T99:99:00Z', ['iso'])).toBeNull();
+    });
+  });
+
+  describe('a closed page', () => {
+    const closedPage = { ...OPEN_PAGE, isClosed: () => true };
+
+    it('fails the run before looking at a tab that is already closed', async () => {
+      const evaluate = vi.fn(() => Promise.resolve('holds' as Result));
+      await expect(
+        runtime.observeCondition(
+          { page: closedPage, windowMs: WINDOW_MS },
+          evaluate,
+          { env: {}, sleep: () => Promise.resolve() },
+        ),
+      ).rejects.toThrow('The tab of the condition is closed');
+      expect(evaluate).not.toHaveBeenCalled();
+    });
+
+    it('fails the run when the tab closes while the window runs', async () => {
+      let isClosed = false;
+      const page = { ...OPEN_PAGE, isClosed: () => isClosed };
+      await expect(
+        runtime.observeCondition(
+          { page, windowMs: WINDOW_MS },
+          () => Promise.resolve('pending' as Result),
+          {
+            env: {},
+            sleep: () => {
+              isClosed = true;
+              return Promise.resolve();
+            },
+          },
+        ),
+      ).rejects.toThrow('The tab of the condition is closed');
+    });
+  });
+
+  describe('today', () => {
+    const todayRange = { kind: 'on', date: { kind: 'relative', days: 0 } };
+
+    it.each(['tomorrow', '2026-02-30', '9/12/2026', '2026-12-9'])(
+      'fails the run when BROWSER_RECORDER_TODAY is %s',
+      async (pinned) => {
+        await expect(
+          decide((probe) => Promise.resolve(probe.inRange(0, todayRange)), 0, {
+            BROWSER_RECORDER_TODAY: pinned,
+          }),
+        ).rejects.toThrow(
+          'BROWSER_RECORDER_TODAY must be a day written yyyy-MM-dd',
+        );
+      },
+    );
+
+    it('pins today to the day written, so a run is reproducible', async () => {
+      const day = runtime.parseDay('9 December 2026', ['d MMMM yyyy']);
+      const check = (pinned: string) =>
+        decide((probe) => Promise.resolve(probe.inRange(day, todayRange)), 0, {
+          BROWSER_RECORDER_TODAY: pinned,
+        });
+      expect((await check('2026-12-09')).isTrue).toBe(true);
+      expect((await check('2026-12-10')).isTrue).toBe(false);
+    });
+
+    it('uses the local day of the machine when nothing is pinned or it is empty', async () => {
+      const now = new Date();
+      const today = `${String(now.getFullYear())}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const day = runtime.parseDay(today, ['iso']);
+      const check = (env: Record<string, string>) =>
+        decide(
+          (probe) => Promise.resolve(probe.inRange(day, todayRange)),
+          0,
+          env,
+        );
+      expect((await check({})).isTrue).toBe(true);
+      expect((await check({ BROWSER_RECORDER_TODAY: '' })).isTrue).toBe(true);
+    });
+  });
+
+  describe('month names', () => {
+    const msPerDay = 86_400_000;
+    const read = (text: string) => runtime.parseDay(text, ['d MMMM yyyy']);
+    const day = (year: number, month: number, date: number) =>
+      Date.UTC(year, month - 1, date) / msPerDay;
+
+    it.each([
+      ['9 December 2026', day(2026, 12, 9)],
+      ['9 DECEMBER 2026', day(2026, 12, 9)],
+      ['9 de diciembre de 2026', day(2026, 12, 9)],
+      ['1 setiembre 2026', day(2026, 9, 1)],
+      ['1 sept. 2026', day(2026, 9, 1)],
+      ['3 ene 2026', day(2026, 1, 3)],
+      ['3 enero 2026', day(2026, 1, 3)],
+      ['15 mar 2026', day(2026, 3, 15)],
+      ['2 May 2026', day(2026, 5, 2)],
+      ['Posted 21 Nov 2026 at noon', day(2026, 11, 21)],
+    ])('reads %s', (text, expected) => {
+      expect(read(text)).toBe(expected);
+    });
+
+    it.each([
+      '9 Decembar 2026',
+      '9 ma 2026',
+      '9 foo 2026',
+      '31 February 2026',
+      '9 December 26',
+    ])('finds no date in %s', (text) => {
+      expect(read(text)).toBeNull();
+    });
+
+    it('moves on to the next date in the text when one is not real', () => {
+      expect(read('31 febrero 2026 or 2 abril 2026')).toBe(day(2026, 4, 2));
+    });
+  });
+
+  describe('a decision', () => {
+    function decisionOptions() {
+      const lines: string[] = [];
+      const pauses: number[] = [];
+      const options: ConditionOptions = {
+        env: {},
+        sleep: () => Promise.resolve(),
+        skipped: new Set<number>(),
+        print: (line) => lines.push(line),
+        pause: (ms) => pauses.push(ms),
+        guard: (work) => work,
+      };
+      return { options, lines, pauses };
+    }
+
+    const spec: DecisionSpec = {
+      page: OPEN_PAGE,
+      windowMs: 0,
+      then: [1, 2],
+      else: [3, 3],
+    };
+
+    it('skips the else branch when the condition holds', async () => {
+      const { options, lines, pauses } = decisionOptions();
+      const isTrue = await runtime
+        .createConditions(options)
+        .decide(spec, () => Promise.resolve('holds'));
+      expect(isTrue).toBe(true);
+      expect(lines).toEqual(['::skip 3 3']);
+      expect([...options.skipped]).toEqual([3]);
+      expect(pauses).toHaveLength(1);
+    });
+
+    it('skips the then branch when it does not, and an empty branch skips nothing', async () => {
+      const { options, lines } = decisionOptions();
+      const conditions = runtime.createConditions(options);
+      const fails = () => Promise.resolve('fails' as Result);
+      expect(await conditions.decide(spec, fails)).toBe(false);
+      expect(lines).toEqual(['::skip 1 2']);
+      expect([...options.skipped]).toEqual([1, 2]);
+      const bare = { ...spec, then: null, else: null };
+      expect(await conditions.decide(bare, fails)).toBe(false);
+      expect(lines).toHaveLength(1);
+    });
+
+    it('reports the time spent even when the observation fails', async () => {
+      const { options, pauses } = decisionOptions();
+      const closed = { ...spec, page: { ...OPEN_PAGE, isClosed: () => true } };
+      await expect(
+        runtime
+          .createConditions(options)
+          .decide(closed, () => Promise.resolve('holds')),
+      ).rejects.toThrow('closed');
+      expect(pauses).toHaveLength(1);
+    });
+
+    it('hands a dialog or a file chooser only to a step that runs', () => {
+      const queue = [{ index: 4 }, { index: 5 }, { index: 9 }];
+      const skipped = new Set([4, 5]);
+      expect(runtime.nextLive(queue, skipped)).toEqual({ index: 9 });
+      expect(runtime.nextLive(queue, skipped)).toBeUndefined();
     });
   });
 

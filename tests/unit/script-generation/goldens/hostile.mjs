@@ -2580,6 +2580,7 @@ function createBlockDetection(context, settings) {
 
 const CONDITION_POLL_MS = 100;
 const CONDITION_READ_TIMEOUT_MS = 1000;
+const MIN_READ_TIMEOUT_MS = 250;
 const MAX_READ_LENGTH = 2000;
 const PATTERN_TIMEOUT_MS = 100;
 const DAY_MS = 86400000;
@@ -2834,11 +2835,10 @@ function compared(actual, comparison, expected) {
   return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
 }
 
-// A page read never waits past the end of the window, and at least 1 ms so the
-// last look still asks the page.
-function readTimeout(check) {
-  return Math.max(1, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
-}
+// A page read waits no longer than what is left of the window; the last look,
+// at or after the end, still gets a short budget so the page can answer.
+const readTimeout = (check) =>
+  Math.max(MIN_READ_TIMEOUT_MS, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
 
 function createProbe(page, check) {
   const resolve = (value) => resolveCheck(value, check);
