@@ -69,7 +69,7 @@ function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
     target: (event) =>
       'url' in event
         ? address(pageTagOf(event), event.url)
-        : text(describeStep(event).target),
+        : text(describeStep(event, url).target),
   };
 }
 
