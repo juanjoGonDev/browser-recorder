@@ -89,8 +89,9 @@ Errors from the page that come and go (a navigation tearing down the frame)
 keep the check pending inside the window and are thrown only at the last
 evaluation. A page read (`isEnabled`, `inputValue`, `innerText`,
 `getAttribute`) never waits past the end of the window: its timeout is the
-smaller of 1 s and the time left. The last look, at or after the end, still
-gets a floor of 250 ms (`MIN_READ_TIMEOUT_MS`) so the page can answer; 1 ms
+smaller of 1 s and the time left, but never below 250 ms
+(`MIN_READ_TIMEOUT_MS`): every read has that floor, so a read that starts near
+the end of the window, the last look included, can still be answered; 1 ms
 made the integration run fail on a plain `innerText`.
 
 A `matches` pattern runs in a context of its own (`node:vm`) with a limit of

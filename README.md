@@ -205,7 +205,7 @@ in seconds (0 to 60), is how long the replay keeps checking: each check holds,
 fails or stays pending, so the condition is true as soon as it holds and false
 when the window ends without it, and `not` a check is false as soon as the
 check holds and true only when the window ends without it. A page read never
-waits past the end of the window (the last look keeps 250 ms). A closed tab, a target that matches
+waits past the end of the window (every read keeps a 250 ms floor, so one that starts near the end still gets 250 ms). A closed tab, a target that matches
 more than one element (except for `count`), or a value that is there but
 cannot be read as a number or a date stops the replay with an error instead of
 choosing a branch.

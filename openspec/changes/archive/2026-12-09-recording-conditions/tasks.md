@@ -61,7 +61,7 @@ is RED (failing test seen) → GREEN → triangulate → REFACTOR.
     form and the replay; the prelude and the domain agree on one table; the
     five golden scripts were regenerated and reviewed (a557674).
 19. [x] Page reads, `isEnabled()` included, are bounded by the remaining window
-    (c7e756a); the last look keeps a 250 ms floor, because 1 ms made a real
+    (c7e756a); every read keeps a 250 ms floor, because 1 ms made a real
     `innerText` time out in the headless integration run (65095e1).
 20. [x] An ISO date-time with a zone converts to the local day (617d703).
 21. [x] A reversed `between` range is refused, relative ends included, in the
