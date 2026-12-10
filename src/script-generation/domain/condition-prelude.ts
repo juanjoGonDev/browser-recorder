@@ -23,8 +23,7 @@ function parseLocaleNumber(text) {
   const match = /[-+\u2212]?\d+(?:[ \u00a0\u202f\u2009.,]\d+)*/u.exec(text);
   if (match === null) return Number.NaN;
   const token = match[0].replace(/\u2212/gu, '-').replace(/[ \u00a0\u202f\u2009]/gu, '');
-  const lastDot = token.lastIndexOf('.');
-  const lastComma = token.lastIndexOf(',');
+  const [lastDot, lastComma] = [token.lastIndexOf('.'), token.lastIndexOf(',')];
   let number = Number(token);
   if (lastDot >= 0 && lastComma >= 0) {
     const decimal = lastDot > lastComma ? '.' : ',';
@@ -64,10 +63,24 @@ function firstDay(pattern, text, toDay) {
 }
 
 const ISO_DAY = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
+const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?(?!\d)/gu;
 const SLASH_DAY = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/gu;
 const NAMED_DAY = /(?<!\d)(\d{1,2})\s+(?:de\s+)?(\p{L}+\.?)\s+(?:de\s+)?(\d{4})(?!\d)/giu;
+// A date-time with a zone names the instant, so the day is the one the replay
+// machine sees at that instant; a date or a date-time without a zone keeps the
+// day it is written with.
+function isoDay(match) {
+  const [, date, time, seconds = '00', zone] = match;
+  const [year, month, day] = date.split('-');
+  if (zone === undefined) return dayOf(year, month, day);
+  const offset = zone.replace(/^([+-]\d{2})(\d{2})$/u, '$1:$2');
+  const instant = new Date(date + 'T' + time + ':' + seconds + offset);
+  if (Number.isNaN(instant.getTime())) return null;
+  return dayOf(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
+}
+
 const DATE_READERS = {
-  'iso': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
+  'iso': (text) => firstDay(ISO_ZONED_DAY, text, isoDay),
   'yyyy-MM-dd': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
   'dd/MM/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[2], m[1])),
   'MM/dd/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[1], m[2])),

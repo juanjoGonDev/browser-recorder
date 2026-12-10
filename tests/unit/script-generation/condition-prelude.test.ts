@@ -50,6 +50,10 @@ interface ConditionRuntime {
   readonly patternTimeoutMs: number;
   readonly matchesText: (actual: string | null, match: TextMatch) => boolean;
   readonly parseLocaleNumber: (text: string) => number;
+  readonly parseDay: (
+    text: string,
+    formats: readonly string[],
+  ) => number | null;
   readonly observeCondition: (
     spec: Observation,
     evaluate: (probe: Probe) => Promise<Result>,
@@ -71,7 +75,7 @@ function loadRuntime(): ConditionRuntime {
   const factory = new Function(
     'vm',
     'DEFAULT_WAIT_MS',
-    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, matchesText, parseLocaleNumber, observeCondition };`,
+    `${conditionPrelude}\nreturn { conditionError: ConditionError, patternTimeoutMs: PATTERN_TIMEOUT_MS, matchesText, parseLocaleNumber, parseDay, observeCondition };`,
   ) as (vmModule: typeof vm, waitMs: number) => ConditionRuntime;
   return factory(vm, DEFAULT_WAIT_MS);
 }
@@ -304,6 +308,47 @@ describe('src/script-generation/domain/condition-prelude.ts', () => {
         shortWindowMs,
       );
       expect(Math.max(...waits)).toBeLessThanOrEqual(shortWindowMs);
+    });
+  });
+
+  describe('dates', () => {
+    const msPerDay = 86_400_000;
+
+    /** The calendar day of an instant on this machine, as a day number. */
+    function localDay(instant: string): number {
+      const date = new Date(instant);
+      return (
+        Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / msPerDay
+      );
+    }
+
+    function utcDay(year: number, month: number, day: number): number {
+      return Date.UTC(year, month - 1, day) / msPerDay;
+    }
+
+    it.each([
+      '2026-12-09T23:30:00-05:00',
+      '2026-12-09T00:30:00+05:00',
+      '2026-12-09T23:30:00Z',
+      '2026-12-09T23:30:00.250+0200',
+      '2026-12-10T01:15Z',
+    ])('converts the date-time %s to the local day', (text) => {
+      expect(runtime.parseDay(`Posted ${text} by Ana`, ['iso'])).toBe(
+        localDay(text),
+      );
+    });
+
+    it('keeps the written day of a date-time that has no zone', () => {
+      expect(runtime.parseDay('2026-12-09T23:30:00', ['iso'])).toBe(
+        utcDay(2026, 12, 9),
+      );
+    });
+
+    it('reads a plain day and ignores a zone it cannot place', () => {
+      expect(runtime.parseDay('on 2026-12-09.', ['iso'])).toBe(
+        utcDay(2026, 12, 9),
+      );
+      expect(runtime.parseDay('2026-12-09T99:99:00Z', ['iso'])).toBeNull();
     });
   });
 
