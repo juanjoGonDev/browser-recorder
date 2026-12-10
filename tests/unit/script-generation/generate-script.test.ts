@@ -719,6 +719,14 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       expect(checkModuleSyntax(script).isValid).toBe(true);
     });
 
+    it('renders a branch of 150000 steps without spreading them into a call', () => {
+      const many = Array.from({ length: 150_000 }, (_, at) =>
+        clickAt(2000 + at),
+      );
+      const script = scriptOf([visibleIf(1000, many)]);
+      expect(script).toContain('rt.reach(151999);');
+    });
+
     it('reads input neighbours among the siblings of a branch only', () => {
       const script = scriptOf([
         visibleIf(1000, [clickField], [{ ...fillField, offsetMs: 2300 }]),
