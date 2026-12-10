@@ -17,6 +17,9 @@ import type {
   EditorScreen,
 } from '../../../src/tui/domain/app-state.ts';
 import type { EditableRecording } from '../../../src/tui/domain/app-views.ts';
+import type { ConditionForm } from '../../../src/tui/domain/condition-form.ts';
+import { editedDraft } from '../../../src/tui/domain/editor-edits.ts';
+import type { ConditionAction } from '../../../src/tui/domain/intent.ts';
 import { isDirty } from '../../../src/tui/domain/reduce-editor.ts';
 import {
   clickAt,
@@ -547,6 +550,141 @@ describe('src/tui/domain/reduce-editor.ts', () => {
       expect(editor(back).cursor.selected).toBe(0);
       const dropped = change(back, { kind: 'toggle-move' });
       expect(editor(dropped).history).toHaveLength(1);
+    });
+
+    function formOf(state: AppState): ConditionForm {
+      const { mode } = editor(state);
+      if (mode.kind !== 'condition') throw new Error('no condition form');
+      return mode.form;
+    }
+
+    /** The condition form of the `if` at step 1, one key per action. */
+    function keys(...actions: ConditionAction[]): AppState {
+      const form = change(select(branchy(), 1), {
+        kind: 'begin-edit',
+        target: 'value',
+      });
+      return change(
+        form,
+        ...actions.map((action): EditorChange => ({
+          kind: 'edit-condition',
+          action,
+        })),
+      );
+    }
+
+    it('refuses to open a condition that nests groups deeper than the form', () => {
+      const nested: RecordingEvent = {
+        kind: 'if',
+        offsetMs: 1000,
+        pageId: 'page1',
+        then: [],
+        else: [],
+        condition: {
+          predicate: {
+            kind: 'all',
+            predicates: [{ kind: 'any', predicates: [] }],
+          },
+          windowMs: 5000,
+        },
+      };
+      const refused = change(select(opened([GOTO, nested]), 1), {
+        kind: 'begin-edit',
+        target: 'value',
+      });
+      expect(editor(refused).mode).toEqual({ kind: 'browse' });
+      expect(editor(refused).error).toBe(
+        'This condition nests groups deeper than the form edits; change it in the file.',
+      );
+    });
+
+    it('opens the pause of an if instead of its condition', () => {
+      const pause = change(select(branchy(), 1), {
+        kind: 'begin-edit',
+        target: 'pause',
+      });
+      expect(editor(pause).mode).toMatchObject({
+        kind: 'edit',
+        field: 'pause',
+      });
+    });
+
+    it('does not open a second field while one is open', () => {
+      const form = keys();
+      const again = change(form, { kind: 'begin-edit', target: 'pause' });
+      expect(editor(again).mode).toBe(editor(form).mode);
+    });
+
+    it('walks the form rows both ways and wraps around', () => {
+      expect(formOf(keys('next')).focus).toBe(1);
+      expect(formOf(keys('previous')).focus).toBe(
+        formOf(keys()).clauses.length * 4,
+      );
+      expect(formOf(keys('previous', 'next')).focus).toBe(0);
+    });
+
+    it('adds a clause, joins it with any and builds a group', () => {
+      const added = keys('add');
+      expect(formOf(added).clauses).toHaveLength(2);
+      const joined = change(
+        added,
+        ...Array.from({ length: 5 }, (): EditorChange => ({
+          kind: 'edit-condition',
+          action: 'previous',
+        })),
+        { kind: 'edit-condition', action: 'cycle-forward' },
+      );
+      expect(formOf(joined).join).toBe('any');
+      const applied = change(joined, { kind: 'apply-edit' });
+      expect(onIf(applied).condition.predicate).toMatchObject({
+        kind: 'any',
+        predicates: [{ kind: 'element' }, { kind: 'element' }],
+      });
+    });
+
+    it('stops adding clauses at the group limit', () => {
+      const full = keys(...Array.from({ length: 12 }, () => 'add' as const));
+      expect(formOf(full).clauses).toHaveLength(8);
+    });
+
+    it('removes the focused clause but never the last one', () => {
+      expect(formOf(keys('add', 'remove')).clauses).toHaveLength(1);
+      expect(formOf(keys('remove')).clauses).toHaveLength(1);
+    });
+
+    it('cycles a choice of the focused clause in both directions', () => {
+      const forward = keys('next', 'cycle-forward');
+      expect(formOf(forward).clauses[0]?.check).toBe('text');
+      const back = keys('next', 'cycle-back');
+      expect(formOf(back).clauses[0]?.check).toBe('date');
+    });
+
+    it('does not cycle a typed row and ignores typing on a choice row', () => {
+      expect(formOf(keys('cycle-forward'))).toEqual(formOf(keys()));
+      const typed = change(keys('next'), {
+        kind: 'edit-condition',
+        action: 'cycle-forward',
+      });
+      const text = run(typed, {
+        type: 'edit-text',
+        edit: { kind: 'insert', text: 'x' },
+      });
+      expect(formOf(text).clauses).toEqual(formOf(typed).clauses);
+    });
+
+    it('ignores a form key when no form is open', () => {
+      const ignored = change(branchy(), {
+        kind: 'edit-condition',
+        action: 'next',
+      });
+      expect(editor(ignored).mode).toEqual({ kind: 'browse' });
+    });
+
+    it('has no draft to apply without an open field or on a step that is no if', () => {
+      expect(editedDraft(editor(branchy()))).toBeNull();
+      const form = editor(keys());
+      const away = { ...form, cursor: { ...form.cursor, selected: 0 } };
+      expect(editedDraft(away)).toBeNull();
     });
 
     it('selects any step of any branch', () => {
