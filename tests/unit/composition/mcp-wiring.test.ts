@@ -21,6 +21,7 @@ const TOOLS: RecorderTools = {
   listRecordings: () => Promise.resolve([]),
   findRecording: () => Promise.resolve({ kind: 'not-found' }),
   describeRecording: () => Promise.reject(new Error('unused')),
+  viewRecording: () => Promise.reject(new Error('unused')),
   replay: () => Promise.reject(new Error('unused')),
   lastRun: () => Promise.resolve(null),
 };

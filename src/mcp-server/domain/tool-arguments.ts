@@ -1,4 +1,4 @@
-import type { ToolName } from './tool-catalog.ts';
+import type { ToolName } from './tool-definition.ts';
 
 export type ReplayTimingChoice = 'recorded' | 'human';
 
@@ -6,6 +6,8 @@ export type ToolArguments =
   | { readonly tool: 'list_recordings' }
   | { readonly tool: 'describe_recording'; readonly recording: string }
   | { readonly tool: 'get_last_run'; readonly recording: string }
+  | { readonly tool: 'get_recording'; readonly recording: string }
+  | { readonly tool: 'get_editing_guide' }
   | {
       readonly tool: 'replay_recording';
       readonly recording: string;
@@ -74,7 +76,7 @@ function readInputs(fields: Fields): Fields {
 }
 
 function allowedFields(name: ToolName): readonly string[] {
-  if (name === 'list_recordings') return [];
+  if (name === 'list_recordings' || name === 'get_editing_guide') return [];
   return name === 'replay_recording' ? REPLAY_FIELDS : RECORDING_FIELDS;
 }
 
@@ -94,7 +96,9 @@ function readFields(name: ToolName, raw: unknown): Fields {
 }
 
 function argumentsOf(name: ToolName, fields: Fields): ToolArguments {
-  if (name === 'list_recordings') return { tool: name };
+  if (name === 'list_recordings' || name === 'get_editing_guide') {
+    return { tool: name };
+  }
   const recording = readRecording(fields);
   if (name !== 'replay_recording') return { tool: name, recording };
   return {

@@ -7,12 +7,14 @@ import {
 } from '../../../src/mcp-server/domain/tool-catalog.ts';
 
 describe('src/mcp-server/domain/tool-catalog.ts', () => {
-  it('offers the four tools, each behind its permissions', () => {
+  it('offers the tools, each behind its permissions', () => {
     expect(TOOLS.map((tool) => [tool.name, tool.permissions])).toStrictEqual([
       ['list_recordings', ['read']],
       ['describe_recording', ['read']],
       ['replay_recording', ['replay']],
       ['get_last_run', ['read']],
+      ['get_recording', ['edit']],
+      ['get_editing_guide', ['read']],
     ]);
   });
 
@@ -84,6 +86,33 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
       inputSchema: expect.anything() as unknown,
     });
     expect(describe?.description).toContain('Step numbers count from 0');
+  });
+
+  it('declares the full step tree of a recording view, with shared definitions', () => {
+    const view = listedTools().find((tool) => tool.name === 'get_recording');
+    const schema = view?.outputSchema as unknown as {
+      properties: { events: { items: unknown }; revision: unknown };
+      $defs: Record<string, unknown>;
+    };
+
+    expect(schema.properties.events.items).toStrictEqual({
+      $ref: '#/$defs/Step',
+    });
+    expect(Object.keys(schema.$defs)).toEqual(
+      expect.arrayContaining(['Step', 'Predicate', 'Target', 'Masked']),
+    );
+    expect(view?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(view?.description).toContain('"Edit" permission');
+  });
+
+  it('marks the guide as reading only and tells where it applies', () => {
+    const guide = listedTools().find(
+      (tool) => tool.name === 'get_editing_guide',
+    );
+
+    expect(guide?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(guide?.inputSchema.properties).toStrictEqual({});
+    expect(guide?.description).toContain('"Read" permission');
   });
 
   it('finds a tool by name only', () => {

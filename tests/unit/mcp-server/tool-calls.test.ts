@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createToolCalls } from '../../../src/mcp-server/application/tool-calls.ts';
-import {
-  ToolFailure,
-  type ToolHandlers,
-} from '../../../src/mcp-server/application/tool-handlers.ts';
+import { ToolFailure } from '../../../src/mcp-server/application/tool-failure.ts';
+import type { ToolHandlers } from '../../../src/mcp-server/application/tool-handlers.ts';
 import type { ToolArguments } from '../../../src/mcp-server/domain/tool-arguments.ts';
 import {
   allowedClient,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
 import { findRecording } from '../cli/domain/find-recording.ts';
@@ -8,6 +9,10 @@ import type {
   ReplayRequest,
   RunSummary,
 } from '../mcp-server/application/ports/recorder-tools.ts';
+import {
+  viewRecording,
+  type RecordingView,
+} from '../mcp-server/domain/recording-view.ts';
 import type { ProcessSpawner } from '../replay/application/ports/process-spawner.ts';
 import type { ReplayProgress } from '../replay/domain/replay-progress.ts';
 import type {
@@ -20,6 +25,7 @@ import {
   type RunLogSummary,
 } from '../replay-run-log/domain/summarize-run-log.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
+import type { Recording } from '../shared/domain/recording.ts';
 import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
 import { resolveInputs } from '../shared/domain/resolve-inputs.ts';
 import {
@@ -51,6 +57,19 @@ export interface McpRecorderToolsDeps {
 
 const CANCELLED_BEFORE_START =
   'The call was cancelled before the replay started.';
+
+const REVISION_LENGTH = 16;
+
+/**
+ * The first 16 hex characters of the SHA-256 of the recording as parsed: the
+ * content an edit made from this view is checked against.
+ */
+function revisionOf(recording: Recording): string {
+  return createHash('sha256')
+    .update(JSON.stringify(recording))
+    .digest('hex')
+    .slice(0, REVISION_LENGTH);
+}
 
 /** A parser error quotes the file it failed on, which holds typed values. */
 function readableError(slug: string, error: unknown): Error {
@@ -142,12 +161,22 @@ class LibraryRecorderTools implements RecorderTools {
   }
 
   async describeRecording(slug: string): Promise<RecordingDescription> {
-    const recording = await this.deps.library
-      .load(slug)
-      .catch((error: unknown) => {
-        throw readableError(slug, error);
-      });
-    return describeRecording(recording);
+    return describeRecording(await this.loadReadable(slug));
+  }
+
+  async viewRecording(slug: string): Promise<RecordingView> {
+    const recording = await this.loadReadable(slug);
+    const result = viewRecording(recording, revisionOf(recording));
+    if (result.kind === 'too-large') {
+      throw new Error(`The recording "${slug}" is too large to edit over MCP.`);
+    }
+    return result.view;
+  }
+
+  private loadReadable(slug: string): Promise<Recording> {
+    return this.deps.library.load(slug).catch((error: unknown) => {
+      throw readableError(slug, error);
+    });
   }
 
   async replay(slug: string, request: ReplayRequest): Promise<RunSummary> {
@@ -187,11 +216,7 @@ class LibraryRecorderTools implements RecorderTools {
     slug: string,
     supplied: Readonly<Record<string, unknown>>,
   ): Promise<ResolvedInputs | null> {
-    const recording = await this.deps.library
-      .load(slug)
-      .catch((error: unknown) => {
-        throw readableError(slug, error);
-      });
+    const recording = await this.loadReadable(slug);
     const declarations = recording.inputs ?? [];
     if (declarations.length === 0 && Object.keys(supplied).length === 0) {
       return null;

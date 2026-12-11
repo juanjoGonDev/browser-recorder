@@ -1,6 +1,6 @@
 import type { DayValue } from '../../shared/domain/condition.ts';
 import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
-import type { ObjectSchema } from './tool-catalog.ts';
+import type { ObjectSchema } from './tool-definition.ts';
 
 type Schema = Readonly<Record<string, unknown>>;
 

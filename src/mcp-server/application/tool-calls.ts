@@ -14,13 +14,11 @@ import {
   type ToolResult,
 } from '../domain/mcp-protocol.ts';
 import { parseToolArguments } from '../domain/tool-arguments.ts';
-import { findTool, type ToolDefinition } from '../domain/tool-catalog.ts';
+import { findTool } from '../domain/tool-catalog.ts';
+import type { ToolDefinition } from '../domain/tool-definition.ts';
 import type { ActivityLog, ClientStore } from './ports/mcp-storage.ts';
-import {
-  ToolFailure,
-  type HandledCall,
-  type ToolHandlers,
-} from './tool-handlers.ts';
+import { ToolFailure, type HandledCall } from './tool-failure.ts';
+import type { ToolHandlers } from './tool-handlers.ts';
 
 /** Who is calling: what the session learned from `initialize`. */
 export interface SessionClient {

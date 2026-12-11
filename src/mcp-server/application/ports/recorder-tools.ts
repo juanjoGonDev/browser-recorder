@@ -2,9 +2,10 @@ import type {
   InputDeclaration,
   InputValues,
 } from '../../../shared/domain/recording-inputs.ts';
+import type { RecordingView } from '../../domain/recording-view.ts';
 import type { StepPlace } from '../../domain/step-outline.ts';
 import type { ReplayTimingChoice } from '../../domain/tool-arguments.ts';
-import type { ObjectSchema } from '../../domain/tool-catalog.ts';
+import type { ObjectSchema } from '../../domain/tool-definition.ts';
 
 /** One entry of the library; an unreadable recording has no name. */
 export interface RecordingListing {
@@ -98,6 +99,11 @@ export interface RecorderTools {
   /** Matches a slug exactly, else a name ignoring case, like the CLI. */
   findRecording(query: string): Promise<RecordingLookup>;
   describeRecording(slug: string): Promise<RecordingDescription>;
+  /**
+   * The recording as the Edit permission shows it, masked. Rejects, with a
+   * message safe for the client, when it cannot be read or is too large.
+   */
+  viewRecording(slug: string): Promise<RecordingView>;
   /** Settles after the profile copy of the run was deleted. */
   replay(slug: string, request: ReplayRequest): Promise<RunSummary>;
   /** The newest saved run of the recording, `null` when none can be read. */

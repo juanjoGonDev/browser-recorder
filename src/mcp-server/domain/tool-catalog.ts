@@ -1,47 +1,13 @@
-import type { McpPermission } from './client-permissions.ts';
-
-export type ToolName =
-  | 'list_recordings'
-  | 'describe_recording'
-  | 'replay_recording'
-  | 'get_last_run';
-
-/** A JSON Schema whose root is an object, as MCP requires for tools. */
-export interface ObjectSchema {
-  readonly type: 'object';
-  readonly [keyword: string]: unknown;
-}
-
-/** The protocol's hint names, kept verbatim. */
-export type ToolAnnotations = Readonly<
-  Record<
-    'readOnlyHint' | 'destructiveHint' | 'idempotentHint' | 'openWorldHint',
-    boolean
-  >
->;
-
-/** A tool as `tools/list` shows it. */
-export interface ListedTool {
-  readonly name: ToolName;
-  readonly title: string;
-  readonly description: string;
-  readonly inputSchema: ObjectSchema;
-  readonly outputSchema: ObjectSchema;
-  readonly annotations: ToolAnnotations;
-}
-
-export interface ToolDefinition extends ListedTool {
-  /** The grants a client needs to call it: every one of them. */
-  readonly permissions: readonly McpPermission[];
-}
-
-const NULLABLE_TEXT = { type: ['string', 'null'] };
-const TEXT = { type: 'string' };
-const RECORDING_ARGUMENT = {
-  type: 'string',
-  description:
-    'The name or the slug of a recording, as list_recordings shows it.',
-};
+import {
+  NULLABLE_TEXT,
+  READING,
+  RECORDING_ARGUMENT,
+  RECORDING_INPUT,
+  TEXT,
+  type ListedTool,
+  type ToolDefinition,
+} from './tool-definition.ts';
+import { INSIGHT_TOOLS } from './insight-tools.ts';
 
 const STEP = {
   type: 'object',
@@ -141,20 +107,6 @@ const RUN_RESULT = {
     'error',
     'runFolder',
   ],
-};
-
-const RECORDING_INPUT: ObjectSchema = {
-  type: 'object',
-  properties: { recording: RECORDING_ARGUMENT },
-  required: ['recording'],
-  additionalProperties: false,
-};
-
-const READING: ToolAnnotations = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
 };
 
 const LIST_RECORDINGS: ToolDefinition = {
@@ -291,6 +243,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   DESCRIBE_RECORDING,
   REPLAY_RECORDING,
   GET_LAST_RUN,
+  ...INSIGHT_TOOLS,
 ];
 
 export function findTool(name: unknown): ToolDefinition | null {

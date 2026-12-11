@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import type { LaunchedReplay } from '../../../src/composition/launch-replay.ts';
@@ -335,6 +337,62 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       schemaVersion: 2,
       inputs: [],
       inputSchema: { properties: {} },
+    });
+  });
+
+  describe('viewRecording', () => {
+    it('returns the masked tree with a revision of the content as read', async () => {
+      const view = await tools().tools.viewRecording('checkout-flow');
+
+      expect(view.revision).toMatch(/^[0-9a-f]{16}$/u);
+      expect(view.revision).toBe(
+        createHash('sha256')
+          .update(JSON.stringify(RECORDING))
+          .digest('hex')
+          .slice(0, 16),
+      );
+      expect(view.slug).toBe('checkout-flow');
+      const text = JSON.stringify(view);
+      expect(text).not.toContain('p4ssw0rd-value');
+      expect(text).not.toContain(UNTYPED_TOKEN);
+      expect(text).not.toContain(FRAGMENT_TOKEN);
+      expect(text).toContain(SECRET);
+    });
+
+    it('changes the revision when the recording changes', async () => {
+      const other = recordingWith([clickAt(0, 'Other')]);
+
+      const first = await tools().tools.viewRecording('checkout-flow');
+      const second = await tools({
+        load: () => Promise.resolve(other),
+      }).tools.viewRecording('checkout-flow');
+
+      expect(second.revision).not.toBe(first.revision);
+    });
+
+    it('says a recording is too large to edit over MCP', async () => {
+      const long = recordingWith(
+        Array.from({ length: 2001 }, (_, index) => clickAt(index, 'x')),
+      );
+
+      await expect(
+        tools({ load: () => Promise.resolve(long) }).tools.viewRecording(
+          'checkout-flow',
+        ),
+      ).rejects.toThrow('too large to edit over MCP');
+    });
+
+    it('never repeats the parser error of a damaged recording', async () => {
+      const damaged = tools({
+        load: () => Promise.reject(new SyntaxError(`token ${SECRET}`)),
+      });
+
+      const error: unknown = await damaged.tools
+        .viewRecording('checkout-flow')
+        .catch((caught: unknown) => caught);
+
+      expect(String(error)).toContain('could not be read');
+      expect(String(error)).not.toContain(SECRET);
     });
   });
 

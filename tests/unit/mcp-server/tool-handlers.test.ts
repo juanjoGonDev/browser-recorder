@@ -5,10 +5,8 @@ import type {
   ReplayRequest,
   RunSummary,
 } from '../../../src/mcp-server/application/ports/recorder-tools.ts';
-import {
-  ToolFailure,
-  createToolHandlers,
-} from '../../../src/mcp-server/application/tool-handlers.ts';
+import { ToolFailure } from '../../../src/mcp-server/application/tool-failure.ts';
+import { createToolHandlers } from '../../../src/mcp-server/application/tool-handlers.ts';
 
 const SIGNAL = new AbortController().signal;
 
@@ -95,6 +93,17 @@ function fakeTools(overrides: Partial<RecorderTools> = {}): FakeTools {
         ],
         isTruncated: false,
       }),
+    viewRecording: (slug) =>
+      Promise.resolve({
+        slug,
+        name: 'Login',
+        revision: '9f2c4e1a7b3d5e60',
+        schemaVersion: 2,
+        startUrl: null,
+        inputs: [],
+        durationMs: 10,
+        events: [{ index: 0, kind: 'reload', offsetMs: 0, pageId: 'page1' }],
+      }),
     replay: (_slug, request) => {
       requests.push(request);
       return new Promise((resolve) => {
@@ -136,6 +145,51 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
 
     expect(handled.structured).toMatchObject({ slug: 'login', stepCount: 1 });
     expect(handled.summary).toBe('login');
+  });
+
+  it('returns the full view of a recording found by its name', async () => {
+    const handled = await createToolHandlers(fakeTools()).run(
+      { tool: 'get_recording', recording: 'Login' },
+      SIGNAL,
+    );
+
+    expect(handled.structured).toMatchObject({
+      slug: 'login',
+      revision: '9f2c4e1a7b3d5e60',
+      events: [{ index: 0, kind: 'reload' }],
+    });
+    expect(handled.summary).toBe('login: full view');
+  });
+
+  it('passes on why a recording cannot be viewed, safely', async () => {
+    const tools = fakeTools({
+      viewRecording: () =>
+        Promise.reject(new Error('The recording "login" is too large.')),
+    });
+
+    await expectFailed(
+      createToolHandlers(tools).run(
+        { tool: 'get_recording', recording: 'login' },
+        SIGNAL,
+      ),
+      { message: /too large/u, summary: 'login: unreadable' },
+    );
+  });
+
+  it('returns the editing guide without looking for a recording', async () => {
+    const tools = fakeTools({
+      findRecording: () => Promise.reject(new Error('not called')),
+    });
+
+    const handled = await createToolHandlers(tools).run(
+      { tool: 'get_editing_guide' },
+      SIGNAL,
+    );
+
+    expect(handled.structured['guide']).toEqual(
+      expect.stringContaining('pick-first'),
+    );
+    expect(handled.summary).toBe('editing guide');
   });
 
   it('says how to find a recording it cannot match, without logging the query', async () => {

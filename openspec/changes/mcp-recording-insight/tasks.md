@@ -39,9 +39,9 @@ R4. [x] Gates green on `feat/mcp-server`.
 
 ## WP3. Recording view and guide (commit: `feat: show full recordings and an editing guide to MCP clients`)
 
-6. [ ] RED/GREEN: `recording-view.ts`: tree with `index`, every masking rule,
+6. [x] RED/GREEN: `recording-view.ts`: tree with `index`, every masking rule,
    limits; the revision hash in composition.
-7. [ ] RED/GREEN: `step-schemas.ts` and `editing-guide.ts`, with the test
+7. [x] RED/GREEN: `step-schemas.ts` and `editing-guide.ts`, with the test
    that every step kind appears in both; `get_editing_guide`; instructions.
 
 ## WP4. Inspection (commit: `feat: inspect the page before a step over MCP`)

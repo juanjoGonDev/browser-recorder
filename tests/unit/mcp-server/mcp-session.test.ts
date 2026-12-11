@@ -75,6 +75,20 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
     expect(JSON.stringify(reply)).toContain('MCP');
   });
 
+  it('points to the editing guide and says what each level of access shows', async () => {
+    const { initialize } = rig();
+
+    const reply = (await initialize()) as {
+      result: { instructions: string };
+    };
+
+    const { instructions } = reply.result;
+    expect(instructions).toContain('get_editing_guide');
+    expect(instructions).toContain('Edit permission');
+    expect(instructions).toContain('never contain typed values');
+    expect(instructions).toContain('never passwords, sensitive inputs');
+  });
+
   it('offers its latest version to a client asking for an unknown one', async () => {
     const { initialize } = rig();
 
@@ -125,7 +139,7 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
     });
   });
 
-  it('lists the four tools once initialized', async () => {
+  it('lists the tools once initialized', async () => {
     const { send, initialize } = rig();
     await initialize();
 
@@ -138,6 +152,8 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
       'describe_recording',
       'replay_recording',
       'get_last_run',
+      'get_recording',
+      'get_editing_guide',
     ]);
   });
 

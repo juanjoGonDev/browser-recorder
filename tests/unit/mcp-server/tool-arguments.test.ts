@@ -29,6 +29,22 @@ describe('src/mcp-server/domain/tool-arguments.ts', () => {
     });
   });
 
+  it('reads the recording of a view and takes nothing for the guide', () => {
+    expect(
+      parseToolArguments('get_recording', { recording: ' login ' }),
+    ).toStrictEqual({
+      kind: 'valid',
+      args: { tool: 'get_recording', recording: 'login' },
+    });
+    expect(parseToolArguments('get_editing_guide', {})).toStrictEqual({
+      kind: 'valid',
+      args: { tool: 'get_editing_guide' },
+    });
+    expect(
+      parseToolArguments('get_editing_guide', { recording: 'a' }),
+    ).toMatchObject({ kind: 'invalid' });
+  });
+
   it('defaults a replay to a visible browser and the recorded timing', () => {
     expect(
       parseToolArguments('replay_recording', { recording: 'login' }),

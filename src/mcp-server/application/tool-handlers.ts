@@ -1,29 +1,12 @@
 import type { ToolArguments } from '../domain/tool-arguments.ts';
+import { editingGuideCall, recordingViewCall } from './insight-handlers.ts';
+import { ToolFailure, messageOf, type HandledCall } from './tool-failure.ts';
 import type {
   RecorderTools,
   ReplayRequest,
   RunSummary,
   StepView,
 } from './ports/recorder-tools.ts';
-
-/**
- * A call that could not do its job. The message goes to the client; the
- * summary, from a fixed vocabulary, goes to the activity log.
- */
-export class ToolFailure extends Error {
-  readonly summary: string;
-
-  constructor(message: string, summary: string) {
-    super(message);
-    this.summary = summary;
-  }
-}
-
-export interface HandledCall {
-  readonly structured: Readonly<Record<string, unknown>>;
-  /** A known slug, a count or a run status: never an argument. */
-  readonly summary: string;
-}
 
 export interface ToolHandlers {
   /** Rejects with a `ToolFailure` the caller shows as a tool error. */
@@ -43,10 +26,6 @@ const CANCELLED_MESSAGE = 'The replay was cancelled.';
 const FAILED_MESSAGE = 'The replay failed.';
 const BUSY_MESSAGE =
   'A replay is already running in this server process; wait for it to finish.';
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function errorCode(summary: RunSummary): RunErrorCode {
   if (summary.outcome === 'cancelled') return 'cancelled';
@@ -121,9 +100,12 @@ class RecorderToolHandlers implements ToolHandlers {
 
   async run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall> {
     if (args.tool === 'list_recordings') return this.list();
+    if (args.tool === 'get_editing_guide') return editingGuideCall();
     const slug = await this.resolve(args.recording);
     if (args.tool === 'describe_recording') return this.describe(slug);
     if (args.tool === 'get_last_run') return this.lastRun(slug);
+    if (args.tool === 'get_recording')
+      return recordingViewCall(this.tools, slug);
     const { isHeadless, timing, inputs } = args;
     return this.replay(slug, { isHeadless, timing, inputs, signal });
   }
