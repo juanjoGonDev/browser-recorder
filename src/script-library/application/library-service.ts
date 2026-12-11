@@ -154,7 +154,7 @@ class RepositoryLibraryService implements LibraryService {
     return await this.serializer.run(slug, async () => {
       const recording = await this.load(slug);
       const next = parseRecording({ ...recording, browser: choice });
-      await this.writeFiles(next);
+      await this.writeFiles(next, slug);
       return next;
     });
   }
@@ -168,7 +168,7 @@ class RepositoryLibraryService implements LibraryService {
     return await this.serializer.run(slug, async () => {
       const recording = await this.load(slug);
       const next = withCertificate(recording, normalized);
-      await this.writeFiles(next);
+      await this.writeFiles(next, slug);
       return next;
     });
   }
@@ -177,9 +177,12 @@ class RepositoryLibraryService implements LibraryService {
     return this.serializer.run(slug, () => this.deps.repository.remove(slug));
   }
 
-  private async writeFiles(recording: Recording): Promise<void> {
+  private async writeFiles(
+    recording: Recording,
+    folder: string = recording.slug,
+  ): Promise<void> {
     const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
-    await this.deps.repository.write(recording.slug, {
+    await this.deps.repository.write(folder, {
       recordingJson: `${JSON.stringify(stamped, null, JSON_INDENT)}\n`,
       scriptMjs: this.deps.renderScript(stamped),
     });
