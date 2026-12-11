@@ -39,8 +39,28 @@ describe('src/mcp-server/domain/tool-arguments.ts', () => {
         recording: 'login',
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
       },
     });
+  });
+
+  it('reads the inputs of a replay as they come, for the resolver to check', () => {
+    const inputs = { from: '2027-02-01', people: 2, pin: 'x', wants: true };
+
+    expect(
+      parseToolArguments('replay_recording', { recording: 'a', inputs }),
+    ).toMatchObject({ kind: 'valid', args: { inputs } });
+  });
+
+  it('refuses inputs that are not an object', () => {
+    for (const inputs of ['from=1', [1], null, 7]) {
+      expect(
+        parseToolArguments('replay_recording', { recording: 'a', inputs }),
+      ).toStrictEqual({
+        kind: 'invalid',
+        message: '"inputs" must be an object of input names and values.',
+      });
+    }
   });
 
   it('reads the replay options when given', () => {

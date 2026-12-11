@@ -1,4 +1,10 @@
+import type {
+  InputDeclaration,
+  InputValues,
+} from '../../../shared/domain/recording-inputs.ts';
+import type { StepPlace } from '../../domain/step-outline.ts';
 import type { ReplayTimingChoice } from '../../domain/tool-arguments.ts';
+import type { ObjectSchema } from '../../domain/tool-catalog.ts';
 
 /** One entry of the library; an unreadable recording has no name. */
 export interface RecordingListing {
@@ -16,12 +22,22 @@ export interface StepView {
   readonly target: string;
 }
 
+/** A step of a description: where it sits and what it does besides acting. */
+export interface DescribedStep extends StepView, Omit<StepPlace, 'index'> {
+  /** Its condition, loop limits, pick-first check or bound value source. */
+  readonly detail: string | null;
+}
+
 export interface RecordingDescription {
   readonly slug: string;
   readonly name: string;
+  readonly schemaVersion: 2 | 3;
   readonly startUrl: string | null;
+  /** What `replay_recording` takes; no default or option of a sensitive one. */
+  readonly inputs: readonly InputDeclaration[];
+  readonly inputSchema: ObjectSchema;
   readonly stepCount: number;
-  readonly steps: readonly StepView[];
+  readonly steps: readonly DescribedStep[];
   readonly isTruncated: boolean;
 }
 
@@ -29,6 +45,14 @@ export type RecordingLookup =
   | { readonly kind: 'found'; readonly slug: string }
   | { readonly kind: 'not-found' }
   | { readonly kind: 'ambiguous'; readonly slugs: readonly string[] };
+
+/** How the steps of a run ended; `notRun` is every step that did not finish. */
+export interface StepCounts {
+  readonly total: number;
+  readonly done: number;
+  readonly skipped: number;
+  readonly notRun: number;
+}
 
 /** A finished run, every text already redacted like the run log. */
 export interface RunSummary {
@@ -46,11 +70,20 @@ export interface RunSummary {
   /** The run log saw the site refuse the browser (a WAF block). */
   readonly isBlocked: boolean;
   readonly runFolder: string | null;
+  /** The inputs the run used; text is masked like the run log. */
+  readonly inputs: InputValues;
+  readonly steps: StepCounts;
+  /** The numbers of the skipped steps, at most 500. */
+  readonly skippedSteps: readonly number[];
+  /** Nothing matched a pick-first, or a repeat ran out. */
+  readonly notFound: 'none-found' | 'exhausted' | null;
 }
 
 export interface ReplayRequest {
   readonly isHeadless: boolean;
   readonly timing: ReplayTimingChoice;
+  /** As the client sent them; the resolver checks them before any browser. */
+  readonly inputs: Readonly<Record<string, unknown>>;
   /** Aborting it cancels the replay; the promise still settles once released. */
   readonly signal: AbortSignal;
 }

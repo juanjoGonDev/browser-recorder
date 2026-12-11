@@ -30,7 +30,13 @@ export interface ToolHandlers {
   run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall>;
 }
 
-type RunErrorCode = 'step-failed' | 'blocked' | 'replay-failed' | 'cancelled';
+type RunErrorCode =
+  | 'step-failed'
+  | 'blocked'
+  | 'replay-failed'
+  | 'cancelled'
+  | 'none-found'
+  | 'exhausted';
 
 const RUN_RESULT_VERSION = 1;
 const CANCELLED_MESSAGE = 'The replay was cancelled.';
@@ -45,6 +51,7 @@ function messageOf(error: unknown): string {
 function errorCode(summary: RunSummary): RunErrorCode {
   if (summary.outcome === 'cancelled') return 'cancelled';
   if (summary.isBlocked) return 'blocked';
+  if (summary.notFound !== null) return summary.notFound;
   return summary.failedStep === null ? 'replay-failed' : 'step-failed';
 }
 
@@ -74,6 +81,9 @@ function runResult(summary: RunSummary): Readonly<Record<string, unknown>> {
     warnings: summary.warnings,
     error: runError(summary),
     runFolder: summary.runFolder,
+    inputs: summary.inputs,
+    steps: summary.steps,
+    skippedSteps: summary.skippedSteps,
   };
 }
 
@@ -89,6 +99,12 @@ function runWords(summary: RunSummary): string {
 
 function plural(count: number, word: string): string {
   return `${String(count)} ${word}${count === 1 ? '' : 's'}`;
+}
+
+/** How many inputs a call carried; never their names or values. */
+function inputsNote(request: ReplayRequest): string {
+  const count = Object.keys(request.inputs).length;
+  return count === 0 ? '' : `, ${plural(count, 'input')}`;
 }
 
 export function createToolHandlers(tools: RecorderTools): ToolHandlers {
@@ -108,8 +124,8 @@ class RecorderToolHandlers implements ToolHandlers {
     const slug = await this.resolve(args.recording);
     if (args.tool === 'describe_recording') return this.describe(slug);
     if (args.tool === 'get_last_run') return this.lastRun(slug);
-    const { isHeadless, timing } = args;
-    return this.replay(slug, { isHeadless, timing, signal });
+    const { isHeadless, timing, inputs } = args;
+    return this.replay(slug, { isHeadless, timing, inputs, signal });
   }
 
   private async list(): Promise<HandledCall> {
@@ -168,11 +184,14 @@ class RecorderToolHandlers implements ToolHandlers {
       const summary = await this.tools
         .replay(slug, request)
         .catch((error: unknown) => {
-          throw new ToolFailure(messageOf(error), `${slug}: could not start`);
+          throw new ToolFailure(
+            messageOf(error),
+            `${slug}: could not start${inputsNote(request)}`,
+          );
         });
       return {
         structured: runResult(summary),
-        summary: `${slug}: ${runWords(summary)}`,
+        summary: `${slug}: ${runWords(summary)}${inputsNote(request)}`,
       };
     } finally {
       this.isReplaying = false;

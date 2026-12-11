@@ -11,6 +11,8 @@ export type ToolArguments =
       readonly recording: string;
       readonly isHeadless: boolean;
       readonly timing: ReplayTimingChoice;
+      /** As sent: the resolver checks names, types and bounds. */
+      readonly inputs: Readonly<Record<string, unknown>>;
     };
 
 export type ParsedArguments =
@@ -21,7 +23,12 @@ type Fields = Readonly<Record<string, unknown>>;
 
 const MAX_RECORDING_LENGTH = 200;
 const RECORDING_FIELDS: readonly string[] = ['recording'];
-const REPLAY_FIELDS: readonly string[] = ['recording', 'headless', 'timing'];
+const REPLAY_FIELDS: readonly string[] = [
+  'recording',
+  'headless',
+  'timing',
+  'inputs',
+];
 const TIMINGS: readonly ReplayTimingChoice[] = ['recorded', 'human'];
 
 class InvalidArguments extends Error {}
@@ -55,6 +62,17 @@ function readTiming(fields: Fields): ReplayTimingChoice {
   return timing;
 }
 
+function readInputs(fields: Fields): Fields {
+  const value = fields['inputs'];
+  if (value === undefined) return {};
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new InvalidArguments(
+      '"inputs" must be an object of input names and values.',
+    );
+  }
+  return value as Fields;
+}
+
 function allowedFields(name: ToolName): readonly string[] {
   if (name === 'list_recordings') return [];
   return name === 'replay_recording' ? REPLAY_FIELDS : RECORDING_FIELDS;
@@ -84,6 +102,7 @@ function argumentsOf(name: ToolName, fields: Fields): ToolArguments {
     recording,
     isHeadless: readHeadless(fields),
     timing: readTiming(fields),
+    inputs: readInputs(fields),
   };
 }
 

@@ -30,9 +30,9 @@ R4. [x] Gates green on `feat/mcp-server`.
 
 ## WP2. Workflow descriptions and inputs (commit: `feat: describe workflows and pass inputs over MCP`)
 
-4. [ ] RED/GREEN: `StepView` depth, parent, branch, detail; description
+4. [x] RED/GREEN: `StepView` depth, parent, branch, detail; description
    `schemaVersion`, `inputs`, `inputSchema` (`input-schema.ts`).
-5. [ ] RED/GREEN: `replay_recording` `inputs` argument; resolver issues as a
+5. [x] RED/GREEN: `replay_recording` `inputs` argument; resolver issues as a
    tool error with no browser; result `inputs` (masked), `steps`,
    `skippedSteps`, codes `none-found` and `exhausted`; `get_last_run` from
    `run.json`; activity counts inputs.

@@ -69,6 +69,26 @@ export function visibleIf(
   };
 }
 
+/** A `repeat` until the "Accept" button is visible, failing when exhausted. */
+export function repeatUntilVisible(
+  offsetMs: number,
+  body: readonly RecordingEvent[],
+  maxIterations = 3,
+): RecordingEvent {
+  return {
+    kind: 'repeat',
+    offsetMs,
+    pageId: 'page1',
+    until: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    maxIterations,
+    ifExhausted: 'fail',
+    body,
+  };
+}
+
 export function passwordFill(offsetMs: number, value: string): RecordingEvent {
   return {
     kind: 'fill',

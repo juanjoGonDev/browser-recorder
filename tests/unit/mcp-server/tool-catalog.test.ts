@@ -53,6 +53,39 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
     });
   });
 
+  it('takes the inputs of a replay and reports them with the steps and the not-found codes', () => {
+    const replay = listedTools().find(
+      (tool) => tool.name === 'replay_recording',
+    );
+    const result = replay?.outputSchema as unknown as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+
+    expect(replay?.inputSchema.properties).toHaveProperty('inputs');
+    expect(replay?.description).toContain('inputs');
+    expect(Object.keys(result.properties)).toEqual(
+      expect.arrayContaining(['inputs', 'steps', 'skippedSteps']),
+    );
+    expect(result.required).toEqual(
+      expect.arrayContaining(['inputs', 'steps', 'skippedSteps']),
+    );
+    expect(JSON.stringify(result)).toContain('"none-found","exhausted"');
+  });
+
+  it('declares the workflow fields of a description', () => {
+    const describe = listedTools().find(
+      (tool) => tool.name === 'describe_recording',
+    );
+
+    expect(describe?.outputSchema.properties).toMatchObject({
+      schemaVersion: expect.anything() as unknown,
+      inputs: expect.anything() as unknown,
+      inputSchema: expect.anything() as unknown,
+    });
+    expect(describe?.description).toContain('Step numbers count from 0');
+  });
+
   it('finds a tool by name only', () => {
     expect(findTool('get_last_run')?.permissions).toStrictEqual(['read']);
     expect(findTool('delete_everything')).toBeNull();

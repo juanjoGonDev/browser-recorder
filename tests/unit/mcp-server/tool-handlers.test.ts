@@ -25,6 +25,10 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
     failedStep: null,
     isBlocked: false,
     runFolder: '/runs/2026-12-09T10-00-00-000Z',
+    inputs: {},
+    steps: { total: 4, done: 4, skipped: 0, notRun: 0 },
+    skippedSteps: [],
+    notFound: null,
     ...overrides,
   };
 }
@@ -73,10 +77,21 @@ function fakeTools(overrides: Partial<RecorderTools> = {}): FakeTools {
       Promise.resolve({
         slug,
         name: 'Login',
+        schemaVersion: 2,
         startUrl: 'https://example.com/login',
+        inputs: [],
+        inputSchema: { type: 'object', properties: {} },
         stepCount: 1,
         steps: [
-          { index: 0, kind: 'goto', target: 'https://example.com/login' },
+          {
+            index: 0,
+            kind: 'goto',
+            target: 'https://example.com/login',
+            depth: 0,
+            parent: null,
+            branch: null,
+            detail: null,
+          },
         ],
         isTruncated: false,
       }),
@@ -171,6 +186,7 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
       recording: 'login',
       isHeadless: true,
       timing: 'human',
+      inputs: { from: '2027-02-01', pin: 'secret-pin' },
     } as const;
 
     it('returns the shared run result of a successful run', async () => {
@@ -192,11 +208,82 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
         warnings: [],
         error: null,
         runFolder: '/runs/2026-12-09T10-00-00-000Z',
+        inputs: {},
+        steps: { total: 4, done: 4, skipped: 0, notRun: 0 },
+        skippedSteps: [],
       });
-      expect(handled.summary).toBe('login: succeeded');
       expect(tools.requests).toStrictEqual([
-        { isHeadless: true, timing: 'human', signal: SIGNAL },
+        {
+          isHeadless: true,
+          timing: 'human',
+          inputs: { from: '2027-02-01', pin: 'secret-pin' },
+          signal: SIGNAL,
+        },
       ]);
+    });
+
+    it('counts the inputs in the activity summary and never shows them', async () => {
+      const tools = fakeTools();
+      const pending = createToolHandlers(tools).run(replayArgs, SIGNAL);
+      await tools.finishReplay(
+        summary({ inputs: { from: '2027-02-01', pin: '•••' } }),
+      );
+
+      const handled = await pending;
+
+      expect(handled.summary).toBe('login: succeeded, 2 inputs');
+      expect(handled.structured['inputs']).toStrictEqual({
+        from: '2027-02-01',
+        pin: '•••',
+      });
+      expect(JSON.stringify(handled)).not.toContain('secret-pin');
+    });
+
+    it('reports the steps skipped and the ones that never ran', async () => {
+      const tools = fakeTools();
+      const pending = createToolHandlers(tools).run(replayArgs, SIGNAL);
+      await tools.finishReplay(
+        summary({
+          steps: { total: 9, done: 6, skipped: 2, notRun: 1 },
+          skippedSteps: [3, 4],
+        }),
+      );
+
+      const handled = await pending;
+
+      expect(handled.structured).toMatchObject({
+        steps: { total: 9, done: 6, skipped: 2, notRun: 1 },
+        skippedSteps: [3, 4],
+      });
+    });
+
+    it('tells nothing found from a broken step, naming the step', async () => {
+      const step = { index: 2, kind: 'repeat', target: 'slot buttons' };
+      const cases = [
+        ['none-found', 'No candidate matched.'],
+        ['exhausted', 'Step 2 repeated 12 times.'],
+      ] as const;
+      for (const [code, message] of cases) {
+        const tools = fakeTools();
+        const pending = createToolHandlers(tools).run(replayArgs, SIGNAL);
+        await tools.finishReplay(
+          summary({
+            outcome: 'failed',
+            errorMessage: message,
+            failedStep: step,
+            notFound: code,
+          }),
+        );
+
+        const handled = await pending;
+
+        expect(handled.structured['error']).toStrictEqual({
+          code,
+          message,
+          step,
+        });
+        expect(handled.summary).toBe('login: failed at step 3, 2 inputs');
+      }
     });
 
     it('names the failed step of a run that ran and failed', async () => {
@@ -218,7 +305,7 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
         output: null,
         error: { code: 'step-failed', message: 'Timeout.', step },
       });
-      expect(handled.summary).toBe('login: failed at step 4');
+      expect(handled.summary).toBe('login: failed at step 4, 2 inputs');
     });
 
     it('tells a block, a failure without a step and a cancellation apart', async () => {
@@ -258,7 +345,7 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
       const second = handlers.run(replayArgs, SIGNAL);
       await tools.finishReplay(summary({ outcome: 'cancelled' }));
       await expect(second).resolves.toMatchObject({
-        summary: 'login: cancelled',
+        summary: 'login: cancelled, 2 inputs',
       });
     });
 
@@ -274,11 +361,11 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
 
       await expectFailed(handlers.run(replayArgs, SIGNAL), {
         message: /Chromium is not installed/u,
-        summary: 'login: could not start',
+        summary: 'login: could not start, 2 inputs',
       });
       await expectFailed(handlers.run(replayArgs, SIGNAL), {
         message: /Chromium/u,
-        summary: 'login: could not start',
+        summary: 'login: could not start, 2 inputs',
       });
       expect(attempts).toBe(2);
     });
@@ -311,6 +398,11 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
         error: { code: 'replay-failed' },
       });
       expect(handled.summary).toBe('login: last run failed');
+      expect(handled.structured['run']).toMatchObject({
+        inputs: {},
+        steps: { total: 4, done: 4, skipped: 0, notRun: 0 },
+        skippedSteps: [],
+      });
     });
   });
 });
