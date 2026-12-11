@@ -14,6 +14,7 @@ import {
   tabLabel,
 } from '../../../src/shared/domain/page-order.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
+import { repeatUntil } from '../../support/workflow-steps.ts';
 
 function opened(pageId: PageId): RecordingEvent {
   return {
@@ -308,5 +309,19 @@ describe('src/shared/domain/page-order.ts', () => {
       const after = [click, later, waitOn('page1'), waitOn('page1')];
       expect(separatedFollowUp(before, after)).toBe(3);
     });
+  });
+
+  it('numbers and checks the steps of a repeat body in run order', () => {
+    const onPage2: RecordingEvent = { ...clickAt(2), pageId: 'page2' };
+    const loop = repeatUntil(1, [clickAt(2), onPage2]);
+    expect(stepsOnPath([loop, clickAt(3)]).map(({ index }) => index)).toEqual([
+      0, 1, 2, 3,
+    ]);
+    expect(pageOrderProblem([loop])).toEqual({
+      index: 2,
+      pageId: 'page2',
+      kind: 'never-opened',
+    });
+    expect(pageOrderProblem([clickAt(0), opened('page2'), loop])).toBeNull();
   });
 });

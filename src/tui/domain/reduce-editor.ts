@@ -20,6 +20,7 @@ import {
   type StepDraft,
   type TreeEdit,
 } from './edit-steps.ts';
+import { isViewOnly, refusesChange, VIEW_ONLY_NOTICE } from './editor-guard.ts';
 import type { BranchAction, TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
 import {
@@ -77,7 +78,7 @@ export function editorOpened(
       cursor: { selected: 0, top: 0 },
       mode: BROWSE,
       error: null,
-      notice: null,
+      notice: isViewOnly(opened.recording.events) ? VIEW_ONLY_NOTICE : null,
     },
   };
 }
@@ -276,7 +277,13 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
 /** One editor change; a late change for a screen already left is dropped. */
 export function reduceEditor(state: AppState, change: EditorChange): AppState {
   const handler = HANDLERS[change.kind] as Handler<EditorChange['kind']>;
-  return onEditor(state, (screen) => handler(screen, change, state.listRows));
+  return onEditor(state, (screen) => {
+    const { events } = screen.opened.recording;
+    if (!refusesChange(events, change.kind)) {
+      return handler(screen, change, state.listRows);
+    }
+    return { ...screen, error: null, notice: VIEW_ONLY_NOTICE };
+  });
 }
 
 export function editEditorText(state: AppState, edit: TextEdit): AppState {

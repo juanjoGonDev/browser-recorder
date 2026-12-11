@@ -28,6 +28,7 @@ export function usageText(): string {
     '  0    the replay succeeded',
     '  1    the replay failed or could not start',
     '  2    usage error, recording not found or ambiguous, invalid input',
+    '  3    nothing to act on: no candidate matched or a loop was exhausted',
     '  130  interrupted (Ctrl+C); 143 on SIGTERM',
     '',
   ].join('\n');

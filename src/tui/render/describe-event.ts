@@ -1,5 +1,7 @@
 import {
   describeCondition,
+  describePick,
+  describeRepeat,
   valueSourceText,
 } from '../../shared/domain/describe-step.ts';
 import type { Target } from '../../shared/domain/locator.ts';
@@ -84,6 +86,8 @@ const describers: Describers = {
   'page-opened': (event) => event.url,
   if: (event) =>
     `${describeCondition(event.condition, (url) => url)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
+  'pick-first': describePick,
+  repeat: (event) => describeRepeat(event, (url) => url),
 };
 
 /** What the step acts on, without its tab; secrets are masked. */

@@ -216,6 +216,31 @@ A recording with an `if` is saved as `schemaVersion` 3; one without stays
 version 2 and byte for byte what it was. Opening a file never rewrites it.
 Older releases refuse version 3 with a message instead of misreading it.
 
+#### Picking and repeating
+
+Two more steps live in `recording.json`; the editor shows them (as
+`pick first slot buttons where ...` and `repeat until ... up to 12 times`)
+but opens such a recording read-only: `Repeat and pick-first steps can be
+viewed but not edited yet.`
+
+- `pick-first` looks at every element its target matches, in page order, and
+  acts on the first one where its check holds (`click` or `fill`). It waits up to `windowMs` for one, reads at most `maxCandidates`
+  (default 100, at most 500) and re-checks the chosen one before acting. With
+  `ifNone: "fail"` (default) nothing matching stops the replay with exit
+  code 3; `"skip"` marks the step `skipped`.
+- `repeat` runs its body (1 to 50 steps, no tab, dialog or file steps, and no
+  nested repeat) until its `until` condition holds, checking first, so the body
+  may run zero times. It stops after `maxIterations` (default 12, at most 100)
+  and then fails with exit code 3 or, with `ifExhausted: "continue"`, warns and
+  goes on. The loop takes at most 10 minutes of looking (`maxIterations` + 1 windows).
+- The `some` check (`some` of the elements a target matches satisfy `where`)
+  is available in `if` and `repeat` conditions; `where` accepts `element`,
+  `text`, `number` and `date` checks with `not`, `all` and `any`.
+
+A date that cannot be read on any candidate is a technical error (exit 1),
+not a not-found. See [the cookbook](docs/cookbook/book-first-appointment.md)
+for a complete example.
+
 Security notes:
 
 - A `matches` value is a regular expression run by the replay on the URL or on
@@ -292,12 +317,13 @@ Colors appear only when stdout is a terminal and never with `NO_COLOR`, on
 stdout and stderr alike; a pipe gets plain text. The command never installs a browser: when Chromium is missing it prints
 the manual command (`npm exec -y --package=patchright@1.63.0 -- patchright install chromium`) and exits 1.
 
-| Exit code | Meaning                                                            |
-| --------- | ------------------------------------------------------------------ |
-| 0         | The replay succeeded                                               |
-| 1         | The replay failed, could not start, or the recording is invalid    |
-| 2         | Usage error, recording not found or ambiguous, or an invalid input |
-| 130       | Interrupted with Ctrl+C (143 when the process received `SIGTERM`)  |
+| Exit code | Meaning                                                               |
+| --------- | --------------------------------------------------------------------- |
+| 0         | The replay succeeded                                                  |
+| 1         | The replay failed, could not start, or the recording is invalid       |
+| 2         | Usage error, recording not found or ambiguous, or an invalid input    |
+| 3         | Nothing to act on: no candidate matched, or a repeat ran out of tries |
+| 130       | Interrupted with Ctrl+C (143 when the process received `SIGTERM`)     |
 
 Ctrl+C cancels cleanly: the script closes the browser, the temporary profile is
 deleted and the command prints `■ <name> cancelled` before it exits. On Windows

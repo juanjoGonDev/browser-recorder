@@ -53,6 +53,18 @@ export interface CappedEntries<T> {
   readonly droppedCount: number;
 }
 
+/** The candidate a pick-first chose, counted from one, and how many were read. */
+export interface RunPick {
+  readonly position: number;
+  readonly scanned: number;
+}
+
+/** A step that found nothing: no candidate matched, or a loop ran out. */
+export interface RunNotFound {
+  readonly step: number;
+  readonly reason: 'none-found' | 'exhausted';
+}
+
 export interface RunStep {
   readonly index: number;
   readonly kind: string;
@@ -60,6 +72,9 @@ export interface RunStep {
   readonly status: RunStepStatus;
   readonly startedAtMs: number | null;
   readonly driftMs: number | null;
+  /** The last iteration a repeat reached; absent for any other step. */
+  readonly iteration?: number;
+  readonly pick?: RunPick;
 }
 
 /** What `run.json` holds, schema version 1. No typed value, no raw URL. */
@@ -82,6 +97,8 @@ export interface RunLogV1 {
     readonly message: string;
   } | null;
   readonly block: RunBlock | null;
+  /** Present only when a pick-first or a repeat found nothing. */
+  readonly notFound?: RunNotFound;
   readonly steps: readonly RunStep[];
   readonly warnings: readonly string[];
   readonly navigations: CappedEntries<RunNavigation>;
@@ -115,7 +132,10 @@ export interface RunLogInput {
     readonly status: StepProgressStatus;
     readonly elapsedMs: number | null;
     readonly driftMs: number | null;
+    readonly iteration?: number | null;
+    readonly pick?: RunPick | null;
   }[];
+  readonly notFound?: RunNotFound | null;
   readonly block: RunBlock | null;
   readonly navigations: CappedEntries<RunNavigation>;
   readonly requests: CappedEntries<RunRequest>;

@@ -20,6 +20,7 @@ import {
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
+import { readPickFirst, readRepeat } from './parse-workflow-steps.ts';
 import { parseInputs } from './parse-inputs.ts';
 import {
   checkReferences,
@@ -206,9 +207,16 @@ function readStep(
   if (!PAGE_ID.test(value['pageId'] as string)) {
     return fail(`${field}.pageId`, "a page id like 'page1'");
   }
-  return value['kind'] === 'if'
-    ? readIf(value, field, depth)
-    : readValues(value, field);
+  switch (value['kind']) {
+    case 'if':
+      return readIf(value, field, depth);
+    case 'repeat':
+      return readRepeat(value, field, { depth, readBody: readSteps });
+    case 'pick-first':
+      return readPickFirst(value, field);
+    default:
+      return readValues(value, field);
+  }
 }
 
 function readSteps(
