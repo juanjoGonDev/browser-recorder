@@ -18,10 +18,10 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP2. Strict validation and diff (commit: `feat: validate client-written steps strictly`)
 
-4. [ ] RED/GREEN: `parse-events-strict.ts` and `strict-targets.ts`: one
+4. [x] RED/GREEN: `parse-events-strict.ts` and `strict-targets.ts`: one
    case per step kind for unknown keys, missing keys, lengths, offsets,
    page ids, URL schemes, locators; at most one problem per step, 20 in all.
-5. [ ] RED/GREEN: `step-diff.ts`: pairing by index then content, add, remove,
+5. [x] RED/GREEN: `step-diff.ts`: pairing by index then content, add, remove,
    change, move, 200-line cap, no fill value or URL query in any line.
 
 ## WP3. History, undo and restore (commit: `feat: keep a history of recording changes`)
