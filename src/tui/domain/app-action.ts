@@ -1,5 +1,6 @@
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { ReplayTiming } from '../../shared/domain/replay-timing.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserOptionView,
@@ -134,6 +135,22 @@ export type AppAction =
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
   | { readonly type: 'editor-opened'; readonly opened: EditableRecording }
   | { readonly type: 'editor'; readonly change: EditorChange }
+  | {
+      readonly type: 'run-inputs-opened';
+      readonly name: string;
+      readonly slug: string;
+      readonly timing: ReplayTiming;
+      readonly today: string;
+      readonly inputs: readonly InputDeclaration[];
+    }
+  /** The value of input `name` was refused; `null` when no field is to blame. */
+  | {
+      readonly type: 'run-inputs-invalid';
+      readonly name: string | null;
+      readonly message: string;
+    }
+  /** Every value resolved: the typed texts are kept for this session. */
+  | { readonly type: 'run-inputs-remembered' }
   | {
       readonly type: 'replay-started';
       readonly recording: Recording;

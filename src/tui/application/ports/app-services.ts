@@ -1,6 +1,7 @@
 import type { Recording } from '../../../shared/domain/recording.ts';
 import type { BrowserChoice } from '../../../shared/domain/browser-choice.ts';
 import type { CertificateAssignment } from '../../../shared/domain/certificate-assignment.ts';
+import type { ResolvedInputs } from '../../../shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type {
   BrowserOptionView,
@@ -99,6 +100,13 @@ export interface AppServices {
     ): Promise<LiveRecordingView>;
   };
   readonly replay: {
-    start(slug: string, timing: ReplayTiming): Promise<LiveReplayView>;
+    /** `inputs` are the values the prompt resolved; the defaults when absent. */
+    start(
+      slug: string,
+      timing: ReplayTiming,
+      inputs?: ResolvedInputs,
+    ): Promise<LiveReplayView>;
+    /** The day a replay reads relative dates on, as `yyyy-MM-dd`. */
+    today(): string;
   };
 }

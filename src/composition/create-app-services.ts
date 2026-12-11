@@ -9,6 +9,7 @@ import { parseRecording } from '../script-library/domain/parse-recording.ts';
 import { validateName } from '../script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../script-library/domain/validate-start-url.ts';
 import type { Recording } from '../shared/domain/recording.ts';
+import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
 import type { AppServices } from '../tui/application/ports/app-services.ts';
 import type {
@@ -29,7 +30,7 @@ import {
   type RecordingLaunchRequest,
 } from './recording-launch.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
-import { launchReplay, type ReplayDeps } from './launch-replay.ts';
+import { launchReplay, replayDay, type ReplayDeps } from './launch-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
 import type { ServerTrust } from './server-trust-wiring.ts';
 
@@ -147,7 +148,10 @@ class Composition {
       recording: {
         start: (request) => this.startRecording(request),
       },
-      replay: { start: (slug, timing) => this.startReplay(slug, timing) },
+      replay: {
+        start: (slug, timing, inputs) => this.startReplay(slug, timing, inputs),
+        today: () => replayDay(this.deps.replay.parentEnv),
+      },
       persistActiveRecording: () => this.persistActiveRecording(),
     };
   }
@@ -191,7 +195,11 @@ class Composition {
     return view;
   }
 
-  private async startReplay(slug: string, timing: ReplayTiming) {
+  private async startReplay(
+    slug: string,
+    timing: ReplayTiming,
+    inputs?: ResolvedInputs,
+  ) {
     const { library, replay, isHeadless, planner, installation } = this.deps;
     const { certificates } = this.deps;
     const { live, warnings, runDirectory } = await launchReplay(
@@ -208,7 +216,7 @@ class Composition {
         }),
       },
       slug,
-      { timing, isHeadless },
+      { timing, isHeadless, ...(inputs === undefined ? {} : { inputs }) },
     );
     this.trackReplay(live);
     return toLiveReplayView(live, warnings, runDirectory);

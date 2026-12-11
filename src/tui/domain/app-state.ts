@@ -5,6 +5,8 @@ import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
 import type { ConditionForm } from './condition-form.ts';
 import type { StepDraft } from './edit-steps.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
+import type { ValuesForm } from './values-form-types.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
@@ -222,6 +224,20 @@ export interface EditorScreen {
   readonly notice: string | null;
 }
 
+/** Asks for the inputs of a recording before it replays. */
+export interface RunInputsScreen {
+  readonly kind: 'run-inputs';
+  readonly name: string;
+  readonly slug: string;
+  readonly timing: ReplayTiming;
+  /** The day relative dates are read on: the one the replay will use. */
+  readonly today: string;
+  readonly inputs: readonly InputDeclaration[];
+  /** The typed text of every input, by name. */
+  readonly form: ValuesForm;
+  readonly error: string | null;
+}
+
 export interface ReplayScreen {
   readonly kind: 'replay';
   readonly name: string;
@@ -244,6 +260,7 @@ export type Screen =
   | CertificatesScreen
   | TimelineScreen
   | EditorScreen
+  | RunInputsScreen
   | ReplayScreen;
 
 export interface AppState {
@@ -254,6 +271,13 @@ export interface AppState {
   readonly listRows: number;
   /** A notice no frame drew before the Library was left; the next Library shows it. */
   readonly pendingCertificateNotice?: string | null;
+  /**
+   * What was typed in each recording's run-inputs prompt, by slug. Kept for
+   * the process only: never written anywhere, a sensitive input never in it.
+   */
+  readonly sessionInputs?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   /** Shown on the setup screen and the main menu when relevant. */
   readonly linuxHint: string | null;
   /**

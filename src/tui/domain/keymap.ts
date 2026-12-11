@@ -3,6 +3,7 @@ import type {
   NewRecordingScreen,
   RecordingScreen,
   ReplayScreen,
+  RunInputsScreen,
   Screen,
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
@@ -12,6 +13,8 @@ import {
   forCertificates,
 } from './keymap-certificates.ts';
 import { forEditor } from './keymap-editor.ts';
+import { runInputRows } from './reduce-run-inputs.ts';
+import { isTyping } from './values-form.ts';
 import {
   ACCEPT,
   BACK,
@@ -22,6 +25,10 @@ import {
   OPEN_LIBRARY,
   OPEN_MENU,
   PICKER_KEYS,
+  DOWN,
+  SUBMIT,
+  SWITCH_FIELD,
+  UP,
   QUIT,
   RENAME_KEYS,
   lookup,
@@ -159,32 +166,58 @@ function forLibrary(screen: Screen, key: KeyInput): Intent | null {
   }
 }
 
+const RUN_INPUT_KEYS: KeyTable = {
+  up: UP,
+  down: DOWN,
+  tab: SWITCH_FIELD,
+  return: SUBMIT,
+  escape: BACK,
+};
+// Left and right move the caret of a typed field, or cycle a choice.
+const RUN_CHOICE_KEYS: KeyTable = {
+  ...RUN_INPUT_KEYS,
+  left: { kind: 'cycle-option', delta: -1 },
+  right: { kind: 'cycle-option', delta: 1 },
+};
+
+function forRunInputs(screen: RunInputsScreen, key: KeyInput): Intent | null {
+  const rows = runInputRows(screen.inputs, screen.today);
+  return isTyping(screen.form, rows)
+    ? textOr(RUN_INPUT_KEYS, key)
+    : lookup(RUN_CHOICE_KEYS, key);
+}
+
 function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
   const isRunning = screen.view.status === 'running';
   return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
 }
 
+type KeyHandlers = {
+  readonly [K in Screen['kind']]: (
+    screen: Extract<Screen, { kind: K }>,
+    key: KeyInput,
+  ) => Intent | null;
+};
+
+const SCREEN_KEYS: KeyHandlers = {
+  setup: forSetup,
+  'main-menu': (_screen, key) => lookup(MENU_KEYS, key),
+  'new-recording': forForm,
+  recording: forRecording,
+  library: forLibrary,
+  certificates: forCertificates,
+  timeline: (_screen, key) => lookup(TIMELINE_KEYS, key),
+  editor: forEditor,
+  'run-inputs': forRunInputs,
+  replay: forReplay,
+};
+
 function forScreen(screen: Screen, key: KeyInput): Intent | null {
-  switch (screen.kind) {
-    case 'setup':
-      return forSetup(screen, key);
-    case 'main-menu':
-      return lookup(MENU_KEYS, key);
-    case 'new-recording':
-      return forForm(screen, key);
-    case 'recording':
-      return forRecording(screen, key);
-    case 'library':
-      return forLibrary(screen, key);
-    case 'certificates':
-      return forCertificates(screen, key);
-    case 'timeline':
-      return lookup(TIMELINE_KEYS, key);
-    case 'editor':
-      return forEditor(screen, key);
-    case 'replay':
-      return forReplay(screen, key);
-  }
+  const handler = SCREEN_KEYS[screen.kind] as (
+    current: Screen,
+    pressed: KeyInput,
+  ) => Intent | null;
+  return handler(screen, key);
 }
 
 /** What a key press means on the current screen; pure, `null` when nothing. */
