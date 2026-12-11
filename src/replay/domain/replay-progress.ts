@@ -1,4 +1,4 @@
-import type { ProgressMessage } from './parse-progress-line.ts';
+import type { NotFoundReason, ProgressMessage } from './parse-progress-line.ts';
 import {
   createObservations,
   observe,
@@ -18,6 +18,12 @@ export interface StepProgress {
   readonly elapsedMs: number | null;
   /** `elapsedMs - offsetMs`, `null` until the step ran. */
   readonly driftMs: number | null;
+  /** The iteration a repeat is in, `null` for any other step or before one. */
+  readonly iteration: number | null;
+  /** The last step of the body while a repeat runs; the repeat is not done before it. */
+  readonly loopEnd: number | null;
+  /** The candidate a pick-first chose, `null` until it chose one. */
+  readonly pick: { readonly position: number; readonly scanned: number } | null;
 }
 
 /** A snapshot of a replay, rebuilt from the script's progress markers. */
@@ -32,6 +38,11 @@ export interface ReplayProgress extends RunObservations {
   readonly errorMessage: string | null;
   /** The step the first script error names, `null` when it names none. */
   readonly errorStepIndex: number | null;
+  /** The step that found nothing, `null` for every other ending. */
+  readonly notFound: {
+    readonly step: number;
+    readonly reason: NotFoundReason;
+  } | null;
   /** Non-fatal notes the script reported, such as a network settle cap. */
   readonly warnings: readonly string[];
   readonly stderrTail: readonly string[];
@@ -57,11 +68,15 @@ export function createReplayProgress(
       offsetMs,
       elapsedMs: null,
       driftMs: null,
+      iteration: null,
+      loopEnd: null,
+      pick: null,
     })),
     lastStepIndex: null,
     exitCode: null,
     errorMessage: null,
     errorStepIndex: null,
+    notFound: null,
     warnings: [],
     stderrTail: [],
     ...createObservations(),
@@ -73,7 +88,9 @@ type SkipMessage = Extract<ProgressMessage, { kind: 'skip' }>;
 
 /** Reaching a later step finishes the ones before it, but not a skipped one. */
 function finish(step: StepProgress): StepProgress {
-  return step.status === 'skipped' ? step : { ...step, status: 'done' };
+  return step.status === 'skipped'
+    ? step
+    : { ...step, status: 'done', loopEnd: null };
 }
 
 function skipStep(step: StepProgress, skip: SkipMessage): StepProgress {
@@ -88,7 +105,9 @@ function reachStep(
   reached: StepMessage,
   isDriftTracked: boolean,
 ): StepProgress {
-  if (step.index < reached.index) return finish(step);
+  // A repeat runs until its body is over: its own steps do not finish it.
+  const isLooping = step.loopEnd !== null && reached.index <= step.loopEnd;
+  if (step.index < reached.index) return isLooping ? step : finish(step);
   if (step.index > reached.index) return step;
   const { elapsedMs } = reached;
   return {
@@ -98,6 +117,39 @@ function reachStep(
     driftMs:
       elapsedMs === null || !isDriftTracked ? null : elapsedMs - step.offsetMs,
   };
+}
+
+type IterationMessage = Extract<ProgressMessage, { kind: 'iteration' }>;
+type PickMessage = Extract<ProgressMessage, { kind: 'pick' }>;
+
+/** A new iteration: the repeat counts it and its body starts over. */
+function startIteration(
+  step: StepProgress,
+  message: IterationMessage,
+): StepProgress {
+  if (step.index === message.step) {
+    return { ...step, iteration: message.iteration, loopEnd: message.last };
+  }
+  const isBody = step.index >= message.first && step.index <= message.last;
+  if (!isBody) return step;
+  return {
+    ...step,
+    status: 'pending',
+    elapsedMs: null,
+    driftMs: null,
+    iteration: null,
+    loopEnd: null,
+    pick: null,
+  };
+}
+
+function keepPick(step: StepProgress, message: PickMessage): StepProgress {
+  return step.index === message.step
+    ? {
+        ...step,
+        pick: { position: message.position, scanned: message.scanned },
+      }
+    : step;
 }
 
 type ErrorMessage = Extract<ProgressMessage, { kind: 'error' }>;
@@ -134,6 +186,18 @@ const FOLDERS: Folders = {
   skip: (progress, message) => ({
     ...progress,
     steps: progress.steps.map((step) => skipStep(step, message)),
+  }),
+  iteration: (progress, message) => ({
+    ...progress,
+    steps: progress.steps.map((step) => startIteration(step, message)),
+  }),
+  pick: (progress, message) => ({
+    ...progress,
+    steps: progress.steps.map((step) => keepPick(step, message)),
+  }),
+  none: (progress, message) => ({
+    ...progress,
+    notFound: { step: message.step, reason: message.reason },
   }),
   error: foldError,
   warning: (progress, message) => ({

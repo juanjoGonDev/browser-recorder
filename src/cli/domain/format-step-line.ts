@@ -7,6 +7,8 @@ export interface StepLine {
   readonly kind: string;
   readonly target: string;
   readonly elapsedMs: number | null;
+  /** What the script reported beyond the time, such as `repeat 3/12`. */
+  readonly note?: string;
 }
 
 /** `250ms` below a second, `1.2s` from there; empty when unknown. */
@@ -25,6 +27,7 @@ export function formatStepLine(line: StepLine): string {
     line.kind,
     line.target,
     elapsed === '' ? '' : `(${elapsed})`,
+    line.note ?? '',
   ]
     .filter((part) => part !== '')
     .join(' ');

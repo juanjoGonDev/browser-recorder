@@ -1,4 +1,5 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import type { FillValue } from '../../shared/domain/recording-inputs.ts';
 import { parseTemplate } from '../../shared/domain/text-template.ts';
 import {
   canonicalText,
@@ -30,11 +31,16 @@ function literalsOf(text: string): readonly string[] {
   );
 }
 
+// A bound fill types a supplied value: the run passes its inputs apart.
+function typedByFill(value: FillValue): readonly string[] {
+  if (typeof value === 'string') return [value];
+  return value.kind === 'template' ? literalsOf(value.text) : [];
+}
+
 function typedBy(event: RecordingEvent): readonly string[] {
-  // A bound fill types a supplied value: the run passes its inputs apart.
-  if (event.kind === 'fill') {
-    if (typeof event.value === 'string') return [event.value];
-    return event.value.kind === 'template' ? literalsOf(event.value.text) : [];
+  if (event.kind === 'fill') return typedByFill(event.value);
+  if (event.kind === 'pick-first') {
+    return event.action.kind === 'fill' ? typedByFill(event.action.value) : [];
   }
   if (event.kind === 'select-option') return event.values;
   if (event.kind === 'dialog' && event.promptText !== null) {

@@ -98,6 +98,8 @@ function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
         status: stepStatus(step.status, input.outcome),
         startedAtMs: step.elapsedMs,
         driftMs: step.driftMs,
+        ...(step.iteration == null ? {} : { iteration: step.iteration }),
+        ...(step.pick == null ? {} : { pick: step.pick }),
       },
     ];
   });
@@ -187,6 +189,7 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
     exitCode: input.exitCode,
     error: buildError(input, text),
     block: cleanBlock(input.block, url),
+    ...(input.notFound == null ? {} : { notFound: input.notFound }),
     steps: buildSteps(input, cleaners),
     warnings: input.warnings.map(text),
     navigations: cleanUrls(input.navigations, url),
