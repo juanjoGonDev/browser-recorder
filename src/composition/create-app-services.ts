@@ -5,8 +5,10 @@ import type { MonotonicClock } from '../recording-capture/application/ports/mono
 import type { LiveRecording } from '../recording-capture/application/recording-session.ts';
 import type { LiveReplay } from '../replay/application/replay-runner.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
+import { parseRecording } from '../script-library/domain/parse-recording.ts';
 import { validateName } from '../script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../script-library/domain/validate-start-url.ts';
+import type { Recording } from '../shared/domain/recording.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
 import type { AppServices } from '../tui/application/ports/app-services.ts';
 import type {
@@ -58,6 +60,16 @@ export interface AppServicesDeps {
 export interface ComposedServices extends AppServices {
   /** Saves the live recording and cancels the live replay; never rejects. */
   persistActiveRecording(): Promise<void>;
+}
+
+/** The loader's own verdict on a recording, as text. */
+function checkRecording(recording: Recording): string | null {
+  try {
+    parseRecording(recording);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 const INSTALLING_MESSAGE =
@@ -117,6 +129,7 @@ class Composition {
         load: (slug) => library.load(slug),
         openForEdit: (slug) => library.openForEdit(slug),
         saveSteps: (opened, steps) => library.saveSteps(opened, steps),
+        check: checkRecording,
         validateName,
         validateStartUrl,
         rename: async (slug, name) => {

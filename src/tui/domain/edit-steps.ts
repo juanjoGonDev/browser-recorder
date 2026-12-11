@@ -11,7 +11,8 @@ import {
 import { isFollowUp } from '../../shared/domain/step-kinds.ts';
 
 /** What the editor changes of a recording; every other field stays on disk. */
-export type StepDraft = Pick<Recording, 'events' | 'durationMs'>;
+export type StepDraft = Pick<Recording, 'events' | 'durationMs'> &
+  Required<Pick<Recording, 'inputs'>>;
 
 /** A changed draft and the run-order number of the step to select. */
 export interface TreeEdit {
@@ -339,7 +340,7 @@ export function setPause(
   const events = climb(place, list, true);
   const end = lastMs(events);
   const durationMs = draft.durationMs + end - lastMs(draft.events);
-  return { events, durationMs: Math.max(durationMs, end) };
+  return { ...draft, events, durationMs: Math.max(durationMs, end) };
 }
 
 /** The step numbered `index` replaced; nothing else changes. */

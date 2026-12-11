@@ -25,7 +25,10 @@ export interface NewRecordingRequest {
  * conflict).
  */
 /** The part of a recording the editor changes. */
-export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+export type RecordingSteps = Pick<
+  Recording,
+  'events' | 'durationMs' | 'inputs'
+>;
 
 export interface AppServices {
   readonly environment: {
@@ -45,6 +48,11 @@ export interface AppServices {
       opened: EditableRecording,
       steps: RecordingSteps,
     ): Promise<EditableRecording>;
+    /**
+     * Why the loader would refuse this recording, or `null` when it loads:
+     * the editor accepts exactly what loading accepts.
+     */
+    check(recording: Recording): string | null;
     /** An error message, or `null` when the name is acceptable. */
     validateName(name: string): string | null;
     /** An error message, or `null` when the URL is empty or http/https. */

@@ -10,6 +10,7 @@ import { slugify } from '../domain/slugify.ts';
 import { summarizeRecording } from '../domain/summarize-recording.ts';
 import { validateName } from '../domain/validate-name.ts';
 import { validateStartUrl } from '../domain/validate-start-url.ts';
+import { withoutInputs } from './without-inputs.ts';
 import { normalizeAssignment } from './normalize-assignment.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
 import type {
@@ -24,7 +25,10 @@ export interface LibraryServiceDeps {
 }
 
 /** The steps an editor changes; every other field is kept from the disk. */
-export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+export type RecordingSteps = Pick<
+  Recording,
+  'events' | 'durationMs' | 'inputs'
+>;
 
 /** A recording as an editor opened it, and where Save writes it back. */
 export interface EditableRecording {
@@ -225,8 +229,7 @@ class RepositoryLibraryService implements LibraryService {
     steps: RecordingSteps,
   ): Promise<EditableRecording> {
     const { folder } = opened;
-    const { events, durationMs } = steps;
-    const next = parseRecording({ ...opened.recording, events, durationMs });
+    const next = parseRecording({ ...opened.recording, ...steps });
     return await this.serializer.run(folder, async () => {
       // A hand edit keeps `updatedAt`, so only the content can tell.
       const onDisk = await this.deps.repository.read(folder);
@@ -234,7 +237,7 @@ class RepositoryLibraryService implements LibraryService {
       // Fields the loader does not read stay in the file, as they were.
       const { recording, document } = await this.writeDocument(next, {
         folder,
-        base: onDisk,
+        base: withoutInputs(onDisk),
       });
       return { folder, revision: revisionOf(document), recording };
     });

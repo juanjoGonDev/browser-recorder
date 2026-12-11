@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
 import type { RecordingFiles } from '../../../src/script-library/application/ports/recording-repository.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { InputDeclaration } from '../../../src/shared/domain/recording-inputs.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
   BASIC_RECORDING,
@@ -115,6 +116,34 @@ describe('src/script-library/application/library-service.ts saveSteps', () => {
       events: THREE_STEPS.events,
       durationMs: THREE_STEPS.durationMs,
     });
+    expect(onDisk(repository)).toMatchObject({ schemaVersion: 2 });
+  });
+
+  it('writes the declared inputs and drops them again when none are left', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    const from: InputDeclaration = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    };
+    const saved = await service.saveSteps(opened, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+      inputs: [from],
+    });
+    expect(onDisk(repository)).toMatchObject({
+      schemaVersion: 3,
+      inputs: [from],
+    });
+    await service.saveSteps(saved, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+      inputs: [],
+    });
+    expect(onDisk(repository)).not.toHaveProperty('inputs');
     expect(onDisk(repository)).toMatchObject({ schemaVersion: 2 });
   });
 

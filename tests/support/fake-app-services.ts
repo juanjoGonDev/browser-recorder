@@ -156,6 +156,10 @@ export interface FakeServicesHandle {
   loadError: Error | null;
   /** Makes `library.saveSteps` reject. */
   saveStepsError: Error | null;
+  /** Every recording `library.check` was asked about, in order. */
+  readonly checked: Recording[];
+  /** What `library.check` answers: a refusal message, or `null`. */
+  checkError: string | null;
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
@@ -212,6 +216,8 @@ export function createFakeServices(): FakeServicesHandle {
     renamed: [],
     changedBrowsers: [],
     savedSteps: [],
+    checked: [],
+    checkError: null,
     openedForEdit: [],
     recording: recordingWith(clicks(3)),
     loadError: null,
@@ -287,6 +293,10 @@ export function createFakeServices(): FakeServicesHandle {
             updatedAt: 'saved',
           };
           return Promise.resolve({ ...opened, revision: 'saved', recording });
+        },
+        check: (recording) => {
+          handle.checked.push(recording);
+          return handle.checkError;
         },
         validateName,
         validateStartUrl,

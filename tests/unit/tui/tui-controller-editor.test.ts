@@ -95,6 +95,36 @@ describe('src/tui/application/editor-flow.ts', () => {
     expect(editor(harness).opened.revision).toBe('saved');
   });
 
+  it('sends the declared inputs with the steps', async () => {
+    const harness = setup();
+    const from = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    } as const;
+    harness.fake.recording = { ...harness.fake.recording, inputs: [from] };
+    await openEditor(harness);
+    await harness.press(named('down'), char('d'), char('s'));
+    expect(harness.fake.savedSteps[0]?.steps.inputs).toEqual([from]);
+  });
+
+  it('keeps a form open with the loader message when the check refuses it', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    harness.fake.checkError = 'events[0].offsetMs: too late';
+    await harness.press(char('p'), named('backspace'), char('2'));
+    await harness.press(named('return'));
+    expect(editor(harness).mode.kind).toBe('edit');
+    expect(editor(harness).error).toBe('events[0].offsetMs: too late');
+    expect(editor(harness).history).toHaveLength(0);
+    expect(harness.fake.checked).toHaveLength(1);
+    harness.fake.checkError = null;
+    await harness.press(named('return'));
+    expect(editor(harness).mode.kind).toBe('browse');
+    expect(editor(harness).history).toHaveLength(1);
+  });
+
   it('writes nothing when there is nothing to save', async () => {
     const harness = setup();
     await openEditor(harness);
