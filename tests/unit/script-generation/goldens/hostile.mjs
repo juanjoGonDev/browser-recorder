@@ -2403,7 +2403,7 @@ function createRequestLog(context, settings) {
 
 const BLOCK_SIGNATURES = [
   { vendor: "F5", markers: ["The requested URL was rejected", "support ID"], idPattern: "support id is:?\\s*(\\d{1,64})" },
-  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|<[^>]{0,120}>)*([0-9a-f]{16})" },
+  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|\u003C[^\u003E]{0,120}\u003E)*([0-9a-f]{16})" },
   { vendor: "Akamai", markers: ["Access Denied", "Reference #"], idPattern: "reference #\\s*((?:[0-9a-f]{1,16}\\.){1,6}[0-9a-f]{1,16})" },
   { vendor: "Imperva", markers: ["Incapsula incident ID"], idPattern: "incapsula incident id:?\\s*(\\d{1,30}(?:-\\d{1,30}){0,3})" },
 ];
@@ -3373,7 +3373,7 @@ try {
   const input2 = rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
   await rt.at(200, { input: input2, page: page1 }); rt.mark(2);
   await input2.perform();
-  const input3 = rt.select(page1.getByText("</script>", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
+  const input3 = rt.select(page1.getByText("\u003C/script\u003E", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
   await rt.at(300, { input: input3, page: page1 }); rt.mark(3);
   await input3.perform();
   const input4 = rt.scroll(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);

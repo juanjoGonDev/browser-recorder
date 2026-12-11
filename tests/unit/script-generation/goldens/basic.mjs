@@ -2403,7 +2403,7 @@ function createRequestLog(context, settings) {
 
 const BLOCK_SIGNATURES = [
   { vendor: "F5", markers: ["The requested URL was rejected", "support ID"], idPattern: "support id is:?\\s*(\\d{1,64})" },
-  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|<[^>]{0,120}>)*([0-9a-f]{16})" },
+  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|\u003C[^\u003E]{0,120}\u003E)*([0-9a-f]{16})" },
   { vendor: "Akamai", markers: ["Access Denied", "Reference #"], idPattern: "reference #\\s*((?:[0-9a-f]{1,16}\\.){1,6}[0-9a-f]{1,16})" },
   { vendor: "Imperva", markers: ["Incapsula incident ID"], idPattern: "incapsula incident id:?\\s*(\\d{1,30}(?:-\\d{1,30}){0,3})" },
 ];
@@ -3368,7 +3368,7 @@ try {
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
   await rt.at(0, { page: page1 }); rt.mark(1);
   await page1.goto("https://example.com/");
-  const input2 = rt.hover(page1.locator("nav > .menu").nth(2));
+  const input2 = rt.hover(page1.locator("nav \u003E .menu").nth(2));
   await rt.at(400, { isPassive: true, input: input2 }); rt.mark(2);
   await input2.perform();
   const input3 = rt.click(page1.getByRole("button", { name: "Save", exact: true }));

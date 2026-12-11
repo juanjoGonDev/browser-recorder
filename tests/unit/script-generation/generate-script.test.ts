@@ -683,8 +683,8 @@ describe('src/script-generation/domain/generate-script.ts', () => {
         `async (probe) => await probe.any([async () => probe.not(await probe.state(${accept}, "exists")), ` +
           `async () => probe.text(await probe.read(${accept}, { kind: "attribute", name: "title" }), { operator: "contains", text: "\\"); process.exit(1); (\\"", isCaseSensitive: false }), ` +
           'async () => probe.text(probe.url(), { operator: "matches", text: "^https://", isCaseSensitive: true }), ' +
-          `async () => probe.compare(await probe.count(${accept}), ">=", 2), ` +
-          `async () => await probe.all([async () => probe.compare(await probe.number(${accept}, { kind: "value" }), "<", 1.5), ` +
+          `async () => probe.compare(await probe.count(${accept}), "\\u003E=", 2), ` +
+          `async () => await probe.all([async () => probe.compare(await probe.number(${accept}, { kind: "value" }), "\\u003C", 1.5), ` +
           `async () => probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: -1 }, to: { kind: "absolute", date: "2026-12-31" } })])]))`,
       );
       expect(script).not.toContain(`(${hostile})`);

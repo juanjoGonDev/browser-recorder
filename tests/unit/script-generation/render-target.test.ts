@@ -46,7 +46,7 @@ describe('src/script-generation/domain/render-target.ts', () => {
     [
       'css',
       { kind: 'css', selector: '#main > .row' },
-      'page1.locator("#main > .row")',
+      String.raw`page1.locator("#main \u003E .row")`,
     ],
   ])('renders a %s locator', (_kind, locator, expected) => {
     expect(renderTarget('page1', targetOf(locator))).toBe(expected);

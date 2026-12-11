@@ -2403,7 +2403,7 @@ function createRequestLog(context, settings) {
 
 const BLOCK_SIGNATURES = [
   { vendor: "F5", markers: ["The requested URL was rejected", "support ID"], idPattern: "support id is:?\\s*(\\d{1,64})" },
-  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|<[^>]{0,120}>)*([0-9a-f]{16})" },
+  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|\u003C[^\u003E]{0,120}\u003E)*([0-9a-f]{16})" },
   { vendor: "Akamai", markers: ["Access Denied", "Reference #"], idPattern: "reference #\\s*((?:[0-9a-f]{1,16}\\.){1,6}[0-9a-f]{1,16})" },
   { vendor: "Imperva", markers: ["Incapsula incident ID"], idPattern: "incapsula incident id:?\\s*(\\d{1,30}(?:-\\d{1,30}){0,3})" },
 ];
@@ -3386,14 +3386,14 @@ try {
   const page2 = await rt.nextPage();
   rt.expectDialogs(page2, [{ index: 8, action: "dismiss", promptText: null }]);
   await rt.at(2600, { isFollowUp: true }); rt.mark(8);
-  const input9 = rt.drag(page2.getByPlaceholder("Drag me", { exact: true }), page2.locator("nav > .menu").nth(2), { nextOffsetMs: 3500 });
+  const input9 = rt.drag(page2.getByPlaceholder("Drag me", { exact: true }), page2.locator("nav \u003E .menu").nth(2), { nextOffsetMs: 3500 });
   await rt.at(3000, { input: input9, page: page2 }); rt.mark(9);
   await input9.perform();
   await rt.at(3500, { page: page2 }); rt.mark(10);
   await page2.close();
   await rt.at(4000, { isPassive: true }); rt.mark(11);
   const page3 = await context.newPage();
-  const input12 = rt.scroll(page3, [page3.locator("nav > .menu").nth(2)], [3, 9]);
+  const input12 = rt.scroll(page3, [page3.locator("nav \u003E .menu").nth(2)], [3, 9]);
   await rt.at(4500, { isPassive: true, input: input12 }); rt.mark(12);
   await input12.perform();
   await rt.at(4600, { page: page3 }); rt.mark(13);
