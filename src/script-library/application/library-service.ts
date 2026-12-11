@@ -112,7 +112,7 @@ class RepositoryLibraryService implements LibraryService {
       browser: BUNDLED_EPHEMERAL,
       events: [],
     };
-    await this.serializer.run(slug, () => this.writeFiles(draft));
+    await this.serializer.run(slug, () => this.writeFiles(draft, draft.slug));
     return draft;
   }
 
@@ -130,7 +130,7 @@ class RepositoryLibraryService implements LibraryService {
 
   save(recording: Recording): Promise<void> {
     return this.serializer.run(recording.slug, () =>
-      this.writeFiles(recording),
+      this.writeFiles(recording, recording.slug),
     );
   }
 
@@ -179,7 +179,7 @@ class RepositoryLibraryService implements LibraryService {
 
   private async writeFiles(
     recording: Recording,
-    folder: string = recording.slug,
+    folder: string,
   ): Promise<void> {
     const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
     await this.deps.repository.write(folder, {
@@ -231,7 +231,7 @@ class RepositoryLibraryService implements LibraryService {
     slug: string,
   ): Promise<Recording> {
     const next = { ...recording, name, slug };
-    await this.writeFiles(next);
+    await this.writeFiles(next, next.slug);
     return next;
   }
 }
