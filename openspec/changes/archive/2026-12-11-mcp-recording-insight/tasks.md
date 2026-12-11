@@ -58,12 +58,12 @@ R4. [x] Gates green on `feat/mcp-server`.
 
 ## WP5. Proof, docs and archive
 
-11. [ ] E2E `tests/e2e/mcp-server.test.ts`: tools list, denied `get_recording`
+11. [x] E2E `tests/e2e/mcp-server.test.ts`: tools list, denied `get_recording`
     without `edit`, describe and replay the cookbook with inputs.
-12. [ ] README MCP section (tools, permissions, inputs, inspection);
+12. [x] README MCP section (tools, permissions, inputs, inspection);
     SECURITY.md (edit grant, what inspection reveals and redacts).
-13. [ ] Gates, self-review, release impact check (no bump inside 0.3.0).
-14. [ ] Merge the deltas into `openspec/specs/mcp-server` and
+13. [x] Gates, self-review, release impact check (no bump inside 0.3.0).
+14. [x] Merge the deltas into `openspec/specs/mcp-server` and
     `openspec/specs/tui`; archive the change.
 
 ## File forecast (≈ 58 of 95)

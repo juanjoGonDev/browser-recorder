@@ -10,11 +10,22 @@ import {
   type TempPackageRoot,
 } from '../support/cli-package-root.ts';
 import { recordingOf } from '../support/golden-recordings.ts';
+import type { FixtureServer } from '../support/fixture-server.ts';
+import { startFixtureServer } from '../support/fixture-server.ts';
 import { createScratchDir } from '../support/scratch-root.ts';
 
 const SECRET = 'p@ss-€-secret';
 const QUERY_TOKEN = 'tok-5e4d3c2b1a';
+const REPLY_TIMEOUT_MS = 60_000;
+const POLL_MS = 50;
 const CLIENT = 'E2E Client';
+const PIN = '4321-never-shown';
+const NOTES = {
+  locator: { kind: 'label', text: 'Notes' },
+  nth: null,
+  framePath: [],
+  description: 'Notes',
+} as const;
 
 interface Reply {
   readonly jsonrpc: string;
@@ -45,6 +56,44 @@ const HANDSHAKE = [
   `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`,
 ].join('');
 
+function resultOf(
+  replies: readonly Reply[],
+  id: number,
+): NonNullable<Reply['result']> {
+  const result = replies.find((reply) => reply.id === id)?.result;
+  if (result === undefined)
+    throw new Error(`No result for request ${String(id)}.`);
+  return result;
+}
+
+function textOf(replies: readonly Reply[], id: number): string {
+  return resultOf(replies, id).content?.[0]?.text ?? '';
+}
+
+/** Requests that get a reply: those with an id. */
+function expectedReplies(input: string): number {
+  return input
+    .split('\n')
+    .filter((line) => line !== '')
+    .filter((line) => 'id' in (JSON.parse(line) as object)).length;
+}
+
+/** Closing stdin cancels a call that still runs, so the replies come first. */
+async function waitForReplies(
+  read: () => string,
+  count: number,
+): Promise<void> {
+  const deadline = Date.now() + REPLY_TIMEOUT_MS;
+  while (
+    read()
+      .split('\n')
+      .filter((line) => line.includes('"jsonrpc"')).length < count
+  ) {
+    if (Date.now() > deadline) throw new Error('The server did not reply.');
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
 function call(id: number, name: string, args: object = {}): string {
   return rpc(id, 'tools/call', { name, arguments: args });
 }
@@ -53,9 +102,58 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
   let pkg: TempPackageRoot;
   let home: string;
   let env: Record<string, string>;
+  let server: FixtureServer;
 
   beforeAll(async () => {
+    server = await startFixtureServer();
     pkg = await createTempPackageRoot();
+    pkg.writeRecording(
+      recordingOf(
+        [
+          {
+            kind: 'goto',
+            offsetMs: 0,
+            pageId: 'page1',
+            url: server.urlFor('typing.html'),
+          },
+          {
+            kind: 'fill',
+            offsetMs: 100,
+            pageId: 'page1',
+            target: NOTES,
+            value: { kind: 'template', text: '{people}:{pin}' },
+            isSensitive: true,
+          },
+          {
+            kind: 'click',
+            offsetMs: 200,
+            pageId: 'page1',
+            target: {
+              locator: { kind: 'role', role: 'button', name: 'Send' },
+              nth: null,
+              framePath: [],
+              description: 'Send button',
+            },
+            button: 'left',
+            modifiers: [],
+          },
+        ],
+        {
+          name: 'Booking',
+          slug: 'booking',
+          schemaVersion: 3,
+          inputs: [
+            { name: 'people', type: 'number', isRequired: true },
+            {
+              name: 'pin',
+              type: 'string',
+              isRequired: true,
+              isSensitive: true,
+            },
+          ],
+        },
+      ),
+    );
     pkg.writeRecording(
       recordingOf(
         [
@@ -95,8 +193,9 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     };
   }, BUILD_TIMEOUT_MS);
 
-  afterAll(() => {
+  afterAll(async () => {
     pkg.dispose();
+    await server.close();
   });
 
   /** One connection: every line is sent, then stdin ends. */
@@ -114,7 +213,9 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8');
     });
-    child.stdin.end(input);
+    child.stdin.write(input);
+    await waitForReplies(() => stdout, expectedReplies(input));
+    child.stdin.end();
     const code = await new Promise<number | null>((resolve, reject) => {
       child.once('error', reject);
       child.once('close', resolve);
@@ -160,7 +261,9 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
 
     expect(code).toBe(0);
     expect(replies[1]?.result?.structuredContent).toMatchObject({
-      recordings: [{ slug: 'sign-in', name: 'Sign in' }],
+      recordings: expect.arrayContaining([
+        expect.objectContaining({ slug: 'sign-in', name: 'Sign in' }),
+      ]) as unknown,
     });
     expect(replies[2]?.result?.isError).toBe(false);
     expect(replies[3]?.result?.content?.[0]?.text).toContain('"Replay"');
@@ -174,5 +277,111 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
       'ok',
       'ok',
     ]);
+  });
+
+  async function grant(...permissions: ('read' | 'replay' | 'edit')[]) {
+    const screen = createMcpAppServices({
+      appDataRoot: appDataRoot(),
+      connect: { platform: process.platform, nodePath: 'node', entryPath: 'x' },
+    });
+    const { clients } = await screen
+      .load()
+      .then((view) => ({ clients: view.clients }));
+    const known = clients.find((client) => client.key === CLIENT.toLowerCase());
+    for (const permission of ['read', 'replay', 'edit'] as const) {
+      const isOn = known?.grants[permission] === true;
+      if (isOn !== permissions.includes(permission)) {
+        await screen.toggleGrant(CLIENT.toLowerCase(), permission);
+      }
+    }
+  }
+
+  it('lists the inspection tools and denies get_recording without the Edit grant', async () => {
+    await grant('read', 'replay');
+
+    const { replies } = await session(
+      HANDSHAKE +
+        rpc(1, 'tools/list', {}) +
+        call(2, 'get_recording', { recording: 'booking' }) +
+        call(3, 'get_editing_guide') +
+        call(4, 'inspect_page', { recording: 'booking', stopBefore: 1 }),
+    );
+
+    const listed = (
+      resultOf(replies, 1) as unknown as { tools: { name: string }[] }
+    ).tools.map((tool) => tool.name);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        'get_recording',
+        'inspect_page',
+        'get_editing_guide',
+      ]),
+    );
+    expect(resultOf(replies, 2).isError).toBe(true);
+    expect(textOf(replies, 2)).toContain('"Edit"');
+    expect(resultOf(replies, 3).isError).toBe(false);
+    expect(resultOf(replies, 4).isError).toBe(true);
+    expect(textOf(replies, 4)).toContain('"Edit"');
+  });
+
+  it('describes a recording, then replays it with inputs without revealing the sensitive one', async () => {
+    await grant('read', 'replay', 'edit');
+
+    const { lines, replies } = await session(
+      HANDSHAKE +
+        call(1, 'describe_recording', { recording: 'booking' }) +
+        call(2, 'replay_recording', {
+          recording: 'booking',
+          headless: true,
+          inputs: { people: 2, pin: PIN },
+        }) +
+        call(3, 'get_recording', { recording: 'booking' }),
+    );
+
+    expect(resultOf(replies, 1).structuredContent).toMatchObject({
+      inputs: [{ name: 'people' }, { name: 'pin', isSensitive: true }],
+      stepCount: 3,
+    });
+    expect(resultOf(replies, 2).isError).toBe(false);
+    expect(resultOf(replies, 2).structuredContent).toMatchObject({
+      status: 'succeeded',
+      inputs: { people: 2 },
+    });
+    const view = resultOf(replies, 3).structuredContent as {
+      slug: string;
+      revision: string;
+    };
+    expect(view.slug).toBe('booking');
+    expect(view.revision).toMatch(/^[0-9a-f]{16}$/u);
+    expect(lines.join('\n')).not.toContain(PIN);
+  });
+
+  it('inspects the page before a step, headless, leaving the last run alone', async () => {
+    await grant('read', 'replay', 'edit');
+    const lastRun = async (): Promise<unknown> => {
+      const { replies } = await session(
+        HANDSHAKE + call(1, 'get_last_run', { recording: 'booking' }),
+      );
+      return resultOf(replies, 1).structuredContent;
+    };
+    const before = await lastRun();
+
+    const { lines, replies } = await session(
+      HANDSHAKE +
+        call(1, 'inspect_page', {
+          recording: 'booking',
+          stopBefore: 2,
+          inputs: { people: 3, pin: PIN },
+        }),
+    );
+
+    expect(resultOf(replies, 1).isError).toBe(false);
+    expect(resultOf(replies, 1).structuredContent).toMatchObject({
+      isReached: true,
+      step: 2,
+    });
+    expect(lines.join('\n')).not.toContain(PIN);
+    expect(before).toMatchObject({ run: { status: 'succeeded' } });
+    await expect(lastRun()).resolves.toStrictEqual(before);
   });
 });

@@ -169,9 +169,15 @@ the transport's 1 MiB line.
   same cancellation and the same one-replay-per-process slot; every text passes
   the run-log redactor built from typed values and supplied string inputs, and
   `sanitize`. A missing step, a skipped branch (`::skip` covering it) or a
-  failure before it is a result with `reached: false` and the reason.
-- The script file is written to `<appData>/mcp/inspect/<random>.mjs` and
-  deleted when the run settles; the folder is emptied at server start.
+  failure before it is a result with `isReached: false` and the reason
+  (`isReached`, not `reached`: booleans start with `is`).
+- The script file is written next to the recording's own script, as
+  `inspect-<random>.mjs`, and deleted when the run settles; scripts older than
+  an hour left by a killed process are swept before the next write. Apply
+  reconciliation: the `<appData>/mcp/inspect/` location of the first design
+  cannot work, because an ES module resolves `patchright` from its own
+  location and only the recording's folder reaches the package's
+  `node_modules`. The result carries no page title.
 
 Side effects: every step before `stopBefore` runs for real. The description
 says so, and the permission needs both `edit` and `replay`.
