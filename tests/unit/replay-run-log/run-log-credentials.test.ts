@@ -123,4 +123,55 @@ describe('src/replay-run-log/domain/build-run-log.ts credential privacy', () => 
       }
     },
   );
+
+  it('keeps a typed value out of the description of a url condition', () => {
+    const typed = 'AccountSecret?mode=private';
+    const condition = {
+      windowMs: 1000,
+      predicate: {
+        kind: 'url',
+        operator: 'contains',
+        value: { text: typed },
+        isCaseSensitive: true,
+      },
+    };
+    const step = {
+      kind: 'if',
+      pageId: 'page1',
+      offsetMs: 10,
+      condition,
+      then: [],
+      else: [],
+    } as unknown as RecordingEvent;
+    const input = {
+      recording: {
+        slug: 'd',
+        name: 'Demo',
+        browser: {
+          browserId: 'bundled',
+          profileMode: 'ephemeral',
+          sourceProfile: null,
+        },
+        events: [fill(typed), step],
+      },
+      timing: 'recorded',
+      startedAt: new Date(0),
+      durationMs: 1,
+      outcome: 'passed',
+      exitCode: 0,
+      errorMessage: null,
+      errorStepIndex: null,
+      block: null,
+      steps: [{ index: 1, status: 'done', elapsedMs: 5, driftMs: 0 }],
+      navigations: { entries: [], droppedCount: 0 },
+      requests: { entries: [], droppedCount: 0 },
+      evidence: [],
+      warnings: [],
+      stderrTail: [],
+    } as unknown as RunLogInput;
+    const logged = JSON.stringify(buildRunLog(input));
+    expect(logged).toContain('URL contains');
+    expect(logged).not.toContain('AccountSecret');
+    expect(logged).not.toContain('mode=private');
+  });
 });

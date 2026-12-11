@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import type { AppState, Screen } from '../../../src/tui/domain/app-state.ts';
-import { initialState } from '../../../src/tui/domain/app-reducer.ts';
+import {
+  appReducer,
+  initialState,
+} from '../../../src/tui/domain/app-reducer.ts';
 import { cellWidth, stripAnsi } from '../../../src/tui/render/layout.ts';
 import { toFrameText } from '../../../src/tui/render/frame-text.ts';
 import { renderApp } from '../../../src/tui/render/render-app.ts';
 import {
   certificateView,
+  clickAt,
   clicks,
   newRecordingScreen,
+  recordingWith,
   validEntry,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 
@@ -313,6 +319,37 @@ describe('src/tui/render/render-app.ts', () => {
     );
     expect(lines.at(-1)).toContain('↑↓ move');
     expect(lines.at(-1)).toContain('q quit');
+  });
+
+  it('lists the steps of every branch of a replay in run order and marks skipped ones', () => {
+    const recording = recordingWith([
+      clickAt(0, 'First'),
+      visibleIf(1000, [clickAt(2000, 'Accept')], [clickAt(3000, 'Decline')]),
+    ]);
+    const state = appReducer(initialState(), {
+      type: 'replay-started',
+      recording,
+      warnings: [],
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'running',
+        errorMessage: null,
+        warnings: [],
+        runDirectory: null,
+        steps: [
+          { index: 0, status: 'done', driftMs: 0 },
+          { index: 1, status: 'done', driftMs: 0 },
+          { index: 2, status: 'skipped', driftMs: null },
+          { index: 3, status: 'running', driftMs: null },
+        ],
+      },
+    });
+    const lines = renderApp(state, SIZE, false).map(stripAnsi);
+    expect(lines[1]).toContain('step 4/4');
+    expect(lines.find((line) => /click +Accept/u.test(line))).toMatch(
+      /│ – .*click .*Accept .*skipped │/u,
+    );
+    expect(lines.find((line) => /click +Decline/u.test(line))).toMatch(/│ ▶ /u);
   });
 });
 

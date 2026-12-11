@@ -1,11 +1,5 @@
 import type { AppAction } from './app-action.ts';
-import type {
-  AppState,
-  LibraryScreen,
-  RecordingScreen,
-  Screen,
-} from './app-state.ts';
-import { RECORDED_TIMING } from '../../shared/domain/replay-timing.ts';
+import type { AppState, LibraryScreen, RecordingScreen } from './app-state.ts';
 import { MAIN_MENU_ITEMS } from './main-menu-items.ts';
 import {
   beginBrowserChange,
@@ -31,7 +25,6 @@ import {
   toggleReplayTiming,
 } from './reduce-library.ts';
 import {
-  blankForm,
   browsersFailed,
   browsersLoaded,
   cycleOption,
@@ -60,7 +53,6 @@ import {
 import {
   beginCertificateImport,
   beginCertificateRename,
-  blankCertificates,
   cancelCertificatesMode,
   certificateDeleteRequested,
   certificatesError,
@@ -80,13 +72,7 @@ import {
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
-import {
-  blankMcp,
-  mcpError,
-  mcpLoaded,
-  mcpMode,
-  moveMcp,
-} from './reduce-mcp.ts';
+import { mcpError, mcpLoaded, mcpMode, moveMcp } from './reduce-mcp.ts';
 import { carryNotice } from './pending-notice.ts';
 import {
   editEditorText,
@@ -96,11 +82,21 @@ import {
   reduceEditor,
   resizeEditor,
 } from './reduce-editor.ts';
+import {
+  cycleRunInputs,
+  editRunInputs,
+  moveRunInputs,
+  rememberRunInputs,
+  runInputsInvalid,
+  runInputsOpened,
+} from './reduce-run-inputs.ts';
 import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
-import type { MenuTarget, TextEdit } from './intent.ts';
+import type { TextEdit } from './intent.ts';
+import { screenFor } from './screen-for.ts';
+import { flattenSteps } from '../../shared/domain/recording-event.ts';
 
 const INITIAL_TERMINAL_ROWS = 24;
 const LAST_MENU_INDEX = MAIN_MENU_ITEMS.length - 1;
@@ -125,37 +121,13 @@ export function initialState(): AppState {
   };
 }
 
-function screenFor(target: MenuTarget): Screen {
-  switch (target) {
-    case 'main-menu':
-      return { kind: 'main-menu', selected: 0 };
-    case 'new-recording':
-      return blankForm();
-    case 'certificates':
-      return blankCertificates();
-    case 'mcp':
-      return blankMcp();
-    case 'library':
-      return {
-        kind: 'library',
-        entries: [],
-        cursor: { selected: 0, top: 0 },
-        mode: { kind: 'browse' },
-        error: null,
-        certificateNotice: null,
-        isLoading: true,
-        timing: RECORDED_TIMING,
-      };
-  }
-}
-
 function moveSelection(state: AppState, delta: number): AppState {
   const menu = updateScreen(state, 'main-menu', (screen) => ({
     ...screen,
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
   const lists = moveCertificates(moveListSelection(menu, delta), delta);
-  return moveMcp(moveEditorCursor(lists, delta), delta);
+  return moveMcp(moveRunInputs(moveEditorCursor(lists, delta), delta), delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -177,7 +149,8 @@ function editText(state: AppState, edit: TextEdit): AppState {
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
   const editor = editEditorText(prompt, edit);
-  return editAssignOrigins(editCertificates(editor, edit), edit);
+  const assigned = editAssignOrigins(editCertificates(editor, edit), edit);
+  return editRunInputs(assigned, edit);
 }
 
 const handlers: ReducerHandlers = {
@@ -206,12 +179,18 @@ const handlers: ReducerHandlers = {
       action.direction,
     ),
   'switch-field': (state) =>
-    switchAssignField(
-      switchImportField(switchChangeField(switchFormField(state))),
+    moveRunInputs(
+      switchAssignField(
+        switchImportField(switchChangeField(switchFormField(state))),
+      ),
+      1,
     ),
   'cycle-option': (state, action) =>
-    cycleAssignCertificate(
-      cycleChange(cycleOption(state, action.delta), action.delta),
+    cycleRunInputs(
+      cycleAssignCertificate(
+        cycleChange(cycleOption(state, action.delta), action.delta),
+        action.delta,
+      ),
       action.delta,
     ),
   'certificate-assign-opened': (state, action) =>
@@ -263,6 +242,10 @@ const handlers: ReducerHandlers = {
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'editor-opened': (state, action) => editorOpened(state, action.opened),
   editor: (state, action) => reduceEditor(state, action.change),
+  'run-inputs-opened': runInputsOpened,
+  'run-inputs-invalid': (state, action) =>
+    runInputsInvalid(state, action.name, action.message),
+  'run-inputs-remembered': rememberRunInputs,
   'replay-started': (state, action) => ({
     ...state,
     screen: {
@@ -270,7 +253,8 @@ const handlers: ReducerHandlers = {
       name: action.recording.name,
       browser: action.recording.browser,
       warnings: action.warnings,
-      events: action.recording.events,
+      // Progress numbers every step of every branch in run order.
+      events: flattenSteps(action.recording.events),
       view: action.view,
       timing: action.timing,
       startedAtMs: state.nowMs,

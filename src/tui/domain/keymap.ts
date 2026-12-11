@@ -4,6 +4,7 @@ import type {
   NewRecordingScreen,
   RecordingScreen,
   ReplayScreen,
+  RunInputsScreen,
   Screen,
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
@@ -14,6 +15,8 @@ import {
   forCertificates,
 } from './keymap-certificates.ts';
 import { forEditor } from './keymap-editor.ts';
+import { runInputRows } from './reduce-run-inputs.ts';
+import { isTyping } from './values-form.ts';
 import {
   ACCEPT,
   BACK,
@@ -24,6 +27,10 @@ import {
   OPEN_LIBRARY,
   OPEN_MENU,
   PICKER_KEYS,
+  DOWN,
+  SUBMIT,
+  SWITCH_FIELD,
+  UP,
   QUIT,
   RENAME_KEYS,
   lookup,
@@ -69,6 +76,11 @@ const PAUSED_KEYS: KeyTable = {
 const FAILED_RESTART_KEYS: KeyTable = {
   r: { kind: 'request-restart' },
   x: { kind: 'request-discard' },
+};
+// A close failure keeps the old capture, and that one can still be saved.
+const RETAINED_RESTART_KEYS: KeyTable = {
+  ...FAILED_RESTART_KEYS,
+  s: { kind: 'stop-recording' },
 };
 
 const DIALOG_KEYS: KeyTable = {
@@ -130,7 +142,11 @@ function forRecording(screen: RecordingScreen, key: KeyInput): Intent | null {
   if (screen.isConfirmingDiscard || screen.isConfirmingRestart) {
     return lookup(CONFIRM_KEYS, key);
   }
-  if (screen.restartError !== null) return lookup(FAILED_RESTART_KEYS, key);
+  if (screen.restartError !== null) {
+    const keys =
+      screen.events.length > 0 ? RETAINED_RESTART_KEYS : FAILED_RESTART_KEYS;
+    return lookup(keys, key);
+  }
   if (screen.pendingDialog !== null) return forPendingDialog(screen, key);
   return lookup(screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS, key);
 }
@@ -174,6 +190,27 @@ function forMcp(screen: McpScreen, key: KeyInput): Intent | null {
   }
 }
 
+const RUN_INPUT_KEYS: KeyTable = {
+  up: UP,
+  down: DOWN,
+  tab: SWITCH_FIELD,
+  return: SUBMIT,
+  escape: BACK,
+};
+// Left and right move the caret of a typed field, or cycle a choice.
+const RUN_CHOICE_KEYS: KeyTable = {
+  ...RUN_INPUT_KEYS,
+  left: { kind: 'cycle-option', delta: -1 },
+  right: { kind: 'cycle-option', delta: 1 },
+};
+
+function forRunInputs(screen: RunInputsScreen, key: KeyInput): Intent | null {
+  const rows = runInputRows(screen.inputs, screen.today);
+  return isTyping(screen.form, rows)
+    ? textOr(RUN_INPUT_KEYS, key)
+    : lookup(RUN_CHOICE_KEYS, key);
+}
+
 function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
   const isRunning = screen.view.status === 'running';
   return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
@@ -195,6 +232,7 @@ const SCREEN_KEYMAPS: { readonly [K in Screen['kind']]: ScreenKeymap<K> } = {
   mcp: forMcp,
   timeline: (_screen, key) => lookup(TIMELINE_KEYS, key),
   editor: forEditor,
+  'run-inputs': forRunInputs,
   replay: forReplay,
 };
 

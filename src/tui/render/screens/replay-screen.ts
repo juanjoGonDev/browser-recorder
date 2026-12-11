@@ -1,4 +1,9 @@
+import {
+  describeNotFound,
+  stepNote,
+} from '../../../shared/domain/describe-outcome.ts';
 import { formatOffset } from '../../../shared/domain/format-offset.ts';
+import type { RecordingEvent } from '../../../shared/domain/recording-event.ts';
 import type { ReplayScreen } from '../../domain/app-state.ts';
 import type { ReplayStepView, ReplayView } from '../../domain/app-views.ts';
 import { followRange } from '../../domain/list-window.ts';
@@ -38,22 +43,58 @@ function driftText(driftMs: number, style: Style): string {
     : style.muted(text);
 }
 
+interface RowContext {
+  readonly style: Style;
+  readonly isDriftShown: boolean;
+  readonly event: RecordingEvent | undefined;
+}
+
+/** What a loop or a pick did, then the drift when it means something. */
+function doneSuffix(step: ReplayStepView, context: RowContext): string {
+  const { style, isDriftShown, event } = context;
+  const note = event === undefined ? '' : stepNote(event, step);
+  const drift =
+    step.driftMs === null || !isDriftShown
+      ? ''
+      : driftText(step.driftMs, style);
+  return [note === '' ? '' : style.muted(note), drift]
+    .filter((part) => part !== '')
+    .join('  ');
+}
+
 /** Drift only means something when steps run at their recorded offsets. */
 function decorate(
   step: ReplayStepView | undefined,
-  style: Style,
-  isDriftShown: boolean,
+  context: RowContext,
 ): RowDecoration {
+  const { style, event } = context;
   const base = { isHighlighted: false, suffix: '' };
   if (step?.status === 'done') {
-    const suffix =
-      step.driftMs === null || !isDriftShown
-        ? ''
-        : driftText(step.driftMs, style);
-    return { ...base, symbol: '✓', tone: 'done', suffix };
+    return {
+      ...base,
+      symbol: '✓',
+      tone: 'done',
+      suffix: doneSuffix(step, context),
+    };
   }
   if (step?.status === 'running') {
-    return { ...base, symbol: '▶', tone: 'running', isHighlighted: true };
+    const note = event === undefined ? '' : stepNote(event, step);
+    const suffix = note === '' ? '' : style.muted(note);
+    return {
+      ...base,
+      symbol: '▶',
+      tone: 'running',
+      isHighlighted: true,
+      suffix,
+    };
+  }
+  if (step?.status === 'skipped') {
+    return {
+      ...base,
+      symbol: '–',
+      tone: 'pending',
+      suffix: style.muted('skipped'),
+    };
   }
   return { ...base, symbol: '·', tone: 'pending' };
 }
@@ -90,9 +131,14 @@ function runLogBlock(
 
 /** The failure in a few rows, or the rule that closes the header. */
 function closingLines(screen: ReplayScreen, context: RenderContext): string[] {
-  const { errorMessage } = screen.view;
+  const { errorMessage, notFound } = screen.view;
   if (errorMessage === null) return [rule(context)];
-  return failureLines(errorMessage, context.width).map((line) =>
+  // Nothing matched is told by the step, not by the script's own message.
+  const text =
+    notFound == null
+      ? errorMessage
+      : describeNotFound(notFound, screen.events[notFound.step]);
+  return failureLines(text, context.width).map((line) =>
     context.style.danger(line),
   );
 }
@@ -167,11 +213,11 @@ export function renderReplayScreen(
         timelineRow(events, index, {
           width: context.width,
           style: context.style,
-          decoration: decorate(
-            step,
-            context.style,
-            screen.timing.kind === 'recorded',
-          ),
+          decoration: decorate(step, {
+            style: context.style,
+            isDriftShown: screen.timing.kind === 'recorded',
+            event: events[index],
+          }),
         }),
       ],
       rank: STEPS_RANK,

@@ -60,7 +60,12 @@ interface Started {
   readonly navigationType?: string;
 }
 interface Navigated {
-  readonly frame: { readonly url: string; readonly parentId?: string };
+  readonly frame: {
+    readonly url: string;
+    /** Chromium keeps the fragment apart from `url`. */
+    readonly urlFragment?: string;
+    readonly parentId?: string;
+  };
 }
 interface WithinDocument {
   readonly frameId: string;
@@ -309,7 +314,8 @@ export async function trackNavigation(
     }
   });
   cdp.on('Page.frameNavigated', (event: Navigated) => {
-    if (event.frame.parentId === undefined) reportAnnounced(event.frame.url);
+    const { url, urlFragment, parentId } = event.frame;
+    if (parentId === undefined) reportAnnounced(url + (urlFragment ?? ''));
   });
   cdp.on('Page.navigatedWithinDocument', (event: WithinDocument) => {
     if (event.frameId !== mainFrameId) return;

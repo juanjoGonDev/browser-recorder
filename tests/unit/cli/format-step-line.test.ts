@@ -29,6 +29,29 @@ describe('src/cli/domain/format-step-line.ts', () => {
     ).toBe('[3/12] click Save button (1.2s)');
   });
 
+  it('ends with a note about a loop or a pick when there is one', () => {
+    expect(
+      formatStepLine({
+        index: 1,
+        total: 7,
+        kind: 'repeat',
+        target: 'until slots',
+        elapsedMs: 1234,
+        note: 'repeat 3/12',
+      }),
+    ).toBe('[2/7] repeat until slots (1.2s) repeat 3/12');
+    expect(
+      formatStepLine({
+        index: 4,
+        total: 7,
+        kind: 'pick-first',
+        target: 'slots',
+        elapsedMs: null,
+        note: 'picked 2 of 31',
+      }),
+    ).toBe('[5/7] pick-first slots picked 2 of 31');
+  });
+
   it('leaves out an empty target and an unknown elapsed time', () => {
     expect(
       formatStepLine({

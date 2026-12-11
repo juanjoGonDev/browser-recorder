@@ -1,34 +1,33 @@
+import { flattenSteps } from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
-import type {
-  EditorField,
-  EditorMode,
-  EditorScreen,
-} from '../../domain/app-state.ts';
+import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
 import { isSensitiveAt } from '../../domain/editor-edits.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { isDirty } from '../../domain/reduce-editor.ts';
-import {
-  navigationEffects,
-  type NavigationEffect,
-} from '../../domain/step-navigation.ts';
+import { navigationEffects } from '../../domain/step-navigation.ts';
 import { renderField } from '../field-view.ts';
-import {
-  REQUIRED,
-  cuttableBlock,
-  fitBody,
-  type BodyBlock,
-} from '../fit-body.ts';
+import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { formatDuration, pluralize } from '../format.ts';
 import { cellWidth, clip, spread } from '../layout.ts';
-import { rule, type RenderContext, type ScreenView } from '../screen-view.ts';
-import type { KeyHint } from '../status-bar.ts';
+import {
+  BORDER_COLUMNS,
+  rule,
+  type RenderContext,
+  type ScreenView,
+} from '../screen-view.ts';
 import {
   planStepColumns,
   stepDetail,
   stepRow,
   type StepMarker,
 } from './editor-rows.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { HINTS, browseHints } from './editor-hints.ts';
+import {
+  formStatusBlocks,
+  messageBlocks,
+  required,
+  type EditorView,
+} from './editor-form-lines.ts';
 
 /**
  * The selected step and the status of the open mode are required; the rest
@@ -48,50 +47,14 @@ const FIELD_LABELS: Readonly<Record<EditorField, string>> = {
   url: 'URL: ',
   pause: 'Pause (s): ',
 };
-const HINTS: Readonly<Record<EditorMode['kind'], readonly KeyHint[]>> = {
-  browse: [
-    { key: '↑↓', label: 'select' },
-    { key: 'e', label: 'edit' },
-    { key: 'p', label: 'pause' },
-    { key: 'm', label: 'move' },
-    { key: 'd', label: 'del' },
-    { key: 'u', label: 'undo' },
-    { key: 's', label: 'save' },
-    { key: 'esc', label: 'back' },
-  ],
-  move: [
-    { key: '↑↓', label: 'move' },
-    { key: 'enter', label: 'drop' },
-  ],
-  edit: [
-    { key: 'enter', label: 'apply' },
-    { key: 'esc', label: 'cancel' },
-  ],
-  'confirm-discard': [
-    { key: 'y', label: 'discard' },
-    { key: 'n', label: 'keep' },
-  ],
-};
-
-interface EditorView {
-  readonly screen: EditorScreen;
-  readonly context: RenderContext;
-  readonly effects: readonly NavigationEffect[];
-}
-
-function required(line: string): BodyBlock {
-  return { lines: [line], rank: REQUIRED };
-}
-
 function summaryLine({ screen, context }: EditorView): string {
-  const { events, durationMs } = screen.draft;
+  const { durationMs } = screen.draft;
+  const count = flattenSteps(screen.draft.events).length;
   const { style } = context;
-  const parts = [pluralize(events.length, 'step'), formatDuration(durationMs)];
+  const parts = [pluralize(count, 'step'), formatDuration(durationMs)];
   if (isDirty(screen)) parts.push(style.warning('unsaved changes'));
   const position =
-    events.length === 0
-      ? ''
-      : `${String(screen.cursor.selected + 1)}/${String(events.length)}`;
+    count === 0 ? '' : `${String(screen.cursor.selected + 1)}/${String(count)}`;
   return spread(parts.join(' · '), style.muted(position), context.width);
 }
 
@@ -103,13 +66,14 @@ function markerOf(screen: EditorScreen, index: number): StepMarker {
 function stepBlocks(view: EditorView, rows: number): BodyBlock[] {
   const { screen, context, effects } = view;
   const { events } = screen.draft;
-  if (events.length === 0) {
+  const count = flattenSteps(events).length;
+  if (count === 0) {
     const text = screen.history.length > 0 ? NO_STEPS_LEFT : NO_STEPS;
     return [required(context.style.muted(text))];
   }
-  const plan = planStepColumns(context.width, events.length);
-  const range = visibleRange(screen.cursor, { count: events.length, rows });
-  return events.slice(range.start, range.end).map((_, offset) => {
+  const plan = planStepColumns(context.width, count);
+  const range = visibleRange(screen.cursor, { count, rows });
+  return Array.from({ length: range.end - range.start }, (_, offset) => {
     const index = range.start + offset;
     const marker = markerOf(screen, index);
     const line = stepRow({ events, effects, index, marker, plan, context });
@@ -147,34 +111,43 @@ function fieldRow(view: EditorView): string {
   return clip(`${context.style.bold(label)}${value}`, context.width);
 }
 
-function messageBlocks({ screen, context }: EditorView): BodyBlock[] {
-  if (screen.error !== null) {
-    const lines = wrappedErrorLines(screen.error, 0, context);
-    return [cuttableBlock(lines, context.width)];
-  }
-  if (screen.notice === null) return [];
-  const notice = context.style.success(sanitize(screen.notice));
-  return [required(clip(notice, context.width))];
-}
-
 function moveHelp({ screen, context }: EditorView): string {
   const step = String(screen.cursor.selected + 1);
   const help = `Moving step ${step}: ↑↓ to move it, enter to drop it.`;
   return context.style.accent(clip(help, context.width));
 }
 
+function deleteQuestion({ screen, context }: EditorView, count: number) {
+  const { style } = context;
+  const step = String(screen.cursor.selected + 1);
+  const inside = pluralize(count, 'step');
+  const question = `Delete step ${step} and the ${inside} inside it? [y/N]`;
+  return required(clip(style.warning(style.bold(question)), context.width));
+}
+
+type StatusBuilder = (view: EditorView) => BodyBlock[];
+
+const PLAIN_STATUS: Readonly<
+  Partial<Record<EditorScreen['mode']['kind'], StatusBuilder>>
+> = {
+  browse: (view) => messageBlocks(view),
+  move: (view) => [required(moveHelp(view)), ...messageBlocks(view)],
+  edit: (view) => [required(fieldRow(view)), ...messageBlocks(view)],
+  'confirm-discard': ({ context }) => [
+    required(context.style.warning(context.style.bold(DISCARD_QUESTION))),
+  ],
+  'confirm-delete': (view) =>
+    view.screen.mode.kind === 'confirm-delete'
+      ? [deleteQuestion(view, view.screen.mode.count)]
+      : [],
+};
+
+function plainStatusBlocks(view: EditorView): BodyBlock[] {
+  return PLAIN_STATUS[view.screen.mode.kind]?.(view) ?? [];
+}
+
 function statusBlocks(view: EditorView): BodyBlock[] {
-  const { style } = view.context;
-  switch (view.screen.mode.kind) {
-    case 'browse':
-      return messageBlocks(view);
-    case 'move':
-      return [required(moveHelp(view)), ...messageBlocks(view)];
-    case 'edit':
-      return [required(fieldRow(view)), ...messageBlocks(view)];
-    case 'confirm-discard':
-      return [required(style.warning(style.bold(DISCARD_QUESTION)))];
-  }
+  return formStatusBlocks(view) ?? plainStatusBlocks(view);
 }
 
 /**
@@ -202,6 +175,9 @@ export function renderEditorScreen(
   return {
     title: `Edit · ${sanitize(screen.opened.recording.name)}`,
     body: fitBody(editorBlocks({ screen, context, effects }), context.height),
-    hints: HINTS[screen.mode.kind],
+    hints:
+      screen.mode.kind === 'browse'
+        ? browseHints(screen, context.width + BORDER_COLUMNS)
+        : HINTS[screen.mode.kind],
   };
 }

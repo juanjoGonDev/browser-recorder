@@ -15,6 +15,7 @@ const RECORDED_ENV = {
   BROWSER_RECORDER_TIMING: 'recorded',
   BROWSER_RECORDER_HUMAN_DELAY: '',
   BROWSER_RECORDER_RUN_DIR: '',
+  BROWSER_RECORDER_INPUTS: '{}',
   // Blanked for every replay, so the engine logs no typed key (S3).
   DEBUG: '',
   DEBUG_FILE: '',
@@ -239,6 +240,7 @@ describe('startReplay', () => {
 
     expect(requests[0]?.env).toEqual({
       BROWSER_RECORDER_RUN_DIR: '',
+      BROWSER_RECORDER_INPUTS: '{}',
       BROWSER_RECORDER_TIMING: 'human',
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
       DEBUG: '',
@@ -273,6 +275,31 @@ describe('startReplay', () => {
     );
 
     expect(requests[0]?.env['BROWSER_RECORDER_SEED']).toBe('42');
+  });
+
+  it('hands the inputs over the launch environment, with their day', () => {
+    const requests: SpawnRequest[] = [];
+    const spawner: ProcessSpawner = {
+      spawn: (request) => {
+        requests.push(request);
+        return fakeProcess();
+      },
+    };
+
+    startReplay(
+      { spawner, nodePath: 'node', cancelGraceMs: GRACE_MS },
+      {
+        scriptPath: 's',
+        cwd: 'c',
+        isHeadless: false,
+        launchEnv: { BROWSER_RECORDER_INPUTS: '{"pin":"shell"}' },
+        stepOffsetsMs: [],
+        inputs: { values: { people: 2 }, today: '2027-01-14' },
+      },
+    );
+
+    expect(requests[0]?.env['BROWSER_RECORDER_INPUTS']).toBe('{"people":2}');
+    expect(requests[0]?.env['BROWSER_RECORDER_TODAY']).toBe('2027-01-14');
   });
 
   it('reports no drift in human mode but keeps it in recorded mode', () => {

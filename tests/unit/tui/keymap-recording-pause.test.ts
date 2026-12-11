@@ -8,7 +8,7 @@ import type {
 import type { Intent } from '../../../src/tui/domain/intent.ts';
 import type { KeyInput } from '../../../src/tui/domain/key-input.ts';
 import { keymap } from '../../../src/tui/domain/keymap.ts';
-import { recordingScreen } from '../../support/tui-fixtures.ts';
+import { clicks, recordingScreen } from '../../support/tui-fixtures.ts';
 
 function char(text: string): KeyInput {
   return { name: null, sequence: text, ctrl: false, meta: false, shift: false };
@@ -156,6 +156,16 @@ describe('src/tui/domain/keymap.ts recording pause and restart keys', () => {
     expect(press(FAILED, char('x'))).toEqual({ kind: 'request-discard' });
     expect(press(FAILED, char('s'))).toBeNull();
     expect(press(FAILED, char('p'))).toBeNull();
+  });
+
+  it('also offers s while the failed restart kept a capture to save', () => {
+    const retained = recordingScreen({
+      restartError: 'close failed',
+      events: clicks(2),
+    });
+    expect(press(retained, char('s'))).toEqual({ kind: 'stop-recording' });
+    expect(press(retained, char('x'))).toEqual({ kind: 'request-discard' });
+    expect(press(retained, char('p'))).toBeNull();
   });
 
   it('maps nothing while restarting or stopping', () => {

@@ -1,4 +1,5 @@
 import { on } from 'node:events';
+import type { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 import type { LineTransport } from '../application/ports/line-transport.ts';
@@ -65,7 +66,7 @@ class LineSplitter {
 }
 
 async function* readLines(
-  input: NodeJS.ReadableStream,
+  input: Readable,
   maxLength: number,
   signal: AbortSignal,
 ): AsyncGenerator<string> {
@@ -90,7 +91,7 @@ async function* readLines(
  * protocol lines: nothing else in the process may write to it.
  */
 export function createStdioLineTransport(
-  input: NodeJS.ReadableStream,
+  input: Readable,
   output: WritableLines,
   maxLineLength = MAX_LINE_LENGTH,
 ): LineTransport {

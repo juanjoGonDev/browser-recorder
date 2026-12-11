@@ -933,7 +933,7 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 
 ### Requirement: Recording keys and hints
 
-To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. With a pending alert or confirm, `p` MUST remain available to pause or continue in either state. With a pending prompt, `Ctrl+P` MUST pause or continue without inserting text. Their meaning is unchanged for `s` and `x`. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. With a pending alert or confirm, `p` MUST remain available to pause or continue in either state. With a pending prompt, `Ctrl+P` MUST pause or continue without inserting text. With any pending dialog, `s` and `x` MUST NOT stop or discard until it is answered (a prompt takes them as text), as "Resume leaves a pending dialog open" defines. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart, plus `s` when the old browser did not close and its capture was kept) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
 
 #### Scenario: Hints while recording
 - GIVEN a recording that is running
@@ -1055,7 +1055,7 @@ While paused, `r` MUST open a confirm line that names the consequence in English
 
 ### Requirement: Restart progress and failure on screen
 
-While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. An optional `Could not start over:` prefix MUST be shown only when the complete prefixed message fits the available banner rows; otherwise omit the prefix before cutting or compacting the error. Banner sizing and rendering MUST use the same prefix choice. `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. An optional `Could not start over:` prefix MUST be shown only when the complete prefixed message fits the available banner rows; otherwise omit the prefix before cutting or compacting the error. Banner sizing and rendering MUST use the same prefix choice. When the old browser did not close, its capture is retained: the screen MUST list its events again, offer `s` (hint `s save`) to stop and save them, and MUST NOT suggest that an empty recording will be saved. After any failure past the reset `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
 
 #### Scenario: Restart in progress
 - GIVEN the restart confirmed
@@ -1154,7 +1154,7 @@ An unrelated recording update MUST NOT replace an unchanged pending dialog's vie
 
 While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming without answering it. Use `p` for a non-prompt dialog and `Ctrl+P` for a prompt in either state. The prompt key MUST be distinct from accept/dismiss and from prompt text entry. Resuming MUST leave the pending dialog and typed prompt text intact.
 
-While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception.
+While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception. The exception does not cover a failed restart: its keys (`r` retry, `x` discard, and `s` save when the old capture was retained) stay active over a pending dialog.
 
 #### Scenario: Resume with a pending prompt
 - GIVEN a paused recording with a pending prompt and typed answer
@@ -1244,7 +1244,7 @@ The navigation column MUST name, for each step: `loads` for a `goto`, `reloads` 
 
 ### Requirement: Editor operations
 
-The editor MUST change only its in-memory draft until the user saves. It MUST offer: `d` delete the selected step; `m` then Up and Down to move the selected step, Enter, Esc or `m` to drop it; `e` edit the text of a fill or the URL of a `goto` or `wait-for-url`; `p` edit the pause before the step in seconds; `u` undo the last change. A whole move, from `m` to the drop, MUST be one change for undo. Undo MUST keep at least the last 100 changes. A URL MUST be an http or https URL. A pause MUST be a number of seconds from 0 to 3600 with at most three decimals, written with `.` or `,`. A sensitive fill MUST start its edit field empty, MUST show it masked and MUST refuse an empty value. An invalid edit MUST keep the field open with an inline error and MUST leave the draft unchanged. Pressing `e` on a step without text or URL MUST say that only its pause can be edited.
+The editor MUST change only its in-memory draft until the user saves. It MUST offer: `d` delete the selected step; `m` then Up and Down to move the selected step, Enter, Esc or `m` to drop it; `e` edit the text of a fill or the URL of a `goto` or `wait-for-url`; `p` edit the pause before the step in seconds; `u` undo the last change (the hint is hidden while there is no history). A whole move, from `m` to the drop, MUST be one change for undo. Undo MUST keep at least the last 100 changes. A URL MUST be an http or https URL. A pause MUST be a number of seconds from 0 to 3600 with at most three decimals, written with `.` or `,`. A sensitive fill MUST start its edit field empty, MUST show it masked and MUST refuse an empty value. An invalid edit MUST keep the field open with an inline error and MUST leave the draft unchanged. Pressing `e` on a step without text or URL MUST say that only its pause can be edited.
 
 #### Scenario: Delete and undo
 - GIVEN a draft with steps A, B, C and B selected
@@ -1378,3 +1378,64 @@ while it is shown, so a client that just connected appears as pending.
 - GIVEN no client ever connected
 - WHEN the MCP screen opens
 - THEN it says so and points to `c` for the connect instructions
+
+### Requirement: Run-inputs prompt
+
+Replaying from the Library a recording that declares inputs MUST first show a form with one row per input in declaration order: its name, type, description, value field and a hint with its default and bounds. Fields MUST be prefilled with the value used last in this TUI session, else the default written in the input grammar (`+1` for a relative date, with the resolved day beside it); a sensitive field MUST start empty and show one bullet per character. Up, Down and Tab MUST move between fields, Left and Right MUST cycle booleans and options, Enter MUST start the replay when every value resolves and otherwise move to the first invalid field with its message, and Esc MUST go back without replaying. Values MUST be remembered per recording for the TUI session only, sensitive values never, and nothing MUST be written to disk. A recording without inputs MUST replay at once as before.
+
+#### Scenario: Prompt with defaults
+- GIVEN a recording with `from` (date, default `+1`) and `people` (number, default 1)
+- WHEN the user presses `p` on it in the Library
+- THEN the prompt shows `+1` with the resolved day and `1`, and Enter starts the replay with them
+
+#### Scenario: Invalid value
+- GIVEN the prompt with `people` max 8
+- WHEN the user types 9 and presses Enter
+- THEN no replay starts and the cursor is on `people` with the bound in the message
+
+#### Scenario: Sensitive input
+- GIVEN a required sensitive input `pin`
+- WHEN the prompt opens again after a replay in the same session
+- THEN the `pin` field is empty and masked
+
+### Requirement: Inputs panel
+
+In the editor, `n` MUST open a panel listing the recording's inputs (name, type, required or default, bounds) with `a` add, `e` or Enter edit, `d` delete and Esc back to the steps. The input form MUST adapt its fields to the type: name, type, required, default, min and max, length bounds and options for strings, integer for numbers, sensitive for strings, description. Deleting or renaming an input that a step references MUST be refused with a message naming those steps. Every applied form MUST pass the library's validation before it changes the draft; a refused one MUST keep the form open with the validation message. Undo MUST revert panel changes.
+
+#### Scenario: Add a date input
+- GIVEN an editor with no inputs
+- WHEN the user presses `n`, `a`, types `from`, picks `date`, sets default `+1` and applies
+- THEN the panel lists `from date default +1` and the draft is unsaved
+
+#### Scenario: Delete a used input
+- GIVEN an input `from` referenced by step 4
+- WHEN the user presses `d` on it
+- THEN it is refused with `Input from is used by step 4.`
+
+### Requirement: Value bindings
+
+`b` on a fill MUST open a binding form that cycles its source between literal text, an input of a compatible type (with format and language for a date input) and a template; `b` on a goto MUST edit its URL as literal or template. Rows MUST show a bound value by its source (`← {from|dd/MM/yyyy}`). The condition form MUST accept `{name}` in a value field for an input of the matching type, and MUST offer the checks `input is true` and `some`, whose target names the candidates and whose clause fields are the candidate check.
+
+#### Scenario: Bind a date field
+- GIVEN a fill of `15/01/2027` into "Date" and an input `from`
+- WHEN the user presses `b`, picks input `from` and format `dd/MM/yyyy`, applies and saves
+- THEN the saved fill's value is `{ kind: 'input', name: 'from', format: 'dd/MM/yyyy' }`
+
+### Requirement: Editing pick-first and repeat
+
+`f` on a click or a fill MUST replace it with a `pick-first` on the same target with `nth` null, the same action, and a check that is "date on or after" the first date input when one exists, else "enabled"; offsets MUST NOT change. `e` on a `pick-first` MUST open a form for its locator (kind and text), read source, check, operator, value, formats, action, window and "if none". `l` MUST wrap the selected step and its follow-ups into a `repeat` whose `until` is "visible" on the target of the next step with a target, with 12 iterations and "fail" when exhausted; `e` on a `repeat` MUST open the condition form with its maximum iterations and "if exhausted" above the clauses; `x` MUST unwrap it; `d` on a non-empty repeat MUST ask first; `m` MUST move steps into and out of its body one slot at a time and MUST refuse a step kind a body cannot hold. Wrap, unwrap and moves MUST NOT change offsets. Rows MUST show `repeat ≤12 until …` with its body indented and `pick-first … → click`. Recordings holding these steps MUST be fully editable, and the key hints MUST fit 80 columns.
+
+#### Scenario: Turn a slot click into pick-first
+- GIVEN a click on the slot "Fri 15 Jan 10:30" and a date input `from`
+- WHEN the user presses `f`
+- THEN the row reads as a pick-first on the slot locator where the date is on or after `{from}`, then click
+
+#### Scenario: Wrap next month in a repeat
+- GIVEN a click on "Next month" followed by a click on a slot
+- WHEN the user presses `l` on the first click
+- THEN a repeat holds the "Next month" click and waits until the slot target is visible, at most 12 times
+
+#### Scenario: Refused move into a body
+- GIVEN a `page-opened` step after a repeat
+- WHEN the user moves it up into the repeat's body
+- THEN the move is refused with the reason

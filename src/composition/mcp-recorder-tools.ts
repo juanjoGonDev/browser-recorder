@@ -22,6 +22,8 @@ import {
 } from '../replay-run-log/domain/summarize-run-log.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import type { Recording } from '../shared/domain/recording.ts';
+import { flattenSteps } from '../shared/domain/recording-event.ts';
+import { resolveInputs } from '../shared/domain/resolve-inputs.ts';
 import { reduceUrl } from '../shared/domain/reduce-url.ts';
 import {
   RECORDED_TIMING,
@@ -45,6 +47,8 @@ export interface McpRecorderToolsDeps {
   /** `BROWSER_RECORDER_HEADLESS=1`: tests never open a window. */
   readonly isHeadlessForced: boolean;
   readonly now: () => Date;
+  /** The day relative dates are read on, as a replay reads it. */
+  readonly today: () => string;
 }
 
 /** A model reads the description: past this it is noise, not context. */
@@ -81,7 +85,8 @@ function listingOf(
 
 /** The steps as a run log would show them, so they are redacted the same way. */
 function describe(recording: Recording): RecordingDescription {
-  const shown = recording.events.slice(0, MAX_DESCRIBED_STEPS);
+  const steps = flattenSteps(recording.events);
+  const shown = steps.slice(0, MAX_DESCRIBED_STEPS);
   const log = buildRunLog(
     logInput(recording, {
       steps: shown.map((_, index) => ({
@@ -92,19 +97,19 @@ function describe(recording: Recording): RecordingDescription {
       })),
     }),
   );
-  const { slug, name, startUrl, events } = recording;
+  const { slug, name, startUrl } = recording;
   return {
     slug,
     name,
     // Origin and path only: the query of the first page may carry a token.
     startUrl: startUrl === null ? null : reduceUrl(startUrl),
-    stepCount: events.length,
+    stepCount: steps.length,
     steps: log.steps.map(({ index, kind, target }) => ({
       index,
       kind,
       target,
     })),
-    isTruncated: events.length > shown.length,
+    isTruncated: steps.length > shown.length,
   };
 }
 
@@ -206,6 +211,7 @@ class LibraryRecorderTools implements RecorderTools {
     const startedAt = this.deps.now();
     const isHeadless = request.isHeadless || this.deps.isHeadlessForced;
     if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
+    await this.requireInputs(slug);
     const launched = await this.deps
       .launch(slug, { timing, isHeadless }, request.signal)
       .catch((error: unknown) => {
@@ -213,11 +219,27 @@ class LibraryRecorderTools implements RecorderTools {
       });
     const progress = await settled(launched, request.signal);
     const log = buildRunLog({
-      ...toFinishedRun(progress, launched.recording, timing),
+      ...toFinishedRun(progress, { recording: launched.recording, timing }),
       startedAt,
       durationMs: this.deps.now().getTime() - startedAt.getTime(),
     });
-    return this.summaryOf(log, launched);
+    return this.summaryOf(log, launched, progress.notFound != null);
+  }
+
+  /** A tool call cannot prompt: a required input nobody gave stops here. */
+  private async requireInputs(slug: string): Promise<void> {
+    const recording = await this.deps.library
+      .load(slug)
+      .catch((error: unknown) => {
+        throw readableError(slug, error);
+      });
+    const resolution = resolveInputs(
+      recording.inputs ?? [],
+      {},
+      this.deps.today(),
+    );
+    if (resolution.kind === 'resolved') return;
+    throw new Error(resolution.issues.map((issue) => issue.message).join(' '));
   }
 
   async lastRun(slug: string): Promise<RunSummary | null> {
@@ -230,11 +252,17 @@ class LibraryRecorderTools implements RecorderTools {
     });
   }
 
-  private summaryOf(log: unknown, launched: LaunchedReplay): RunSummary {
+  private summaryOf(
+    log: unknown,
+    launched: LaunchedReplay,
+    isNotFound: boolean,
+  ): RunSummary {
     const summary = summarizeRunLog(log);
     // A log just built always reads back; this guards the type, not a case.
     if (summary === null) throw new Error('The run could not be summarized.');
-    return toRunSummary(summary, {
+    // Nothing matched a pick-first or a repeat: a replay failure, not a step.
+    const shown = isNotFound ? { ...summary, failedStep: null } : summary;
+    return toRunSummary(shown, {
       runFolder: launched.runDirectory,
       warnings: launched.warnings,
     });

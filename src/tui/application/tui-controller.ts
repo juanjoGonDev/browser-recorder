@@ -52,6 +52,7 @@ const PASTE_END = 'paste-end';
 class IntentController implements TuiController {
   private isBusy = false;
   private isPasting = false;
+  private busyIntent: Intent['kind'] | null = null;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
@@ -73,6 +74,7 @@ class IntentController implements TuiController {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      replay: this.replay,
       editor,
       mcp: this.mcp,
     });
@@ -126,8 +128,12 @@ class IntentController implements TuiController {
     }
   }
 
+  /** A submitted prompt answer is final; only a resume drain keeps typing. */
   private keepsBusyEdits(): boolean {
-    return this.deps.store.getState().screen.kind === 'recording';
+    return (
+      this.deps.store.getState().screen.kind === 'recording' &&
+      this.busyIntent !== 'respond-dialog'
+    );
   }
 
   async handleKey(key: KeyPress): Promise<void> {
@@ -150,11 +156,13 @@ class IntentController implements TuiController {
       // paste that arrives as many key presses in one tick is not dropped.
       if (pending === undefined) return;
       this.isBusy = true;
+      this.busyIntent = intent.kind;
       await pending;
     } catch (error) {
       this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
+      this.busyIntent = null;
     }
   }
 
@@ -173,8 +181,7 @@ class IntentController implements TuiController {
   }
 
   async refreshLibrary(): Promise<void> {
-    await this.library.refresh();
-    await this.mcp.refresh();
+    await Promise.all([this.library.refresh(), this.mcp.refresh()]);
   }
 
   private run(intent: Intent): Promise<void> | undefined {
@@ -200,7 +207,8 @@ class IntentController implements TuiController {
     if (target === 'library') return this.library.show();
     if (target === 'certificates') return this.certificates.show();
     if (target === 'mcp') return this.mcp.show();
-    if (target === 'new-recording' && !this.isBrowserAvailable()) {
+    const { isBrowserAvailable } = this.deps.store.getState();
+    if (target === 'new-recording' && !isBrowserAvailable) {
       this.explainBrowserRequired();
       return undefined;
     }
@@ -223,10 +231,6 @@ class IntentController implements TuiController {
     return item.target === 'quit' ? this.shutdown() : this.open(item.target);
   }
 
-  private isBrowserAvailable(): boolean {
-    return this.deps.store.getState().isBrowserAvailable;
-  }
-
   /** The menu always shows the reason; the library needs an inline error. */
   private explainBrowserRequired(): void {
     const { store } = this.deps;
@@ -239,7 +243,7 @@ class IntentController implements TuiController {
   }
 
   private async replaySelected(): Promise<void> {
-    if (!this.isBrowserAvailable()) {
+    if (!this.deps.store.getState().isBrowserAvailable) {
       this.explainBrowserRequired();
       return;
     }
