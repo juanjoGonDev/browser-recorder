@@ -49,12 +49,12 @@ conditions editor (tree operations, condition form) is present.
 
 ## WP5. Proof, docs and archive
 
-13. [ ] TUI integration (`tests/integration/tui/`): build the cookbook
+13. [x] TUI integration (`tests/integration/tui/`): build the cookbook
     recording from a plain one with keys only, save, reload, and replay
     through the prompt against the fixture site, headless.
-14. [ ] Cookbook "In the TUI" section; README editor keys.
-15. [ ] Gates, self-review, release impact check (no bump inside 0.3.0).
-16. [ ] Merge the delta into `openspec/specs/tui`; archive the change.
+14. [x] Cookbook "In the TUI" section; README editor keys.
+15. [x] Gates, self-review, release impact check (no bump inside 0.3.0).
+16. [x] Merge the delta into `openspec/specs/tui`; archive the change.
 
 ## File forecast (≈ 62 of 95)
 

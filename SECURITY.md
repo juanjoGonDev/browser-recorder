@@ -50,7 +50,11 @@ vault](#client-certificates-and-the-vault), below.
   Values are data in the script, never source code. A URL template must write
   out its origin, which is checked again once the values are in, and a
   sensitive input cannot be put in a URL. The run log lists text inputs as
-  `•••` and redacts them wherever the run printed them.
+  `•••` and redacts them wherever the run printed them. The terminal UI asks for
+  inputs in a prompt that masks a sensitive one and never remembers it; the
+  other values are kept in memory for the session and never written to disk.
+  The editor refuses to turn a password fill into a `pick-first`, so a secret
+  never moves into a step that stores its value in the clear.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone

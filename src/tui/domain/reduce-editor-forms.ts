@@ -256,5 +256,5 @@ export const panelChange: Handler<'panel'> = (screen, change, rows) => {
 };
 
 export function isValuesScreen({ mode }: EditorScreen): boolean {
-  return mode.kind === 'input-form' || mode.kind === 'bind-form';
+  return isValuesMode(mode);
 }

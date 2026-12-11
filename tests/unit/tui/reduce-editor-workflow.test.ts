@@ -136,6 +136,26 @@ describe('src/tui/domain/reduce-editor.ts pick-first and repeat', () => {
     );
   });
 
+  it('moves between the rows of the pick form and cycles a choice', () => {
+    const opened = run(
+      open([pickFirst(0, { where: { kind: 'element', state: 'enabled' } })]),
+      { kind: 'begin-edit', target: 'value' },
+    );
+    const second = run(opened, { kind: 'edit-condition', action: 'next' });
+    const first = run(second, { kind: 'edit-condition', action: 'previous' });
+    const cycled = run(first, {
+      kind: 'edit-condition',
+      action: 'cycle-forward',
+    });
+    const valueOf = (state: AppState, id: string): string | undefined => {
+      const { mode } = screenOf(state);
+      return mode.kind === 'pick-form' ? mode.form.values[id] : undefined;
+    };
+    expect(screenOf(second).mode).toMatchObject({ form: { focus: 1 } });
+    expect(screenOf(first).mode).toMatchObject({ form: { focus: 0 } });
+    expect(valueOf(cycled, 'locator')).toBe('role');
+  });
+
   it('refuses to edit a pick-first whose check is a group', () => {
     const state = run(open([pickFirst(0)]), {
       kind: 'begin-edit',
