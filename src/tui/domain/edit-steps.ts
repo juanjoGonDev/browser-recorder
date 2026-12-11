@@ -1,14 +1,28 @@
-import {
-  MAX_BRANCH_DEPTH,
-  type Condition,
-} from '../../shared/domain/condition.ts';
+import type { Condition } from '../../shared/domain/condition.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import {
   blockEndMs,
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import { isFollowUp } from '../../shared/domain/step-kinds.ts';
+import { canRepeat, isFollowUp } from '../../shared/domain/step-kinds.ts';
+import {
+  climb,
+  fitsAt,
+  lastMs,
+  locate,
+  referenceMs,
+  shiftBlock,
+  shiftFrom,
+  splice,
+  withBranch,
+  type Events,
+  type Host,
+  type IfStep,
+  type Moved,
+  type Parent,
+  type Place,
+} from './step-tree.ts';
 
 /** What the editor changes of a recording; every other field stays on disk. */
 export type StepDraft = Pick<Recording, 'events' | 'durationMs'> &
@@ -20,128 +34,8 @@ export interface TreeEdit {
   readonly selected: number;
 }
 
-type Events = StepDraft['events'];
-type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
-type Branch = 'then' | 'else';
-
-interface Parent {
-  readonly place: Place;
-  readonly host: IfStep;
-  readonly branch: Branch;
-}
-
-/** Where a step sits: its list, its position there and the `if` around it. */
-interface Place {
-  readonly siblings: Events;
-  readonly position: number;
-  readonly event: RecordingEvent;
-  /** How many `if` steps enclose it. */
-  readonly level: number;
-  readonly parent: Parent | null;
-}
-
-interface Moved {
-  readonly events: Events;
-  readonly moved: RecordingEvent;
-}
-
-type Scope = Pick<Place, 'level' | 'parent'>;
-type Span = readonly [start: number, count: number];
-
-/** The list with `count` steps from `start` replaced by `items`. */
-function splice(list: Events, [start, count]: Span, items: Events): Events {
-  return [...list.slice(0, start), ...items, ...list.slice(start + count)];
-}
-
-function find(siblings: Events, wanted: number, scope: Scope): Place | null {
-  let first = 0;
-  for (const [position, event] of siblings.entries()) {
-    const place: Place = { siblings, position, event, ...scope };
-    if (wanted === first) return place;
-    const size = flattenSteps([event]).length;
-    if (event.kind === 'if' && wanted < first + size) {
-      return findInIf(event, wanted - first - 1, place);
-    }
-    first += size;
-  }
-  return null;
-}
-
-function findInIf(host: IfStep, wanted: number, place: Place): Place | null {
-  const thenSize = flattenSteps(host.then).length;
-  const branch: Branch = wanted < thenSize ? 'then' : 'else';
-  const scope = { level: place.level + 1, parent: { place, host, branch } };
-  return branch === 'then'
-    ? find(host.then, wanted, scope)
-    : find(host.else, wanted - thenSize, scope);
-}
-
-/** The place of the step numbered `index` in run order. */
-function locate(events: Events, index: number): Place | null {
-  return index < 0 ? null : find(events, index, { level: 0, parent: null });
-}
-
-function withBranch(host: IfStep, branch: Branch, list: Events): IfStep {
-  return branch === 'then' ? { ...host, then: list } : { ...host, else: list };
-}
-
-function shiftBlock(event: RecordingEvent, ms: number): RecordingEvent {
-  const offsetMs = event.offsetMs + ms;
-  if (event.kind !== 'if') return { ...event, offsetMs };
-  const shift = (step: RecordingEvent) => shiftBlock(step, ms);
-  return {
-    ...event,
-    offsetMs,
-    then: event.then.map(shift),
-    else: event.else.map(shift),
-  };
-}
-
-function shiftFrom(list: Events, from: number, ms: number): Events {
-  if (ms === 0) return list;
-  return list.map((event, at) => (at < from ? event : shiftBlock(event, ms)));
-}
-
-/**
- * The whole tree with the list of `place` replaced. When shifting, the steps
- * after each enclosing `if` move by as much as the end of its block moved.
- */
-function climb(place: Place, list: Events, isShifting: boolean): Events {
-  const { parent } = place;
-  if (parent === null) return list;
-  const updated = withBranch(parent.host, parent.branch, list);
-  const shiftMs = isShifting
-    ? blockEndMs(updated) - blockEndMs(parent.host)
-    : 0;
-  const { siblings, position } = parent.place;
-  const replaced = splice(siblings, [position, 1], [updated]);
-  const shifted = shiftFrom(replaced, position + 1, shiftMs);
-  return climb(parent.place, shifted, isShifting);
-}
-
-/** How many `if` steps nest inside each other, the step itself included. */
-function nestingOf(event: RecordingEvent): number {
-  if (event.kind !== 'if') return 0;
-  return 1 + Math.max(0, ...[...event.then, ...event.else].map(nestingOf));
-}
-
-function fitsAt(level: number, events: Events): boolean {
-  return level + Math.max(0, ...events.map(nestingOf)) <= MAX_BRANCH_DEPTH;
-}
-
-/** A pause counts from the previous step's block, else from the `if`. */
-function referenceMs(place: Place): number {
-  const previous = place.siblings[place.position - 1];
-  if (previous !== undefined) return blockEndMs(previous);
-  return place.parent?.host.offsetMs ?? 0;
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
-}
-
-function lastMs(events: Events): number {
-  return Math.max(0, ...flattenSteps(events).map((step) => step.offsetMs));
 }
 
 function edited(draft: StepDraft, result: Moved | null): TreeEdit | null {
@@ -213,15 +107,23 @@ function swap(place: Place, delta: -1 | 1): Moved | null {
   return { events: climb(place, list, false), moved };
 }
 
+function enteredHost(host: Host, event: RecordingEvent, delta: -1 | 1): Host {
+  if (host.kind === 'repeat') {
+    const body = delta > 0 ? [event, ...host.body] : [...host.body, event];
+    return withBranch(host, 'body', body);
+  }
+  if (delta > 0) return withBranch(host, 'then', [event, ...host.then]);
+  const branch = host.else.length === 0 ? 'then' : 'else';
+  const list = branch === 'then' ? host.then : host.else;
+  return withBranch(host, branch, [...list, event]);
+}
+
 /** Down enters at the top of `then`; up at the bottom of the last branch. */
-function enter(place: Place, host: IfStep, delta: -1 | 1): Moved | null {
+function enter(place: Place, host: Host, delta: -1 | 1): Moved | null {
   const { event, siblings, position } = place;
   if (!fitsAt(place.level + 1, [event])) return null;
-  let entered = withBranch(host, 'else', [...host.else, event]);
-  if (delta > 0) entered = withBranch(host, 'then', [event, ...host.then]);
-  else if (host.else.length === 0) {
-    entered = withBranch(host, 'then', [...host.then, event]);
-  }
+  if (host.kind === 'repeat' && !canRepeat(event.kind)) return null;
+  const entered = enteredHost(host, event, delta);
   const list = siblings.flatMap((step, at) => {
     if (at === position) return [];
     return at === position + delta ? [entered] : [step];
@@ -230,8 +132,8 @@ function enter(place: Place, host: IfStep, delta: -1 | 1): Moved | null {
 }
 
 /** `then` sends to the top of `else`, `else` to the bottom of `then`. */
-function crossed(place: Place, parent: Parent): Moved {
-  const { host, branch } = parent;
+function crossed(place: Place, parent: Parent, host: IfStep): Moved {
+  const { branch } = parent;
   const rest = splice(place.siblings, [place.position, 1], []);
   const updated =
     branch === 'then'
@@ -246,10 +148,11 @@ function crossed(place: Place, parent: Parent): Moved {
 function leave(place: Place, delta: -1 | 1): Moved | null {
   const { parent, event } = place;
   if (parent === null) return null;
+  const { host } = parent;
   const isCrossing = delta > 0 === (parent.branch === 'then');
-  if (isCrossing) return crossed(place, parent);
+  if (host.kind === 'if' && isCrossing) return crossed(place, parent, host);
   const rest = splice(place.siblings, [place.position, 1], []);
-  const updated = withBranch(parent.host, parent.branch, rest);
+  const updated = withBranch(host, parent.branch, rest);
   const pair = delta > 0 ? [updated, event] : [event, updated];
   const { siblings, position } = parent.place;
   const list = splice(siblings, [position, 1], pair);
@@ -269,7 +172,7 @@ export function moveStep(
   if (place === null) return null;
   const neighbour = place.siblings[place.position + delta];
   if (neighbour === undefined) return edited(draft, leave(place, delta));
-  if (neighbour.kind === 'if') {
+  if (neighbour.kind === 'if' || neighbour.kind === 'repeat') {
     return edited(draft, enter(place, neighbour, delta));
   }
   return edited(draft, swap(place, delta));
@@ -281,16 +184,23 @@ export function sendToOtherBranch(
   index: number,
 ): TreeEdit | null {
   const place = locate(draft.events, index);
-  if (place?.parent == null) return null;
-  return edited(draft, crossed(place, place.parent));
+  const host = place?.parent?.host;
+  if (place?.parent == null || host?.kind !== 'if') return null;
+  return edited(draft, crossed(place, place.parent, host));
 }
 
-/** Wraps the step and the follow-ups after it in an `if` at its offset. */
-export function wrapStep(
+/** Builds the host that takes the wrapped steps, at the first one's offset. */
+export type HostBuilder = (
+  wrapped: Events,
+  first: RecordingEvent,
+) => Host | string;
+
+/** The step and the follow-ups after it, wrapped in the host `build` makes. */
+export function wrapBlock(
   draft: StepDraft,
   index: number,
-  condition: Condition,
-): TreeEdit | null {
+  build: HostBuilder,
+): TreeEdit | string | null {
   const place = locate(draft.events, index);
   if (place === null) return null;
   const { siblings, position, event } = place;
@@ -300,24 +210,37 @@ export function wrapStep(
   );
   const wrapped = [event, ...after.slice(0, end < 0 ? after.length : end)];
   if (!fitsAt(place.level + 1, wrapped)) return null;
-  const { offsetMs, pageId } = event;
-  const moved: IfStep = {
-    kind: 'if',
-    offsetMs,
-    pageId,
-    condition,
-    then: wrapped,
-    else: [],
-  };
+  const moved = build(wrapped, event);
+  if (typeof moved === 'string') return moved;
   const list = splice(siblings, [position, wrapped.length], [moved]);
   return edited(draft, { events: climb(place, list, false), moved });
 }
 
-/** Its `then` steps, then its `else` steps, take the place of the `if`. */
+/** Wraps the step and the follow-ups after it in an `if` at its offset. */
+export function wrapStep(
+  draft: StepDraft,
+  index: number,
+  condition: Condition,
+): TreeEdit | null {
+  const wrapped = wrapBlock(draft, index, (steps, { offsetMs, pageId }) => ({
+    kind: 'if',
+    offsetMs,
+    pageId,
+    condition,
+    then: steps,
+    else: [],
+  }));
+  return typeof wrapped === 'string' ? null : wrapped;
+}
+
+/** Its steps take the place of the `if` or `repeat`, `then` before `else`. */
 export function unwrapStep(draft: StepDraft, index: number): TreeEdit | null {
   const place = locate(draft.events, index);
-  if (place?.event.kind !== 'if') return null;
-  const inner = [...place.event.then, ...place.event.else];
+  const host = place?.event;
+  if (place === null || (host?.kind !== 'if' && host?.kind !== 'repeat')) {
+    return null;
+  }
+  const inner = host.kind === 'if' ? [...host.then, ...host.else] : host.body;
   const list = splice(place.siblings, [place.position, 1], inner);
   const events = climb(place, list, false);
   return { draft: { ...draft, events }, selected: index };

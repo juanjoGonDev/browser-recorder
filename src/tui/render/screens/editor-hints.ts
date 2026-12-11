@@ -13,11 +13,21 @@ const OTHER: KeyHint = { key: 'o', label: 'other' };
 const UNDO: KeyHint = { key: 'u', label: 'undo' };
 const INPUTS: KeyHint = { key: 'n', label: 'inputs' };
 const BIND: KeyHint = { key: 'b', label: 'bind' };
+const FIRST: KeyHint = { key: 'f', label: 'first' };
+const REPEAT: KeyHint = { key: 'l', label: 'repeat' };
 const GAP = 2;
 /** The status bar's leading space. */
 const LEAD = 1;
 /** What gives way first when the hints are wider than the bar. */
-const DROP_ORDER: readonly KeyHint[] = [SELECT, PAUSE, INPUTS, OTHER, UNWRAP];
+const DROP_ORDER: readonly KeyHint[] = [
+  SELECT,
+  PAUSE,
+  INPUTS,
+  BIND,
+  FIRST,
+  OTHER,
+  UNWRAP,
+];
 
 type ModeKind = Exclude<EditorMode['kind'], 'browse'>;
 
@@ -62,6 +72,7 @@ export const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
   ],
   'input-form': FORM_HINTS,
   'bind-form': FORM_HINTS,
+  'pick-form': FORM_HINTS,
 };
 
 function widthOf(hints: readonly KeyHint[]): number {
@@ -81,12 +92,25 @@ function fitHints(hints: readonly KeyHint[], columns: number): KeyHint[] {
   return kept;
 }
 
+const BIND_KINDS: ReadonlySet<string> = new Set(['fill', 'goto']);
+const PICK_KINDS: ReadonlySet<string> = new Set(['fill', 'click']);
+const HOST_KINDS: ReadonlySet<string> = new Set(['if', 'repeat']);
+
+function whenKind(
+  kinds: ReadonlySet<string>,
+  kind: string | undefined,
+  hint: KeyHint,
+): KeyHint[] {
+  return kind !== undefined && kinds.has(kind) ? [hint] : [];
+}
+
 /** The keys that apply to the selected step alone. */
 function stepHints(step: RecordingEvent | undefined, depth: number) {
-  const isBindable = step?.kind === 'fill' || step?.kind === 'goto';
+  const kind = step?.kind;
   return {
-    bind: isBindable ? [BIND] : [],
-    unwrap: step?.kind === 'if' ? [UNWRAP] : [],
+    bind: whenKind(BIND_KINDS, kind, BIND),
+    pick: whenKind(PICK_KINDS, kind, FIRST),
+    unwrap: whenKind(HOST_KINDS, kind, UNWRAP),
     other: depth > 0 ? [OTHER] : [],
   };
 }
@@ -108,7 +132,9 @@ export function browseHints(
     PAUSE,
     { key: 'm', label: 'move' },
     ...own.bind,
+    ...own.pick,
     { key: 'i', label: 'if' },
+    REPEAT,
     ...own.unwrap,
     ...own.other,
     INPUTS,

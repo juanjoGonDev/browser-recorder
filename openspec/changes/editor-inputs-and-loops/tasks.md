@@ -38,12 +38,12 @@ conditions editor (tree operations, condition form) is present.
 
 ## WP4. Pick-first and repeat (commit: `feat: edit pick-first and repeat steps in the editor`)
 
-10. [ ] RED/GREEN: `edit-workflow-steps.ts`: `f` convert, `l` wrap with the
+10. [x] RED/GREEN: `edit-workflow-steps.ts`: `f` convert, `l` wrap with the
     next-target default, unwrap, delete confirmation, moves into and out of
     bodies with `canRepeat`; offsets unchanged.
-11. [ ] RED/GREEN: `pick-form.ts` (locator kind and text, check, action,
+11. [x] RED/GREEN: `pick-form.ts` (locator kind and text, check, action,
     window, if none) and the repeat header fields on the condition form.
-12. [ ] RED/GREEN: `keymap-editor.ts` and `reduce-editor-forms.ts` (keeps
+12. [x] RED/GREEN: `keymap-editor.ts` and `reduce-editor-forms.ts` (keeps
     `reduce-editor.ts` under 300 lines); rows and `editor-form-lines.ts`
     within 80 columns.
 

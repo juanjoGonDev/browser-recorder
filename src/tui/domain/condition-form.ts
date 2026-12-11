@@ -25,7 +25,15 @@ import { referenceText } from './input-reference.ts';
 
 const MS_PER_SECOND = 1000;
 type ShapeKind = Exclude<CheckKind, 'some' | 'input-is-true'>;
-export type FormField = 'window' | 'join' | ClauseField;
+export type FormField =
+  'window' | 'join' | 'iterations' | 'exhausted' | ClauseField;
+
+/** What only the condition of a `repeat` has: how long it keeps going. */
+export interface RepeatHeader {
+  /** Whole iterations, as typed. */
+  readonly iterations: string;
+  readonly exhausted: 'fail' | 'continue';
+}
 
 /** The condition of an `if`, open for editing: one group of clauses. */
 export interface ConditionForm {
@@ -33,6 +41,8 @@ export interface ConditionForm {
   readonly targets: readonly Target[];
   /** The names of the boolean inputs a clause can test. */
   readonly inputs: readonly string[];
+  /** Set when the condition is a `repeat`'s `until`. */
+  readonly repeat: RepeatHeader | null;
   readonly join: 'all' | 'any';
   /** Seconds, as typed. */
   readonly window: string;
@@ -52,8 +62,16 @@ export interface FormRow {
 export function formRows(form: ConditionForm): readonly FormRow[] {
   const join: FormRow[] =
     form.clauses.length > 1 ? [{ field: 'join', clause: null }] : [];
+  const header: FormRow[] =
+    form.repeat === null
+      ? []
+      : [
+          { field: 'iterations', clause: null },
+          { field: 'exhausted', clause: null },
+        ];
   return [
     { field: 'window', clause: null },
+    ...header,
     ...join,
     ...form.clauses.flatMap((clause, at) =>
       clauseFields(clause).map((field) => ({ field, clause: at })),
@@ -128,6 +146,12 @@ function isCandidateLeaf(check: CandidateCheck): check is CandidateLeaf {
   return CANDIDATE_KINDS.some((kind) => kind === check.kind);
 }
 
+/** The fields of a candidate check the form edits; `null` for a group. */
+export function candidateClause(where: CandidateCheck): Clause | null {
+  if (!isCandidateLeaf(where)) return null;
+  return { ...newClause(0), ...fieldsOf(where, []), where: where.kind };
+}
+
 function someFields(
   predicate: Extract<Predicate, { kind: 'some' }>,
   targets: readonly Target[],
@@ -182,9 +206,10 @@ export function conditionForm(
   scope: {
     readonly targets: readonly Target[];
     readonly inputs: readonly string[];
+    readonly repeat?: RepeatHeader;
   },
 ): ConditionForm | null {
-  const { targets, inputs } = scope;
+  const { targets, inputs, repeat = null } = scope;
   const { predicate } = condition;
   const isGroup = predicate.kind === 'all' || predicate.kind === 'any';
   const leaves = isGroup ? predicate.predicates : [predicate];
@@ -194,6 +219,7 @@ export function conditionForm(
   return {
     targets,
     inputs,
+    repeat,
     join: isGroup ? predicate.kind : 'all',
     window,
     clauses: clauses as Clause[],

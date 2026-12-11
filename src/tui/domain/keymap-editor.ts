@@ -1,5 +1,5 @@
 import type { EditorScreen } from './app-state.ts';
-import { isTypingCondition } from './editor-edits.ts';
+import { isTypingCondition } from './edit-condition-form.ts';
 import { isTypingValues } from './reduce-editor-forms.ts';
 import type { ConditionAction, Intent, PanelAction } from './intent.ts';
 import type { KeyInput } from './key-input.ts';
@@ -36,6 +36,8 @@ const BROWSE_KEYS: KeyTable = {
   o: { kind: 'branch-step', action: 'other' },
   n: { kind: 'open-inputs' },
   b: { kind: 'bind-step' },
+  f: { kind: 'workflow-step', action: 'pick' },
+  l: { kind: 'workflow-step', action: 'repeat' },
   u: { kind: 'undo' },
   s: { kind: 'save-edits' },
   escape: BACK,
@@ -110,6 +112,7 @@ const MODE_KEYS: ModeKeys = {
   inputs: (_screen, key) => lookup(PANEL_KEYS, key),
   'input-form': (screen, key) => forForm(isTypingValues(screen), key),
   'bind-form': (screen, key) => forForm(isTypingValues(screen), key),
+  'pick-form': (screen, key) => forForm(isTypingValues(screen), key),
 };
 
 /** What a key means on the editor screen, mode by mode. */

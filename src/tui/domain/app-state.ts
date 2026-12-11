@@ -215,7 +215,9 @@ export type EditorMode =
       readonly index: number | null;
     }
   /** The value of the selected fill or goto, open in its form. */
-  | { readonly kind: 'bind-form'; readonly form: ValuesForm };
+  | { readonly kind: 'bind-form'; readonly form: ValuesForm }
+  /** The selected pick-first, open in its form. */
+  | { readonly kind: 'pick-form'; readonly form: ValuesForm };
 
 /**
  * Edits a draft of one recording's steps. Nothing is written until Save; the

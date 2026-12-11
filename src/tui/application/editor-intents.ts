@@ -15,6 +15,7 @@ export type EditorHandlers = Pick<
   | 'open-inputs'
   | 'input-panel'
   | 'bind-step'
+  | 'workflow-step'
 >;
 
 /** The intents that mean something on the editor screen. */
@@ -48,6 +49,9 @@ export function editorHandlers(editor: EditorFlow): EditorHandlers {
     },
     'input-panel': (intent) => {
       editor.change({ kind: 'panel', action: intent.action });
+    },
+    'workflow-step': (intent) => {
+      editor.change({ kind: 'workflow-step', action: intent.action });
     },
     'bind-step': () => {
       editor.change({ kind: 'begin-bind' });

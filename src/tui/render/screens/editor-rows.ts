@@ -29,6 +29,8 @@ export function stepRows(
 ): StepRow[] {
   return events.flatMap((event) => {
     const row = { event, depth, isElseStart: false };
+    if (event.kind === 'repeat')
+      return [row, ...stepRows(event.body, depth + 1)];
     if (event.kind !== 'if') return [row];
     const otherwise = stepRows(event.else, depth + 1).map((inner, at) =>
       at === 0 ? { ...inner, isElseStart: true } : inner,

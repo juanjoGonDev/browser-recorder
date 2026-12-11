@@ -7,8 +7,11 @@ import {
   type FormRow,
 } from '../../domain/condition-form.ts';
 import { inputSummary } from '../../domain/describe-input.ts';
-import { isTypingCondition } from '../../domain/editor-edits.ts';
-import { valuesRows } from '../../domain/reduce-editor-forms.ts';
+import {
+  isTypingCondition,
+  rowValue,
+} from '../../domain/edit-condition-form.ts';
+import { isValuesMode, valuesRows } from '../../domain/reduce-editor-forms.ts';
 import type { NavigationEffect } from '../../domain/step-navigation.ts';
 import { renderField } from '../field-view.ts';
 import { REQUIRED, cuttableBlock, type BodyBlock } from '../fit-body.ts';
@@ -21,6 +24,8 @@ import { wrappedErrorLines } from './wrapped-error.ts';
 const FORM_RANK = 5;
 const FORM_LABELS: Readonly<Record<FormField, string>> = {
   window: 'Window (s)',
+  iterations: 'Iterations',
+  exhausted: 'If exhausted',
   join: 'Join',
   check: 'Check',
   negate: 'Negate',
@@ -60,11 +65,12 @@ export function messageBlocks({ screen, context }: EditorView): BodyBlock[] {
 }
 
 function formValue(form: ConditionForm, row: FormRow): string {
-  if (row.field === 'window') return form.window;
   if (row.field === 'join') return JOIN_TEXTS[form.join];
   const clause = form.clauses[row.clause ?? 0];
-  if (row.field !== 'target') return clause?.[row.field] ?? '';
-  return form.targets[Number(clause?.target)]?.description ?? 'none';
+  if (row.field === 'target') {
+    return form.targets[Number(clause?.target)]?.description ?? 'none';
+  }
+  return rowValue(form, row);
 }
 
 /** What the marker and the label take of a row before its value starts. */
@@ -135,10 +141,7 @@ export function formStatusBlocks(view: EditorView): BodyBlock[] | null {
   if (mode.kind === 'inputs')
     return [...panelBlocks(mode.cursor, view), ...messages];
   const rows = valuesRows(view.screen);
-  if (
-    rows === null ||
-    (mode.kind !== 'input-form' && mode.kind !== 'bind-form')
-  ) {
+  if (rows === null || !isValuesMode(mode)) {
     return null;
   }
   const { context } = view;

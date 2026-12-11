@@ -137,6 +137,11 @@ const BODIES: Readonly<
   }),
 };
 
+/** The check a candidate is asked, from the fields of a clause. */
+export function buildCandidate(clause: Clause): CandidateCheck {
+  return BODIES[candidateOf(clause)](clause);
+}
+
 interface Scope {
   readonly targets: readonly Target[];
   readonly inputs: readonly string[];

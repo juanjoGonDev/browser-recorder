@@ -1,4 +1,5 @@
 import {
+  MAX_ITERATIONS,
   MAX_WINDOW_MS,
   type Condition,
   type Predicate,
@@ -45,6 +46,21 @@ function parseSeconds(text: string, maxMs: number, help: string) {
 /** The observation window of a condition, in seconds as typed. */
 export function parseWindow(text: string): Checked<number> {
   return parseSeconds(text, MAX_WINDOW_MS, WINDOW_HELP);
+}
+
+/** The most a repeat can go round, as typed: a whole number from 1. */
+export function parseIterations(text: string): Checked<number> {
+  const count = Number(text.trim());
+  const isCount =
+    text.trim() !== '' &&
+    Number.isInteger(count) &&
+    count >= 1 &&
+    count <= MAX_ITERATIONS;
+  return isCount
+    ? valid(count)
+    : invalid(
+        `Iterations: type a whole number from 1 to ${String(MAX_ITERATIONS)}.`,
+      );
 }
 
 /** Seconds as typed, `1.5` or `1,5`, to whole milliseconds. */

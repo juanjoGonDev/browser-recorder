@@ -18,6 +18,7 @@ import type {
   MenuTarget,
   PanelAction,
   TextEdit,
+  WorkflowAction,
 } from './intent.ts';
 
 /** A change to the editor screen; see `reduce-editor`. */
@@ -44,7 +45,8 @@ export type EditorChange =
   | { readonly kind: 'confirm-delete'; readonly isYes: boolean }
   | { readonly kind: 'open-inputs' }
   | { readonly kind: 'panel'; readonly action: PanelAction }
-  | { readonly kind: 'begin-bind' };
+  | { readonly kind: 'begin-bind' }
+  | { readonly kind: 'workflow-step'; readonly action: WorkflowAction };
 
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =

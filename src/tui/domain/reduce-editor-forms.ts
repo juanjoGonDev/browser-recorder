@@ -6,6 +6,14 @@ import {
   type BindableStep,
 } from './bind-form.ts';
 import { addInput, deleteInput, replaceInput } from './edit-inputs.ts';
+import {
+  PICK_NOT_EDITABLE,
+  buildPick,
+  pickFormOf,
+  pickRows,
+  settlePick,
+  type PickFirst,
+} from './pick-form.ts';
 import { commitDraft, type Handler } from './editor-commit.ts';
 import { replaceStep, stepAt, type StepDraft } from './edit-steps.ts';
 import type { Checked } from './editor-input.ts';
@@ -23,10 +31,17 @@ const NO_INPUT = 'No input is selected.';
 const NO_BINDING = 'Select a fill or a goto to bind its value.';
 
 /** A form that holds typed values and cycles choices, not a condition. */
-type ValuesMode = Extract<EditorMode, { kind: 'input-form' | 'bind-form' }>;
+type ValuesMode = Extract<
+  EditorMode,
+  { kind: 'input-form' | 'bind-form' | 'pick-form' }
+>;
 
-function isValuesMode(mode: EditorMode): mode is ValuesMode {
-  return mode.kind === 'input-form' || mode.kind === 'bind-form';
+export function isValuesMode(mode: EditorMode): mode is ValuesMode {
+  return (
+    mode.kind === 'input-form' ||
+    mode.kind === 'bind-form' ||
+    mode.kind === 'pick-form'
+  );
 }
 
 function bindable(screen: EditorScreen): BindableStep | null {
@@ -38,6 +53,7 @@ function bindable(screen: EditorScreen): BindableStep | null {
 export function valuesRows(screen: EditorScreen): RowsOf | null {
   const { mode } = screen;
   if (mode.kind === 'input-form') return inputRows;
+  if (mode.kind === 'pick-form') return pickRows;
   const step = mode.kind === 'bind-form' ? bindable(screen) : null;
   return step === null ? null : bindRows(step, screen.draft.inputs);
 }
@@ -58,6 +74,11 @@ function withForm(screen: EditorScreen, form: ValuesForm): EditorScreen {
   return { ...screen, mode: { ...mode, form }, error: null };
 }
 
+/** A pick-first form keeps its operator valid for the check it now has. */
+function settled(screen: EditorScreen, form: ValuesForm): ValuesForm {
+  return screen.mode.kind === 'pick-form' ? settlePick(form) : form;
+}
+
 /** One key on the open values form: move, or cycle the focused choice. */
 export function valuesAction(
   screen: EditorScreen,
@@ -69,8 +90,8 @@ export function valuesAction(
   const next = {
     previous: () => moveFocus(form, rows, -1),
     next: () => moveFocus(form, rows, 1),
-    'cycle-back': () => cycleChoice(form, rows, -1),
-    'cycle-forward': () => cycleChoice(form, rows, 1),
+    'cycle-back': () => settled(screen, cycleChoice(form, rows, -1)),
+    'cycle-forward': () => settled(screen, cycleChoice(form, rows, 1)),
     add: () => form,
     remove: () => form,
   }[action]();
@@ -181,10 +202,34 @@ function inputDraft(
     : replaceInput(draft, mode.index, built.value);
 }
 
+function pickDraft(
+  screen: EditorScreen,
+  form: ValuesForm,
+): Checked<StepDraft> | null {
+  const { draft, cursor } = screen;
+  const host = stepAt(draft.events, cursor.selected);
+  if (host?.kind !== 'pick-first') return null;
+  const built = buildPick(form.values, host);
+  if (!built.isValid) return built;
+  const value = isSame(built.value, host)
+    ? draft
+    : replaceStep(draft, cursor.selected, built.value);
+  return { isValid: true, value };
+}
+
+/** Opens the form of the selected pick-first, if it can be edited. */
+export function openPick(screen: EditorScreen, pick: PickFirst): EditorScreen {
+  const form = pickFormOf(pick);
+  if (form === null)
+    return { ...screen, error: PICK_NOT_EDITABLE, notice: null };
+  return { ...screen, mode: { kind: 'pick-form', form }, ...CLEAN };
+}
+
 /** The draft with the open values form applied, or why it is refused. */
 export function appliedValues(screen: EditorScreen): Checked<StepDraft> | null {
   const { mode } = screen;
   if (mode.kind === 'input-form') return inputDraft(screen, mode);
+  if (mode.kind === 'pick-form') return pickDraft(screen, mode.form);
   const step = mode.kind === 'bind-form' ? bindable(screen) : null;
   return step === null || mode.kind !== 'bind-form'
     ? null

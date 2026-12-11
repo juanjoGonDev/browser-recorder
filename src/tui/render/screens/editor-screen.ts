@@ -125,26 +125,25 @@ function deleteQuestion({ screen, context }: EditorView, count: number) {
   return required(clip(style.warning(style.bold(question)), context.width));
 }
 
+type StatusBuilder = (view: EditorView) => BodyBlock[];
+
+const PLAIN_STATUS: Readonly<
+  Partial<Record<EditorScreen['mode']['kind'], StatusBuilder>>
+> = {
+  browse: (view) => messageBlocks(view),
+  move: (view) => [required(moveHelp(view)), ...messageBlocks(view)],
+  edit: (view) => [required(fieldRow(view)), ...messageBlocks(view)],
+  'confirm-discard': ({ context }) => [
+    required(context.style.warning(context.style.bold(DISCARD_QUESTION))),
+  ],
+  'confirm-delete': (view) =>
+    view.screen.mode.kind === 'confirm-delete'
+      ? [deleteQuestion(view, view.screen.mode.count)]
+      : [],
+};
+
 function plainStatusBlocks(view: EditorView): BodyBlock[] {
-  const { style } = view.context;
-  const { mode } = view.screen;
-  switch (mode.kind) {
-    case 'browse':
-      return messageBlocks(view);
-    case 'move':
-      return [required(moveHelp(view)), ...messageBlocks(view)];
-    case 'edit':
-      return [required(fieldRow(view)), ...messageBlocks(view)];
-    case 'confirm-discard':
-      return [required(style.warning(style.bold(DISCARD_QUESTION)))];
-    case 'confirm-delete':
-      return [deleteQuestion(view, mode.count)];
-    case 'condition':
-    case 'inputs':
-    case 'input-form':
-    case 'bind-form':
-      return [];
-  }
+  return PLAIN_STATUS[view.screen.mode.kind]?.(view) ?? [];
 }
 
 function statusBlocks(view: EditorView): BodyBlock[] {
