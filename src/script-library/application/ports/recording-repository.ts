@@ -18,6 +18,11 @@ export interface RecordingRepository {
   listSlugs(): Promise<readonly string[]>;
   /** Claims the slug; `false` when it already exists. */
   reserve(slug: string): Promise<boolean>;
+  /**
+   * Runs `work` while this process holds the recording's cross-process lock;
+   * rejects, having run nothing, when the lock cannot be taken in time.
+   */
+  withLock<T>(slug: string, work: () => Promise<T>): Promise<T>;
   /** The parsed-but-unvalidated content of `recording.json`. */
   read(slug: string): Promise<unknown>;
   write(slug: string, files: RecordingFiles): Promise<void>;

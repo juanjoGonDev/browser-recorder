@@ -19,6 +19,10 @@ export class MemoryRecordingRepository implements RecordingRepository {
     return Promise.resolve(true);
   }
 
+  withLock<T>(_slug: string, work: () => Promise<T>): Promise<T> {
+    return work();
+  }
+
   read(slug: string): Promise<unknown> {
     const files = this.files.get(slug);
     if (files === undefined) return Promise.reject(new Error('No such slug'));

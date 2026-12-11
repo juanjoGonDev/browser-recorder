@@ -8,11 +8,11 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP1. Cross-process writes (commit: `feat: serialize recording writes across processes`)
 
-1. [ ] Move the lock to `src/shared/adapters/file-lock.ts` with its tests;
+1. [x] Move the lock to `src/shared/adapters/file-lock.ts` with its tests;
    the client store uses it unchanged (its tests stay green).
-2. [ ] RED/GREEN: `LibraryService` deps gain the lock; every write of
+2. [x] RED/GREEN: `LibraryService` deps gain the lock; every write of
    `recording.json` holds it; the `saveSteps` content check runs under it.
-3. [ ] Integration (`tests/integration/script-library/cross-process-save.test.ts`):
+3. [x] Integration (`tests/integration/script-library/cross-process-save.test.ts`):
    two Node processes save at once; one lands, one is refused, the file is
    whole; an abandoned lock is taken over.
 
