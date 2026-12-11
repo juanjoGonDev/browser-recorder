@@ -95,9 +95,11 @@ function finish(step: StepProgress): StepProgress {
 
 function skipStep(step: StepProgress, skip: SkipMessage): StepProgress {
   const isInRange = step.index >= skip.first && step.index <= skip.last;
-  return isInRange && step.status === 'pending'
-    ? { ...step, status: 'skipped' }
-    : step;
+  // A pick-first skip names only the step that is running.
+  const isSkippable =
+    step.status === 'pending' ||
+    (step.status === 'running' && skip.first === skip.last);
+  return isInRange && isSkippable ? { ...step, status: 'skipped' } : step;
 }
 
 function reachStep(

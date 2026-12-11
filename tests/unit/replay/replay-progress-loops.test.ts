@@ -75,6 +75,26 @@ describe('replay-progress loops and picks', () => {
     expect(progress.steps[1]?.iteration).toBeNull();
   });
 
+  it('reports a pick-first that found nothing and was told to skip as skipped', () => {
+    const progress = fold(['::step 4 400', '::skip 4 4', '::step 5 500']);
+    expect(statuses(progress).slice(4, 6)).toEqual(['skipped', 'running']);
+  });
+
+  it('warns on an exhausted repeat set to continue and goes on to later steps', () => {
+    const lines = [
+      '::step 1 100',
+      '::iter 1 3 2 3',
+      '::warn "Step 2 repeated 3"',
+      '::step 4 400',
+      '::done 500',
+    ];
+    const progress = applyExit(fold(lines), 0, false);
+    expect(progress.warnings).toEqual(['Step 2 repeated 3']);
+    expect(progress.status).toBe('succeeded');
+    expect(statuses(progress)[1]).toBe('done');
+    expect(statuses(progress)[4]).toBe('done');
+  });
+
   it('keeps the position and count of the candidate a pick chose', () => {
     const progress = fold(['::step 4 400', '::pick 4 3 7', '::step 5 500']);
     expect(progress.steps[4]).toMatchObject({
