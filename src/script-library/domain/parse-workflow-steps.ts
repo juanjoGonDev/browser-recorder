@@ -94,10 +94,11 @@ function readIterations(node: Node, windowMs: number): number {
       `a whole number from 1 to ${String(MAX_ITERATIONS)}`,
     );
   }
-  if ((value as number) * windowMs > MAX_REPEAT_OBSERVATION_MS) {
+  // until is checked once more after the last iteration.
+  if (((value as number) + 1) * windowMs > MAX_REPEAT_OBSERVATION_MS) {
     return fail(
       pathOf(node, 'maxIterations'),
-      `small enough that iterations times the window of ${String(windowMs)} ms stay within ${String(MAX_REPEAT_OBSERVATION_MS)} ms`,
+      `small enough that (iterations + 1) times the window of ${String(windowMs)} ms stay within ${String(MAX_REPEAT_OBSERVATION_MS)} ms`,
     );
   }
   return value as number;

@@ -232,11 +232,20 @@ describe('src/script-library/domain/parse-workflow-steps.ts', () => {
     expect(
       parseSteps(
         repeatUntil(1, [clickAt(2)], {
-          maxIterations: 60,
+          maxIterations: 59,
           until: slotCondition(10_000),
         }),
       ).events,
     ).toHaveLength(2);
+    // The until check also runs once after the last iteration: (60 + 1) windows.
+    expect(() =>
+      parseSteps(
+        repeatUntil(1, [clickAt(2)], {
+          maxIterations: 60,
+          until: slotCondition(10_000),
+        }),
+      ),
+    ).toThrow(/events\[1\].*600000/);
   });
 
   it('counts the body in run order against fifty steps', () => {

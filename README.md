@@ -232,7 +232,7 @@ viewed but not edited yet.`
   nested repeat) until its `until` condition holds, checking first, so the body
   may run zero times. It stops after `maxIterations` (default 12, at most 100)
   and then fails with exit code 3 or, with `ifExhausted: "continue"`, warns and
-  goes on. The loop takes at most 10 minutes of looking.
+  goes on. The loop takes at most 10 minutes of looking (`maxIterations` + 1 windows).
 - The `some` check (`some` of the elements a target matches satisfy `where`)
   is available in `if` and `repeat` conditions; `where` accepts `element`,
   `text`, `number` and `date` checks with `not`, `all` and `any`.

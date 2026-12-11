@@ -281,7 +281,7 @@ A `pick-first` step MUST hold a target with `nth` null, a candidate check `where
 
 ### Requirement: Repeat step
 
-A `repeat` step MUST hold an `until` condition (the contract's condition: predicate and window), `maxIterations` from 1 to 100 (12 when omitted), `ifExhausted` `fail` or `continue` (`fail` when omitted) and a `body` of 1 to 50 steps counted in run order. It MUST evaluate `until` before every iteration and once more after the last; when it holds the loop MUST end; otherwise it MUST run the body, at most `maxIterations` times. When the loop ends because `until` held before the first iteration, the body MUST be reported skipped. When `until` never held, `fail` MUST end the run with the not-found outcome and `continue` MUST warn and go on. `maxIterations` times the `until` window MUST NOT exceed 600000 ms. A repeat MUST NOT hold another repeat; its body MUST NOT hold `page-opened`, `page-closed`, `dialog` or `set-input-files` steps; an `if` and a `pick-first` inside a body are allowed, and nesting of `if` and `repeat` together MUST stay within the contract's depth of 4. A recording holding a `repeat` or a `pick-first` MUST be written with `schemaVersion` 3.
+A `repeat` step MUST hold an `until` condition (the contract's condition: predicate and window), `maxIterations` from 1 to 100 (12 when omitted), `ifExhausted` `fail` or `continue` (`fail` when omitted) and a `body` of 1 to 50 steps counted in run order. It MUST evaluate `until` before every iteration and once more after the last; when it holds the loop MUST end; otherwise it MUST run the body, at most `maxIterations` times. When the loop ends because `until` held before the first iteration, the body MUST be reported skipped. When `until` never held, `fail` MUST end the run with the not-found outcome and `continue` MUST warn and go on. `maxIterations` plus one (the check after the last iteration) times the `until` window MUST NOT exceed 600000 ms. A repeat MUST NOT hold another repeat; its body MUST NOT hold `page-opened`, `page-closed`, `dialog` or `set-input-files` steps; an `if` and a `pick-first` inside a body are allowed, and nesting of `if` and `repeat` together MUST stay within the contract's depth of 4. A recording holding a `repeat` or a `pick-first` MUST be written with `schemaVersion` 3.
 
 #### Scenario: Paging months
 - GIVEN a repeat until `some` slot on or after `from`, whose body clicks "Next month", and a first slot two months ahead
@@ -299,7 +299,7 @@ A `repeat` step MUST hold an `until` condition (the contract's condition: predic
 - THEN "Next month" is clicked three times and the run ends with the not-found outcome at the repeat
 
 #### Scenario: Too much waiting
-- GIVEN `maxIterations` 100 and an `until` window of 10000 ms
+- GIVEN `maxIterations` 60 and an `until` window of 10000 ms
 - WHEN the recording is loaded
 - THEN loading fails with a message naming the repeat and the 600000 ms budget
 
