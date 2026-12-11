@@ -42,6 +42,7 @@ import {
   abortableSpawner,
   createMcpRecorderTools,
 } from './mcp-recorder-tools.ts';
+import { createProductionMcpEditor } from './mcp-editing.ts';
 import { createNodeScriptFiles } from './node-script-files.ts';
 import {
   createMcpAppServices,
@@ -250,7 +251,7 @@ export function createProductionReplayCommandServices(
 /** The stdio MCP server over the same launch path as the TUI and the CLI. */
 export function serveProductionMcp(
   options: ProductionOptions,
-  io: Omit<McpServerDeps, 'appDataRoot' | 'tools' | 'now'>,
+  io: Omit<McpServerDeps, 'appDataRoot' | 'tools' | 'editor' | 'now'>,
 ): Promise<number> {
   const deps = createProductionDeps(options);
   const launchDeps = {
@@ -279,5 +280,12 @@ export function serveProductionMcp(
     today: () => replayDay(deps.replay.parentEnv),
   });
   const appDataRoot = options.paths.appDataRoot;
-  return runMcpServer({ ...io, appDataRoot, tools, now: () => new Date() });
+  const editor = createProductionMcpEditor(options.paths.recordingsRoot);
+  return runMcpServer({
+    ...io,
+    appDataRoot,
+    tools,
+    editor,
+    now: () => new Date(),
+  });
 }

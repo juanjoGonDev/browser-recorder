@@ -18,6 +18,8 @@ export interface RecordingEditsDeps extends WriteDeps {
   readonly history: RecordingHistory;
   /** The label a client holds for a version of a recording. */
   readonly revisionOf: (recording: Recording) => string;
+  /** Hides what a sensitive field holds, in the text of a diff. */
+  readonly hiderOf: (recording: Recording) => (text: string) => string;
 }
 
 export interface EditRequest {

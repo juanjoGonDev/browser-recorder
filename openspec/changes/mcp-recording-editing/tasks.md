@@ -34,13 +34,13 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP4. MCP tools (commit: `feat: let MCP clients validate, update and undo recordings`)
 
-8. [ ] RED/GREEN: `masked-fields.ts` and `resolve-masked.ts`: same kind,
+8. [x] RED/GREEN: `masked-fields.ts` and `resolve-masked.ts`: same kind,
    whole field, sensitive fill, origin pinning over the payload, unknown keys,
    unused-key warnings; results never contain a stored value.
-9. [ ] RED/GREEN: `editing-tools.ts` definitions and schemas (`Masked` in
+9. [x] RED/GREEN: `editing-tools.ts` definitions and schemas (`Masked` in
    `step-schemas.ts`), `editing-handlers.ts`, the gate, activity summaries,
    structured tool errors for invalid and stale.
-10. [ ] RED/GREEN: `mcp-editing.ts` in composition: lock, hash, resolve,
+10. [x] RED/GREEN: `mcp-editing.ts` in composition: lock, hash, resolve,
     validate, render, history, write; guide section on the edit loop.
 
 ## WP5. TUI Changes view (commit: `feat: show and restore recording changes in the TUI`)

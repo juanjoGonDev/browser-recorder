@@ -14,6 +14,7 @@ import type {
   ClientStore,
 } from '../mcp-server/application/ports/mcp-storage.ts';
 import type { RecorderTools } from '../mcp-server/application/ports/recorder-tools.ts';
+import type { RecordingEditor } from '../mcp-server/application/ports/recording-editor.ts';
 import { serveMcp } from '../mcp-server/application/serve-mcp.ts';
 import { createToolCalls } from '../mcp-server/application/tool-calls.ts';
 import { createToolHandlers } from '../mcp-server/application/tool-handlers.ts';
@@ -52,6 +53,7 @@ export interface McpServerDeps {
   readonly appDataRoot: string;
   readonly serverVersion: string;
   readonly tools: RecorderTools;
+  readonly editor: RecordingEditor;
   /** A real stream, `process.stdin` in production: it is read as events. */
   readonly input: Readable;
   /** stdout: nothing else in the process may write to it. */
@@ -68,7 +70,7 @@ export async function runMcpServer(deps: McpServerDeps): Promise<number> {
   const { clients, activity } = mcpStores(deps.appDataRoot);
   const transport = createStdioLineTransport(deps.input, deps.output);
   const tools = createToolCalls({
-    handlers: createToolHandlers(deps.tools),
+    handlers: createToolHandlers(deps.tools, deps.editor),
     clients,
     activity,
     now: deps.now,

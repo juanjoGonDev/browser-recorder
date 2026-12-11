@@ -4,10 +4,17 @@
  */
 export class ToolFailure extends Error {
   readonly summary: string;
+  /** What a client needs to fix the call and retry; never a stored value. */
+  readonly details: Readonly<Record<string, unknown>> | undefined;
 
-  constructor(message: string, summary: string) {
+  constructor(
+    message: string,
+    summary: string,
+    details?: Readonly<Record<string, unknown>>,
+  ) {
     super(message);
     this.summary = summary;
+    this.details = details;
   }
 }
 

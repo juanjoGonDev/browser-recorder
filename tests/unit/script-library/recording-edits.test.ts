@@ -37,6 +37,7 @@ async function setup() {
     renderScript,
     now,
     revisionOf: hashOf,
+    hiderOf: () => (text: string) => text,
   });
   const current = async () => library.load(SLUG);
   const revision = async () => hashOf(await current());
@@ -191,6 +192,26 @@ describe('src/script-library/application/recording-edits.ts', () => {
         changed: 1,
         before: { events: before.events, durationMs: before.durationMs },
       });
+    });
+
+    it('pairs steps by their index hints and keeps no hint in the file', async () => {
+      const { edits, history, current, revision } = await setup();
+      const hinted = BASIC_RECORDING.events.map((step, index) => ({
+        ...step,
+        index,
+      }));
+      const edited = hinted.map((step) =>
+        step.kind === 'reload'
+          ? { ...step, offsetMs: step.offsetMs + 1 }
+          : step,
+      );
+
+      await edits.replace(request(await revision(), ready(edited)), ME);
+
+      expect(JSON.stringify((await current()).events)).not.toContain('"index"');
+      const [stored] = await history.list(SLUG);
+      expect(stored.entry.diff).toHaveLength(1);
+      expect(stored.entry.diff[0]).toMatch(/^~ /u);
     });
 
     it('raises the duration when a step passes it', async () => {

@@ -155,6 +155,9 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
       'get_recording',
       'inspect_page',
       'get_editing_guide',
+      'validate_recording',
+      'update_recording',
+      'undo_last_change',
     ]);
   });
 

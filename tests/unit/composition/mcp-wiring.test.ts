@@ -1,3 +1,4 @@
+import { unusedEditor } from '../../support/unused-editor.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -40,6 +41,7 @@ async function serve(appDataRoot: string, input: string): Promise<string[]> {
     appDataRoot,
     serverVersion: '0.3.0',
     tools: TOOLS,
+    editor: unusedEditor,
     input: stdin,
     output: stdout,
     signals: { listen: () => () => undefined },
@@ -76,6 +78,7 @@ describe('src/composition/mcp-wiring.ts', () => {
         appDataRoot: root,
         serverVersion: '0.3.0',
         tools: TOOLS,
+        editor: unusedEditor,
         input: stdin,
         output: stdout,
         signals: {

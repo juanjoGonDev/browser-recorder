@@ -189,7 +189,21 @@ export function toolSuccess(
   };
 }
 
-/** A failure the model can read and act on; not a protocol error. */
-export function toolFailure(message: string): ToolResult {
-  return { content: [{ type: 'text', text: message }], isError: true };
+/**
+ * A failure the model can read and act on; not a protocol error. `details`
+ * lets it fix and retry: they come with the message, as JSON, in both places.
+ */
+export function toolFailure(
+  message: string,
+  details?: Readonly<Record<string, unknown>>,
+): ToolResult {
+  if (details === undefined) {
+    return { content: [{ type: 'text', text: message }], isError: true };
+  }
+  const structured = { message, ...details };
+  return {
+    content: [{ type: 'text', text: JSON.stringify(structured) }],
+    structuredContent: structured,
+    isError: true,
+  };
 }
