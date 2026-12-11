@@ -24,7 +24,11 @@ interface Runtime {
   readonly input: (name: string) => unknown;
   readonly text: (parts: readonly (string | Part)[]) => string;
   readonly url: (origin: string, parts: readonly (string | Part)[]) => string;
-  readonly fillDay: (locator: FakeLocator, part: Part) => Promise<unknown>;
+  readonly fillDay: (
+    locator: FakeLocator,
+    part: Part,
+    options?: { readonly isFocused: boolean },
+  ) => { readonly perform: () => Promise<unknown> };
 }
 interface InputsModule {
   readonly resolveInputValues: (
@@ -225,8 +229,35 @@ describe('inputsPrelude', () => {
       };
     }
 
+    interface FillOptions {
+      readonly isFocused?: boolean;
+      readonly nativeValue: () => Promise<string | null>;
+    }
+
+    /** A fill that does what the runtime's does with a native value. */
+    function fillRig() {
+      const typed: string[] = [];
+      const seen: (boolean | undefined)[] = [];
+      const fill = (
+        locator: FakeLocator,
+        text: string,
+        options: FillOptions,
+      ) => {
+        seen.push(options.isFocused);
+        return {
+          perform: async () => {
+            const native = await options.nativeValue();
+            if (native === null) typed.push(text);
+            else await locator.fill(native);
+          },
+        };
+      };
+      return { typed, seen, fill };
+    }
+
     it('gives each native date field the value it takes', async () => {
-      const rt = prelude.withInputs({}, inputsOf({ from: '2027-01-05' }));
+      const { fill } = fillRig();
+      const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
       const cases = [
         ['date', '2027-01-05'],
         ['month', '2027-01'],
@@ -235,33 +266,29 @@ describe('inputsPrelude', () => {
       ] as const;
       for (const [type, value] of cases) {
         const locator = locatorOf(type);
-        await rt.fillDay(locator, { name: 'from' });
+        await rt.fillDay(locator, { name: 'from' }).perform();
         expect(locator.filled).toEqual([value]);
       }
     });
 
-    it('types a day into a text field the way any fill types', async () => {
-      const typed: string[] = [];
-      const fill = (_locator: unknown, text: string) => ({
-        lead: () => Promise.resolve(),
-        perform: () => {
-          typed.push(text);
-          return Promise.resolve();
-        },
-      });
+    it('plans the typing of a day into a text field like any fill', async () => {
+      const { typed, seen, fill } = fillRig();
       const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
-      await rt.fillDay(locatorOf(null), {
-        name: 'from',
-        format: 'd MMMM yyyy',
-        language: 'es',
-      });
+      const plan = rt.fillDay(
+        locatorOf(null),
+        { name: 'from', format: 'd MMMM yyyy', language: 'es' },
+        { isFocused: true },
+      );
+      await plan.perform();
       expect(typed).toEqual(['5 de enero de 2027']);
+      expect(seen).toEqual([true]);
     });
 
     it('refuses a field a day cannot go into, naming its type', async () => {
-      const rt = prelude.withInputs({}, inputsOf({ from: '2027-01-05' }));
+      const { fill } = fillRig();
+      const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
       await expect(
-        rt.fillDay(locatorOf('checkbox'), { name: 'from' }),
+        rt.fillDay(locatorOf('checkbox'), { name: 'from' }).perform(),
       ).rejects.toThrow(
         'A date cannot be filled into an input of type "checkbox"',
       );

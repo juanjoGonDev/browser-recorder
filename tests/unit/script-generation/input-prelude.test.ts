@@ -180,6 +180,36 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
     });
   });
 
+  describe('a fill that may take a native value', () => {
+    function fillRig(native: string | null) {
+      const subject = rig();
+      const field = {
+        ...subject.locator('field'),
+        fill: (value: string) => {
+          subject.log.push(`field.fill:${value}`);
+          return Promise.resolve();
+        },
+      };
+      const plan = subject.input.fill(field, 'text', {
+        nativeValue: () => Promise.resolve(native),
+      });
+      return { subject, plan };
+    }
+
+    it('skips the typing lead and fills the native value after arming', async () => {
+      const { subject, plan } = fillRig('2027-01-05');
+      await run(plan);
+      expect(subject.log).toStrictEqual(['arm', 'field.fill:2027-01-05']);
+    });
+
+    it('leads and types the text, on the deadline, when the field takes none', async () => {
+      const { subject, plan } = fillRig(null);
+      await run(plan, 321);
+      expect(subject.log).toContain('typing.lead:321:false');
+      expect(subject.log.at(-1)).toBe('typing.finish:text');
+    });
+  });
+
   describe('a scroll', () => {
     it('hands the position to the wheel and always finishes with the exact scrollTo', async () => {
       const subject = rig();

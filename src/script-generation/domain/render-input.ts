@@ -31,6 +31,18 @@ interface PlanContext {
   /** The page variable the event happened on. */
   readonly page: string;
   readonly siblings: Siblings;
+  readonly dayInputs: ReadonlySet<string>;
+}
+
+const NO_DAY_INPUTS: ReadonlySet<string> = new Set();
+
+function dayFillSource(
+  event: EventOf<'fill'>,
+  dayInputs: ReadonlySet<string>,
+): InputSource | null {
+  if (typeof event.value === 'string') return null;
+  const { value } = event;
+  return value.kind === 'input' && dayInputs.has(value.name) ? value : null;
 }
 
 type PlanRenderer<K extends RecordingEventKind> = (
@@ -92,30 +104,14 @@ function focusOption(siblings: Siblings): string {
 
 function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   const target = on(context, event.target);
+  const focus = focusOption(context.siblings);
+  const day = dayFillSource(event, context.dayInputs);
+  if (day !== null) {
+    const part = renderInputSource(day);
+    return declare(context, `rt.fillDay(${target}, ${part}${focus})`);
+  }
   const value = renderFillValue(event.value);
-  return declare(
-    context,
-    `rt.fill(${target}, ${value}${focusOption(context.siblings)})`,
-  );
-}
-
-/**
- * A fill of a whole date input has no plan: only at run time does the field
- * tell whether it takes a native value or typed text, so the runtime decides
- * after the marker.
- */
-export function renderDayFill(
-  event: EventOf<'fill'>,
-  source: InputSource,
-  siblings: readonly RecordingEvent[],
-): string {
-  assertPageVariable(event.pageId);
-  const target = renderTarget(event.pageId, event.target);
-  const focus = focusOption({
-    events: siblings,
-    position: siblings.indexOf(event),
-  });
-  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focus});`;
+  return declare(context, `rt.fill(${target}, ${value}${focus})`);
 }
 
 function renderCheck(event: EventOf<'check'>, context: PlanContext): string {
@@ -171,8 +167,12 @@ const PLAN_RENDERERS: {
 export function renderInputPlan(
   event: RecordingEvent,
   index: number,
-  siblings: readonly RecordingEvent[],
+  scope: {
+    readonly siblings: readonly RecordingEvent[];
+    readonly dayInputs?: ReadonlySet<string>;
+  },
 ): string[] {
+  const { siblings, dayInputs = NO_DAY_INPUTS } = scope;
   const renderer = (
     PLAN_RENDERERS as Readonly<
       Record<string, PlanRenderer<RecordingEventKind> | undefined>
@@ -182,5 +182,6 @@ export function renderInputPlan(
   assertPageVariable(event.pageId);
   const position = siblings.indexOf(event);
   const context = { events: siblings, position };
-  return [renderer(event, { index, page: event.pageId, siblings: context })];
+  const page = event.pageId;
+  return [renderer(event, { index, page, siblings: context, dayInputs })];
 }
