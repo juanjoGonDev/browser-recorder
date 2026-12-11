@@ -10,22 +10,22 @@ holds only this plan until PR #28 has merged the inputs stack; then
 
 ## R. Reconciliation on `feat/mcp-server` (commit there: `fix: keep the MCP server working with workflow recordings`)
 
-R1. [ ] `git merge feat/editor-inputs-and-loops` into `feat/mcp-server`;
+R1. [x] `git merge feat/editor-inputs-and-loops` into `feat/mcp-server`;
     resolve conflicts keeping both sides.
-R2. [ ] RED/GREEN: `describeRecording` over `flattenSteps` and `describeStep`
+R2. [x] RED/GREEN: `describeRecording` over `flattenSteps` and `describeStep`
     (a version 3 recording with an `if` and a `repeat` is described in run
     order); typed values for the redactor from literal fills only.
-R3. [ ] RED/GREEN: a recording with a required input is a tool error before
+R3. [x] RED/GREEN: a recording with a required input is a tool error before
     any browser starts; a not-found run maps to `replay-failed`.
-R4. [ ] Gates green on `feat/mcp-server`.
+R4. [x] Gates green on `feat/mcp-server`.
 
 ## WP1. Permissions (commit: `feat: add the MCP edit permission`)
 
-1. [ ] RED/GREEN: `edit` in `client-permissions.ts` (default off, parse,
+1. [x] RED/GREEN: `edit` in `client-permissions.ts` (default off, parse,
    toggle, revoke); old files without it read as off.
-2. [ ] RED/GREEN: tools declare `permissions`; the gate needs all; the
+2. [x] RED/GREEN: tools declare `permissions`; the gate needs all; the
    denial names the missing ones.
-3. [ ] RED/GREEN: TUI `e` with the y/n question on, none off; rows and hints
+3. [x] RED/GREEN: TUI `e` with the y/n question on, none off; rows and hints
    within 80 columns.
 
 ## WP2. Workflow descriptions and inputs (commit: `feat: describe workflows and pass inputs over MCP`)

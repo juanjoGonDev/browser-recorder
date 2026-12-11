@@ -111,7 +111,9 @@ describe('src/mcp-server/application/tool-calls.ts', () => {
 
   it('denies a permission the client does not hold, without running the tool', async () => {
     const { calls, clients, activity, seen } = rig();
-    clients.clients = [allowedClient({ read: true, replay: false })];
+    clients.clients = [
+      allowedClient({ read: true, replay: false, edit: false }),
+    ];
 
     const outcome = await calls.call(
       CLIENT,
@@ -120,6 +122,7 @@ describe('src/mcp-server/application/tool-calls.ts', () => {
     );
 
     expect(outcome).toMatchObject({ result: { isError: true } });
+    expect(JSON.stringify(outcome)).toContain('\\"Replay\\" permission');
     expect(seen).toStrictEqual([]);
     expect(activity.entries).toMatchObject([
       { outcome: 'denied', summary: 'not granted' },

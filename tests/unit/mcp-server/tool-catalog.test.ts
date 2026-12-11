@@ -7,12 +7,12 @@ import {
 } from '../../../src/mcp-server/domain/tool-catalog.ts';
 
 describe('src/mcp-server/domain/tool-catalog.ts', () => {
-  it('offers the four tools, each behind one permission', () => {
-    expect(TOOLS.map((tool) => [tool.name, tool.permission])).toStrictEqual([
-      ['list_recordings', 'read'],
-      ['describe_recording', 'read'],
-      ['replay_recording', 'replay'],
-      ['get_last_run', 'read'],
+  it('offers the four tools, each behind its permissions', () => {
+    expect(TOOLS.map((tool) => [tool.name, tool.permissions])).toStrictEqual([
+      ['list_recordings', ['read']],
+      ['describe_recording', ['read']],
+      ['replay_recording', ['replay']],
+      ['get_last_run', ['read']],
     ]);
   });
 
@@ -54,7 +54,7 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
   });
 
   it('finds a tool by name only', () => {
-    expect(findTool('get_last_run')?.permission).toBe('read');
+    expect(findTool('get_last_run')?.permissions).toStrictEqual(['read']);
     expect(findTool('delete_everything')).toBeNull();
     expect(findTool(42)).toBeNull();
   });

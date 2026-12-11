@@ -11,7 +11,8 @@ export interface McpFlow {
   toggleGrant(permission: McpPermissionView): Promise<void>;
   revoke(): Promise<void>;
   beginForget(): void;
-  answerForget(isYes: boolean): Promise<void>;
+  /** The y/n answer to the question the screen is asking. */
+  answer(isYes: boolean): Promise<void>;
   showConnect(): void;
   /** Esc: leaves the open mode, then the screen. */
   cancel(): void;
@@ -58,6 +59,10 @@ class StoreMcpFlow implements McpFlow {
   }
 
   async toggleGrant(permission: McpPermissionView): Promise<void> {
+    if (permission === 'edit' && this.isEditOff()) {
+      this.askToGrantEdit();
+      return;
+    }
     await this.change((key) =>
       this.deps.services.mcp.toggleGrant(key, permission),
     );
@@ -72,11 +77,27 @@ class StoreMcpFlow implements McpFlow {
     this.deps.store.dispatch({ type: 'mcp-mode', mode: 'confirm-forget' });
   }
 
-  async answerForget(isYes: boolean): Promise<void> {
+  async answer(isYes: boolean): Promise<void> {
     const key = this.selectedKey();
+    const mode = this.screen()?.mode;
     this.deps.store.dispatch({ type: 'mcp-mode', mode: 'browse' });
     if (!isYes || key === null) return;
-    await this.change(() => this.deps.services.mcp.forget(key));
+    if (mode === 'confirm-edit') {
+      await this.change(() => this.deps.services.mcp.toggleGrant(key, 'edit'));
+    } else {
+      await this.change(() => this.deps.services.mcp.forget(key));
+    }
+  }
+
+  /** Turning edit on reveals typed text: the owner is asked first. */
+  private askToGrantEdit(): void {
+    this.deps.store.dispatch({ type: 'mcp-mode', mode: 'confirm-edit' });
+  }
+
+  private isEditOff(): boolean {
+    const screen = this.screen();
+    const client = screen?.view.clients[screen.selected];
+    return client !== undefined && !client.grants.edit;
   }
 
   showConnect(): void {

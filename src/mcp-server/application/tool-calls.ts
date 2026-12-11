@@ -110,11 +110,7 @@ class GatedToolCalls implements ToolCalls {
   ): Promise<LoggedResult> {
     const access = await this.accessOf(client, tool);
     if (access.kind === 'denied') {
-      const message = denialMessage(
-        client.name,
-        tool.permission,
-        access.reason,
-      );
+      const message = denialMessage(client.name, access.missing, access.reason);
       return logged(
         'denied',
         DENIAL_SUMMARIES[access.reason],
@@ -139,7 +135,7 @@ class GatedToolCalls implements ToolCalls {
     const clients: readonly McpClient[] = await this.deps.clients
       .read()
       .catch(() => []);
-    return accessOf(findClient(clients, client.key), tool.permission);
+    return accessOf(findClient(clients, client.key), tool.permissions);
   }
 
   private async handled(

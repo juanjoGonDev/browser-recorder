@@ -31,8 +31,8 @@ export interface ListedTool {
 }
 
 export interface ToolDefinition extends ListedTool {
-  /** The grant a client needs to call it. */
-  readonly permission: McpPermission;
+  /** The grants a client needs to call it: every one of them. */
+  readonly permissions: readonly McpPermission[];
 }
 
 const NULLABLE_TEXT = { type: ['string', 'null'] };
@@ -114,7 +114,7 @@ const LIST_RECORDINGS: ToolDefinition = {
   title: 'List recordings',
   description:
     'Lists the saved browser recordings with their slug, name, step count and creation time. Needs the "Read" permission.',
-  permission: 'read',
+  permissions: ['read'],
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   outputSchema: {
     type: 'object',
@@ -144,7 +144,7 @@ const DESCRIBE_RECORDING: ToolDefinition = {
   title: 'Describe a recording',
   description:
     'Describes one recording: each step with its kind and what it acts on. Typed values, passwords and URL queries are never included. Needs the "Read" permission.',
-  permission: 'read',
+  permissions: ['read'],
   inputSchema: RECORDING_INPUT,
   outputSchema: {
     type: 'object',
@@ -166,7 +166,7 @@ const REPLAY_RECORDING: ToolDefinition = {
   title: 'Replay a recording',
   description:
     'Replays one recording in a real browser and waits until it ends. A replay that ran is not a tool error: read "status" (succeeded, failed or cancelled), "error" and "runFolder". One replay runs at a time per server process; each client starts its own server. Needs the "Replay" permission.',
-  permission: 'replay',
+  permissions: ['replay'],
   inputSchema: {
     type: 'object',
     properties: {
@@ -202,7 +202,7 @@ const GET_LAST_RUN: ToolDefinition = {
   title: 'Get the last run',
   description:
     'Returns the result of the latest saved replay of a recording, or "run": null when it never ran. Needs the "Read" permission.',
-  permission: 'read',
+  permissions: ['read'],
   inputSchema: RECORDING_INPUT,
   outputSchema: {
     type: 'object',
@@ -223,7 +223,7 @@ export function findTool(name: unknown): ToolDefinition | null {
   return TOOLS.find((tool) => tool.name === name) ?? null;
 }
 
-/** What `tools/list` returns: the permission is the server's business. */
+/** What `tools/list` returns: the permissions are the server's business. */
 export function listedTools(): readonly ListedTool[] {
-  return TOOLS.map(({ permission: _permission, ...listed }) => listed);
+  return TOOLS.map(({ permissions: _permissions, ...listed }) => listed);
 }

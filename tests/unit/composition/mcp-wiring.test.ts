@@ -132,7 +132,7 @@ describe('src/composition/mcp-wiring.ts', () => {
         key: 'claude-code',
         name: 'Claude-Code',
         status: 'allowed',
-        grants: { read: true, replay: false },
+        grants: { read: true, replay: false, edit: false },
       },
     ]);
     expect(view.activity.map((entry) => entry.outcome)).toEqual(['ok']);

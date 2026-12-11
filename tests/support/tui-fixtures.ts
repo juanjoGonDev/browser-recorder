@@ -297,7 +297,7 @@ export function mcpClient(
     key,
     name: key,
     status: 'pending',
-    grants: { read: false, replay: false },
+    grants: { read: false, replay: false, edit: false },
     lastSeenAt: '2026-12-09T10:00:00.000Z',
     ...overrides,
   };
