@@ -71,10 +71,17 @@ describe('src/composition/create-app-services.ts replay', () => {
     expect(views.at(-1)).toEqual({
       status: 'running',
       steps: [
-        { index: 0, status: 'done', driftMs: 5 },
-        { index: 1, status: 'running', driftMs: 90 },
+        { index: 0, status: 'done', driftMs: 5, iteration: null, pick: null },
+        {
+          index: 1,
+          status: 'running',
+          driftMs: 90,
+          iteration: null,
+          pick: null,
+        },
       ],
       errorMessage: null,
+      notFound: null,
       warnings: [],
       runDirectory: null,
     });
@@ -97,6 +104,8 @@ describe('src/composition/create-app-services.ts replay', () => {
       index: 1,
       status: 'running',
       driftMs: null,
+      iteration: null,
+      pick: null,
     });
   });
 

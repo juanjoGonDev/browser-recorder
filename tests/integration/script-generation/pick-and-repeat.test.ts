@@ -138,20 +138,25 @@ describe('generated script with pick-first and repeat', () => {
     expect(server.reports()).toEqual(['slot:2027-01-05']);
   });
 
-  it('stops inside the loop on an interrupt before it books anything', async () => {
-    server.clearReports();
-    const recording = bookingRecording({
-      url: server.urlFor(`${PAGE}?open=2030-01-01`),
-      maxIterations: 50,
-      untilWindowMs: 2000,
-    });
-    const run = await runNodeModule(generateScript(recording), {
-      directory: scratch,
-      env: BASE_ENV,
-      shouldCloseStdin: false,
-      signal: { name: 'SIGINT', afterOutput: '::iter' },
-    });
-    expect(run.exitCode).not.toBe(0);
-    expect(server.reports()).toEqual([]);
-  });
+  // Node cannot send SIGINT to a child on Windows: the kill leaves Chromium
+  // holding the scratch folder.
+  it.skipIf(process.platform === 'win32')(
+    'stops inside the loop on an interrupt before it books anything',
+    async () => {
+      server.clearReports();
+      const recording = bookingRecording({
+        url: server.urlFor(`${PAGE}?open=2030-01-01`),
+        maxIterations: 50,
+        untilWindowMs: 2000,
+      });
+      const run = await runNodeModule(generateScript(recording), {
+        directory: scratch,
+        env: BASE_ENV,
+        shouldCloseStdin: false,
+        signal: { name: 'SIGINT', afterOutput: '::iter' },
+      });
+      expect(run.exitCode).not.toBe(0);
+      expect(server.reports()).toEqual([]);
+    },
+  );
 });

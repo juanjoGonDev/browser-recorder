@@ -170,10 +170,25 @@ describe('src/composition/create-replay-command-services.ts', () => {
     expect(final).toStrictEqual({
       status: 'failed',
       steps: [
-        { index: 0, status: 'done', elapsedMs: 5 },
-        { index: 1, status: 'running', elapsedMs: 760 },
+        {
+          index: 0,
+          status: 'done',
+          elapsedMs: 5,
+          isLooping: false,
+          iteration: null,
+          pick: null,
+        },
+        {
+          index: 1,
+          status: 'running',
+          elapsedMs: 760,
+          isLooping: false,
+          iteration: null,
+          pick: null,
+        },
       ],
       lastStepIndex: 1,
+      notFound: null,
       errorMessage: 'locator gone',
       warnings: [],
       stderrTail: ['boom'],

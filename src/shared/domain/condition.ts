@@ -26,8 +26,6 @@ export const DEFAULT_MAX_ITERATIONS = 12;
 /** Iterations times the `until` window: ten minutes. */
 export const MAX_REPEAT_OBSERVATION_MS = 600_000;
 export const MAX_REPEAT_BODY_STEPS = 50;
-/** How many `repeat` steps may hold each other: none. */
-export const MAX_REPEAT_DEPTH = 1;
 
 export type ElementState =
   'exists' | 'visible' | 'hidden' | 'enabled' | 'disabled';
