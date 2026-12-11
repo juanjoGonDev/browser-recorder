@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -386,5 +387,107 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     expect(lines.join('\n')).not.toContain(PIN);
     expect(before).toMatchObject({ run: { status: 'succeeded' } });
     await expect(lastRun()).resolves.toStrictEqual(before);
+  });
+
+  interface RecordingView {
+    readonly revision: string;
+    readonly events: { readonly offsetMs: number }[];
+    readonly inputs: readonly unknown[];
+  }
+
+  async function viewOf(slug: string): Promise<RecordingView> {
+    const { replies } = await session(
+      HANDSHAKE + call(1, 'get_recording', { recording: slug }),
+    );
+    return resultOf(replies, 1).structuredContent as RecordingView;
+  }
+
+  /** The recording as the client sees it, with one step moved in time. */
+  function retimed(view: RecordingView, index: number, offsetMs: number) {
+    const events = view.events.map((step, at) =>
+      at === index ? { ...step, offsetMs } : step,
+    );
+    return { revision: view.revision, events, inputs: view.inputs };
+  }
+
+  it('adapts a recording: validates, updates, replays it, refuses a stale update and undoes', async () => {
+    await grant('read', 'replay', 'edit');
+    const view = await viewOf('booking');
+    const edit = retimed(view, 2, 250);
+
+    const { lines, replies } = await session(
+      HANDSHAKE +
+        call(1, 'validate_recording', { recording: 'booking', ...edit }) +
+        call(2, 'update_recording', {
+          recording: 'booking',
+          ...edit,
+          note: 'slow the click',
+        }),
+    );
+
+    expect(resultOf(replies, 1).structuredContent).toMatchObject({
+      isValid: true,
+      problems: [],
+    });
+    expect(resultOf(replies, 2).isError).toBe(false);
+    const updated = resultOf(replies, 2).structuredContent as {
+      revision: string;
+    };
+    expect(updated.revision).not.toBe(view.revision);
+
+    const replayed = await session(
+      HANDSHAKE +
+        call(1, 'replay_recording', {
+          recording: 'booking',
+          headless: true,
+          inputs: { people: 2, pin: PIN },
+        }),
+    );
+    // Calls of one connection run side by side: a stale update and an undo
+    // each need a session of their own to be told apart.
+    const refused = await session(
+      HANDSHAKE +
+        call(1, 'update_recording', { recording: 'booking', ...edit }),
+    );
+    const undone = await session(
+      HANDSHAKE + call(1, 'undo_last_change', { recording: 'booking' }),
+    );
+
+    expect(resultOf(replayed.replies, 1).structuredContent).toMatchObject({
+      status: 'succeeded',
+    });
+    expect(resultOf(refused.replies, 1).isError).toBe(true);
+    expect(resultOf(refused.replies, 1).structuredContent).toMatchObject({
+      isStale: true,
+      revision: updated.revision,
+    });
+    expect(resultOf(undone.replies, 1).isError).toBe(false);
+    const restored = await viewOf('booking');
+    expect(restored.events[2]?.offsetMs).toBe(200);
+    const sent = [lines, replayed.lines, refused.lines, undone.lines];
+    expect(sent.flat().join('\n')).not.toContain(PIN);
+  });
+
+  it('keeps a masked password and query on disk through an update, never sending them', async () => {
+    await grant('read', 'replay', 'edit');
+    const view = await viewOf('sign-in');
+    const edit = retimed(view, 1, 150);
+
+    const { lines, replies } = await session(
+      HANDSHAKE +
+        call(1, 'update_recording', { recording: 'sign-in', ...edit }),
+    );
+
+    expect(resultOf(replies, 1).isError).toBe(false);
+    const saved = readFileSync(
+      path.join(pkg.root, 'recordings', 'sign-in', 'recording.json'),
+      'utf8',
+    );
+    expect(saved).toContain(SECRET);
+    expect(saved).toContain(QUERY_TOKEN);
+    expect(lines.join('\n')).not.toContain(SECRET);
+    expect(lines.join('\n')).not.toContain(QUERY_TOKEN);
+    const again = await viewOf('sign-in');
+    expect(again.events[1]?.offsetMs).toBe(150);
   });
 });

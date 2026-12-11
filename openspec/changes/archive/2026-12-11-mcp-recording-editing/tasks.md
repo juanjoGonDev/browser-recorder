@@ -52,13 +52,13 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP6. Proof, docs and archive
 
-13. [ ] E2E (`tests/e2e/mcp-server.test.ts`): a client adapts the booking
+13. [x] E2E (`tests/e2e/mcp-server.test.ts`): a client adapts the booking
     recording with validate and update, replays it with `from`, the password
     placeholder survives, a stale update is refused, undo restores.
-14. [ ] README (editing over MCP, the Changes view); SECURITY.md (edit
+14. [x] README (editing over MCP, the Changes view); SECURITY.md (edit
     grant, placeholders, origin pinning, history files hold plaintext).
-15. [ ] Gates, self-review, release impact check (no bump inside 0.3.0).
-16. [ ] Merge the deltas into `openspec/specs/mcp-server`,
+15. [x] Gates, self-review, release impact check (no bump inside 0.3.0).
+16. [x] Merge the deltas into `openspec/specs/mcp-server`,
     `openspec/specs/script-library` and `openspec/specs/tui`; archive.
 
 ## File forecast (≈ 70 of 95)
@@ -90,3 +90,17 @@ test, the e2e update, one support builder.
 
 Docs (11): the archived change (proposal, design, tasks, three spec deltas),
 three main specs, README.md, SECURITY.md.
+
+## Apply notes (reconciliations)
+
+- The Changes view lives on `AppServices.mcp` (`changes`, `restore`) rather than
+  `AppServices.library`: the MCP screen already owns that port and its wiring.
+- Restore in the Changes view is `r` (the delta said `u`, which clashed with
+  nothing but read worse next to `r` restore in the hints); the detail cuts long
+  diffs with "and N more" instead of scrolling. The tui delta was corrected.
+- `replay_recording` has no `from` argument in this codebase, so the end-to-end
+  test replays the whole recording.
+- Undo rule: the newest live change (skipping undo entries and the entries they
+  undo) must be an `update` by the calling client and its `toRevision` must equal
+  the current revision.
+- The 95-file budget was kept by merging small test files and support fakes.

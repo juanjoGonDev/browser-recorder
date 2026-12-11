@@ -197,7 +197,29 @@ child process. What it does and does not protect:
   client. Passwords, sensitive inputs and URL queries or fragments are replaced
   by `{ "masked": ... }` placeholders, and so is any echo of a sensitive typed
   value elsewhere in the tree. Turning Edit on in the TUI asks for a y/n
-  confirmation first; turning it off does not. No tool changes a recording yet.
+  confirmation first; turning it off does not.
+- **Edit tools change files, within limits.** `update_recording` and
+  `undo_last_change` write only `recording.json` and `script.mjs` of an
+  existing recording, after the loader's own check, and never create, rename or
+  delete a recording. A payload is limited to 900 KiB and 2000 steps. A
+  placeholder keeps its stored value only when sent back whole and in a field of
+  the same kind; a password placeholder is accepted only in a sensitive fill on
+  the origin it was recorded on (origin pinning), so a client cannot move the
+  value to a site it controls and replay it there. Anything else that mentions a
+  placeholder is refused, and no stored value appears in a problem, a warning or
+  a diff. A client can still type a value of its own, or add a step that sends
+  what an earlier step typed: grant Edit with Replay only to a client you would
+  let run `browser-recorder replay`.
+- **Writes take turns.** Every write of a recording (TUI, MCP server, another
+  process) holds `recording.json.lock` in its folder; a lock older than 5 seconds
+  is taken over atomically. A revision that no longer matches is refused, so a
+  stale client cannot overwrite a newer save.
+- **History files hold plaintext.** Before a change, the previous steps are
+  written to `recordings/<slug>/history/*.json`, typed values and passwords
+  included, exactly as `recording.json` holds them; the newest 20 per recording
+  are kept, and they are gitignored with the rest of `recordings/`. Treat them
+  like the recording itself: never commit, paste or log them. Only their diff
+  text is shown in the TUI and by the tools, with sensitive values masked.
 - **Inspection runs the steps before it.** `inspect_page` needs Edit and Replay
   because it replays everything before the chosen step on the real site, which
   sends what you typed in those steps. It reads the page without acting: the
