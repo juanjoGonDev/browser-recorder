@@ -8,7 +8,11 @@ import {
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeTerminal } from '../../support/fake-terminal.ts';
-import { clickAt, validEntry } from '../../support/tui-fixtures.ts';
+import {
+  clickAt,
+  validEntry,
+  recordingUpdateView,
+} from '../../support/tui-fixtures.ts';
 
 // Any SGR sequence: the colors, bold and reverse video.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`);
@@ -83,12 +87,13 @@ describe('src/tui (session over a fake terminal)', () => {
     app.terminal.press('return');
     await app.settle();
     expect(app.lastFrame()).toContain('REC');
-    app.fake.live.emit({
-      events: [clickAt(1250, 'Button "Save"')],
-      pendingDialog: null,
-      isClosed: false,
-      certificateRequests: [],
-    });
+    app.fake.live.emit(
+      recordingUpdateView({
+        events: [clickAt(1250, 'Button "Save"')],
+        pendingDialog: null,
+        isClosed: false,
+      }),
+    );
     app.clock.advance(250);
     await app.settle();
     expect(app.lastFrame()).toContain('+00:01.250');
@@ -173,5 +178,25 @@ describe('src/tui (session over a fake terminal)', () => {
     app.clock.advance(2000);
     await app.settle();
     expect(app.lastFrame()).toContain('Beta');
+  });
+
+  it('says the library is loading, not empty, until its recordings arrive', async () => {
+    const app = start();
+    app.fake.entries = [validEntry('alpha', 'Alpha')];
+    let release = (): void => undefined;
+    app.fake.listGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await app.settle();
+    app.terminal.press('down');
+    app.terminal.press('return');
+    await app.settle();
+    expect(app.lastFrame()).toContain('Loading recordings…');
+    expect(app.lastFrame()).not.toContain('No recordings yet.');
+    expect(app.lastFrame()).not.toContain('Press n to create');
+    release();
+    await app.settle();
+    expect(app.lastFrame()).toContain('Alpha');
+    expect(app.lastFrame()).not.toContain('Loading recordings…');
   });
 });

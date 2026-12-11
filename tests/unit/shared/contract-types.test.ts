@@ -3,13 +3,17 @@ import type { CapturedEvent } from '../../../src/recording-capture/domain/captur
 import type {
   BrowserLauncher,
   CertificateRequestSignal,
+  LaunchTarget,
   PageSignal,
   SessionSignal,
 } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { LaunchTargetRenewer } from '../../../src/recording-capture/application/ports/launch-target-renewer.ts';
 import type { MonotonicClock } from '../../../src/recording-capture/application/ports/monotonic-clock.ts';
 import type { RecordingSink } from '../../../src/recording-capture/application/ports/recording-sink.ts';
 import type {
   LiveRecording,
+  RecordingUpdate,
+  StartRecordingDeps,
   startRecording,
 } from '../../../src/recording-capture/application/recording-session.ts';
 import type { BrowserInstallation } from '../../../src/environment-setup/application/ports/browser-installation.ts';
@@ -40,6 +44,7 @@ import type { AppAction } from '../../../src/tui/domain/app-action.ts';
 import type {
   AppState,
   LibraryScreen,
+  RecordingScreen,
 } from '../../../src/tui/domain/app-state.ts';
 import type {
   LiveRecordingView,
@@ -109,9 +114,10 @@ describe('frozen contracts', () => {
       | 'dialog-opened'
       | 'dialog-closed'
       | 'certificate-requested'
+      | 'page-crashed'
     >();
     expectTypeOf<PageSignal['kind']>().toEqualTypeOf<
-      Exclude<SessionSignal['kind'], 'certificate-requested'>
+      Exclude<SessionSignal['kind'], 'certificate-requested' | 'page-crashed'>
     >();
     expectTypeOf<
       Extract<SessionSignal, { kind: 'certificate-requested' }>
@@ -199,5 +205,31 @@ describe('frozen contracts', () => {
     >();
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
+  });
+
+  it('declares the restart and pause contracts', () => {
+    expectTypeOf<
+      LaunchTargetRenewer['renew']
+    >().returns.resolves.toEqualTypeOf<{
+      readonly target: LaunchTarget;
+      readonly warnings: readonly string[];
+    }>();
+    expectTypeOf<LaunchTargetRenewer['release']>().returns.resolves.toBeVoid();
+    expectTypeOf<LiveRecording['restart']>().returns.resolves.toBeVoid();
+    expectTypeOf<LiveRecording['pause']>().returns.toBeVoid();
+    expectTypeOf<LiveRecording['resume']>().returns.resolves.toBeVoid();
+    expectTypeOf<RecordingUpdate['isPaused']>().toBeBoolean();
+    expectTypeOf<RecordingUpdate['hasCrashedPage']>().toBeBoolean();
+    expectTypeOf<LiveRecordingView['restart']>().returns.resolves.toBeVoid();
+    expectTypeOf<RecordingUpdateView['isPaused']>().toBeBoolean();
+    expectTypeOf<RecordingScreen['pausedAtMs']>().toEqualTypeOf<
+      number | null
+    >();
+    expectTypeOf<RecordingScreen['restartError']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      StartRecordingDeps['renewer']
+    >().toEqualTypeOf<LaunchTargetRenewer>();
   });
 });

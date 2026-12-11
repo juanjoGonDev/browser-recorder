@@ -75,6 +75,13 @@ export interface RecordingScreen {
   readonly promptText: TextField;
   readonly isConfirmingDiscard: boolean;
   readonly isStopping: boolean;
+  /** When the pause began, in `nowMs` ticks; `null` while recording. */
+  readonly pausedAtMs: number | null;
+  readonly isConfirmingRestart: boolean;
+  readonly isRestarting: boolean;
+  /** The failure of the last restart; `null` when none is pending. */
+  readonly restartError: string | null;
+  readonly hasCrashedPage: boolean;
 }
 
 export type LibraryMode =
@@ -121,6 +128,11 @@ export interface LibraryScreen {
   readonly isNoticeDrawn?: boolean;
   /** True while the last listing failed, so an empty list proves nothing. */
   readonly isListingFailed?: boolean;
+  /**
+   * True until the first listing of this screen arrives or fails: an empty
+   * list then means "not read yet", not an empty library.
+   */
+  readonly isLoading?: boolean;
   /** How the next replay is paced; always recorded when the screen opens. */
   readonly timing: ReplayTiming;
 }

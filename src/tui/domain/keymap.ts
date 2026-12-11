@@ -48,13 +48,47 @@ const LIBRARY_KEYS: KeyTable = {
   q: QUIT,
 };
 
-const RECORDING_KEYS: KeyTable = {
+const STOP_KEYS: KeyTable = {
   s: { kind: 'stop-recording' },
   x: { kind: 'request-discard' },
 };
+const RECORDING_KEYS: KeyTable = {
+  ...STOP_KEYS,
+  p: { kind: 'toggle-pause' },
+};
+const PAUSED_KEYS: KeyTable = {
+  ...RECORDING_KEYS,
+  r: { kind: 'request-restart' },
+};
+// Nothing is left to stop after a failed restart, so only retry or discard.
+const FAILED_RESTART_KEYS: KeyTable = {
+  r: { kind: 'request-restart' },
+  x: { kind: 'request-discard' },
+};
+// A close failure keeps the old capture, and that one can still be saved.
+const RETAINED_RESTART_KEYS: KeyTable = {
+  ...FAILED_RESTART_KEYS,
+  s: { kind: 'stop-recording' },
+};
 
-const DIALOG_KEYS: KeyTable = { a: ACCEPT, d: DISMISS };
-const PROMPT_KEYS: KeyTable = { return: ACCEPT, escape: DISMISS };
+const DIALOG_KEYS: KeyTable = {
+  a: ACCEPT,
+  d: DISMISS,
+  p: { kind: 'toggle-pause' },
+};
+const PAUSED_DIALOG_KEYS: KeyTable = {
+  ...DIALOG_KEYS,
+  r: { kind: 'request-restart' },
+};
+const PROMPT_KEYS: KeyTable = {
+  return: ACCEPT,
+  escape: DISMISS,
+  'ctrl+p': { kind: 'toggle-pause' },
+};
+const PAUSED_PROMPT_KEYS: KeyTable = {
+  ...PROMPT_KEYS,
+  'ctrl+r': { kind: 'request-restart' },
+};
 const TIMELINE_KEYS: KeyTable = { ...LIST_KEYS, escape: BACK };
 const RUNNING_REPLAY_KEYS: KeyTable = {
   c: { kind: 'cancel-replay' },
@@ -81,13 +115,29 @@ function forForm(screen: NewRecordingScreen, key: KeyInput): Intent | null {
 }
 
 function forRecording(screen: RecordingScreen, key: KeyInput): Intent | null {
-  if (screen.isStopping) return null;
-  if (screen.isConfirmingDiscard) return lookup(CONFIRM_KEYS, key);
-  if (screen.pendingDialog === null) return lookup(RECORDING_KEYS, key);
-  if (screen.pendingDialog.dialogType === 'prompt') {
-    return textOr(PROMPT_KEYS, key);
+  if (screen.isStopping || screen.isRestarting) return null;
+  if (screen.isConfirmingDiscard || screen.isConfirmingRestart) {
+    return lookup(CONFIRM_KEYS, key);
   }
-  return lookup(DIALOG_KEYS, key);
+  if (screen.restartError !== null) {
+    const keys =
+      screen.events.length > 0 ? RETAINED_RESTART_KEYS : FAILED_RESTART_KEYS;
+    return lookup(keys, key);
+  }
+  if (screen.pendingDialog !== null) return forPendingDialog(screen, key);
+  return lookup(screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS, key);
+}
+
+function forPendingDialog(
+  screen: RecordingScreen,
+  key: KeyInput,
+): Intent | null {
+  const isPaused = screen.pausedAtMs !== null;
+  const isPrompt = screen.pendingDialog?.dialogType === 'prompt';
+  if (isPrompt) {
+    return textOr(isPaused ? PAUSED_PROMPT_KEYS : PROMPT_KEYS, key);
+  }
+  return lookup(isPaused ? PAUSED_DIALOG_KEYS : DIALOG_KEYS, key);
 }
 
 function forLibrary(screen: Screen, key: KeyInput): Intent | null {

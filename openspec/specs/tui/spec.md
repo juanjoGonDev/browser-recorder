@@ -35,6 +35,16 @@ The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay
 - WHEN the screen renders
 - THEN an empty-state message with the "new" hint is shown
 
+### Requirement: Library loading state
+
+Opening the Library MUST show `Loading recordings…` until its first listing arrives or fails, and MUST NOT show the empty-state message or its "new" hint meanwhile. The empty state MUST appear only after a listing finished with no recordings. A background refresh of an open Library MUST keep the rows it shows.
+
+#### Scenario: Library opened while the listing is pending
+- GIVEN one recording and a listing that has not returned yet
+- WHEN the user opens the Library
+- THEN `Loading recordings…` is shown and `No recordings yet.` and `Press n to create` are not
+- AND once the listing returns, the recording's row is shown and the loading line is gone
+
 ### Requirement: Create flow
 
 Creating MUST prompt for name (required), start URL (optional, validated as http/https), browser and profile mode, then start recording. The browser picker MUST list bundled Chromium first, then the detected installed browsers. Mode `copy-of-real` MUST additionally prompt for a profile from `Local State`. The default MUST be bundled Chromium with `managed`; when bundled Chromium is unavailable (its install failed), the default MUST be the first detected installed browser with `managed`.
@@ -920,3 +930,271 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - GIVEN 2000 Library and 800 Certificates frames from a fixed seed, 40 to 200 columns by 10 to 40 rows, with errors of one to nine rows, zero to twelve notice origins, an empty list, rename with short, long and double-width values, delete with short, long and double-width labels, and each picker focus
 - WHEN each frame renders
 - THEN every rule of this requirement holds, and the empty Library keeps its message and hint whenever they fit
+
+### Requirement: Recording keys and hints
+
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. With a pending alert or confirm, `p` MUST remain available to pause or continue in either state. With a pending prompt, `Ctrl+P` MUST pause or continue without inserting text. With any pending dialog, `s` and `x` MUST NOT stop or discard until it is answered (a prompt takes them as text), as "Resume leaves a pending dialog open" defines. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart, plus `s` when the old browser did not close and its capture was kept) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+
+#### Scenario: Hints while recording
+- GIVEN a recording that is running
+- WHEN the screen renders at 80x24 and at 40x10
+- THEN the hints show `p`, `s` and `x` (no `r`), and `p` reads `pause`
+
+#### Scenario: Hints while paused
+- GIVEN a paused recording
+- WHEN the screen renders
+- THEN the hints show `p` reading `continue`, `r` reading `start over`, `s` and `x`
+
+#### Scenario: Keys map while recording
+- GIVEN a running recording
+- WHEN `p`, `r`, `s` and `x` are pressed in turn
+- THEN they request pause, nothing (`r` is not available), stop and discard confirm
+
+#### Scenario: Keys map while paused
+- GIVEN a paused recording
+- WHEN `p`, `r`, `s` and `x` are pressed in turn
+- THEN they request resume, restart confirm, stop and discard confirm
+
+#### Scenario: Pause while a non-prompt dialog is pending
+- GIVEN a recording with an alert or confirm pending
+- WHEN `p` is pressed while recording or paused
+- THEN capture toggles pause without answering the dialog
+
+#### Scenario: Pause while a prompt is pending
+- GIVEN a recording with a prompt pending
+- WHEN `Ctrl+P` is pressed while recording or paused
+- THEN capture toggles pause without changing the prompt text
+
+#### Scenario: Keys disabled while stopping
+- GIVEN a stop in progress
+- WHEN `p`, `r`, `s` and `x` are pressed
+- THEN nothing is requested
+
+#### Scenario: Keys disabled while relaunching
+- GIVEN a restart in progress
+- WHEN `p`, `r`, `s` and `x` are pressed
+- THEN nothing is requested
+
+#### Scenario: Pure rendering
+- GIVEN a fixed recording state at 80x24
+- WHEN rendered twice
+- THEN the output strings are equal
+
+### Requirement: Pause banner and frozen clock
+
+While the recording is paused the screen MUST show a `PAUSED` banner, and the elapsed clock MUST stay frozen at the value it had when the pause began and MUST NOT advance on later frames. After resume, the pause adjustment MUST use the resume transition's observed time when its update is applied, not an earlier rendered clock tick; the banner MUST be gone and the clock MUST continue from the frozen value without counting the pause. The banner MUST stay visible at the minimum supported size.
+
+#### Scenario: Banner and frozen clock
+- GIVEN a recording paused at 00:05
+- WHEN frames render 30 s later
+- THEN every frame shows `PAUSED` and `00:05`
+
+#### Scenario: Resume continues the clock
+- GIVEN a recording paused at 00:05 for 30 s that is then resumed
+- WHEN 2 s pass and a frame renders
+- THEN the banner is gone and the clock shows about `00:07`
+
+#### Scenario: Resume update uses its transition time
+- GIVEN a paused recording whose latest rendered clock tick is older than the resume transition
+- WHEN the resume update arrives after asynchronous signal draining
+- THEN the full paused interval is excluded and the elapsed clock does not permanently gain the stale-tick delay
+
+#### Scenario: Banner at the minimum size
+- GIVEN a paused recording at 40x10
+- WHEN the frame renders
+- THEN `PAUSED` is visible
+
+### Requirement: Restart confirm
+
+While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. The full prompt MUST explicitly state both that events are discarded and that the same setup is kept. `y` MUST start the restart; `n`, Return or Escape MUST cancel with nothing changed: events, clock and pause state stay as they were. Any other key MUST be ignored and the confirm stays open, exactly like the discard confirm. The full confirm MUST fit 40x10 when its row budget allows it; if warning rows would otherwise remove every confirmation row, the TUI MUST compact only enough warning rows to preserve the confirmation. When all warnings and the confirmation fit, all warnings MUST remain visible. If only one banner row remains, a concise prompt that still names restart and discarded events MUST keep `[y/N]` visible.
+
+#### Scenario: Confirm shown
+- GIVEN a paused recording
+- WHEN `r` is pressed
+- THEN the confirm line is shown with `[y/N]` and nothing is relaunched
+
+#### Scenario: Full confirm names the same setup
+- GIVEN a paused recording with enough banner rows
+- WHEN the restart confirmation renders
+- THEN it says the restart keeps the same setup and discards captured events
+
+#### Scenario: Confirm yes
+- GIVEN the restart confirm is open
+- WHEN `y` is pressed
+- THEN one restart is requested
+
+#### Scenario: Confirm cancel
+- GIVEN the restart confirm is open
+- WHEN `n`, Return or Escape is pressed
+- THEN no restart is requested, the confirm closes and the events, clock and pause state are unchanged
+
+#### Scenario: Confirm ignores other keys
+- GIVEN the restart confirm is open
+- WHEN a key other than `y`, `n`, Return or Escape is pressed
+- THEN nothing happens and the confirm stays open
+
+#### Scenario: Confirm at the minimum size
+- GIVEN the restart confirm at 40x10
+- WHEN the frame renders
+- THEN the whole confirm with `[y/N]` is visible
+
+#### Scenario: Confirm with warnings and one banner row
+- GIVEN a 40x10 frame with multiple warnings and one banner row left for the confirm
+- WHEN the frame renders
+- THEN a concise restart/discard prompt and `[y/N]` remain visible
+
+#### Scenario: Confirm while paused
+- GIVEN a paused recording
+- WHEN `r` is pressed and then `n`
+- THEN the recording is still paused and the clock is still frozen
+
+#### Scenario: Restart is not offered while recording
+- GIVEN a running recording that is not paused
+- WHEN `r` is pressed
+- THEN no confirm opens and nothing is requested
+
+### Requirement: Restart progress and failure on screen
+
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. An optional `Could not start over:` prefix MUST be shown only when the complete prefixed message fits the available banner rows; otherwise omit the prefix before cutting or compacting the error. Banner sizing and rendering MUST use the same prefix choice. When the old browser did not close, its capture is retained: the screen MUST list its events again, offer `s` (hint `s save`) to stop and save them, and MUST NOT suggest that an empty recording will be saved. After any failure past the reset `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+
+#### Scenario: Restart in progress
+- GIVEN the restart confirmed
+- WHEN the relaunch is not finished
+- THEN the screen shows a restarting message and no timeline rows
+
+#### Scenario: Restart succeeded
+- GIVEN the relaunch finishes
+- WHEN the next frame renders
+- THEN the timeline is empty unless new capture events were already published, the clock is near `00:00`, and no `PAUSED` or old crash message is shown
+
+#### Scenario: Replacement capture updates before completion
+- GIVEN the replacement browser publishes events, a pending dialog, or a crash notice while attaching
+- WHEN restart completion arrives
+- THEN the new capture state remains visible and the old timeline stays cleared
+
+#### Scenario: Reset state published before an empty-save failure
+- GIVEN a crashed recording whose empty restart snapshot cannot be saved
+- WHEN restart fails
+- THEN the failure screen does not restore the old crash notice
+
+#### Scenario: Restart failed
+- GIVEN the relaunch failed with a locked profile
+- WHEN the frame renders
+- THEN the failure status and message, plus the hints for `r` and `x`, are visible and the screen is still the recording screen
+
+#### Scenario: Retry from the failure
+- GIVEN the failure screen
+- WHEN `r` is pressed
+- THEN one new restart is requested without a confirm
+
+#### Scenario: Discard from the failure
+- GIVEN the failure screen
+- WHEN `x` and then `y` are pressed
+- THEN the recording is discarded and the library is shown
+
+#### Scenario: Failure at the minimum size
+- GIVEN a restart failure at 40x10
+- WHEN the frame renders
+- THEN the start of the message and the hints for `r` and `x` are visible and the body is not taller than the frame
+
+#### Scenario: Failure takes the row reserved for an empty timeline
+- GIVEN an empty timeline, warnings and a failure message that use every available banner row
+- WHEN the screen renders
+- THEN the failure remains visible, the empty-timeline placeholder is omitted if needed, and the body stays within the frame
+
+### Requirement: Page crash message
+
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and gives state-correct recovery keys: while recording, pause (`p`) then restart (`r`), or stop and save (`s`); while paused, restart (`r`) or stop and save (`s`), never describe `p` as pause because it resumes. With a pending dialog, the notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving; a paused prompt uses `Ctrl+R` for restart. When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form with the same state-correct keys instead of disappearing. Confirmation and restart-failure content MUST take priority over the crash notice. A restart-failure message MUST keep every row visible at 40x10 when it fits; the empty-timeline placeholder MUST yield and excess header warnings MUST be compacted only as much as needed. The crash message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+
+#### Scenario: Crash message
+- GIVEN a recording with a crash notice
+- WHEN the frame renders
+- THEN the message names the crash and suggests pausing to start over or stopping and saving (`s`)
+
+#### Scenario: Message stays
+- GIVEN a crash message on screen
+- WHEN new events arrive on another page
+- THEN the message is still shown and the events are listed
+
+#### Scenario: Message cleared by a restart
+- GIVEN a crash message on screen
+- WHEN the restart succeeds
+- THEN the message is no longer shown
+
+#### Scenario: Crash message at the minimum size
+- GIVEN a crash notice at 40x10
+- WHEN the frame renders
+- THEN the message and the key hints are visible
+
+#### Scenario: Paused crash message
+- GIVEN a paused recording with a crash notice
+- WHEN the frame renders
+- THEN the message suggests restart (`r`) or stop and save (`s`), and does not say `p` pauses
+
+#### Scenario: Compact crash notice with one banner row
+- GIVEN a crash notice and warnings leave one banner row with no confirmation or failure
+- WHEN the frame renders
+- THEN a compact crash notice remains visible and the body fits the frame
+
+#### Scenario: Four warnings and a fitting restart failure
+- GIVEN four profile/certificate warnings, an empty timeline and a multi-line restart failure that fits at 40x10 when warnings are compacted
+- WHEN the frame renders
+- THEN the full failure is visible, the body fits, and warnings are compacted only as needed
+
+### Requirement: Recording dialog updates preserve input
+
+An unrelated recording update MUST NOT replace an unchanged pending dialog's view identity or reset text already entered in its prompt. A genuinely new dialog MUST initialize the prompt from its default value.
+
+#### Scenario: Unrelated update while answering a prompt
+- GIVEN a prompt dialog with text already entered
+- WHEN a crash notice or timeline update arrives without changing the dialog
+- THEN the entered text remains unchanged
+
+### Requirement: Resume leaves a pending dialog open
+
+While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming without answering it. Use `p` for a non-prompt dialog and `Ctrl+P` for a prompt in either state. The prompt key MUST be distinct from accept/dismiss and from prompt text entry. Resuming MUST leave the pending dialog and typed prompt text intact.
+
+While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception. The exception does not cover a failed restart: its keys (`r` retry, `x` discard, and `s` save when the old capture was retained) stay active over a pending dialog.
+
+#### Scenario: Resume with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user resumes with `Ctrl+P`
+- THEN capture resumes while the dialog and typed answer remain open
+
+#### Scenario: Resume with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user resumes with `p`
+- THEN capture resumes while accept and dismiss remain available
+
+#### Scenario: Restart with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user restarts with `Ctrl+R`
+- THEN restart is requested without changing the prompt answer
+
+#### Scenario: Restart with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user restarts with `r`
+- THEN restart is requested while accept and dismiss remain available
+
+### Requirement: Crash notice fits with dialogs and warnings
+
+When a crash notice has priority over the current recording state, its banner budget MUST account for rows already used by a pending dialog. With a dialog pending, the notice MUST name the usable recovery key and explain that the dialog must be answered before saving. Warning compaction MUST reserve enough space for at least one compact crash-notice row, and the final framed screen MUST keep the notice visible without exceeding its allocated height.
+
+#### Scenario: Crash notice with dialog and warnings
+- GIVEN a crashed recording with a pending prompt and enough warnings to fill the frame
+- WHEN the 40x10 frame renders
+- THEN the prompt and a compact crash notice remain visible and the body stays within the frame
+
+### Requirement: Restart does not leave the recording screen
+
+Starting, succeeding or failing a restart MUST NOT navigate to the library or any other screen, MUST NOT ask for the certificate password or open the vault, and MUST NOT show the recording form again. Only the end of the run (stop, discard or the browser closing) leaves the recording screen as today.
+
+#### Scenario: Stay on the screen
+- GIVEN a recording with a certificate
+- WHEN the restart is confirmed and succeeds
+- THEN the screen mode is still recording and no password prompt was shown
+
+#### Scenario: Stop after a restart
+- GIVEN a recording that restarted
+- WHEN `s` is pressed
+- THEN the recording is saved and the library is shown as before

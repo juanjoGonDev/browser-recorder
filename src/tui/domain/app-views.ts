@@ -87,6 +87,10 @@ export interface RecordingUpdateView {
   readonly events: readonly RecordingEvent[];
   readonly pendingDialog: DialogView | null;
   readonly isClosed: boolean;
+  readonly isPaused: boolean;
+  readonly hasCrashedPage: boolean;
+  /** Replaces launch warnings after a recording restart. */
+  readonly warnings?: readonly string[];
   /** What the save stored; non-empty only on the closing update. */
   readonly certificateRequests: readonly string[];
 }
@@ -122,6 +126,10 @@ export interface LiveRecordingView {
   /** Saves and ends the session. */
   stop(): Promise<SavedRecordingView>;
   discard(): Promise<void>;
+  /** Starts over with the same setup; rejects with the failure message. */
+  restart(): Promise<void>;
+  pause(): void;
+  resume(): Promise<void>;
 }
 
 export interface ReplayStepView {

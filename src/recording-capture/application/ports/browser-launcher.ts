@@ -56,6 +56,8 @@ export type PageSignal = {
       readonly url: string;
       readonly navigationType: NavigationType;
       readonly entryIndex: number | null;
+      /** Stable CDP ID; absent or `null` makes native traversal unsafe. */
+      readonly entryId?: number | null;
       /** The page asked for this navigation itself: link, form, script, self-reload. */
       readonly isPageInitiated: boolean;
     }
@@ -95,12 +97,21 @@ export interface CertificateRequestSignal {
   readonly origin: string;
 }
 
+/** A page of the recorded browser crashed; it never reaches the timeline. */
+export interface PageCrashSignal {
+  readonly kind: 'page-crashed';
+  readonly pageId: PageId;
+}
+
 /** What the browser adapter tells the session. */
-export type SessionSignal = PageSignal | CertificateRequestSignal;
+export type SessionSignal =
+  PageSignal | CertificateRequestSignal | PageCrashSignal;
 
 export interface BrowserSession {
   onSignal(listener: (signal: SessionSignal) => void): void;
   respondToDialog(response: DialogResponse): Promise<void>;
+  /** Drains signals still in flight, such as pending history reads. */
+  flushPendingSignals(): Promise<void>;
   close(): Promise<void>;
 }
 

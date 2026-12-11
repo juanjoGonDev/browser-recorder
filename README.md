@@ -62,10 +62,22 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    then pick a browser and a profile (see below) and, if the site needs one, a
    certificate (see [Client certificates](#client-certificates)). A browser
    window opens; use it as you normally would.
-2. The timeline fills in live. Press `s` to stop and save, or `x` to discard.
-   Closing the browser window also saves and ends the recording.
+2. The timeline fills in live. Press `p` to pause (the header shows `PAUSED`,
+   nothing done while paused is recorded, though an action from just before
+   the pause can still land, and the clock stops), then `p` again to
+   continue. If an alert or confirm is pending, `p` pauses or continues
+   without answering it;
+   for a prompt, use `Ctrl+P` so the key is not typed into its answer. While
+   paused, `r` starts over after a `[y/N]` question; if a prompt is pending, use
+   `Ctrl+R`. The browser is relaunched with the same setup and the timeline is
+   empty again. If that relaunch
+   fails, `r` tries again and `x` discards. Press `s` to stop and save, or `x`
+   to discard. If a page crashes, a notice says so: pause and start over, or
+   stop and save. Closing the browser window also saves and ends the recording.
 3. **Library**: pick a recording to replay, view its timeline, rename or delete
-   it, or change its browser and profile.
+   it, or change its browser and profile. While it reads the recordings it
+   says "Loading recordings…"; "No recordings yet." appears only once the
+   list came back empty.
 4. A replay opens a browser, runs the script and shows each step with how far
    it drifted from the recorded time. Press `h` in the library first to replay
    with human-like pauses instead (see below); the choice is for that replay
@@ -73,7 +85,10 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
 
 Dialogs (`alert`, `confirm`, `prompt`) are answered from the recorder: press `a`
 to accept, `d` to dismiss, or type the text for a prompt and press Enter. Answers
-given in the browser's own dialog are recorded too.
+given in the browser's own dialog are recorded too. Answers received while
+paused are not recorded. If an unrecorded paused action opened a dialog, its
+answer remains unrecorded after resume; otherwise, an answer given after resume
+is recorded.
 
 What is captured: clicks (any button, with modifiers), double clicks, checkbox
 and radio changes, typing, selects, key presses and shortcuts, scrolling, drag
@@ -91,24 +106,27 @@ browser starts (typed URL, `goto`, reload from the browser) stays a `goto` or
 `reload` step. When the page gives no signal about who started a navigation,
 time decides: a navigation within 1 s of an action or 1.5 s of a redirect
 without a new action is a `wait-for-url` step, and any other is a `goto`.
+If an action received while paused causes navigation after resume, its action
+stays omitted and the destination is saved as `goto`, including a page-initiated
+reload to the same URL; a browser-started reload remains `reload`.
 Consecutive `wait-for-url` steps on one page merge only within one origin, so
 every cross-origin hop of a login chain stays its own step.
 
 ### Keys
 
-| Where                                   | Keys                                                                                                                                               |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                          |
-| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                          |
-| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear         |
-| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                    |
-| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                  |
-| Recording                               | `s` stop and save, `x` discard (then `y` / `n`)                                                                                                    |
-| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                      |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new |
-| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                          |
-| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                         |
-| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                        |
+| Where                                   | Keys                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                                                                                                                                           |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                                                                                                                                           |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                                                                                                                                          |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                                                                                     |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                                                   |
+| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard, and `s` save when the old browser did not close and its events were kept                                                 |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered, except after a failed restart, whose keys stay active |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                                  |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                                                                           |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                                                                          |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                                                                         |
 
 `NO_COLOR` turns colors off.
 

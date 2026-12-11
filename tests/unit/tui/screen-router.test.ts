@@ -6,10 +6,10 @@ import type { AppState } from '../../../src/tui/domain/app-state.ts';
 
 type ScreenKind = AppState['screen']['kind'];
 
-function setup(kind: ScreenKind) {
+function setup(kind: ScreenKind, extra: object = {}) {
   const dispatch = vi.fn();
   const store = {
-    getState: () => ({ screen: { kind } }) as AppState,
+    getState: () => ({ screen: { kind, ...extra } }) as AppState,
     dispatch,
     subscribe: () => () => undefined,
   } satisfies AppStore;
@@ -27,6 +27,7 @@ function setup(kind: ScreenKind) {
     recording: {
       submitForm: vi.fn(() => Promise.resolve()),
       answerDiscard: vi.fn(() => Promise.resolve()),
+      answerRestart: vi.fn(() => Promise.resolve()),
     },
   };
   const router = createScreenRouter(store, flows as unknown as ScreenFlows);
@@ -85,6 +86,19 @@ describe('src/tui/application/screen-router.ts', () => {
     const library = setup('library');
     await library.router.answerConfirm(true);
     expect(library.flows.library.answerDelete).toHaveBeenCalledWith(true);
+  });
+
+  it('routes a yes or no to the restart when that confirm is open', async () => {
+    const asking = setup('recording', { isConfirmingRestart: true });
+    await asking.router.answerConfirm(true);
+    expect(asking.flows.recording.answerRestart).toHaveBeenCalledWith(true);
+    expect(asking.flows.recording.answerDiscard).not.toHaveBeenCalled();
+    const discarding = setup('recording', { isConfirmingRestart: false });
+    await discarding.router.answerConfirm(false);
+    expect(discarding.flows.recording.answerDiscard).toHaveBeenCalledWith(
+      false,
+    );
+    expect(discarding.flows.recording.answerRestart).not.toHaveBeenCalled();
   });
 
   it.each([
