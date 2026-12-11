@@ -1,6 +1,7 @@
 import type { BrowserChoice } from './browser-choice.ts';
 import type { CertificateAssignment } from './certificate-assignment.ts';
 import type { RecordingEvent } from './recording-event.ts';
+import type { InputDeclaration } from './recording-inputs.ts';
 
 /**
  * The size the page was recorded at. A `window` is a real browser window whose
@@ -15,7 +16,10 @@ export interface Display {
 
 /** The persisted source of truth for one recorded session. */
 export interface Recording {
-  /** 3 when a step holds a condition, so older releases refuse the file. */
+  /**
+   * 3 when a step holds a condition or the recording uses inputs, so older
+   * releases refuse the file.
+   */
   readonly schemaVersion: 2 | 3;
   readonly name: string;
   readonly slug: string;
@@ -34,5 +38,7 @@ export interface Recording {
    * recordings without requests stay byte-identical.
    */
   readonly certificateRequests?: readonly string[];
+  /** Typed parameters of a replay. Omitted when none, like the requests. */
+  readonly inputs?: readonly InputDeclaration[];
   readonly events: readonly RecordingEvent[];
 }

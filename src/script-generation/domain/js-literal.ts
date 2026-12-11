@@ -8,6 +8,11 @@ const PARAGRAPH_SEPARATOR = new RegExp(String.raw`\u2029`, 'gu');
  * surrogates come out escaped as well, so the literal is always well formed.
  */
 export function jsString(value: string): string {
+  return jsJson(value);
+}
+
+/** Recorded data as a JSON literal, with the same escaping as `jsString`. */
+export function jsJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(LINE_SEPARATOR, String.raw`\u2028`)
     .replace(PARAGRAPH_SEPARATOR, String.raw`\u2029`);

@@ -306,6 +306,28 @@ describe('src/tui/domain/reduce-editor.ts', () => {
     expect(editor(applied).history).toEqual([]);
   });
 
+  it('explains that a value from an input or a template is not edited here', () => {
+    const bound = opened([
+      { ...GOTO, url: { kind: 'template', text: 'https://shop.test/{q}' } },
+      {
+        ...passwordFill(900, ''),
+        value: { kind: 'input', name: 'pin' },
+      } as RecordingEvent,
+    ]);
+    const onGoto = change(bound, { kind: 'begin-edit', target: 'value' });
+    expect(editor(onGoto).mode).toEqual({ kind: 'browse' });
+    expect(editor(onGoto).error).toBe(
+      'This URL comes from a template; press p to change its pause.',
+    );
+    const onFill = change(select(bound, 1), {
+      kind: 'begin-edit',
+      target: 'value',
+    });
+    expect(editor(onFill).error).toBe(
+      'This text comes from an input; press p to change its pause.',
+    );
+  });
+
   it('explains that a click only has a pause to edit', () => {
     const state = change(threeClicks(), {
       kind: 'begin-edit',
@@ -671,7 +693,7 @@ describe('src/tui/domain/reduce-editor.ts', () => {
       });
       expect(editor(refused).mode).toEqual({ kind: 'browse' });
       expect(editor(refused).error).toBe(
-        'This condition nests groups deeper than the form edits; change it in the file.',
+        'This condition nests groups deeper than the form edits or uses an input; change it in the file.',
       );
     });
 

@@ -3,6 +3,10 @@ import {
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+import {
+  findInput,
+  type InputValue,
+} from '../../shared/domain/recording-inputs.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
@@ -60,14 +64,14 @@ interface Cleaners {
 /**
  * A step with an address (`goto`, `wait-for-url`, `page-opened`) gets it
  * cleaned as a URL field after its page tag, so a value across the two is
- * found; any other target is free text.
+ * found; any other target, a URL template included, is free text.
  */
 function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
   return {
     text,
     url,
     target: (event) =>
-      'url' in event
+      'url' in event && typeof event.url === 'string'
         ? address(pageTagOf(event), event.url)
         : text(describeStep(event, url).target),
   };
@@ -131,6 +135,38 @@ function cleanUrls<T extends { readonly url: string }>(
 }
 
 /** The log with every free-text field passed through its cleaner. */
+const MASKED_INPUT = '•••';
+
+// Only text is masked, and redacted: a number, a day or a flag is no secret,
+// and text may be. Text with no declaration to tell is masked too.
+function isMasked(input: RunLogInput, name: string, value: InputValue) {
+  if (typeof value !== 'string') return false;
+  return findInput(input.recording.inputs ?? [], name)?.type !== 'date';
+}
+
+function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
+  const entries = Object.entries(input.inputs ?? {});
+  if (entries.length === 0) return {};
+  return {
+    inputs: Object.fromEntries(
+      entries.map(([name, value]) => [
+        name,
+        isMasked(input, name, value) ? MASKED_INPUT : value,
+      ]),
+    ),
+  };
+}
+
+function suppliedValues(input: RunLogInput): readonly string[] {
+  return Object.entries(input.inputs ?? {})
+    .filter(([name, value]) => isMasked(input, name, value))
+    .map(([, value]) => String(value));
+}
+
+function recordedValues(input: RunLogInput): readonly string[] {
+  return collectTypedValues(flattenSteps(input.recording.events));
+}
+
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
   const { text, url } = cleaners;
   return {
@@ -144,6 +180,7 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
       profileMode: input.recording.browser.profileMode,
     },
     timing: input.timing,
+    ...maskedInputs(input),
     startedAt: input.startedAt.toISOString(),
     durationMs: input.durationMs,
     outcome: input.outcome,
@@ -205,7 +242,7 @@ export function redactionWork(
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
   const textLength = freeTextWork(input, limit);
-  const typed = collectTypedValues(flattenSteps(input.recording.events));
+  const typed = [...recordedValues(input), ...suppliedValues(input)];
   return textLength + variantWorkBound(typed, limit - textLength);
 }
 
@@ -216,7 +253,7 @@ function redactorWithin(
 ): ValueRedactor | null {
   if (redactionWork(input, workBudget) > workBudget) return null;
   return createRedactor(
-    prepareValues(collectTypedValues(flattenSteps(input.recording.events))),
+    prepareValues(recordedValues(input), suppliedValues(input)),
   );
 }
 

@@ -8,8 +8,11 @@ import type { Display, Recording } from '../../shared/domain/recording.ts';
 import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
 import {
   containsCondition,
+  flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+import { failRecording as fail } from '../../shared/domain/recording-format-error.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
 import {
   describePageProblem,
   pageOrderProblems,
@@ -17,10 +20,19 @@ import {
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
+import { parseInputs } from './parse-inputs.ts';
+import {
+  checkReferences,
+  readFillValue,
+  readUrlValue,
+} from './parse-value-sources.ts';
 
 const LEGACY_SCHEMA_VERSION = 1;
 const LINEAR_SCHEMA_VERSION = 2;
-/** Written only when a step holds a condition, so older releases refuse it. */
+/**
+ * Written only when a step holds a condition or the recording uses inputs, so
+ * older releases refuse it.
+ */
 const CONDITIONS_SCHEMA_VERSION = 3;
 const SUPPORTED_VERSIONS: ReadonlySet<unknown> = new Set([
   LEGACY_SCHEMA_VERSION,
@@ -39,10 +51,6 @@ type Fields = Readonly<Record<string, unknown>>;
 
 function isObject(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function fail(field: string, expected: string): never {
-  throw new Error(`Invalid recording: ${field} must be ${expected}.`);
 }
 
 function readString(fields: Fields, field: string): string {
@@ -163,6 +171,21 @@ function readIf(fields: Fields, field: string, depth: number): RecordingEvent {
   };
 }
 
+/** A fill's value and a goto's URL are read to their last field. */
+function readValues(fields: Fields, field: string): RecordingEvent {
+  const event = fields as unknown as RecordingEvent;
+  if (event.kind === 'fill') {
+    return {
+      ...event,
+      value: readFillValue(fields['value'], `${field}.value`),
+    };
+  }
+  if (event.kind === 'goto') {
+    return { ...event, url: readUrlValue(fields['url'], `${field}.url`) };
+  }
+  return event;
+}
+
 const PAGE_ID = /^page\d+$/u;
 
 // Other kinds keep the loose check they always had: generating the script
@@ -185,7 +208,7 @@ function readStep(
   }
   return value['kind'] === 'if'
     ? readIf(value, field, depth)
-    : (value as unknown as RecordingEvent);
+    : readValues(value, field);
 }
 
 function readSteps(
@@ -215,10 +238,28 @@ function readStatus(fields: Fields): Recording['status'] {
     : fail('status', "'recording' or 'complete'");
 }
 
+/** Whether a step types or visits something other than a recorded string. */
+function hasValueSource(events: readonly RecordingEvent[]): boolean {
+  return flattenSteps(events).some(
+    (event) =>
+      (event.kind === 'fill' && typeof event.value !== 'string') ||
+      (event.kind === 'goto' && typeof event.url !== 'string'),
+  );
+}
+
+function schemaVersionOf(
+  events: readonly RecordingEvent[],
+  inputs: readonly InputDeclaration[],
+): Recording['schemaVersion'] {
+  const isExtended =
+    containsCondition(events) || inputs.length > 0 || hasValueSource(events);
+  return isExtended ? CONDITIONS_SCHEMA_VERSION : LINEAR_SCHEMA_VERSION;
+}
+
 /**
  * Validates parsed JSON by hand; never touches the file it came from. A
  * version 1 file reads as version 2 without being rewritten, and the version
- * follows the steps: 3 with a condition, 2 without.
+ * follows the content: 3 with a condition or inputs, 2 without.
  */
 export function parseRecording(raw: unknown): Recording {
   if (!isObject(raw)) return fail('content', 'an object');
@@ -228,12 +269,12 @@ export function parseRecording(raw: unknown): Recording {
       `Unsupported schemaVersion ${JSON.stringify(version)}; this version reads ${String(LEGACY_SCHEMA_VERSION)} to ${String(CONDITIONS_SCHEMA_VERSION)}. Update browser-recorder to open it.`,
     );
   }
+  const inputs = parseInputs(raw['inputs']);
   const events = readSteps(raw['events'], 'events', 0);
+  checkReferences(events, inputs);
   refuseBranchOnlyTabs(events);
   return {
-    schemaVersion: containsCondition(events)
-      ? CONDITIONS_SCHEMA_VERSION
-      : LINEAR_SCHEMA_VERSION,
+    schemaVersion: schemaVersionOf(events, inputs),
     name: readString(raw, 'name'),
     slug: readString(raw, 'slug'),
     startUrl: readStartUrl(raw),
@@ -244,6 +285,7 @@ export function parseRecording(raw: unknown): Recording {
     ...readBrowserFields(raw, version),
     ...readCertificateAssignment(raw),
     ...readCertificateRequests(raw),
+    ...(inputs.length === 0 ? {} : { inputs }),
     events,
   };
 }

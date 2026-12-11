@@ -719,6 +719,40 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       expect(checkModuleSyntax(script).isValid).toBe(true);
     });
 
+    it('decides a boolean input at once, never pending on the window', () => {
+      const step: RecordingEvent = {
+        kind: 'if',
+        offsetMs: 1000,
+        pageId: 'page1',
+        condition: {
+          windowMs: 5000,
+          predicate: {
+            kind: 'not',
+            predicate: { kind: 'input-is-true', name: 'book' },
+          },
+        },
+        then: [],
+        else: [],
+      };
+      const script = generateScript(
+        recordingOf([gotoStep, step], {
+          schemaVersion: 3,
+          inputs: [
+            {
+              name: 'book',
+              type: 'boolean',
+              isRequired: false,
+              default: false,
+            },
+          ],
+        }),
+      );
+      expect(script).toContain(
+        'async (probe) => probe.not(((rt.input("book") === true) ? HOLDS : FAILS))',
+      );
+      expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
     it('renders a branch of 150000 steps without spreading them into a call', () => {
       const many = Array.from({ length: 150_000 }, (_, at) =>
         clickAt(2000 + at),

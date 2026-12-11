@@ -55,6 +55,7 @@ describe('src/composition/create-app-services.ts replay', () => {
         BROWSER_RECORDER_HEADLESS: '1',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
+        BROWSER_RECORDER_INPUTS: '{}',
         DEBUG: '',
         DEBUG_FILE: '',
       },
@@ -185,6 +186,7 @@ describe('src/composition/create-app-services.ts replay', () => {
       BROWSER_RECORDER_HEADLESS: '1',
       BROWSER_RECORDER_TIMING: 'recorded',
       BROWSER_RECORDER_HUMAN_DELAY: '',
+      BROWSER_RECORDER_INPUTS: '{}',
       DEBUG: '',
       DEBUG_FILE: '',
     });
