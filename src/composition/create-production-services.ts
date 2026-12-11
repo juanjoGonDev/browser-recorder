@@ -36,7 +36,7 @@ import { createServerTrust, type ServerTrust } from './server-trust-wiring.ts';
 import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts';
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
-import { launchReplay } from './launch-replay.ts';
+import { launchReplay, replayDay } from './launch-replay.ts';
 import {
   abortableSpawner,
   createMcpRecorderTools,
@@ -268,6 +268,7 @@ export function serveProductionMcp(
     runLog: deps.replay.runLog,
     isHeadlessForced: options.isHeadless,
     now: () => new Date(),
+    today: () => replayDay(deps.replay.parentEnv),
   });
   const appDataRoot = options.paths.appDataRoot;
   return runMcpServer({ ...io, appDataRoot, tools, now: () => new Date() });

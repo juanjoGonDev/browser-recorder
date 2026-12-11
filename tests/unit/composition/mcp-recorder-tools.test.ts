@@ -16,11 +16,14 @@ import {
 } from '../../../src/replay/domain/replay-progress.ts';
 import type { LatestRun } from '../../../src/replay-run-log/application/run-log-service.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { FillValue } from '../../../src/shared/domain/recording-inputs.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
+  ACCEPT_TARGET,
   clickAt,
   passwordFill,
   recordingWith,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 
 const SECRET = 'hunter2-secret';
@@ -60,6 +63,47 @@ const RECORDING: Recording = {
   ]),
   startUrl: `https://shop.test/start?token=${UNTYPED_TOKEN}#${FRAGMENT_TOKEN}`,
 };
+
+const TEMPLATE_SECRET = 'tpl-secret-4411';
+
+function sensitiveFill(value: FillValue): RecordingEvent {
+  const fill = passwordFill(0, '');
+  if (fill.kind !== 'fill') throw new Error('Expected a fill.');
+  return { ...fill, value };
+}
+
+/** Steps 0..7 in run order: if, then, else, repeat, body, pick-first, fill. */
+const WORKFLOW_EVENTS: readonly RecordingEvent[] = [
+  clickAt(0, 'Open'),
+  visibleIf(
+    100,
+    [sensitiveFill({ kind: 'template', text: `${TEMPLATE_SECRET}-{pin}` })],
+    [sensitiveFill({ kind: 'input', name: 'pin' })],
+  ),
+  {
+    kind: 'repeat',
+    offsetMs: 200,
+    pageId: 'page1',
+    until: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    maxIterations: 3,
+    ifExhausted: 'fail',
+    body: [clickAt(300, 'Next month')],
+  },
+  {
+    kind: 'pick-first',
+    offsetMs: 400,
+    pageId: 'page1',
+    target: ACCEPT_TARGET,
+    where: { kind: 'element', state: 'enabled' },
+    action: { kind: 'fill', value: `${TEMPLATE_SECRET}-literal` },
+    windowMs: 1000,
+    maxCandidates: 5,
+    ifNone: 'fail',
+  },
+];
 
 interface FakeLive {
   readonly launched: LaunchedReplay;
@@ -146,6 +190,7 @@ function tools(
     runLog: { latestRun: () => Promise.resolve(options.latest ?? null) },
     isHeadlessForced: false,
     now: () => NOW,
+    today: () => '2026-12-09',
   });
   return { tools: created, launches };
 }
@@ -202,6 +247,28 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
     expect(text).not.toContain('p4ssw0rd-value');
     expect(text).not.toContain(UNTYPED_TOKEN);
     expect(text).not.toContain(FRAGMENT_TOKEN);
+  });
+
+  it('describes an if, a repeat and a pick-first in run order without a secret', async () => {
+    const description = await tools({
+      load: () => Promise.resolve(recordingWith(WORKFLOW_EVENTS)),
+    }).tools.describeRecording('checkout-flow');
+
+    expect(description.stepCount).toBe(7);
+    expect(description.steps.map((step) => step.kind)).toStrictEqual([
+      'click',
+      'if',
+      'fill',
+      'fill',
+      'repeat',
+      'click',
+      'pick-first',
+    ]);
+    expect(description.steps.map((step) => step.index)).toStrictEqual([
+      0, 1, 2, 3, 4, 5, 6,
+    ]);
+    expect(description.steps[3].target).toContain('{pin}');
+    expect(JSON.stringify(description)).not.toContain(TEMPLATE_SECRET);
   });
 
   it('cuts a long recording short and says so', async () => {
@@ -268,6 +335,77 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       expect(summary.errorMessage).not.toContain('call log');
     });
 
+    it('refuses a missing required input before any browser starts', async () => {
+      const needsPin: Recording = {
+        ...recordingWith([clickAt(0, 'Send')]),
+        inputs: [{ name: 'pin', type: 'string', isRequired: true }],
+      };
+      const { tools: created, launches } = tools({
+        load: () => Promise.resolve(needsPin),
+        launch: () => Promise.resolve(fakeLaunch().launched),
+      });
+
+      await expect(
+        created.replay('checkout-flow', {
+          isHeadless: false,
+          timing: 'recorded',
+          signal: SIGNAL,
+        }),
+      ).rejects.toThrow('Input "pin" is required.');
+      expect(launches).toStrictEqual([]);
+    });
+
+    it('launches a recording whose inputs all have a default', async () => {
+      const live = fakeLaunch();
+      const withDefault: Recording = {
+        ...recordingWith([clickAt(0, 'Send')]),
+        inputs: [
+          { name: 'people', type: 'number', isRequired: false, default: 2 },
+        ],
+      };
+      const { tools: created, launches } = tools({
+        load: () => Promise.resolve(withDefault),
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: false,
+        timing: 'recorded',
+        signal: SIGNAL,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      live.finish({ status: 'succeeded' });
+
+      await expect(pending).resolves.toMatchObject({ outcome: 'succeeded' });
+      expect(launches).toHaveLength(1);
+    });
+
+    it('reports a pick-first that found nothing as a failure with no step', async () => {
+      const live = fakeLaunch();
+      const { tools: created } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: false,
+        timing: 'recorded',
+        signal: SIGNAL,
+      });
+      live.finish({
+        status: 'failed',
+        exitCode: 3,
+        errorMessage: 'No candidate matched.',
+        errorStepIndex: 3,
+        notFound: { step: 3, reason: 'none-found' },
+      });
+
+      await expect(pending).resolves.toMatchObject({
+        outcome: 'failed',
+        failedStep: null,
+      });
+    });
+
     it('cancels the replay when the call is aborted', async () => {
       const live = fakeLaunch(null);
       const controller = new AbortController();
@@ -307,7 +445,9 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
         timing: 'recorded',
         signal: controller.signal,
       });
-      await Promise.resolve();
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
       controller.abort();
       launched(live.launched);
 
