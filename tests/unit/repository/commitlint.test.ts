@@ -55,7 +55,7 @@ describe('commitlint', () => {
 describe('lefthook.yml', () => {
   it('formats staged files, then lints, typechecks and builds on pre-commit', () => {
     expect(hookCommands('pre-commit')).toEqual([
-      'pnpm prettier --write {staged_files}',
+      'pnpm prettier --write .',
       'pnpm lint:strict',
       'pnpm typecheck',
       'pnpm build',
