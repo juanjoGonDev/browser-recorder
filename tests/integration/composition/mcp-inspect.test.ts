@@ -16,7 +16,7 @@ import { recordingOf } from '../../support/golden-recordings.ts';
 import { removeDirSync } from '../../support/remove-dir.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
-import { NO_EDITS } from '../../support/no-edits.ts';
+import { NO_EDITS } from '../../support/edit-fakes.ts';
 
 const CLIENT = 'Insight Client';
 const TYPED = 'typed-secret@example.test';

@@ -1,4 +1,3 @@
-import { unusedEditor } from '../../support/unused-editor.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -9,7 +8,7 @@ import {
   runMcpServer,
 } from '../../../src/composition/mcp-wiring.ts';
 import type { RecorderTools } from '../../../src/mcp-server/application/ports/recorder-tools.ts';
-import { NO_EDITS } from '../../support/no-edits.ts';
+import { NO_EDITS, unusedEditor } from '../../support/edit-fakes.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
 const NOW = new Date('2026-12-09T10:00:00.000Z');

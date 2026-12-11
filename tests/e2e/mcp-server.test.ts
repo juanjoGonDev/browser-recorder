@@ -13,7 +13,7 @@ import { recordingOf } from '../support/golden-recordings.ts';
 import type { FixtureServer } from '../support/fixture-server.ts';
 import { startFixtureServer } from '../support/fixture-server.ts';
 import { createScratchDir } from '../support/scratch-root.ts';
-import { NO_EDITS } from '../support/no-edits.ts';
+import { NO_EDITS } from '../support/edit-fakes.ts';
 
 const SECRET = 'p@ss-€-secret';
 const QUERY_TOKEN = 'tok-5e4d3c2b1a';

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveMasked } from '../../../src/mcp-server/domain/resolve-masked.ts';
-import {
-  fillOf,
-  loginRecording,
-  SECRET,
-} from '../../support/secret-recording.ts';
+import { fillOf, loginRecording, SECRET } from '../../support/edit-fakes.ts';
 
 const base = loginRecording();
 const [visit, user, password, show, other, search] = base.events;

@@ -10,8 +10,8 @@ import { createLibraryService } from '../../../src/script-library/application/li
 import { createRecordingEdits } from '../../../src/script-library/application/recording-edits.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
 import { MemoryRepository } from '../../support/logging-recording-repository.ts';
-import { MemoryHistory } from '../../support/memory-history.ts';
-import { loginRecording, SECRET } from '../../support/secret-recording.ts';
+import { MemoryHistory } from '../../support/edit-fakes.ts';
+import { loginRecording, SECRET } from '../../support/edit-fakes.ts';
 
 const SLUG = 'golden';
 const ME = 'claude-code';

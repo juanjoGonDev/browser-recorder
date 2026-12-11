@@ -6,7 +6,7 @@ import type {
   RunSummary,
 } from '../../../src/mcp-server/application/ports/recorder-tools.ts';
 import { ToolFailure } from '../../../src/mcp-server/application/tool-failure.ts';
-import { unusedEditor } from '../../support/unused-editor.ts';
+import { unusedEditor } from '../../support/edit-fakes.ts';
 import { createToolHandlers } from '../../../src/mcp-server/application/tool-handlers.ts';
 
 const SIGNAL = new AbortController().signal;

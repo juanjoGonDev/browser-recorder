@@ -6,11 +6,7 @@ import {
   stepOrigins,
 } from '../../../src/mcp-server/domain/masked-fields.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
-import {
-  fillOf,
-  loginRecording,
-  SECRET,
-} from '../../support/secret-recording.ts';
+import { fillOf, loginRecording, SECRET } from '../../support/edit-fakes.ts';
 
 describe('src/mcp-server/domain/masked-fields.ts', () => {
   it('lists the hidden values with their kind, step and origin', () => {
