@@ -1,10 +1,22 @@
 import type { EditorChange } from '../domain/app-action.ts';
+import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
+import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
 const NO_CHANGES = 'No changes to save.';
+
+/** A save that wrote `recording.json` only carries what the file now holds. */
+function failureChange(error: unknown): EditorChange {
+  const message = messageOf(error);
+  const committed = (error as { committed?: EditableRecording } | null)
+    ?.committed;
+  return committed === undefined
+    ? { kind: 'failed', message }
+    : { kind: 'partly-saved', opened: committed, message };
+}
 
 export interface EditorFlow {
   /** Opens the highlighted Library recording; a load failure stays there. */
@@ -62,12 +74,15 @@ class StoreEditorFlow implements EditorFlow {
       );
       this.change({ kind: 'saved', opened });
     } catch (error) {
-      this.change({ kind: 'failed', message: messageOf(error) });
+      this.change(failureChange(error));
     }
   }
 
+  /** The loader's verdict comes first: a refused form stays open. */
   submit(): void {
-    this.change({ kind: 'apply-edit' });
+    const message = this.refusal();
+    if (message === null) this.change({ kind: 'apply-edit' });
+    else this.change({ kind: 'failed', message });
   }
 
   cancel(): Promise<void> | undefined {
@@ -79,7 +94,12 @@ class StoreEditorFlow implements EditorFlow {
     return undefined;
   }
 
+  /** Answers the open question: discard the draft, or delete an `if`. */
   answerDiscard(isYes: boolean): Promise<void> | undefined {
+    if (this.screen()?.mode.kind === 'confirm-delete') {
+      this.change({ kind: 'confirm-delete', isYes });
+      return undefined;
+    }
     if (isYes) return this.library.show();
     this.change({ kind: 'close-mode' });
     return undefined;
@@ -87,6 +107,15 @@ class StoreEditorFlow implements EditorFlow {
 
   change(change: EditorChange): void {
     this.deps.store.dispatch({ type: 'editor', change });
+  }
+
+  private refusal(): string | null {
+    const screen = this.screen();
+    const edited = screen === null ? null : editedDraft(screen);
+    if (screen === null || edited === null) return null;
+    if (!edited.isValid || edited.value === screen.draft) return null;
+    const recording = { ...screen.opened.recording, ...edited.value };
+    return this.deps.services.library.check(recording);
   }
 
   private screen(): EditorScreen | null {

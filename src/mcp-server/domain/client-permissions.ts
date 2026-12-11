@@ -1,7 +1,7 @@
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 
 /** What a client may be allowed to do, one switch each in the TUI. */
-export type McpPermission = 'read' | 'replay';
+export type McpPermission = 'read' | 'replay' | 'edit';
 
 export type McpClientStatus = 'pending' | 'allowed' | 'revoked';
 
@@ -27,6 +27,8 @@ export type Access =
   | {
       readonly kind: 'denied';
       readonly reason: 'pending' | 'revoked' | 'not-granted';
+      /** What the call needed and the client lacks; all of it when unknown. */
+      readonly missing: readonly McpPermission[];
     };
 
 /** A client that keeps changing its name cannot grow the file past this. */
@@ -34,11 +36,12 @@ export const MAX_CLIENTS = 50;
 const MAX_NAME_LENGTH = 100;
 const UNNAMED_CLIENT = 'unnamed client';
 const FILE_VERSION = 1;
-const NO_GRANTS: McpGrants = { read: false, replay: false };
+const NO_GRANTS: McpGrants = { read: false, replay: false, edit: false };
 const STATUSES: readonly McpClientStatus[] = ['pending', 'allowed', 'revoked'];
 const PERMISSION_LABELS: Readonly<Record<McpPermission, string>> = {
   read: 'Read',
   replay: 'Replay',
+  edit: 'Edit',
 };
 
 /** The announced name as the owner sees it; never empty. */
@@ -122,24 +125,38 @@ export function forgetClient(
   return clients.filter((client) => client.key !== key);
 }
 
-/** An unknown client is treated as pending: it has not been approved. */
+/**
+ * An unknown client is treated as pending: it has not been approved. A call
+ * is granted only when the client holds every permission it needs.
+ */
 export function accessOf(
   client: McpClient | undefined,
-  permission: McpPermission,
+  permissions: readonly McpPermission[],
 ): Access {
   if (client === undefined || client.status === 'pending') {
-    return { kind: 'denied', reason: 'pending' };
+    return { kind: 'denied', reason: 'pending', missing: permissions };
   }
-  if (client.status === 'revoked') return { kind: 'denied', reason: 'revoked' };
-  return client.grants[permission]
+  if (client.status === 'revoked') {
+    return { kind: 'denied', reason: 'revoked', missing: permissions };
+  }
+  const missing = permissions.filter(
+    (permission) => !client.grants[permission],
+  );
+  return missing.length === 0
     ? { kind: 'granted' }
-    : { kind: 'denied', reason: 'not-granted' };
+    : { kind: 'denied', reason: 'not-granted', missing };
+}
+
+function quotedLabels(missing: readonly McpPermission[]): string {
+  return missing
+    .map((permission) => `"${PERMISSION_LABELS[permission]}"`)
+    .join(' and ');
 }
 
 /** What the model reads: enough for it to tell the user what to do. */
 export function denialMessage(
   clientName: string,
-  permission: McpPermission,
+  missing: readonly McpPermission[],
   reason: Extract<Access, { kind: 'denied' }>['reason'],
 ): string {
   const quoted = `"${clientName}"`;
@@ -149,8 +166,8 @@ export function denialMessage(
   const opening =
     reason === 'pending'
       ? `browser-recorder has not approved ${quoted} yet.`
-      : `${quoted} does not have the "${PERMISSION_LABELS[permission]}" permission in browser-recorder.`;
-  return `${opening} Ask the user to run browser-recorder, open "MCP" and turn on "${PERMISSION_LABELS[permission]}" for ${quoted}; it applies to the next call.`;
+      : `${quoted} does not have the ${quotedLabels(missing)} permission in browser-recorder.`;
+  return `${opening} Ask the user to run browser-recorder, open "MCP" and turn on ${quotedLabels(missing)} for ${quoted}; it applies to the next call.`;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -163,7 +180,11 @@ function textOf(value: unknown): string {
 
 function grantsOf(value: unknown): McpGrants {
   const raw = isRecord(value) ? value : {};
-  return { read: raw['read'] === true, replay: raw['replay'] === true };
+  return {
+    read: raw['read'] === true,
+    replay: raw['replay'] === true,
+    edit: raw['edit'] === true,
+  };
 }
 
 /** An unknown status is denied: the file is not trusted to widen access. */

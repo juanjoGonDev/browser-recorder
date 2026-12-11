@@ -1,4 +1,21 @@
-import { RUN_LOG_VERSION, type RunOutcome, type RunStep } from './run-log.ts';
+import type { InputValues } from '../../shared/domain/recording-inputs.ts';
+import {
+  RUN_LOG_VERSION,
+  type RunNotFound,
+  type RunOutcome,
+  type RunStep,
+} from './run-log.ts';
+
+/** How the steps of a run ended; `notRun` is every step that did not finish. */
+export interface StepCounts {
+  readonly total: number;
+  readonly done: number;
+  readonly skipped: number;
+  readonly notRun: number;
+}
+
+/** A summary lists the skipped steps up to here, and counts them all. */
+export const MAX_LISTED_SKIPPED_STEPS = 500;
 
 /** The part of a run log that says how a run ended, and nothing more. */
 export interface RunLogSummary {
@@ -11,6 +28,11 @@ export interface RunLogSummary {
   readonly failedStep: Pick<RunStep, 'index' | 'kind' | 'target'> | null;
   readonly isBlocked: boolean;
   readonly warnings: readonly string[];
+  /** The log's inputs, text masked; `null` when the run had none. */
+  readonly inputs: InputValues | null;
+  readonly steps: StepCounts;
+  readonly skippedSteps: readonly number[];
+  readonly notFound: RunNotFound['reason'] | null;
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -50,6 +72,48 @@ function textsOf(value: unknown): readonly string[] {
     : [];
 }
 
+const NOT_FOUND_REASONS: readonly RunNotFound['reason'][] = [
+  'none-found',
+  'exhausted',
+];
+
+function readInputs(value: unknown): InputValues | null {
+  if (!isFields(value)) return null;
+  const entries = Object.entries(value).filter(([, input]) =>
+    ['string', 'number', 'boolean'].includes(typeof input),
+  );
+  return Object.fromEntries(entries) as InputValues;
+}
+
+function readNotFound(value: unknown): RunNotFound['reason'] | null {
+  const reason = isFields(value) ? value['reason'] : undefined;
+  return NOT_FOUND_REASONS.find((known) => known === reason) ?? null;
+}
+
+function statusOf(step: unknown): unknown {
+  return isFields(step) ? step['status'] : undefined;
+}
+
+function countSteps(
+  steps: unknown,
+): Pick<RunLogSummary, 'steps' | 'skippedSteps'> {
+  const list: readonly unknown[] = Array.isArray(steps) ? steps : [];
+  const done = list.filter((step) => statusOf(step) === 'passed').length;
+  const skipped = list.filter((step) => statusOf(step) === 'skipped');
+  const numbers = skipped.flatMap((step) =>
+    isFields(step) && typeof step['index'] === 'number' ? [step['index']] : [],
+  );
+  return {
+    steps: {
+      total: list.length,
+      done,
+      skipped: skipped.length,
+      notRun: list.length - done - skipped.length,
+    },
+    skippedSteps: numbers.slice(0, MAX_LISTED_SKIPPED_STEPS),
+  };
+}
+
 type Header = Pick<
   RunLogSummary,
   'slug' | 'name' | 'startedAt' | 'durationMs' | 'outcome'
@@ -82,5 +146,8 @@ export function summarizeRunLog(raw: unknown): RunLogSummary | null {
     failedStep: failedStepOf(raw['steps'], error),
     isBlocked: isFields(raw['block']),
     warnings: textsOf(raw['warnings']),
+    inputs: readInputs(raw['inputs']),
+    ...countSteps(raw['steps']),
+    notFound: readNotFound(raw['notFound']),
   };
 }

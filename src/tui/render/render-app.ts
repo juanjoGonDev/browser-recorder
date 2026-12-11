@@ -11,9 +11,14 @@ import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
 import { renderReplayScreen } from './screens/replay-screen.ts';
+import { renderRunInputsScreen } from './screens/run-inputs-screen.ts';
 import { renderSetupScreen } from './screens/setup-screen.ts';
 import { renderTimelineScreen } from './screens/timeline-screen.ts';
-import type { RenderContext, ScreenView } from './screen-view.ts';
+import {
+  BORDER_COLUMNS,
+  type RenderContext,
+  type ScreenView,
+} from './screen-view.ts';
 import { renderStatusBar } from './status-bar.ts';
 
 /** Structurally the terminal port's size; render never imports a port. */
@@ -23,7 +28,6 @@ export interface FrameSize {
 }
 
 /** Border (2 columns, 2 rows) and the status bar row. */
-const BORDER_COLUMNS = 4;
 const CHROME_ROWS = 3;
 
 type ScreenRenderer<K extends Screen['kind']> = (
@@ -42,6 +46,7 @@ const RENDERERS: { readonly [K in Screen['kind']]: ScreenRenderer<K> } = {
   mcp: renderMcpScreen,
   timeline: renderTimelineScreen,
   editor: renderEditorScreen,
+  'run-inputs': renderRunInputsScreen,
   replay: renderReplayScreen,
 };
 

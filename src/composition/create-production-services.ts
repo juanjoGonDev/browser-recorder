@@ -36,11 +36,13 @@ import { createServerTrust, type ServerTrust } from './server-trust-wiring.ts';
 import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts';
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
-import { launchReplay } from './launch-replay.ts';
+import { launchInspection } from './inspect-launch.ts';
+import { launchReplay, replayDay } from './launch-replay.ts';
 import {
   abortableSpawner,
   createMcpRecorderTools,
 } from './mcp-recorder-tools.ts';
+import { createNodeScriptFiles } from './node-script-files.ts';
 import {
   createMcpAppServices,
   runMcpServer,
@@ -258,6 +260,7 @@ export function serveProductionMcp(
     replay: deps.replay,
     certificates: replayCertificates(deps),
   };
+  const scriptFiles = createNodeScriptFiles(() => new Date());
   const tools = createMcpRecorderTools({
     library: deps.library,
     launch: (slug, launchOptions, signal) => {
@@ -265,9 +268,15 @@ export function serveProductionMcp(
       const replay = { ...deps.replay, spawner };
       return launchReplay({ ...launchDeps, replay }, slug, launchOptions);
     },
+    inspect: (run, signal) => {
+      const spawner = abortableSpawner(deps.replay.spawner, signal);
+      const replay = { ...deps.replay, spawner };
+      return launchInspection({ ...launchDeps, replay }, run, scriptFiles);
+    },
     runLog: deps.replay.runLog,
     isHeadlessForced: options.isHeadless,
     now: () => new Date(),
+    today: () => replayDay(deps.replay.parentEnv),
   });
   const appDataRoot = options.paths.appDataRoot;
   return runMcpServer({ ...io, appDataRoot, tools, now: () => new Date() });

@@ -36,6 +36,8 @@ export function createLibraryFlow(deps: ControllerDeps): LibraryFlow {
 class StoreLibraryFlow implements LibraryFlow {
   private readonly deps: ControllerDeps;
   private readonly assign: CertificateAssignFlow;
+  /** Counts openings, so a listing of an earlier one is told apart. */
+  private visit = 0;
 
   constructor(deps: ControllerDeps) {
     this.deps = deps;
@@ -43,6 +45,7 @@ class StoreLibraryFlow implements LibraryFlow {
   }
 
   async show(): Promise<void> {
+    this.visit += 1;
     this.deps.store.dispatch({ type: 'navigate', target: 'library' });
     await this.load();
   }
@@ -171,10 +174,14 @@ class StoreLibraryFlow implements LibraryFlow {
   }
 
   private async load(): Promise<void> {
+    const visit = this.visit;
     try {
       const entries = await this.deps.services.library.list();
-      this.deps.store.dispatch({ type: 'library-loaded', entries });
+      if (visit === this.visit) {
+        this.deps.store.dispatch({ type: 'library-loaded', entries });
+      }
     } catch (error) {
+      if (visit !== this.visit) return;
       this.deps.store.dispatch({
         type: 'library-listing-failed',
         message: messageOf(error),

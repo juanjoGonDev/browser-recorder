@@ -5,7 +5,7 @@ import type {
   RecordingEvent,
 } from '../../../src/shared/domain/recording-event.ts';
 import { navigationEffects } from '../../../src/tui/domain/step-navigation.ts';
-import { clickAt } from '../../support/tui-fixtures.ts';
+import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
 
 function on(pageId: PageId, event: RecordingEvent): RecordingEvent {
   return { ...event, pageId };
@@ -132,5 +132,36 @@ describe('src/tui/domain/step-navigation.ts', () => {
       { kind: 'none' },
       { kind: 'waits', triggerIndex: null },
     ]);
+  });
+
+  it('lets a wait and a popup see only the steps on their own path', () => {
+    const popup: RecordingEvent = {
+      kind: 'page-opened',
+      offsetMs: 0,
+      pageId: 'page2',
+      openerPageId: 'page1',
+      cause: 'action',
+      url: 'https://shop.test/chat',
+    };
+    const effects = navigationEffects([
+      visibleIf(0, [clickAt(0)], [waitFor(), popup]),
+    ]);
+    expect(effects.map((effect) => effect.kind)).toEqual([
+      'none',
+      'none',
+      'waits',
+      'opens-tab',
+    ]);
+    expect(effects[2]).toEqual({ kind: 'waits', triggerIndex: null });
+    expect(effects[3]).toEqual({ kind: 'opens-tab', hasOpener: false });
+  });
+
+  it('points a wait after an if at the latest step of either branch', () => {
+    const effects = navigationEffects([
+      visibleIf(0, [clickAt(0)], [clickAt(1)]),
+      waitFor(),
+    ]);
+    expect(effects[3]).toEqual({ kind: 'waits', triggerIndex: 2 });
+    expect(effects[2]).toEqual({ kind: 'navigates', waitIndex: 3 });
   });
 });

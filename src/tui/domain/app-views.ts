@@ -144,14 +144,27 @@ export interface LiveRecordingView {
 
 export interface ReplayStepView {
   readonly index: number;
-  readonly status: 'pending' | 'running' | 'done';
+  /** `skipped`: in a branch a condition did not take. */
+  readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly driftMs: number | null;
+  /** The iteration a repeat is in, `null` for any other step. */
+  readonly iteration?: number | null;
+  /** The candidate a pick-first chose, counted from one. */
+  readonly pick?: {
+    readonly position: number;
+    readonly scanned: number;
+  } | null;
 }
 
 export interface ReplayView {
   readonly status: 'running' | 'succeeded' | 'failed' | 'cancelled';
   readonly steps: readonly ReplayStepView[];
   readonly errorMessage: string | null;
+  /** The step that found nothing and why; `null` for every other ending. */
+  readonly notFound?: {
+    readonly step: number;
+    readonly reason: 'none-found' | 'exhausted';
+  } | null;
   /** Non-fatal notes the script printed, such as a network settle cap. */
   readonly warnings: readonly string[];
   /** The folder holding this run's log and evidence; `null` without one. */
@@ -165,7 +178,7 @@ export interface LiveReplayView {
   readonly finished: Promise<ReplayView>;
 }
 
-export type McpPermissionView = 'read' | 'replay';
+export type McpPermissionView = 'read' | 'replay' | 'edit';
 
 /** An MCP client as the owner decides on it; its name is plain text. */
 export interface McpClientView {

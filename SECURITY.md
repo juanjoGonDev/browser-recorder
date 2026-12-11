@@ -41,6 +41,20 @@ vault](#client-certificates-and-the-vault), below.
   masked in the file; the terminal UI never shows their value. `recordings/` is
   git-ignored. Do not commit, share or paste its contents, and delete a
   recording once it has served its purpose.
+- **Inputs travel in the environment, never in argv.** A replay hands its
+  input values to the script in `BROWSER_RECORDER_INPUTS`, which only the same
+  user can read: the same boundary as the plaintext `recording.json`. The app
+  always sets it, so a value left in your shell never reaches a run. A
+  sensitive input given with `--input` is refused, because every local user
+  can read a command line: pass it with `--input-file` or on standard input.
+  Values are data in the script, never source code. A URL template must write
+  out its origin, which is checked again once the values are in, and a
+  sensitive input cannot be put in a URL. The run log lists text inputs as
+  `•••` and redacts them wherever the run printed them. The terminal UI asks for
+  inputs in a prompt that masks a sensitive one and never remembers it; the
+  other values are kept in memory for the session and never written to disk.
+  The editor refuses to turn a password fill into a `pick-first`, so a secret
+  never moves into a step that stores its value in the clear.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone
@@ -113,6 +127,13 @@ vault](#client-certificates-and-the-vault), below.
   start, that the run folder is a real directory and not a link; it does not
   check again at capture time, a small local window since the folder sits in
   your own library.
+- **Pick-first and repeat are bounded and run no recorded code.** A `pick-first`
+  reads at most 500 candidates (100 by default) and a `repeat` runs at most 100
+  iterations (12 by default) within 10 minutes of looking, a body of at most 50
+  steps, one level deep. Candidate checks are data like every condition: the
+  script only builds Patchright locators and in-page reads from literals. A
+  value a `pick-first` types is stored in plaintext in `recording.json`, like
+  any other, and is redacted in the run log by the same rules.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
@@ -171,10 +192,32 @@ child process. What it does and does not protect:
 - **The activity log holds no arguments.** `mcp/activity.jsonl` records the
   time, the client, the tool, the outcome and a fixed summary (a slug, a
   count, a run outcome).
-- **No tool changes a recording**, and there is no confirmation prompt: a
-  granted Replay permission lets the client replay any recording, which
-  sends what you typed during that recording to its site again. Grant Replay
-  only to a client you would let run `browser-recorder replay`.
+- **The Edit permission reads more, and asks first.** `get_recording` returns
+  the whole step tree, so what you typed into ordinary fields is visible to the
+  client. Passwords, sensitive inputs and URL queries or fragments are replaced
+  by `{ "masked": ... }` placeholders, and so is any echo of a sensitive typed
+  value elsewhere in the tree. Turning Edit on in the TUI asks for a y/n
+  confirmation first; turning it off does not. No tool changes a recording yet.
+- **Inspection runs the steps before it.** `inspect_page` needs Edit and Replay
+  because it replays everything before the chosen step on the real site, which
+  sends what you typed in those steps. It reads the page without acting: the
+  snapshot drops the contents of text fields and the query of every link, a
+  candidate's text and data attributes are cut to 80 characters and omitted for
+  fields, and every text then passes the run log's redaction (the recording's
+  typed values and the string inputs of the call) and loses control characters.
+  The page address is returned as origin and path. The reading is bounded
+  (16 KiB of snapshot, 50 candidates, 20 groups, one 64 KiB line), runs headless
+  with no run folder, and the scope is a locator sent as data and rendered by
+  the script generator, never executed as code. The temporary script sits next
+  to the recording's own `script.mjs` (it must resolve `patchright`) and is
+  deleted when the run ends; a stale one is swept on the next inspection.
+  What a page prints about you, such as a name it echoes without a field,
+  can still reach the client: inspect only sites and steps you would let the
+  client see.
+- **There is no confirmation prompt for a replay**, and a granted Replay
+  permission lets the client replay any recording, which sends what you typed
+  during that recording to its site again. Grant Replay only to a client you
+  would let run `browser-recorder replay`.
 
 ## Client certificates and the vault
 

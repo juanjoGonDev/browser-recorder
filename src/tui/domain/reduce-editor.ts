@@ -1,38 +1,58 @@
+import { flattenSteps } from '../../shared/domain/recording-event.ts';
 import type { EditorChange } from './app-action.ts';
-import type { AppState, EditorMode, EditorScreen } from './app-state.ts';
+import type { AppState, EditorScreen } from './app-state.ts';
 import type { EditableRecording } from './app-views.ts';
+import { editCondition, editConditionText } from './edit-condition-form.ts';
+import { bodyRefusal } from './edit-workflow-steps.ts';
 import { beginEdit, editedDraft } from './editor-edits.ts';
-import { deleteStep, moveStep, type StepDraft } from './edit-steps.ts';
+import { deleteStep, moveStep, stepAt } from './edit-steps.ts';
 import type { TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
-import { describePageProblem, pageOrderProblem } from './page-order.ts';
+import {
+  declaredInputs,
+  draftOf,
+  failedScreen,
+  partlySavedScreen,
+  savedScreen,
+} from './step-navigation.ts';
+import {
+  beginBind,
+  isValuesMode,
+  isValuesScreen,
+  modeAfter,
+  movePanel,
+  openInputs,
+  panelChange,
+  valuesAction,
+  valuesText,
+} from './reduce-editor-forms.ts';
+import {
+  branchStep,
+  orderRefusal,
+  treeRefusal,
+  workflowStep,
+} from './reduce-editor-tree.ts';
 import { updateScreen } from './screen-update.ts';
+import {
+  BROWSE,
+  commitDraft,
+  countOf,
+  remember,
+  withDraft,
+  type Handler,
+} from './editor-commit.ts';
 import { applyEdit } from './text-input.ts';
 
-/** Enough to walk back a long session; older drafts are dropped. */
-const UNDO_LIMIT = 100;
-const BROWSE: EditorMode = { kind: 'browse' };
 const NOTHING_TO_UNDO = 'Nothing to undo.';
-const SAVED = 'Saved.';
-
-type Handler<K extends EditorChange['kind']> = (
-  screen: EditorScreen,
-  change: Extract<EditorChange, { kind: K }>,
-  rows: number,
-) => EditorScreen;
-
 /** Undoing every change counts as clean: undo restores the very arrays. */
 export function isDirty(screen: EditorScreen): boolean {
   const { draft } = screen;
   const { recording } = screen.opened;
   return (
     draft.events !== recording.events ||
-    draft.durationMs !== recording.durationMs
+    draft.durationMs !== recording.durationMs ||
+    draft.inputs !== declaredInputs(recording)
   );
-}
-
-function draftOf({ recording }: EditableRecording): StepDraft {
-  return { events: recording.events, durationMs: recording.durationMs };
 }
 
 export function editorOpened(
@@ -61,56 +81,33 @@ function onEditor(
   return updateScreen(state, 'editor', update);
 }
 
-function remember(screen: EditorScreen): readonly StepDraft[] {
-  return [...screen.history, screen.draft].slice(-UNDO_LIMIT);
-}
-
-function withDraft(
-  screen: EditorScreen,
-  draft: StepDraft,
-  rows: number,
-): EditorScreen {
-  const size = { count: draft.events.length, rows };
-  return {
-    ...screen,
-    draft,
-    cursor: refitCursor(screen.cursor, size),
-    error: null,
-    notice: null,
-  };
-}
-
-/** The draft replaces the current one, which goes on the undo stack. */
-function commitDraft(
-  screen: EditorScreen,
-  draft: StepDraft,
-  rows: number,
-): EditorScreen {
-  return { ...withDraft(screen, draft, rows), history: remember(screen) };
-}
-
-/**
- * A step on a tab before it opens or after it closes breaks the script. Only
- * a draft that was sound when opened is held to it, so an odd hand-edited
- * file stays editable.
- */
-function orderRefusal(screen: EditorScreen, draft: StepDraft): string | null {
-  const problem = pageOrderProblem(draft.events);
-  const wasSound = pageOrderProblem(screen.opened.recording.events) === null;
-  return problem !== null && wasSound ? describePageProblem(problem) : null;
-}
-
-const deleteSelected: Handler<'delete-step'> = (screen, _change, rows) => {
+function deleteAt(screen: EditorScreen, rows: number): EditorScreen {
   const draft = deleteStep(screen.draft, screen.cursor.selected);
-  if (screen.mode.kind !== 'browse' || draft === screen.draft) return screen;
+  if (draft === screen.draft) return { ...screen, mode: BROWSE };
   const refusal = orderRefusal(screen, draft);
-  if (refusal !== null) return { ...screen, error: refusal, notice: null };
-  return commitDraft(screen, draft, rows);
+  if (refusal !== null) {
+    return { ...screen, mode: BROWSE, error: refusal, notice: null };
+  }
+  return commitDraft({ ...screen, mode: BROWSE }, draft, rows);
+}
+
+/** An `if` with steps inside asks first: they all go with it. */
+const deleteSelected: Handler<'delete-step'> = (screen, _change, rows) => {
+  const event = stepAt(screen.draft.events, screen.cursor.selected);
+  if (screen.mode.kind !== 'browse' || event === undefined) return screen;
+  const count = flattenSteps([event]).length - 1;
+  if (count === 0) return deleteAt(screen, rows);
+  return { ...screen, mode: { kind: 'confirm-delete', count }, notice: null };
+};
+
+const confirmDelete: Handler<'confirm-delete'> = (screen, change, rows) => {
+  if (screen.mode.kind !== 'confirm-delete') return screen;
+  return change.isYes ? deleteAt(screen, rows) : { ...screen, mode: BROWSE };
 };
 
 const toggleMove: Handler<'toggle-move'> = (screen) => {
   if (screen.mode.kind === 'move') return { ...screen, mode: BROWSE };
-  if (screen.mode.kind !== 'browse' || screen.draft.events.length === 0) {
+  if (screen.mode.kind !== 'browse' || countOf(screen.draft) === 0) {
     return screen;
   }
   return {
@@ -124,16 +121,20 @@ const toggleMove: Handler<'toggle-move'> = (screen) => {
 /** The first actual move of a grab saves the draft once for undo. */
 const moveSelected: Handler<'move-step'> = (screen, change, rows) => {
   const { mode, cursor } = screen;
-  const draft = moveStep(screen.draft, cursor.selected, change.delta);
-  if (mode.kind !== 'move' || draft === screen.draft) return screen;
-  const refusal = orderRefusal(screen, draft);
+  if (mode.kind !== 'move') return screen;
+  const edit = moveStep(screen.draft, cursor.selected, change.delta);
+  if (edit === null) {
+    const reason = bodyRefusal(screen.draft, cursor.selected, change.delta);
+    return reason === null ? screen : { ...screen, error: reason };
+  }
+  const refusal = treeRefusal(screen, edit.draft);
   if (refusal !== null) return { ...screen, error: refusal };
-  const size = { count: draft.events.length, rows };
+  const size = { count: countOf(edit.draft), rows };
   return {
     ...screen,
-    draft,
+    draft: edit.draft,
     history: mode.hasMoved ? screen.history : remember(screen),
-    cursor: moveCursor(cursor, change.delta, size),
+    cursor: refitCursor({ ...cursor, selected: edit.selected }, size),
     mode: { kind: 'move', hasMoved: true },
     error: null,
     notice: null,
@@ -157,13 +158,24 @@ const applyEditField: Handler<'apply-edit'> = (screen, _change, rows) => {
   const edited = editedDraft(screen);
   if (edited === null) return screen;
   if (!edited.isValid) return { ...screen, error: edited.message };
-  const closed: EditorScreen = { ...screen, mode: BROWSE, error: null };
+  const mode = modeAfter(screen, edited.value);
+  const closed: EditorScreen = { ...screen, mode, error: null };
   if (edited.value === screen.draft) return closed;
   return commitDraft(closed, edited.value, rows);
 };
 
 const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
   'delete-step': deleteSelected,
+  'confirm-delete': confirmDelete,
+  'branch-step': branchStep,
+  'workflow-step': workflowStep,
+  'edit-condition': (screen, change) =>
+    isValuesScreen(screen)
+      ? valuesAction(screen, change.action)
+      : editCondition(screen, change.action),
+  'open-inputs': (screen) => openInputs(screen),
+  panel: panelChange,
+  'begin-bind': (screen) => beginBind(screen),
   'toggle-move': toggleMove,
   'move-step': moveSelected,
   'begin-edit': (screen, change) => beginEdit(screen, change.target),
@@ -173,19 +185,14 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
     ...screen,
     mode: { kind: 'confirm-discard' },
   }),
-  'close-mode': (screen) => ({ ...screen, mode: BROWSE, error: null }),
-  saved: (screen, change) => ({
+  'close-mode': (screen) => ({
     ...screen,
-    opened: change.opened,
-    draft: draftOf(change.opened),
+    mode: modeAfter(screen, screen.draft),
     error: null,
-    notice: SAVED,
   }),
-  failed: (screen, change) => ({
-    ...screen,
-    error: change.message,
-    notice: null,
-  }),
+  saved: savedScreen,
+  'partly-saved': partlySavedScreen,
+  failed: failedScreen,
   notice: (screen, change) => ({
     ...screen,
     error: null,
@@ -202,6 +209,13 @@ export function reduceEditor(state: AppState, change: EditorChange): AppState {
 export function editEditorText(state: AppState, edit: TextEdit): AppState {
   return onEditor(state, (screen) => {
     const { mode } = screen;
+    if (mode.kind === 'condition') {
+      const form = editConditionText(mode.form, edit);
+      return { ...screen, mode: { ...mode, form }, error: null };
+    }
+    if (isValuesMode(mode)) {
+      return valuesText(screen, edit);
+    }
     if (mode.kind !== 'edit') return screen;
     const input = applyEdit(mode.input, edit);
     return { ...screen, mode: { ...mode, input }, error: null };
@@ -221,9 +235,10 @@ function browseCursor(
 }
 
 export function moveEditorCursor(state: AppState, delta: number): AppState {
-  return browseCursor(state, (screen) =>
+  const panel = onEditor(state, (screen) => movePanel(screen, delta));
+  return browseCursor(panel, (screen) =>
     moveCursor(screen.cursor, delta, {
-      count: screen.draft.events.length,
+      count: countOf(screen.draft),
       rows: state.listRows,
     }),
   );
@@ -235,7 +250,7 @@ export function pageEditorCursor(
 ): AppState {
   return browseCursor(state, (screen) =>
     pageCursor(screen.cursor, direction, {
-      count: screen.draft.events.length,
+      count: countOf(screen.draft),
       rows: state.listRows,
     }),
   );
@@ -245,7 +260,7 @@ export function resizeEditor(state: AppState, listRows: number): AppState {
   return onEditor(state, (screen) => ({
     ...screen,
     cursor: refitCursor(screen.cursor, {
-      count: screen.draft.events.length,
+      count: countOf(screen.draft),
       rows: listRows,
     }),
   }));

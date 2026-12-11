@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeStep } from '../../../src/shared/domain/describe-step.ts';
+import type { Predicate } from '../../../src/shared/domain/condition.ts';
+import {
+  describeCondition,
+  describeStep,
+} from '../../../src/shared/domain/describe-step.ts';
 import type { Target } from '../../../src/shared/domain/locator.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 
@@ -223,5 +227,223 @@ describe('src/shared/domain/describe-step.ts', () => {
     expect(
       describeStep({ ...BASE, kind: 'press', target: null, key: 'ArrowDown' }),
     ).toStrictEqual({ kind: 'press', target: 'ArrowDown' });
+  });
+
+  describe('input sources', () => {
+    const fill = (value: unknown, isSensitive = false) =>
+      ({
+        ...BASE,
+        kind: 'fill',
+        target: EMAIL,
+        value,
+        isSensitive,
+      }) as RecordingEvent;
+
+    it.each([
+      [
+        { kind: 'input', name: 'from', format: 'dd/MM/yyyy' },
+        'Email ← {from|dd/MM/yyyy}',
+      ],
+      [{ kind: 'input', name: 'people' }, 'Email ← {people}'],
+      [
+        { kind: 'input', name: 'from', format: 'd MMMM yyyy', language: 'es' },
+        'Email ← {from|d MMMM yyyy|es}',
+      ],
+      [
+        { kind: 'template', text: '{people} people from {from|iso}' },
+        'Email ← {people} people from {from|iso}',
+      ],
+    ])('shows a fill bound to %j by its source', (value, target) => {
+      expect(describeStep(fill(value)).target).toBe(target);
+    });
+
+    it('shows only the placeholders of a sensitive template', () => {
+      const value = { kind: 'template', text: 'pass{pin}word{suffix}' };
+      expect(describeStep(fill(value, true)).target).toBe(
+        'Email ← {pin} {suffix}',
+      );
+    });
+
+    it.each([
+      [
+        'https://clinic.example/slots?service={service}',
+        'https://clinic.example/slots ← {service}',
+      ],
+      [
+        'https://clinic.example/{room}/slots?token=t0k3n&day={from|iso}#top',
+        'https://clinic.example/{room}/slots ← {from|iso}',
+      ],
+      [
+        'https://clinic.example/slots?token=t0k3n',
+        'https://clinic.example/slots',
+      ],
+      ['https://clinic.example/{room}', 'https://clinic.example/{room}'],
+      [
+        'https://user:pw0rd@clinic.example/{room}',
+        'https://clinic.example/{room}',
+      ],
+      [
+        'https://user:pw0rd@clinic.example/{room}?token=t0k3n&day={from|iso}',
+        'https://clinic.example/{room} ← {from|iso}',
+      ],
+    ])(
+      'strips the query of URL template %s and keeps its inputs',
+      (text, shown) => {
+        const event = {
+          ...BASE,
+          kind: 'goto',
+          url: { kind: 'template', text },
+        } as RecordingEvent;
+        expect(describeStep(event).target).toBe(shown);
+      },
+    );
+
+    it('shows compared inputs by name', () => {
+      const predicate: Predicate = {
+        kind: 'all',
+        predicates: [
+          { kind: 'input-is-true', name: 'book' },
+          {
+            kind: 'count',
+            target: SAVE,
+            comparison: '>=',
+            value: { kind: 'input', name: 'people' },
+          },
+          {
+            kind: 'url',
+            operator: 'contains',
+            value: { kind: 'input', name: 'service' },
+            isCaseSensitive: true,
+          },
+          {
+            kind: 'date',
+            target: SAVE,
+            source: { kind: 'text' },
+            formats: ['iso'],
+            range: {
+              kind: 'on-or-after',
+              date: { kind: 'input', name: 'from' },
+            },
+          },
+        ],
+      };
+      expect(describeCondition({ predicate, windowMs: 0 })).toBe(
+        '{book} is true and count of Save button >= {people} and URL contains {service} and date in text of Save button on or after {from}',
+      );
+    });
+  });
+
+  describe('conditions', () => {
+    const text = { kind: 'text' } as const;
+    const days = (n: number) => ({ kind: 'relative', days: n }) as const;
+
+    it.each<[Predicate, string]>([
+      [
+        { kind: 'element', target: SAVE, state: 'visible' },
+        'Save button is visible',
+      ],
+      [
+        {
+          kind: 'text',
+          target: EMAIL,
+          source: { kind: 'attribute', name: 'title' },
+          operator: 'contains',
+          value: { kind: 'literal', text: 'Hi' },
+          isCaseSensitive: false,
+        },
+        'title of Email contains "Hi" (any case)',
+      ],
+      [
+        {
+          kind: 'url',
+          operator: 'equals',
+          value: { kind: 'literal', text: 'https://x.test/a?token=secret' },
+          isCaseSensitive: true,
+        },
+        'URL equals "https://x.test/a"',
+      ],
+      [
+        {
+          kind: 'count',
+          target: SAVE,
+          comparison: '>=',
+          value: { kind: 'literal', number: 2 },
+        },
+        'count of Save button >= 2',
+      ],
+      [
+        {
+          kind: 'number',
+          target: EMAIL,
+          source: { kind: 'value' },
+          comparison: '<',
+          value: { kind: 'literal', number: 1.5 },
+        },
+        'number in value of Email < 1.5',
+      ],
+      [
+        {
+          kind: 'date',
+          target: EMAIL,
+          source: text,
+          formats: ['iso'],
+          range: { kind: 'on-or-after', date: days(2) },
+        },
+        'date in text of Email on or after today+2',
+      ],
+      [
+        {
+          kind: 'date',
+          target: EMAIL,
+          source: text,
+          formats: ['iso'],
+          range: {
+            kind: 'between',
+            from: days(-1),
+            to: { kind: 'absolute', date: '2026-12-31' },
+          },
+        },
+        'date in text of Email between today-1 and 2026-12-31',
+      ],
+      [
+        {
+          kind: 'any',
+          predicates: [
+            {
+              kind: 'not',
+              predicate: { kind: 'element', target: SAVE, state: 'exists' },
+            },
+            {
+              kind: 'all',
+              predicates: [
+                { kind: 'element', target: EMAIL, state: 'enabled' },
+                { kind: 'element', target: SAVE, state: 'hidden' },
+              ],
+            },
+          ],
+        },
+        'not (Save button exists) or (Email is enabled and Save button is hidden)',
+      ],
+    ])('describes %j', (predicate, expected) => {
+      expect(describeCondition({ predicate, windowMs: 0 })).toBe(expected);
+    });
+
+    it('describes an if step by its condition and window, on its tab', () => {
+      const step: RecordingEvent = {
+        ...BASE,
+        pageId: 'page2',
+        kind: 'if',
+        condition: {
+          predicate: { kind: 'element', target: SAVE, state: 'visible' },
+          windowMs: 2500,
+        },
+        then: [],
+        else: [],
+      };
+      expect(describeStep(step)).toEqual({
+        kind: 'if',
+        target: '[page2] Save button is visible within 2.5 s',
+      });
+    });
   });
 });

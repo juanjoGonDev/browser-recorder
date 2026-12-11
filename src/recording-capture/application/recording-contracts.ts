@@ -60,3 +60,23 @@ export interface StartRecordingRequest {
   /** Offered to the listed origins only; absent keeps today's launch. */
   readonly clientCertificate?: ClientCertificateHandoff;
 }
+
+export function launchSession(
+  deps: StartRecordingDeps,
+  request: StartRecordingRequest,
+): Promise<BrowserSession> {
+  return deps.launcher.launch({
+    startUrl: request.startUrl,
+    display: DEFAULT_DISPLAY,
+    isHeadless: deps.isHeadless ?? false,
+    target: request.target,
+    ...(request.clientCertificate === undefined
+      ? {}
+      : { clientCertificate: request.clientCertificate }),
+  });
+}
+
+export function restartFailure(step: string, error: unknown): Error {
+  const detail = error instanceof Error ? error.message : String(error);
+  return new Error(`${step}: ${detail}`, { cause: error });
+}

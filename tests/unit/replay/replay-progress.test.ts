@@ -7,6 +7,7 @@ import {
   createReplayProgress,
   STDERR_TAIL_LINES,
 } from '../../../src/replay/domain/replay-progress.ts';
+import { parseProgressLine } from '../../../src/replay/domain/parse-progress-line.ts';
 
 const OFFSETS = [0, 500, 1200];
 
@@ -270,5 +271,68 @@ describe('replay-progress', () => {
     expect(progress.steps.every((step) => step.status === 'pending')).toBe(
       true,
     );
+  });
+
+  describe('skipped branches', () => {
+    const branchyOffsets = [0, 100, 200, 300, 400, 500];
+
+    function replay(...lines: string[]) {
+      return lines.reduce(
+        (progress, line) => applyMessage(progress, parseProgressLine(line)),
+        createReplayProgress(branchyOffsets),
+      );
+    }
+
+    it('reads the skip marker and keeps an older parent reading it as a log', () => {
+      expect(parseProgressLine('::skip 2 4')).toEqual({
+        kind: 'skip',
+        first: 2,
+        last: 4,
+      });
+      expect(parseProgressLine('::skip 2')).toEqual({
+        kind: 'log',
+        text: '::skip 2',
+      });
+    });
+
+    it('never turns a skipped step into done, by a later step or the end', () => {
+      const progress = replay(
+        '::step 1 100',
+        '::skip 2 3',
+        '::step 4 400',
+        '::done 500',
+      );
+      expect(progress.steps.map((step) => step.status)).toEqual([
+        'done',
+        'done',
+        'skipped',
+        'skipped',
+        'done',
+        'done',
+      ]);
+    });
+
+    it('skips only steps that have not run', () => {
+      const progress = replay('::step 2 200', '::skip 1 3');
+      expect(progress.steps.map((step) => step.status)).toEqual([
+        'done',
+        'done',
+        'running',
+        'skipped',
+        'pending',
+        'pending',
+      ]);
+    });
+  });
+
+  it('keeps the inspection the script reported and none before', () => {
+    const initial = createReplayProgress([0, 100]);
+    const inspected = applyMessage(
+      initial,
+      parseProgressLine('::inspect {"url":"https://x.test/"}'),
+    );
+
+    expect(initial.inspection).toBeNull();
+    expect(inspected.inspection).toBe('{"url":"https://x.test/"}');
   });
 });

@@ -3,7 +3,10 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
+import type { ConditionForm } from './condition-form.ts';
 import type { StepDraft } from './edit-steps.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
+import type { ValuesForm } from './values-form-types.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
@@ -181,7 +184,7 @@ export interface CertificatesScreen {
   readonly error: string | null;
 }
 
-export type McpMode = 'browse' | 'confirm-forget' | 'connect';
+export type McpMode = 'browse' | 'confirm-forget' | 'confirm-edit' | 'connect';
 
 export interface McpScreen {
   readonly kind: 'mcp';
@@ -212,7 +215,23 @@ export type EditorMode =
       readonly field: EditorField;
       readonly input: TextField;
     }
-  | { readonly kind: 'confirm-discard' };
+  | { readonly kind: 'confirm-discard' }
+  /** The condition of the selected `if`, open in its form. */
+  | { readonly kind: 'condition'; readonly form: ConditionForm }
+  /** Deleting an `if` takes `count` steps with it, so it asks first. */
+  | { readonly kind: 'confirm-delete'; readonly count: number }
+  /** The recording's inputs, listed; `cursor` is the selected one. */
+  | { readonly kind: 'inputs'; readonly cursor: number }
+  /** One input open in its form; `index` is `null` while it is being added. */
+  | {
+      readonly kind: 'input-form';
+      readonly form: ValuesForm;
+      readonly index: number | null;
+    }
+  /** The value of the selected fill or goto, open in its form. */
+  | { readonly kind: 'bind-form'; readonly form: ValuesForm }
+  /** The selected pick-first, open in its form. */
+  | { readonly kind: 'pick-form'; readonly form: ValuesForm };
 
 /**
  * Edits a draft of one recording's steps. Nothing is written until Save; the
@@ -229,6 +248,20 @@ export interface EditorScreen {
   readonly mode: EditorMode;
   readonly error: string | null;
   readonly notice: string | null;
+}
+
+/** Asks for the inputs of a recording before it replays. */
+export interface RunInputsScreen {
+  readonly kind: 'run-inputs';
+  readonly name: string;
+  readonly slug: string;
+  readonly timing: ReplayTiming;
+  /** The day relative dates are read on: the one the replay will use. */
+  readonly today: string;
+  readonly inputs: readonly InputDeclaration[];
+  /** The typed text of every input, by name. */
+  readonly form: ValuesForm;
+  readonly error: string | null;
 }
 
 export interface ReplayScreen {
@@ -254,6 +287,7 @@ export type Screen =
   | McpScreen
   | TimelineScreen
   | EditorScreen
+  | RunInputsScreen
   | ReplayScreen;
 
 export interface AppState {
@@ -264,6 +298,13 @@ export interface AppState {
   readonly listRows: number;
   /** A notice no frame drew before the Library was left; the next Library shows it. */
   readonly pendingCertificateNotice?: string | null;
+  /**
+   * What was typed in each recording's run-inputs prompt, by slug. Kept for
+   * the process only: never written anywhere, a sensitive input never in it.
+   */
+  readonly sessionInputs?: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
   /** Shown on the setup screen and the main menu when relevant. */
   readonly linuxHint: string | null;
   /**

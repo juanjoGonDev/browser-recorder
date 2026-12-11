@@ -105,3 +105,15 @@ fixes. Each behavior fix started from a failing test.
 - Ceiling kept (`ponytail:` note in `node-client-store.ts`): a third process
   that takes the lock in the instant a mistaken takeover puts a fresh lock back
   loses its lock file. It needs two takeovers of one dead lock at once.
+
+### CI round
+
+- 8a776d2: CI lints the pull request merged into its base, which installs
+  typescript-eslint 8.74 (the branch's own lockfile pins 8.71.2, so a local
+  `lint:strict` passed). 8.74's `no-unsafe-class-instance-assignment` refused
+  `events.on()` over a `NodeJS.ReadableStream`, an interface rather than an
+  `EventEmitter` instance. The transport now takes a `Readable`.
+- fbdb56c: `tests/integration/tui/tui-session.test.ts` reached Quit with three
+  hard-coded downs, which land on the new MCP entry, so the session never
+  ended. The test now counts the position of Quit, and a new test opens MCP,
+  lets it refresh and quits from it.

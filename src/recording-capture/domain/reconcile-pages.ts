@@ -19,7 +19,7 @@ export type PageStates = ReadonlyMap<PageId, PageState>;
 
 const BLANK_URL = 'about:blank';
 
-function isBlank(url: string | null): boolean {
+export function isBlank(url: string | null): boolean {
   return url === null || url === BLANK_URL;
 }
 
@@ -76,7 +76,8 @@ function changeEvents(change: PageChange, offsetMs: number): RecordingEvent[] {
   if (!current.isOpen) {
     // A transient action popup opens here; the closing pass closes it.
     if (recorded !== undefined || current.cause !== 'action') return [];
-    return openingEvents(pageId, current, offsetMs);
+    // Closed before replay uses it, so it is bound without its last navigation.
+    return openingEvents(pageId, { ...current, url: null }, offsetMs);
   }
   if (recorded === undefined) return openingEvents(pageId, current, offsetMs);
   const { url } = current;

@@ -216,6 +216,29 @@ describe('src/tui/application/recording-flow.ts pause and restart', () => {
     expect(harness.fake.live.resumeCount).toBe(1);
   });
 
+  it('freezes the prompt text while its answer is being submitted', async () => {
+    const harness = setup();
+    await startRecording(harness);
+    const pendingDialog = {
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultValue: '',
+    } as const;
+    harness.fake.live.emit(recordingUpdateView({ pendingDialog }));
+    await harness.press(char('A'));
+    let finish: () => void = () => undefined;
+    harness.fake.live.respondToDialog = () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    const answering = harness.press(named('return'));
+    await harness.press(char('B'));
+    const textWhileAnswering = harness.recording().promptText.value;
+    finish();
+    await answering;
+    expect(textWhileAnswering).toBe('A');
+  });
+
   it('keeps a submitted form as submitted while the recording starts', async () => {
     const harness = setup();
     await harness.controller.start();

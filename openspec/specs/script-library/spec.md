@@ -448,13 +448,15 @@ field of the TUI, by `assignCertificate`, and when reading `recording.json`.
 
 ### Requirement: Save edited steps
 
-The library service MUST offer `openForEdit(folder)` and `saveSteps(opened, steps)`. `openForEdit` MUST read the recording in the Library folder `folder` and return that folder, the file's content as read, unknown keys included, and the parsed recording. `saveSteps` takes what `openForEdit` or the previous `saveSteps` returned and `steps` with the new `events` and `durationMs`. Serialized per folder, it MUST read the file in that same folder again, whatever `slug` the file holds, and refuse, writing nothing, unless its content equals the content opened in every key, keys the loader does not know included, or already equals the recording being saved apart from `updatedAt`, so a save whose `recording.json` landed and whose `script.mjs` did not can be retried. It MUST validate the recording with the new steps with the same parser that loading uses and MUST render the script before writing anything, so an invalid draft or an unsupported step writes nothing. On success it MUST rewrite `recording.json` and the regenerated `script.mjs` in that folder with temp file plus rename, keep every field other than `events`, `durationMs` and `updatedAt`, and return the folder, the content as written and the recording as written, including its new `updatedAt`.
+The library service MUST offer `openForEdit(folder)` and `saveSteps(opened, steps)`. `openForEdit` MUST read the recording in the Library folder `folder` and return that folder, the file's content as read, unknown keys included, and the parsed recording. `saveSteps` takes what `openForEdit` or the previous `saveSteps` returned and `steps` with the new `events` and `durationMs`. Serialized per folder, it MUST read the file in that same folder again, whatever `slug` the file holds, and refuse, writing nothing, unless its content equals the content opened in every key, keys the loader does not know included, or already equals the recording being saved apart from `updatedAt`, so a save whose `recording.json` landed and whose `script.mjs` did not can be retried. It MUST validate the recording with the new steps with the same parser that loading uses and MUST render the script before writing anything, so an invalid draft or an unsupported step writes nothing. On success it MUST rewrite `recording.json` and the regenerated `script.mjs` in that folder with temp file plus rename, keep every field other than `events`, `durationMs` and `updatedAt` (fields the loader does not read included), and return the folder, the content as written and the recording as written, including its new `updatedAt`.
 
 #### Scenario: Steps saved
 - GIVEN recording `golden` with three events
 - WHEN `saveSteps` stores two of them and a shorter duration
 - THEN a reload returns those two events and that duration with the same name, slug, browser and createdAt
 - AND `script.mjs` is regenerated from them
+
+A save whose `recording.json` landed and whose later write failed MUST fail with the committed steps attached, so the editor takes them as its base and keeps the draft unsaved.
 
 #### Scenario: Changed on disk
 - GIVEN the editor opened `golden` and then its file was edited by hand

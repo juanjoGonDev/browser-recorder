@@ -9,6 +9,10 @@ describe('src/cli/domain/usage-text.ts', () => {
     '-r, --random',
     '-d, --delay <min-max>',
     '--headless',
+    '--input <name>=<value>',
+    '--input-file <path|->',
+    'invalid input',
+    'no candidate matched',
     '-h, --help',
     '-v, --version',
     '250-900',
@@ -18,9 +22,9 @@ describe('src/cli/domain/usage-text.ts', () => {
     expect(usageText()).toContain(fragment);
   });
 
-  it('lists the four exit codes and ends with a newline', () => {
+  it('lists the exit codes and ends with a newline', () => {
     const text = usageText();
-    for (const code of ['0 ', '1 ', '2 ', '130']) {
+    for (const code of ['0 ', '1 ', '2 ', '3 ', '130']) {
       expect(text).toContain(code);
     }
     expect(text.endsWith('\n')).toBe(true);

@@ -4,6 +4,7 @@ import {
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
 import { parseDelayRange } from './parse-delay-range.ts';
+import { parseInputPairs, type InputPair } from './parse-input-pairs.ts';
 
 export interface RawFlags {
   readonly isRandom: boolean;
@@ -12,6 +13,16 @@ export interface RawFlags {
   readonly isHeadless: boolean;
   readonly isHelp: boolean;
   readonly isVersion: boolean;
+  /** Every `--input` in order, as written. */
+  readonly inputs: readonly string[];
+  /** The `--input-file` path, `-` for standard input; `null` without one. */
+  readonly inputFile: string | null;
+}
+
+/** What a replay was given for its inputs; the recording types them later. */
+export interface SuppliedInputs {
+  readonly pairs: readonly InputPair[];
+  readonly file: string | null;
 }
 
 /** What the tokenizer made of argv: tokens, or the reason it refused them. */
@@ -33,6 +44,7 @@ export type CliCommand =
       readonly query: string;
       readonly timing: ReplayTiming;
       readonly isHeadless: boolean;
+      readonly inputs: SuppliedInputs;
     };
 
 const REPLAY_COMMAND = 'replay';
@@ -68,7 +80,15 @@ function interpretReplay(
   if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
   const timing = timingOf(flags);
   if (!isTiming(timing)) return timing;
-  return { kind: 'replay', query, timing, isHeadless: flags.isHeadless };
+  const pairs = parseInputPairs(flags.inputs);
+  if (pairs.kind === 'invalid') return usageError(pairs.message);
+  return {
+    kind: 'replay',
+    query,
+    timing,
+    isHeadless: flags.isHeadless,
+    inputs: { pairs: pairs.pairs, file: flags.inputFile },
+  };
 }
 
 /** Replay options would be silently ignored: refuse them instead. */

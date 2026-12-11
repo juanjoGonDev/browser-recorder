@@ -9,7 +9,7 @@ import type { AppState } from '../../../src/tui/domain/app-state.ts';
 import { keymap } from '../../../src/tui/domain/keymap.ts';
 import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import { char, named } from '../../support/keys.ts';
-import { clicks, editableWith } from '../../support/tui-fixtures.ts';
+import { clicks, editableWith, visibleIf } from '../../support/tui-fixtures.ts';
 
 function editorIn(...changes: AppAction[]): AppState {
   return [
@@ -27,6 +27,25 @@ const EDITING = editorIn({
 const ASKING = editorIn({
   type: 'editor',
   change: { kind: 'request-discard' },
+});
+
+function conditionIn(...changes: AppAction[]): AppState {
+  const actions: AppAction[] = [
+    {
+      type: 'editor-opened',
+      opened: editableWith([visibleIf(0, clicks(2))]),
+    },
+    { type: 'editor', change: { kind: 'begin-edit', target: 'value' } },
+    ...changes,
+  ];
+  return actions.reduce<AppState>(appReducer, initialState());
+}
+
+/** The form opens on its window, which is typed. */
+const ON_WINDOW = conditionIn();
+const ON_CHECK = conditionIn({
+  type: 'editor',
+  change: { kind: 'edit-condition', action: 'next' },
 });
 
 describe('src/tui/domain/keymap.ts editor', () => {
@@ -109,5 +128,138 @@ describe('src/tui/domain/keymap.ts editor', () => {
     });
     expect(library.screen).toMatchObject({ timing: RECORDED_TIMING });
     expect(keymap(library, char('e'))).toEqual({ kind: 'open-editor' });
+  });
+
+  it('wraps, unwraps and sends to the other branch with i, x and o', () => {
+    expect(keymap(BROWSING, char('i'))).toEqual({
+      kind: 'branch-step',
+      action: 'wrap',
+    });
+    expect(keymap(BROWSING, char('x'))).toEqual({
+      kind: 'branch-step',
+      action: 'unwrap',
+    });
+    expect(keymap(BROWSING, char('o'))).toEqual({
+      kind: 'branch-step',
+      action: 'other',
+    });
+  });
+
+  it('walks the condition form and adds or removes checks', () => {
+    for (const state of [ON_WINDOW, ON_CHECK]) {
+      expect(keymap(state, named('up'))).toEqual({
+        kind: 'edit-condition',
+        action: 'previous',
+      });
+      for (const key of [named('down'), named('tab')]) {
+        expect(keymap(state, key)).toEqual({
+          kind: 'edit-condition',
+          action: 'next',
+        });
+      }
+      expect(keymap(state, named('n', { ctrl: true }))).toEqual({
+        kind: 'edit-condition',
+        action: 'add',
+      });
+      expect(keymap(state, named('r', { ctrl: true }))).toEqual({
+        kind: 'edit-condition',
+        action: 'remove',
+      });
+      expect(keymap(state, named('return'))).toEqual({ kind: 'submit' });
+      expect(keymap(state, named('escape'))).toEqual({ kind: 'cancel' });
+    }
+  });
+
+  it('types into a typed field and cycles a choice with the arrows', () => {
+    expect(keymap(ON_WINDOW, char('3'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: '3' },
+    });
+    expect(keymap(ON_WINDOW, named('left'))).toMatchObject({
+      kind: 'edit-text',
+    });
+    expect(keymap(ON_CHECK, named('left'))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-back',
+    });
+    expect(keymap(ON_CHECK, named('right'))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-forward',
+    });
+    expect(keymap(ON_CHECK, char('3'))).toBeNull();
+  });
+
+  it('answers the delete question with y only', () => {
+    const asking = [
+      {
+        type: 'editor-opened',
+        opened: editableWith([visibleIf(0, clicks(2))]),
+      } as const,
+      { type: 'editor', change: { kind: 'delete-step' } } as const,
+    ].reduce<AppState>(appReducer, initialState());
+    expect(keymap(asking, char('y'))).toEqual({
+      kind: 'answer-confirm',
+      isYes: true,
+    });
+    expect(keymap(asking, named('return'))).toEqual({
+      kind: 'answer-confirm',
+      isYes: false,
+    });
+  });
+
+  it('maps n to the inputs panel and b to the binding form while browsing', () => {
+    expect(keymap(BROWSING, char('n'))).toEqual({ kind: 'open-inputs' });
+    expect(keymap(BROWSING, char('b'))).toEqual({ kind: 'bind-step' });
+  });
+
+  it('maps the panel keys and leaves typing keys alone', () => {
+    const panel = editorIn({ type: 'editor', change: { kind: 'open-inputs' } });
+    expect(keymap(panel, char('a'))).toEqual({
+      kind: 'input-panel',
+      action: 'add',
+    });
+    expect(keymap(panel, char('e'))).toEqual({
+      kind: 'input-panel',
+      action: 'edit',
+    });
+    expect(keymap(panel, named('return'))).toEqual({
+      kind: 'input-panel',
+      action: 'edit',
+    });
+    expect(keymap(panel, char('d'))).toEqual({
+      kind: 'input-panel',
+      action: 'delete',
+    });
+    expect(keymap(panel, named('down'))).toEqual({
+      kind: 'move-selection',
+      delta: 1,
+    });
+    expect(keymap(panel, named('escape'))).toEqual({ kind: 'cancel' });
+    expect(keymap(panel, char('x'))).toBeNull();
+  });
+
+  it('types in the name of an input form and cycles its type with space or the arrows', () => {
+    const panel = editorIn(
+      { type: 'editor', change: { kind: 'open-inputs' } },
+      { type: 'editor', change: { kind: 'panel', action: 'add' } },
+    );
+    expect(keymap(panel, char('f'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'f' },
+    });
+    const onType = appReducer(panel, {
+      type: 'editor',
+      change: { kind: 'edit-condition', action: 'next' },
+    });
+    expect(keymap(onType, char(' '))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-forward',
+    });
+    expect(keymap(onType, named('left'))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-back',
+    });
+    expect(keymap(onType, named('return'))).toEqual({ kind: 'submit' });
+    expect(keymap(onType, named('escape'))).toEqual({ kind: 'cancel' });
   });
 });
