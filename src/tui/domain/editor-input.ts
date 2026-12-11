@@ -1,32 +1,10 @@
 import {
-  MAX_RELATIVE_DAYS,
-  MAX_VALUE_LENGTH,
   MAX_WINDOW_MS,
-  isAttributeName,
-  isCalendarDay,
-  isReversedRange,
-  isSafePattern,
-  parseWholeNumber,
   type Condition,
-  type DateRange,
-  type DateValue,
   type Predicate,
-  type ValueSource,
 } from '../../shared/domain/condition.ts';
-import type { Target } from '../../shared/domain/locator.ts';
-import {
-  COMPARISONS,
-  FORMATS,
-  RANGES,
-  RANGE_SEPARATOR,
-  SOURCES,
-  STATES,
-  TEXT_OPERATORS,
-  checkOf,
-  type CheckKind,
-  type Clause,
-  type ConditionForm,
-} from './condition-form.ts';
+import { FormError, buildClause } from './clause-builders.ts';
+import type { ConditionForm } from './condition-form.ts';
 
 /** What an editor field accepts: the value to apply, or why it is refused. */
 export type Checked<T> =
@@ -99,136 +77,13 @@ export function checkFillText(
   return isSensitive && text === '' ? invalid(PASSWORD_HELP) : valid(text);
 }
 
-const RELATIVE_DAY = /^[-+]\d{1,4}$/u;
-
-/** A refusal inside a clause, named by its number once it reaches the form. */
-class FormError extends Error {}
-
-function refuse(message: string): never {
-  throw new FormError(message);
-}
-
-function oneOf<T extends string>(options: readonly T[], value: string): T {
-  return options.find((option) => option === value) ?? refuse('pick a value');
-}
-
-function targetIn(clause: Clause, targets: readonly Target[]): Target {
-  return (
-    targets[Number(clause.target)] ??
-    refuse('pick a target; no step on this tab has one')
-  );
-}
-
-function sourceOf(clause: Clause): ValueSource {
-  const kind = oneOf(SOURCES, clause.source);
-  if (kind !== 'attribute') return { kind };
-  const name = clause.attribute.trim();
-  return isAttributeName(name)
-    ? { kind, name }
-    : refuse('type an attribute name, such as datetime');
-}
-
-function textMatch(clause: Clause) {
-  const operator = oneOf(TEXT_OPERATORS, clause.operator);
-  const text = clause.value;
-  if (text.length > MAX_VALUE_LENGTH) {
-    refuse(`keep the text to ${String(MAX_VALUE_LENGTH)} characters`);
-  }
-  if (operator === 'matches' && !isSafePattern(text)) {
-    refuse(
-      'type a pattern of at most 200 characters that never repeats a repeating group',
-    );
-  }
-  const value = { kind: 'literal', text } as const;
-  return { operator, value, isCaseSensitive: clause.case === 'exact' };
-}
-
-function comparisonOf(clause: Clause) {
-  const number = parseWholeNumber(clause.value);
-  if (Number.isNaN(number)) refuse('type a number, such as 2 or 1.5');
-  return {
-    comparison: oneOf(COMPARISONS, clause.operator),
-    value: { kind: 'literal', number },
-  } as const;
-}
-
-function dayOf(text: string): DateValue {
-  const day = text.trim();
-  if (day === 'today') return { kind: 'relative', days: 0 };
-  const days = Number(day);
-  if (RELATIVE_DAY.test(day) && Math.abs(days) <= MAX_RELATIVE_DAYS) {
-    return { kind: 'relative', days };
-  }
-  return isCalendarDay(day)
-    ? { kind: 'absolute', date: day }
-    : refuse('type a day as yyyy-MM-dd, today, +N or -N');
-}
-
-function rangeOf(clause: Clause): DateRange {
-  const kind = oneOf(RANGES, clause.operator);
-  if (kind !== 'between') return { kind, date: dayOf(clause.value) };
-  const ends = clause.value.split(RANGE_SEPARATOR);
-  if (ends.length !== 2) refuse('type a range as a..b, such as today..+7');
-  const [from, to] = ends.map(dayOf) as [DateValue, DateValue];
-  return isReversedRange(from, to)
-    ? refuse('end the range on or after its start')
-    : { kind, from, to };
-}
-
-type Builder = (clause: Clause, targets: readonly Target[]) => Predicate;
-
-const BUILDERS: Readonly<Record<CheckKind, Builder>> = {
-  element: (clause, targets) => ({
-    kind: 'element',
-    target: targetIn(clause, targets),
-    state: oneOf(STATES, clause.state),
-  }),
-  text: (clause, targets) => ({
-    kind: 'text',
-    target: targetIn(clause, targets),
-    source: sourceOf(clause),
-    ...textMatch(clause),
-  }),
-  url: (clause) => ({ kind: 'url', ...textMatch(clause) }),
-  count: (clause, targets) => ({
-    kind: 'count',
-    target: targetIn(clause, targets),
-    ...comparisonOf(clause),
-  }),
-  number: (clause, targets) => ({
-    kind: 'number',
-    target: targetIn(clause, targets),
-    source: sourceOf(clause),
-    ...comparisonOf(clause),
-  }),
-  date: (clause, targets) => ({
-    kind: 'date',
-    target: targetIn(clause, targets),
-    source: sourceOf(clause),
-    formats: clause.formats.split(',').map((format) => oneOf(FORMATS, format)),
-    range: rangeOf(clause),
-  }),
-};
-
-function clausePredicate(form: ConditionForm, clause: Clause, at: number) {
-  try {
-    const predicate = BUILDERS[checkOf(clause)](clause, form.targets);
-    return clause.negate === 'yes'
-      ? ({ kind: 'not', predicate } as const)
-      : predicate;
-  } catch (error) {
-    if (!(error instanceof FormError)) throw error;
-    throw new FormError(`Condition ${String(at + 1)}: ${error.message}.`);
-  }
-}
-
 /** The condition the form describes, or the first reason it cannot be one. */
 export function buildCondition(form: ConditionForm): Checked<Condition> {
   const windowMs = parseWindow(form.window);
   if (!windowMs.isValid) return windowMs;
   try {
     const predicates = form.clauses.map((clause, at) =>
-      clausePredicate(form, clause, at),
+      buildClause(form, clause, at),
     );
     const [only] = predicates;
     const predicate: Predicate =

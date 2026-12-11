@@ -9,31 +9,31 @@ conditions editor (tree operations, condition form) is present.
 
 ## WP1. Draft and validation port (commit: `feat: let the editor draft inputs`)
 
-1. [ ] RED/GREEN: `StepDraft.inputs`, `isDirty`, undo snapshots;
+1. [x] RED/GREEN: `StepDraft.inputs`, `isDirty`, undo snapshots;
    `saveSteps` sends inputs; `LibraryService.saveSteps` writes them.
-2. [ ] RED/GREEN: `AppServices.library.check` (composition over
+2. [x] RED/GREEN: `AppServices.library.check` (composition over
    `parseRecording`) and the `editor-flow` apply intent that waits for it.
-3. [ ] RED/GREEN: `canRepeat(kind)` in `step-kinds.ts`, used by the parser
+3. [x] RED/GREEN: `canRepeat(kind)` in `step-kinds.ts`, used by the parser
    and the move guard; lift the slice 2 read-only guard.
 
 ## WP2. Run-inputs prompt (commit: `feat: ask for replay inputs in the TUI`)
 
-4. [ ] RED/GREEN: `reduce-run-inputs.ts`: rows from declarations, prefill
+4. [x] RED/GREEN: `reduce-run-inputs.ts`: rows from declarations, prefill
    order (session value, default text), masking, cycling, Enter resolution
    with the first invalid field, session memory without sensitive values.
-5. [ ] RED/GREEN: Library `p`/Enter routing, `replay-flow.ts` passes values,
+5. [x] RED/GREEN: Library `p`/Enter routing, `replay-flow.ts` passes values,
    `AppServices.replay` gains `inputs`; keymap and `run-inputs-screen.ts`
    within 80 columns.
 
 ## WP3. Inputs panel and bindings (commit: `feat: edit inputs and bind values in the editor`)
 
-6. [ ] RED/GREEN: `edit-inputs.ts`: add, replace, delete with the
+6. [x] RED/GREEN: `edit-inputs.ts`: add, replace, delete with the
    referenced-by guard (names the steps), rename guard.
-7. [ ] RED/GREEN: `input-form.ts`: fields per type, inline syntax checks,
+7. [x] RED/GREEN: `input-form.ts`: fields per type, inline syntax checks,
    build the declaration; apply through the check port.
-8. [ ] RED/GREEN: `bind-form.ts`: literal, input (compatible inputs only,
+8. [x] RED/GREEN: `bind-form.ts`: literal, input (compatible inputs only,
    format, language) and template for fills; literal and template for gotos.
-9. [ ] RED/GREEN: condition form accepts `{name}` values and offers
+9. [x] RED/GREEN: condition form accepts `{name}` values and offers
    `input is true` and `some`.
 
 ## WP4. Pick-first and repeat (commit: `feat: edit pick-first and repeat steps in the editor`)

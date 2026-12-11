@@ -107,16 +107,17 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
 
   it('shows the hints of each mode, undo only once there is something to undo', () => {
     const browse = [
-      '↑↓ select',
       'e edit',
       'p pause',
       'm move',
+      'b bind',
       'i if',
+      'n inputs',
       'd del',
     ];
     expect(hints(editorState())).toEqual([...browse, 's save', 'esc back']);
     expect(hints(editorState({ kind: 'delete-step' }))).toEqual([
-      ...browse,
+      ...browse.filter((hint) => hint !== 'b bind'),
       'u undo',
       's save',
       'esc back',
@@ -288,11 +289,12 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
 
     it('offers wrap always, unwrap on an if and the other branch inside one', () => {
       const browse = [
-        '↑↓ select',
         'e edit',
         'p pause',
         'm move',
+        'b bind',
         'i if',
+        'n inputs',
         'd del',
         's save',
         'esc back',

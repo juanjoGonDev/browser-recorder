@@ -10,15 +10,15 @@ import {
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { EditorField, EditorScreen } from './app-state.ts';
+import { cycleClause, newClause } from './condition-clauses.ts';
 import {
   conditionForm,
-  cycleClause,
   formRows,
   isSameTarget,
-  newClause,
   type ConditionForm,
   type FormRow,
 } from './condition-form.ts';
+import { booleanNames } from './edit-inputs.ts';
 import {
   pauseBefore,
   replaceStep,
@@ -37,6 +37,7 @@ import {
   type Checked,
 } from './editor-input.ts';
 import type { ConditionAction, TextEdit } from './intent.ts';
+import { appliedValues } from './reduce-editor-forms.ts';
 import { applyEdit, emptyField } from './text-input.ts';
 
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
@@ -114,7 +115,8 @@ export function defaultCondition(
 
 function openCondition(screen: EditorScreen, host: IfStep): EditorScreen {
   const targets = conditionTargets(host, screen.draft.events);
-  const form = conditionForm(host.condition, targets);
+  const inputs = booleanNames(screen.draft);
+  const form = conditionForm(host.condition, { targets, inputs });
   if (form === null)
     return { ...screen, error: NESTED_CONDITION, notice: null };
   return {
@@ -215,6 +217,9 @@ export function editedDraft(screen: EditorScreen): Checked<StepDraft> | null {
         : replaceStep(draft, index, { ...host, condition }),
     );
   }
+  if (mode.kind === 'input-form' || mode.kind === 'bind-form') {
+    return appliedValues(screen);
+  }
   if (mode.kind !== 'edit') return null;
   const text = mode.input.value;
   switch (mode.field) {
@@ -274,7 +279,7 @@ function cycleFocused(form: ConditionForm, delta: number): ConditionForm {
   const cycled = cycleClause(
     clause,
     { field: row.field, delta },
-    form.targets.length,
+    { targetCount: form.targets.length, booleans: form.inputs },
   );
   const clauses = form.clauses.map((each, at) =>
     at === row.clause ? cycled : each,

@@ -205,7 +205,17 @@ export type EditorMode =
   /** The condition of the selected `if`, open in its form. */
   | { readonly kind: 'condition'; readonly form: ConditionForm }
   /** Deleting an `if` takes `count` steps with it, so it asks first. */
-  | { readonly kind: 'confirm-delete'; readonly count: number };
+  | { readonly kind: 'confirm-delete'; readonly count: number }
+  /** The recording's inputs, listed; `cursor` is the selected one. */
+  | { readonly kind: 'inputs'; readonly cursor: number }
+  /** One input open in its form; `index` is `null` while it is being added. */
+  | {
+      readonly kind: 'input-form';
+      readonly form: ValuesForm;
+      readonly index: number | null;
+    }
+  /** The value of the selected fill or goto, open in its form. */
+  | { readonly kind: 'bind-form'; readonly form: ValuesForm };
 
 /**
  * Edits a draft of one recording's steps. Nothing is written until Save; the

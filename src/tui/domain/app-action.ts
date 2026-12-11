@@ -16,6 +16,7 @@ import type {
   BranchAction,
   ConditionAction,
   MenuTarget,
+  PanelAction,
   TextEdit,
 } from './intent.ts';
 
@@ -40,7 +41,10 @@ export type EditorChange =
   | { readonly kind: 'notice'; readonly message: string }
   | { readonly kind: 'branch-step'; readonly action: BranchAction }
   | { readonly kind: 'edit-condition'; readonly action: ConditionAction }
-  | { readonly kind: 'confirm-delete'; readonly isYes: boolean };
+  | { readonly kind: 'confirm-delete'; readonly isYes: boolean }
+  | { readonly kind: 'open-inputs' }
+  | { readonly kind: 'panel'; readonly action: PanelAction }
+  | { readonly kind: 'begin-bind' };
 
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =

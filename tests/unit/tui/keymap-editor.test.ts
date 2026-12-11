@@ -206,4 +206,60 @@ describe('src/tui/domain/keymap.ts editor', () => {
       isYes: false,
     });
   });
+
+  it('maps n to the inputs panel and b to the binding form while browsing', () => {
+    expect(keymap(BROWSING, char('n'))).toEqual({ kind: 'open-inputs' });
+    expect(keymap(BROWSING, char('b'))).toEqual({ kind: 'bind-step' });
+  });
+
+  it('maps the panel keys and leaves typing keys alone', () => {
+    const panel = editorIn({ type: 'editor', change: { kind: 'open-inputs' } });
+    expect(keymap(panel, char('a'))).toEqual({
+      kind: 'input-panel',
+      action: 'add',
+    });
+    expect(keymap(panel, char('e'))).toEqual({
+      kind: 'input-panel',
+      action: 'edit',
+    });
+    expect(keymap(panel, named('return'))).toEqual({
+      kind: 'input-panel',
+      action: 'edit',
+    });
+    expect(keymap(panel, char('d'))).toEqual({
+      kind: 'input-panel',
+      action: 'delete',
+    });
+    expect(keymap(panel, named('down'))).toEqual({
+      kind: 'move-selection',
+      delta: 1,
+    });
+    expect(keymap(panel, named('escape'))).toEqual({ kind: 'cancel' });
+    expect(keymap(panel, char('x'))).toBeNull();
+  });
+
+  it('types in the name of an input form and cycles its type with space or the arrows', () => {
+    const panel = editorIn(
+      { type: 'editor', change: { kind: 'open-inputs' } },
+      { type: 'editor', change: { kind: 'panel', action: 'add' } },
+    );
+    expect(keymap(panel, char('f'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'f' },
+    });
+    const onType = appReducer(panel, {
+      type: 'editor',
+      change: { kind: 'edit-condition', action: 'next' },
+    });
+    expect(keymap(onType, char(' '))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-forward',
+    });
+    expect(keymap(onType, named('left'))).toEqual({
+      kind: 'edit-condition',
+      action: 'cycle-back',
+    });
+    expect(keymap(onType, named('return'))).toEqual({ kind: 'submit' });
+    expect(keymap(onType, named('escape'))).toEqual({ kind: 'cancel' });
+  });
 });
