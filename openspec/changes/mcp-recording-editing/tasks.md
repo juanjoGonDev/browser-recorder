@@ -26,9 +26,9 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP3. History, undo and restore (commit: `feat: keep a history of recording changes`)
 
-6. [ ] RED/GREEN: `history-entry.ts` (shape, parse tolerant of damage) and
+6. [x] RED/GREEN: `history-entry.ts` (shape, parse tolerant of damage) and
    `file-system-history.ts` (write, list newest first, keep 20, skip damaged).
-7. [ ] RED/GREEN: `recording-edits.ts`: `check`, `replace` (revision check,
+7. [x] RED/GREEN: `recording-edits.ts`: `check`, `replace` (revision check,
    history, write), `undo` (newest non-undone update of the client, revision
    rule, walk back), `restore`, `changes`; listing ignores `history/`.
 

@@ -13,12 +13,8 @@ import { validateStartUrl } from '../domain/validate-start-url.ts';
 import { withoutInputs } from './without-inputs.ts';
 import { normalizeAssignment } from './normalize-assignment.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
-import {
-  didDocumentLand,
-  PartialSaveError,
-  revisionOf,
-  unstamped,
-} from './recording-revision.ts';
+import { revisionOf, unstamped } from './recording-revision.ts';
+import { writeDocument } from './write-recording.ts';
 import type {
   RecordingListing,
   RecordingRepository,
@@ -87,7 +83,6 @@ const DEFAULT_DISPLAY: Recording['display'] = {
   height: 800,
 };
 
-const JSON_INDENT = 2;
 const CHANGED_ON_DISK =
   'The recording changed on disk since it was opened. Discard and open it again.';
 
@@ -199,7 +194,7 @@ class RepositoryLibraryService implements LibraryService {
       const onDisk = await this.deps.repository.read(folder);
       if (!isSafeToSave(onDisk, opened, next)) throw new Error(CHANGED_ON_DISK);
       // Fields the loader does not read stay in the file, as they were.
-      const { recording, document } = await this.writeDocument(next, {
+      const { recording, document } = await writeDocument(this.deps, next, {
         folder,
         base: withoutInputs(onDisk),
       });
@@ -262,33 +257,7 @@ class RepositoryLibraryService implements LibraryService {
     recording: Recording,
     folder = recording.slug,
   ): Promise<Recording> {
-    return (await this.writeDocument(recording, { folder })).recording;
-  }
-
-  private async writeDocument(
-    recording: Recording,
-    where: { readonly folder: string; readonly base?: unknown },
-  ): Promise<{ recording: Recording; document: object }> {
-    const { repository } = this.deps;
-    const { folder, base } = where;
-    const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
-    const known = typeof base === 'object' && base !== null ? base : {};
-    const document = { ...known, ...stamped };
-    const scriptMjs = this.deps.renderScript(stamped);
-    try {
-      await repository.write(folder, {
-        recordingJson: `${JSON.stringify(document, null, JSON_INDENT)}\n`,
-        scriptMjs,
-      });
-    } catch (error) {
-      const revision = revisionOf(document);
-      if (!(await didDocumentLand(() => repository.read(folder), revision))) {
-        throw error;
-      }
-      const committed = { folder, revision, recording: stamped };
-      throw new PartialSaveError(error, committed);
-    }
-    return { recording: stamped, document };
+    return (await writeDocument(this.deps, recording, { folder })).recording;
   }
 
   private async reserveSlug(name: string): Promise<string> {
