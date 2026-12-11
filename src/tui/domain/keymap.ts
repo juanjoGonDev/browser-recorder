@@ -68,6 +68,11 @@ const FAILED_RESTART_KEYS: KeyTable = {
   r: { kind: 'request-restart' },
   x: { kind: 'request-discard' },
 };
+// A close failure keeps the old capture, and that one can still be saved.
+const RETAINED_RESTART_KEYS: KeyTable = {
+  ...FAILED_RESTART_KEYS,
+  s: { kind: 'stop-recording' },
+};
 
 const DIALOG_KEYS: KeyTable = {
   a: ACCEPT,
@@ -117,7 +122,11 @@ function forRecording(screen: RecordingScreen, key: KeyInput): Intent | null {
   if (screen.isConfirmingDiscard || screen.isConfirmingRestart) {
     return lookup(CONFIRM_KEYS, key);
   }
-  if (screen.restartError !== null) return lookup(FAILED_RESTART_KEYS, key);
+  if (screen.restartError !== null) {
+    const keys =
+      screen.events.length > 0 ? RETAINED_RESTART_KEYS : FAILED_RESTART_KEYS;
+    return lookup(keys, key);
+  }
   if (screen.pendingDialog !== null) return forPendingDialog(screen, key);
   return lookup(screen.pausedAtMs === null ? RECORDING_KEYS : PAUSED_KEYS, key);
 }

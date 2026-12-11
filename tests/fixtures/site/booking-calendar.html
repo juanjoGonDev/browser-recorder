@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Booking calendar</title>
+  </head>
+  <body>
+    <!--
+      ?start=2026-12        month shown first
+      ?open=a,b             days with a free slot (yyyy-MM-dd)
+      ?full=a,b             days listed but disabled
+      ?bad=1                slots whose date no one can read
+      ?rerender=1           the slots are rebuilt every 100 ms
+    -->
+    <h1 id="month"></h1>
+    <button type="button" id="prev">Previous month</button>
+    <button type="button" id="next">Next month</button>
+    <div id="slots" role="group" aria-label="Free slots"></div>
+    <script>
+      const RENDER_DELAY_MS = 300;
+      const RERENDER_MS = 100;
+      const report = (state) =>
+        fetch('/__report?state=' + encodeURIComponent(state), {
+          method: 'POST',
+        });
+      const params = new URLSearchParams(location.search);
+      const list = (name) =>
+        (params.get(name) || '').split(',').filter(Boolean);
+      const open = list('open');
+      const full = list('full');
+      const [year, month] = (params.get('start') || '2026-12')
+        .split('-')
+        .map(Number);
+      let shown = year * 12 + (month - 1);
+      const monthText = () =>
+        String(Math.floor(shown / 12)) +
+        '-' +
+        String((shown % 12) + 1).padStart(2, '0');
+      const slots = document.getElementById('slots');
+
+      function slotButton(day, isFull) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'slot';
+        button.disabled = isFull;
+        button.dataset.date = params.get('bad') ? 'someday' : day;
+        button.textContent = day;
+        button.addEventListener('click', () => report('slot:' + day));
+        return button;
+      }
+
+      function render() {
+        document.getElementById('month').textContent = monthText();
+        const inMonth = (day) => day.startsWith(monthText());
+        const days = [
+          ...open.filter(inMonth).map((day) => [day, false]),
+          ...full.filter(inMonth).map((day) => [day, true]),
+        ].sort();
+        slots.replaceChildren(
+          ...days.map(([day, isFull]) => slotButton(day, isFull)),
+        );
+      }
+
+      // The slots of a new month arrive late, as a booking site loads them.
+      function page(delta) {
+        shown += delta;
+        document.getElementById('month').textContent = monthText();
+        slots.replaceChildren();
+        setTimeout(render, RENDER_DELAY_MS);
+      }
+
+      document.getElementById('prev').addEventListener('click', () => page(-1));
+      document.getElementById('next').addEventListener('click', () => page(1));
+      render();
+      if (params.get('rerender')) setInterval(render, RERENDER_MS);
+    </script>
+  </body>
+</html>

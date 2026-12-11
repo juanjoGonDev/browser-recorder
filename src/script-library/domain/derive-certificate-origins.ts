@@ -1,6 +1,7 @@
 import { normalizeOrigin } from '../../shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import { originOfTemplate } from '../../shared/domain/text-template.ts';
 
 const URL_EVENT_KINDS: ReadonlySet<RecordingEvent['kind']> = new Set([
   'goto',
@@ -8,8 +9,12 @@ const URL_EVENT_KINDS: ReadonlySet<RecordingEvent['kind']> = new Set([
   'page-opened',
 ]);
 
+/** A URL template always goes to the origin it writes out. */
 function eventUrl(event: RecordingEvent): string | null {
-  return URL_EVENT_KINDS.has(event.kind) && 'url' in event ? event.url : null;
+  if (!URL_EVENT_KINDS.has(event.kind) || !('url' in event)) return null;
+  return typeof event.url === 'string'
+    ? event.url
+    : originOfTemplate(event.url.text);
 }
 
 /** The https origins a recording visits, first seen first, without duplicates. */

@@ -48,4 +48,14 @@ describe('src/replay-run-log/domain/gram-index.ts', () => {
     expect(index.has(long, long.length - 4)).toBe(true);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  it('finds a short text only as a whole window of three', () => {
+    const index = createGramIndex([], [unitsOf('abc')]);
+    const units = unitsOf('xabcx-ab');
+    const hits = Array.from(units.keys()).filter((at) =>
+      index.hasShort(units, at),
+    );
+    expect(hits).toStrictEqual([1]);
+    expect(index.has(units, 1)).toBe(false);
+  });
 });

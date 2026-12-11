@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const ABORT_EXIT_CODE = 130;
 const ABORT_SIGNALS = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM'];
@@ -2238,7 +2239,7 @@ function createFailure(settings) {
     if (marker) print('::block ' + JSON.stringify(marker));
     const message = error instanceof Error ? error.message : String(error);
     print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message.split('\n')[0]));
-    markFailed();
+    markFailed(error);
     signal.reject(error);
     cancelTimers?.();
     await capture().catch(() => {});
@@ -2402,7 +2403,7 @@ function createRequestLog(context, settings) {
 
 const BLOCK_SIGNATURES = [
   { vendor: "F5", markers: ["The requested URL was rejected", "support ID"], idPattern: "support id is:?\\s*(\\d{1,64})" },
-  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|<[^>]{0,120}>)*([0-9a-f]{16})" },
+  { vendor: "Cloudflare", markers: ["Sorry, you have been blocked", "Ray ID"], idPattern: "ray id:?(?:\\s|\u003C[^\u003E]{0,120}\u003E)*([0-9a-f]{16})" },
   { vendor: "Akamai", markers: ["Access Denied", "Reference #"], idPattern: "reference #\\s*((?:[0-9a-f]{1,16}\\.){1,6}[0-9a-f]{1,16})" },
   { vendor: "Imperva", markers: ["Incapsula incident ID"], idPattern: "incapsula incident id:?\\s*(\\d{1,30}(?:-\\d{1,30}){0,3})" },
 ];
@@ -2579,7 +2580,48 @@ function createBlockDetection(context, settings) {
 
 const CONDITION_POLL_MS = 100;
 const CONDITION_READ_TIMEOUT_MS = 1000;
+const MIN_READ_TIMEOUT_MS = 250;
 const MAX_READ_LENGTH = 2000;
+const PATTERN_TIMEOUT_MS = 100;
+class ConditionError extends Error {}
+
+// A value that is there but cannot be read as what the check needs: a date in
+// no listed format, text that holds no number.
+class UnreadableError extends ConditionError {
+  constructor(value) {
+    super('Could not read ' + value.unreadable + ' from the condition target');
+    this.what = value.unreadable;
+    this.detail = value.detail;
+  }
+}
+
+// The first number in the text, as shared/domain/condition.ts reads it: a tab
+// or a newline ends the number, a space, no-break space, narrow no-break space
+// or thin space groups digits. With both marks the last one is the decimal
+// mark; one mark repeated groups; a single mark before exactly three digits of
+// a non-zero integer groups (1.234, 1,234), otherwise it is decimal (1,5).
+function parseLocaleNumber(text) {
+  const match = /[-+\u2212]?\d+(?:[ \u00a0\u202f\u2009.,]\d+)*/u.exec(text);
+  if (match === null) return Number.NaN;
+  const token = match[0].replace(/\u2212/gu, '-').replace(/[ \u00a0\u202f\u2009]/gu, '');
+  const [lastDot, lastComma] = [token.lastIndexOf('.'), token.lastIndexOf(',')];
+  let number = Number(token);
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? '.' : ',';
+    number = Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    number = parseOneMark(token, lastDot >= 0 ? '.' : ',');
+  }
+  return Number.isFinite(number) ? number : Number.NaN;
+}
+
+function parseOneMark(token, mark) {
+  const parts = token.split(mark);
+  const isGrouping = parts.length > 2 || (parts[1].length === 3 && !/^[-+]?0$/u.test(parts[0]));
+  return Number(isGrouping ? parts.join('') : parts.join('.'));
+}
+
+// setUTCFullYear keeps a year below 100 as written; Date.UTC reads it as 19xx.
 const DAY_MS = 86400000;
 const MONTH_NAMES = [
   ['january', 'enero'], ['february', 'febrero'], ['march', 'marzo'], ['april', 'abril'],
@@ -2587,33 +2629,9 @@ const MONTH_NAMES = [
   ['september', 'septiembre', 'setiembre'], ['october', 'octubre'], ['november', 'noviembre'], ['december', 'diciembre'],
 ];
 
-class ConditionError extends Error {}
-
-// The first number in the text. With both marks the last one is the decimal
-// mark; one mark repeated groups; a single mark before exactly three digits of
-// a non-zero integer groups (1.234, 1,234), otherwise it is decimal (1,5).
-function parseLocaleNumber(text) {
-  const match = /[-+]?\d+(?:[\s\u00a0.,]\d+)*/u.exec(text);
-  if (match === null) return Number.NaN;
-  const token = match[0].replace(/[\s\u00a0]/gu, '');
-  const lastDot = token.lastIndexOf('.');
-  const lastComma = token.lastIndexOf(',');
-  if (lastDot >= 0 && lastComma >= 0) {
-    const decimal = lastDot > lastComma ? '.' : ',';
-    return Number(token.split(decimal === '.' ? ',' : '.').join('').replace(decimal, '.'));
-  }
-  return parseOneMark(token, lastDot >= 0 ? '.' : ',');
-}
-
-function parseOneMark(token, mark) {
-  const parts = token.split(mark);
-  if (parts.length === 1) return Number(token);
-  const isGrouping = parts.length > 2 || (parts[1].length === 3 && !/^[-+]?0$/u.test(parts[0]));
-  return Number(isGrouping ? parts.join('') : parts.join('.'));
-}
-
 function dayOf(year, month, day) {
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  const date = new Date(0);
+  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
   const isReal = date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day);
   return isReal ? date.getTime() / DAY_MS : null;
 }
@@ -2635,10 +2653,32 @@ function firstDay(pattern, text, toDay) {
 }
 
 const ISO_DAY = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
+const ISO_ZONED_DAY = /(?<!\d)(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}(?::?\d{2})?)?)?(?!\d)/gu;
 const SLASH_DAY = /(?<!\d)(\d{1,2})\/(\d{1,2})\/(\d{4})(?!\d)/gu;
 const NAMED_DAY = /(?<!\d)(\d{1,2})\s+(?:de\s+)?(\p{L}+\.?)\s+(?:de\s+)?(\d{4})(?!\d)/giu;
+// A date-time with a zone names the instant, so the day is the one the replay
+// machine sees at that instant; a date or a date-time without a zone keeps the
+// day it is written with.
+function isClock(time, seconds) {
+  if (time === undefined) return true;
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours <= 23 && minutes <= 59 && Number(seconds) <= 59;
+}
+
+function isoDay(match) {
+  const [, date, time, seconds = '00', zone] = match;
+  const [year, month, day] = date.split('-');
+  const written = dayOf(year, month, day);
+  if (written === null || !isClock(time, seconds)) return null;
+  if (zone === undefined) return written;
+  const offset = zone.replace(/^([+-]\d{2}):?(\d{2})?$/u, (_, hours, minutes = '00') => hours + ':' + minutes);
+  const instant = new Date(date + 'T' + time + ':' + seconds + offset);
+  if (Number.isNaN(instant.getTime())) return null;
+  return dayOf(instant.getFullYear(), instant.getMonth() + 1, instant.getDate());
+}
+
 const DATE_READERS = {
-  'iso': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
+  'iso': (text) => firstDay(ISO_ZONED_DAY, text, isoDay),
   'yyyy-MM-dd': (text) => firstDay(ISO_DAY, text, (m) => dayOf(m[1], m[2], m[3])),
   'dd/MM/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[2], m[1])),
   'MM/dd/yyyy': (text) => firstDay(SLASH_DAY, text, (m) => dayOf(m[3], m[1], m[2])),
@@ -2689,15 +2729,32 @@ function isInRange(day, range, today) {
   return day >= resolveDay(range.from, today) && day <= resolveDay(range.to, today);
 }
 
+
 function normalizeText(text, isCaseSensitive) {
   const collapsed = text.replace(/\s+/gu, ' ').trim();
   return isCaseSensitive ? collapsed : collapsed.toLowerCase();
 }
 
+let patternRunner = null;
+
+// A pattern runs in a context of its own with a time limit, the one way to
+// stop a regular expression that backtracks without end: the shape check at
+// load is only a first filter. Running out of time fails the run.
+function testPattern(actual, pattern, flags) {
+  patternRunner ??= { context: vm.createContext({}), script: new vm.Script('new RegExp(pattern, flags).test(actual)') };
+  Object.assign(patternRunner.context, { actual, pattern, flags });
+  try {
+    return patternRunner.script.runInContext(patternRunner.context, { timeout: PATTERN_TIMEOUT_MS });
+  } catch (error) {
+    if (error?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
+    throw new ConditionError('The pattern ' + JSON.stringify(pattern) + ' took longer than ' + PATTERN_TIMEOUT_MS + ' ms');
+  }
+}
+
 function matchesText(actual, match) {
   const { operator, text, isCaseSensitive } = match;
   if (actual === null) return false;
-  if (operator === 'matches') return new RegExp(text, isCaseSensitive ? 'u' : 'iu').test(actual);
+  if (operator === 'matches') return testPattern(actual, text, isCaseSensitive ? 'u' : 'iu');
   const seen = normalizeText(actual, isCaseSensitive);
   const wanted = normalizeText(text, isCaseSensitive);
   return operator === 'equals' ? seen === wanted : seen.includes(wanted);
@@ -2711,8 +2768,18 @@ const COMPARE = {
   '>': (a, b) => a > b,
 };
 
-function compareNumbers(actual, comparison, expected) {
-  return actual !== null && COMPARE[comparison](actual, expected);
+// A check holds or fails, or stays pending while the window runs.
+const HOLDS = 'holds';
+const FAILS = 'fails';
+const PENDING = 'pending';
+
+// A value that is there but cannot be read yet: it is neither true nor false.
+function unreadable(what, detail = null) {
+  return { unreadable: what, detail };
+}
+
+function isUnreadable(value) {
+  return value !== null && typeof value === 'object';
 }
 
 // One element or none: a target that matches several is ambiguous, and an
@@ -2723,64 +2790,117 @@ async function isPresent(locator) {
   return count === 1;
 }
 
-async function readSource(locator, source) {
+// The timeout is asked for after the presence check, so a slow count leaves
+// the read only what is left of the window.
+async function readSource(locator, source, timeoutOf) {
   if (!(await isPresent(locator))) return null;
-  const options = { timeout: CONDITION_READ_TIMEOUT_MS };
+  const options = { timeout: timeoutOf() };
   if (source.kind === 'value') return (await locator.inputValue(options)).slice(0, MAX_READ_LENGTH);
   if (source.kind === 'text') return (await locator.innerText(options)).slice(0, MAX_READ_LENGTH);
   const value = await locator.getAttribute(source.name, options);
   return value === null ? null : value.slice(0, MAX_READ_LENGTH);
 }
 
-async function readState(locator, state) {
+async function readState(locator, state, timeoutOf) {
   const isThere = await isPresent(locator);
   if (state === 'exists') return isThere;
   if (state === 'hidden') return !isThere || !(await locator.isVisible());
   if (!isThere) return false;
   if (state === 'visible') return locator.isVisible();
-  return (await locator.isEnabled()) === (state === 'enabled');
+  return (await locator.isEnabled({ timeout: timeoutOf() })) === (state === 'enabled');
 }
 
-// A present value that cannot be read is retried inside the window and is an
-// error at its end: it is not the absence the condition waits for.
-function readable(value, what, check) {
-  if (value !== null || !check.isFinal) return value;
-  throw new ConditionError('Could not read ' + what + ' from the condition target');
+async function readNumber(locator, source, timeoutOf) {
+  const text = await readSource(locator, source, timeoutOf);
+  if (text === null) return null;
+  const number = parseLocaleNumber(text);
+  return Number.isNaN(number) ? unreadable('a number') : number;
 }
+
+async function readDate(locator, source, { formats, timeoutOf }) {
+  const text = await readSource(locator, source, timeoutOf);
+  if (text === null) return null;
+  const day = parseDay(text, formats);
+  return day === null ? unreadable('a date', formats.join(', ')) : day;
+}
+
+// Before the window ends a check only ever holds: one that fails or cannot be
+// read yet stays pending, and an unreadable value at the end fails the run.
+function resolveCheck(value, check) {
+  if (isUnreadable(value)) {
+    if (check.isFinal) throw new UnreadableError(value);
+    return PENDING;
+  }
+  if (value === true) return HOLDS;
+  return check.isFinal ? FAILS : PENDING;
+}
+
+// not X: X did not hold within the window, so it fails as soon as X holds.
+function negate(result) {
+  if (result === HOLDS) return FAILS;
+  return result === FAILS ? HOLDS : PENDING;
+}
+
+// all stops at the first part that fails, any at the first that holds; a
+// pending part never decides a group.
+async function combine(parts, decisive) {
+  let isPending = false;
+  for (const part of parts) {
+    const result = await part();
+    if (result === decisive) return decisive;
+    isPending ||= result === PENDING;
+  }
+  if (isPending) return PENDING;
+  return decisive === HOLDS ? FAILS : HOLDS;
+}
+
+function compared(actual, comparison, expected) {
+  return isUnreadable(actual) ? actual : actual !== null && COMPARE[comparison](actual, expected);
+}
+
+// A page read waits no longer than what is left of the window, but every read
+// gets a short floor so the page can answer, one that starts near the end too.
+const readTimeout = (check) =>
+  Math.max(MIN_READ_TIMEOUT_MS, Math.min(CONDITION_READ_TIMEOUT_MS, check.deadline - performance.now()));
 
 function createProbe(page, check) {
-  return {
+  const resolve = (value) => resolveCheck(value, check);
+  const timeoutOf = () => readTimeout(check);
+  const probe = {
     url: () => page.url(),
     count: (locator) => locator.count(),
-    state: readState,
-    read: readSource,
-    async number(locator, source) {
-      const text = await readSource(locator, source);
-      if (text === null) return null;
-      const number = parseLocaleNumber(text);
-      return readable(Number.isNaN(number) ? null : number, 'a number', check);
-    },
-    async date(locator, source, formats) {
-      const text = await readSource(locator, source);
-      return text === null ? null : readable(parseDay(text, formats), 'a date', check);
-    },
-    text: matchesText,
-    compare: compareNumbers,
-    inRange: (day, range) => isInRange(day, range, check.today),
+    read: (locator, source) => readSource(locator, source, timeoutOf),
+    number: (locator, source) => readNumber(locator, source, timeoutOf),
+    date: (locator, source, formats) => readDate(locator, source, { formats, timeoutOf }),
+    state: async (locator, state) => resolve(await readState(locator, state, timeoutOf)),
+    text: (actual, match) => resolve(matchesText(actual, match)),
+    compare: (actual, comparison, expected) => resolve(compared(actual, comparison, expected)),
+    inRange: (day, range) => resolve(isUnreadable(day) ? day : isInRange(day, range, check.today)),
+    not: negate,
+    all: (parts) => combine(parts, FAILS),
+    any: (parts) => combine(parts, HOLDS),
+    // Candidate scans live in the scan prelude; they are only looked up when a
+    // check asks for one.
+    scan: (locator, where, max) => scanCandidates(locator, where, { page, check, max }),
+    verdict: (found, max) => verdictOf(found, { check, max }),
   };
+  probe.some = async (locator, where, max) => probe.verdict(await probe.scan(locator, where, max), max);
+  return probe;
 }
 
+// A page error that comes and goes keeps the condition pending until the end.
 async function evaluateOnce(evaluate, page, check) {
   try {
-    return Boolean(await evaluate(createProbe(page, check)));
+    return await evaluate(createProbe(page, check));
   } catch (error) {
     if (check.isFinal || error instanceof ConditionError) throw error;
-    return false;
+    return PENDING;
   }
 }
 
-// True as soon as the predicate holds; false only when it never held in the
-// window. The last evaluation runs at or after the end, so 0 is one check.
+// Decided as soon as the predicate resolves: true when it holds, false when a
+// negated check sees what it negates; otherwise at the last evaluation, which
+// runs at or after the end of the window, so 0 is one check.
 async function observeCondition(spec, evaluate, options) {
   const { page, windowMs } = spec;
   if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
@@ -2790,8 +2910,9 @@ async function observeCondition(spec, evaluate, options) {
   for (;;) {
     if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
     const isFinal = performance.now() >= deadline;
-    if (await evaluateOnce(evaluate, page, { isFinal, today })) return true;
-    if (isFinal) return false;
+    const result = await evaluateOnce(evaluate, page, { isFinal, today, deadline, print: options.print });
+    // At the last look every check resolves, so nothing is pending then.
+    if (result !== PENDING || isFinal) return result === HOLDS;
     await options.sleep(Math.max(1, Math.min(CONDITION_POLL_MS, deadline - performance.now())));
   }
 }
@@ -2803,12 +2924,15 @@ function nextLive(queue, skipped) {
   return queue.shift();
 }
 
+// Steps that will not run, by run-order number: reported and remembered.
+function skipSteps(range, options) {
+  if (range === null) return;
+  for (let index = range[0]; index <= range[1]; index += 1) options.skipped.add(index);
+  options.print('::skip ' + range[0] + ' ' + range[1]);
+}
+
 function createConditions(options) {
-  const skip = (range) => {
-    if (range === null) return;
-    for (let index = range[0]; index <= range[1]; index += 1) options.skipped.add(index);
-    options.print('::skip ' + range[0] + ' ' + range[1]);
-  };
+  const skip = (range) => skipSteps(range, options);
   return {
     async decide(spec, evaluate) {
       const startedAt = performance.now();
@@ -2818,6 +2942,178 @@ function createConditions(options) {
         return isTrue;
       } finally {
         options.pause(performance.now() - startedAt);
+      }
+    },
+  };
+}
+
+const NOT_FOUND_EXIT_CODE = 3;
+const truncationWarnings = new Set();
+
+// Nothing matched: a different end from a broken run, so a caller can tell
+// "no appointment" from "the recording broke".
+class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.exitCode = NOT_FOUND_EXIT_CODE;
+  }
+}
+
+// One candidate: whether it satisfies the check, or why it could not be read.
+async function evaluateCandidate(where, probe, item) {
+  try {
+    return { isMatch: (await where(probe, item)) === HOLDS, error: null };
+  } catch (error) {
+    if (!(error instanceof UnreadableError)) throw error;
+    return { isMatch: false, error };
+  }
+}
+
+// In document order, up to the cap, stopping at the first match. Every check
+// resolves at once here: waiting is the window of the caller.
+async function scanCandidates(locator, where, scan) {
+  const { page, check, max } = scan;
+  const total = await locator.count();
+  const probe = createProbe(page, { ...check, isFinal: true });
+  const found = { position: -1, scanned: 0, total, unreadable: 0, error: null };
+  const limit = Math.min(total, max);
+  for (let index = 0; index < limit && found.position < 0; index += 1) {
+    const outcome = await evaluateCandidate(where, probe, locator.nth(index));
+    found.scanned += 1;
+    if (outcome.isMatch) found.position = index;
+    if (outcome.error !== null) {
+      found.unreadable += 1;
+      found.error = outcome.error;
+    }
+  }
+  return found;
+}
+
+function warnTruncated(found, scan) {
+  if (found.total <= scan.max) return;
+  const text = 'Only the first ' + scan.max + ' of ' + found.total + ' matching elements were checked';
+  if (truncationWarnings.has(text)) return;
+  truncationWarnings.add(text);
+  scan.check.print?.('::warn ' + JSON.stringify(text));
+}
+
+// Candidates that all failed to read are a broken recording, not an empty
+// calendar: the format, the attribute or the locator is wrong.
+function assertReadable(found) {
+  if (found.scanned === 0 || found.unreadable < found.scanned) return;
+  const { what, detail } = found.error;
+  const formats = detail === null ? '' : ' (formats tried: ' + detail + ')';
+  throw new ConditionError('No candidate had a readable ' + what.replace(/^an? /u, '') + formats);
+}
+
+// Holds at the first match; before the window ends anything else is pending.
+function verdictOf(found, scan) {
+  if (found.position >= 0) return HOLDS;
+  warnTruncated(found, scan);
+  if (!scan.check.isFinal) return PENDING;
+  assertReadable(found);
+  return FAILS;
+}
+
+// What the chosen candidate shows is read once more just before it is used.
+async function stillHolds(session, position) {
+  const { spec, locator, where, check } = session;
+  const probe = createProbe(spec.page, check);
+  return (await evaluateCandidate(where, probe, locator.nth(position))).isMatch;
+}
+
+async function confirmPick(session, found) {
+  const { spec, locator, where, check } = session;
+  if (await stillHolds(session, found.position)) return found;
+  const scan = { page: spec.page, check, max: spec.maxCandidates };
+  const again = await scanCandidates(locator, where, scan);
+  if (again.position >= 0 && (await stillHolds(session, again.position))) return again;
+  throw new Error('The candidates changed while step ' + spec.step + ' was picking.');
+}
+
+// The window: the same polling as a condition, so the check a loop waits for
+// and the step that acts on it read the page the same way.
+async function pickWithin(session) {
+  const { spec, locator, where, options } = session;
+  let found = null;
+  const scanned = async (probe) => {
+    found = await probe.scan(locator, where, spec.maxCandidates);
+    return probe.verdict(found, spec.maxCandidates);
+  };
+  await observeCondition({ page: spec.page, windowMs: spec.windowMs }, scanned, options);
+  return found;
+}
+
+function noneFound({ spec, options }) {
+  if (spec.ifNone === 'skip') {
+    skipSteps([spec.step, spec.step], options);
+    return null;
+  }
+  options.print('::none ' + spec.step + ' none-found');
+  throw new NotFoundError('No candidate matched the check');
+}
+
+async function choosePick(session) {
+  const { spec, locator, where, options } = session;
+  const found = await pickWithin(session);
+  if (found.position < 0) return noneFound(session);
+  const deadline = performance.now() + CONDITION_READ_TIMEOUT_MS;
+  const check = { isFinal: true, today: todayOf(options.env, new Date()), deadline, print: options.print };
+  const chosen = await confirmPick({ spec, locator, where, check }, found);
+  options.print('::pick ' + spec.step + ' ' + (chosen.position + 1) + ' ' + chosen.scanned);
+  return { locator: locator.nth(chosen.position), position: chosen.position, scanned: chosen.scanned };
+}
+
+function createPicking(options) {
+  return {
+    async pick(spec, locator, where) {
+      const startedAt = performance.now();
+      try {
+        return await options.guard(choosePick({ spec, locator, where, options }));
+      } finally {
+        options.pause(performance.now() - startedAt);
+      }
+    },
+  };
+}
+
+// Checking pauses the schedule clock, as a decision does: the time it takes is
+// never charged to the steps after it.
+async function holdsUntil(spec, evaluate, options) {
+  const startedAt = performance.now();
+  try {
+    return await options.guard(observeCondition(spec, evaluate, options));
+  } finally {
+    options.pause(performance.now() - startedAt);
+  }
+}
+
+function exhausted(spec, options) {
+  options.setStep(spec.step);
+  const times = spec.maxIterations + ' times and the condition never held';
+  if (spec.ifExhausted === 'continue') {
+    options.print('::warn ' + JSON.stringify('Step ' + spec.step + ' repeated ' + times));
+    return;
+  }
+  options.print('::none ' + spec.step + ' exhausted');
+  throw new NotFoundError('Repeated ' + times);
+}
+
+function createRepeating(options) {
+  return {
+    // Each iteration starts at the repeat's own recorded offset, so the body
+    // waits its recorded pauses again instead of running at once.
+    async repeat(spec, evaluate, body) {
+      const [first, last] = spec.body;
+      for (let iteration = 1; ; iteration += 1) {
+        if (await holdsUntil(spec, evaluate, options)) {
+          if (iteration === 1) skipSteps([first, last], options);
+          return;
+        }
+        if (iteration > spec.maxIterations) return exhausted(spec, options);
+        options.print('::iter ' + spec.step + ' ' + iteration + ' ' + first + ' ' + last);
+        options.rewind(spec.startMs);
+        await body();
       }
     },
   };
@@ -2860,8 +3156,8 @@ function createRuntime(context, options = {}) {
     capture: () => evidence.capture(),
     close: async () => options.close?.(),
     release,
-    markFailed: () => {
-      process.exitCode = 1;
+    markFailed: (error) => {
+      process.exitCode = error instanceof NotFoundError ? NOT_FOUND_EXIT_CODE : 1;
     },
     cancelTimers: sleeper.cancelAll,
   });
@@ -2883,10 +3179,16 @@ function createRuntime(context, options = {}) {
     guard: failing.guard,
     isFailed: failing.isFailed,
   });
-  const conditions = createConditions({
+  const observing = {
     env, sleep, print, skipped, guard: failing.guard,
     pause: (ms) => { startedAt += ms; },
-  });
+    // Each iteration of a loop starts again at the offset the repeat was recorded at.
+    rewind: (offsetMs) => { startedAt = performance.now() - offsetMs; },
+    setStep: (index) => { currentStep = index; },
+  };
+  const conditions = createConditions(observing);
+  const picking = createPicking(observing);
+  const repeating = createRepeating(observing);
   const hovering = createHovering({
     timeoutMs: options.hoverTimeoutMs ?? HOVER_TIMEOUT_MS,
     print,
@@ -3008,6 +3310,8 @@ function createRuntime(context, options = {}) {
       release();
     },
     decide: conditions.decide,
+    pick: picking.pick,
+    repeat: repeating.repeat,
     // After a block the clock is at least its last recorded offset, never back.
     reach(endMs) {
       startedAt = Math.min(startedAt, performance.now() - endMs);
@@ -3064,7 +3368,7 @@ try {
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
   await rt.at(0, { page: page1 }); rt.mark(1);
   await page1.goto("https://example.com/");
-  const input2 = rt.hover(page1.locator("nav > .menu").nth(2));
+  const input2 = rt.hover(page1.locator("nav \u003E .menu").nth(2));
   await rt.at(400, { isPassive: true, input: input2 }); rt.mark(2);
   await input2.perform();
   const input3 = rt.click(page1.getByRole("button", { name: "Save", exact: true }));

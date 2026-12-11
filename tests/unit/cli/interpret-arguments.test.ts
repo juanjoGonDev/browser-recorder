@@ -16,6 +16,8 @@ const NO_FLAGS: RawFlags = {
   isHeadless: false,
   isHelp: false,
   isVersion: false,
+  inputs: [],
+  inputFile: null,
 };
 
 function parsed(
@@ -36,6 +38,37 @@ describe('src/cli/domain/interpret-arguments.ts', () => {
       query: 'demo',
       timing: RECORDED_TIMING,
       isHeadless: false,
+      inputs: { pairs: [], file: null },
+    });
+  });
+
+  it('carries the input pairs and the input file of a replay', () => {
+    expect(
+      interpretArguments(
+        parsed(['replay', 'demo'], {
+          inputs: ['from=+3', 'people=2'],
+          inputFile: 'inputs.json',
+        }),
+      ),
+    ).toMatchObject({
+      inputs: {
+        pairs: [
+          { name: 'from', value: '+3' },
+          { name: 'people', value: '2' },
+        ],
+        file: 'inputs.json',
+      },
+    });
+  });
+
+  it('turns a malformed input pair into a usage error', () => {
+    expect(
+      interpretArguments(
+        parsed(['replay', 'demo'], { inputs: ['a=1', 'a=2'] }),
+      ),
+    ).toStrictEqual({
+      kind: 'usage-error',
+      message: '--input names "a" twice.',
     });
   });
 

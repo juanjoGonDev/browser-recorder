@@ -229,7 +229,22 @@ describe('parseRecording', () => {
     });
 
     it.each(['(\\d+-)?\\d+', '(?:ab)+', '[(a+)+]', '(a{2})+', '^Coo'])(
-      'accepts the bounded pattern %s',
+      'accepts and keeps the bounded pattern %s',
+      (pattern) => {
+        const predicate = text({
+          operator: 'matches',
+          value: { kind: 'literal', text: pattern },
+        });
+        const parsed = parseRecording(withPredicate(predicate));
+        expect(parsed.events[0]).toHaveProperty(
+          'condition.predicate',
+          predicate,
+        );
+      },
+    );
+
+    it.each(['(.|\\s)*Total$', '(\\d|\\d\\d)*$', '(a|a)+$', '(.*a){12}$'])(
+      'refuses the pattern %s, which can backtrack without end',
       (pattern) => {
         const file = withPredicate(
           text({
@@ -237,12 +252,47 @@ describe('parseRecording', () => {
             value: { kind: 'literal', text: pattern },
           }),
         );
-        expect(() => parseRecording(file)).not.toThrow();
+        expect(() => parseRecording(file)).toThrow(/predicate\.value\.text/u);
       },
     );
 
     it('keeps version 2 for a version 3 file without a condition', () => {
       expect(parseRecording(withEvents([goto()])).schemaVersion).toBe(2);
+    });
+
+    it.each(['page1; process.exit(1)', 'page', 'Page1', '`page1`', 'page1\n'])(
+      'refuses the page id %j before it can reach generated code',
+      (pageId) => {
+        const step = { ...goto(), pageId } as unknown as RecordingEvent;
+        expect(() => parseRecording(withEvents([step]))).toThrow(
+          /events\[0\]\.pageId.*page/u,
+        );
+        const nestedStep = visibleIf(1000, [step], []);
+        expect(() => parseRecording(withEvents([nestedStep]))).toThrow(
+          /events\[0\]\.then\[0\]\.pageId/u,
+        );
+      },
+    );
+
+    it('refuses a tab that only one branch opens and a later step uses', () => {
+      const popup: RecordingEvent = {
+        kind: 'page-opened',
+        offsetMs: 5,
+        pageId: 'page2',
+        openerPageId: 'page1',
+        cause: 'user',
+        url: 'https://x.test/',
+      };
+      const later: RecordingEvent = { ...clickAt(20), pageId: 'page2' };
+      const file = withEvents([goto(), visibleIf(1000, [popup], []), later]);
+      expect(() => parseRecording(file)).toThrow(
+        /Step 4.*tab 2.*only one branch/u,
+      );
+      const together = withEvents([
+        goto(),
+        visibleIf(1000, [popup, later], []),
+      ]);
+      expect(() => parseRecording(together)).not.toThrow();
     });
 
     it('refuses an if nested deeper than the limit', () => {
@@ -279,8 +329,14 @@ describe('parseRecording', () => {
         ),
       ],
       [
-        'predicate.value.kind',
+        'predicate.value.name must be a declared input, not "x"',
         withPredicate(text({ value: { kind: 'input', name: 'x' } })),
+      ],
+      [
+        'predicate.value.kind must be literal for matches',
+        withPredicate(
+          text({ operator: 'matches', value: { kind: 'input', name: 'x' } }),
+        ),
       ],
       [
         'predicate.value.text',
@@ -343,6 +399,16 @@ describe('parseRecording', () => {
           }),
         ),
       ],
+      [
+        'predicate.range.to',
+        withPredicate(
+          date({
+            kind: 'between',
+            from: { kind: 'relative', days: 3 },
+            to: { kind: 'relative', days: 0 },
+          }),
+        ),
+      ],
       ['predicate.predicates', withPredicate({ kind: 'any', predicates: [] })],
       [
         'predicate.predicates',
@@ -377,6 +443,71 @@ describe('parseRecording', () => {
       ['events[0].then', withEvents([{ ...visibleIf(1000, []), then: null }])],
     ])('names %s when it is invalid', (field, file) => {
       expect(() => parseRecording(file)).toThrow(field);
+    });
+  });
+
+  describe('inputs', () => {
+    const fromInput = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    };
+    const fillFrom = {
+      ...BASIC_RECORDING.events[5],
+      value: { kind: 'input', name: 'from', format: 'dd/MM/yyyy' },
+    };
+
+    function fileWith(fields: object): Record<string, unknown> {
+      return { ...(roundTrip() as Record<string, unknown>), ...fields };
+    }
+
+    it('reads the declarations before the steps and writes version 3', () => {
+      const parsed = parseRecording(
+        fileWith({ schemaVersion: 2, inputs: [fromInput], events: [fillFrom] }),
+      );
+      expect(parsed.schemaVersion).toBe(3);
+      expect(parsed.inputs).toEqual([fromInput]);
+      expect(Object.keys(parsed).slice(-2)).toEqual(['inputs', 'events']);
+    });
+
+    it('writes version 3 for a template even without inputs', () => {
+      const template = { kind: 'template', text: 'literal {{braces}}' };
+      const parsed = parseRecording(
+        fileWith({ events: [{ ...fillFrom, value: template }] }),
+      );
+      expect(parsed.schemaVersion).toBe(3);
+      expect(parsed).not.toHaveProperty('inputs');
+    });
+
+    it('keeps the bytes of a recording without inputs', () => {
+      const text = JSON.stringify(BASIC_RECORDING, null, 2);
+      const parsed = parseRecording(JSON.parse(text));
+      expect(JSON.stringify(parsed, null, 2)).toBe(text);
+    });
+
+    it('refuses a reference to an input that is not declared', () => {
+      const file = fileWith({
+        inputs: [fromInput],
+        events: [fillFrom, fillFrom],
+      });
+      const misnamed = {
+        ...fillFrom,
+        value: { kind: 'input', name: 'form' },
+      };
+      expect(() =>
+        parseRecording({ ...file, events: [fillFrom, misnamed] }),
+      ).toThrow('events[1].value.name must be a declared input, not "form"');
+    });
+
+    it('refuses a fill whose value is neither text nor a source', () => {
+      const file = fileWith({ events: [{ ...fillFrom, value: 3 }] });
+      expect(() => parseRecording(file)).toThrow(/events\[0\]\.value must be/u);
+    });
+
+    it('refuses a bad declaration by its path', () => {
+      const file = fileWith({ inputs: [{ ...fromInput, isRequired: true }] });
+      expect(() => parseRecording(file)).toThrow('inputs[0].default');
     });
   });
 

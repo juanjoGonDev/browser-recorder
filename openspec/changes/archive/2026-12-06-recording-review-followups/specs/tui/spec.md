@@ -102,7 +102,7 @@ When warning rows would leave no room for a restart confirmation, the TUI MUST c
 
 ### Requirement: Paused restart remains reachable with a pending dialog
 
-While paused, restart MUST use `r` for a non-prompt dialog and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered and README MUST document the exception.
+While paused, restart MUST use `r` for a non-prompt dialog and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered and README MUST document the exception. The exception does not cover a failed restart: its keys (`r` retry, `x` discard, and `s` save when the old capture was retained) stay active over a pending dialog.
 
 ### Requirement: Crash guidance fits its bounded frame
 

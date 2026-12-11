@@ -1,4 +1,9 @@
-import { describeCondition } from '../../shared/domain/describe-step.ts';
+import {
+  describeCondition,
+  describePick,
+  describeRepeat,
+  valueSourceText,
+} from '../../shared/domain/describe-step.ts';
 import type { Target } from '../../shared/domain/locator.ts';
 import type {
   RecordingEvent,
@@ -42,8 +47,20 @@ function dialogDetail(event: Of<'dialog'>): string {
   return `${event.dialogType} "${event.message}" → ${event.action}${answer}`;
 }
 
+// A bound value is shown by its source: it has no value until a replay.
+function fillDetail(event: Of<'fill'>): string {
+  const { value, isSensitive } = event;
+  const shown =
+    typeof value === 'string'
+      ? isSensitive
+        ? MASKED_VALUE
+        : value
+      : valueSourceText(value, isSensitive);
+  return `${targetText(event.target)} = ${shown}`;
+}
+
 const describers: Describers = {
-  goto: (event) => event.url,
+  goto: (event) => (typeof event.url === 'string' ? event.url : event.url.text),
   'wait-for-url': (event) => event.url,
   reload: () => '',
   'go-back': () => '',
@@ -54,8 +71,7 @@ const describers: Describers = {
   hover: (event) => targetText(event.target),
   check: (event) =>
     `${targetText(event.target)}${SEPARATOR}${event.checked ? 'checked' : 'unchecked'}`,
-  fill: (event) =>
-    `${targetText(event.target)} = ${event.isSensitive ? MASKED_VALUE : event.value}`,
+  fill: fillDetail,
   'select-option': (event) =>
     `${targetText(event.target)} = ${event.values.join(', ')}`,
   press: (event) =>
@@ -70,6 +86,8 @@ const describers: Describers = {
   'page-opened': (event) => event.url,
   if: (event) =>
     `${describeCondition(event.condition, (url) => url)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
+  'pick-first': describePick,
+  repeat: (event) => describeRepeat(event, (url) => url),
 };
 
 /** What the step acts on, without its tab; secrets are masked. */

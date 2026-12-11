@@ -57,3 +57,12 @@
 43. [x] Test: both paused history fallback tests use known entry IDs; native traversal for an unmapped entry fails the first and a missing direction check fails the second. Evidence: `83fb69a`.
 44. [x] Docs: D3 publishes the reset before the awaited empty save; the 2026-12-05 restart requirement follows the profile mode; the 2026-12-06 drain and the canonical history-read rule allow the one-second deadline to expire (decision 31); the canonical reconcile rule gives an action-opened popup no `goto` while it stays at its opening URL; the resumed-dialog scenario requires an opener recorded before the pause; decision 24 covers unknown openers.
 45. [x] Run typecheck, strict lint, format check, deadcode, dependency check, build, the unit suites and the touched recording-capture integration tests. Evidence: all green; the PR stays at or below 100 changed paths.
+
+## Review round 5
+
+46. [x] RED/GREEN: a popup's first seen navigation becomes its opening entry only when page-opened reported a blank URL or the same one; when wiring missed a reported nonblank opening, a paused move keeps its catch-up `goto`. Evidence: `session-timeline.test.ts` failed with no `goto`; `68c99e0`.
+47. [x] RED/GREEN: a restart whose old browser fails to close rejects before it resets, saves, renews or launches; the run keeps that browser, a retry closes it again first, and discard or stop close it. Evidence: `recording-restart.test.ts` resolved instead of rejecting; `5b95e79`. Patchright 1.63 marks a context closed before `close()` settles, so a second `close()` after a rejection returns at once; the recorder records no HAR or traces.
+48. [x] Docs: README pause wording, `resume(): Promise<void>` in the 2026-12-05 design, partial-write wording in the 2026-12-06 apply-progress, tasks and canonical restart rule, the omitted-action same-URL push exception, the pending-dialog `s`/`x` exception in the TUI spec, and the failed-close restart rule.
+49. [x] Declined: several paused actions on one page each owning a later SPA navigation. It needs per-trigger identity, as in task 28.
+50. [x] Declined: releasing the closed browser's profile copy when the empty save fails. The copy is released by the next restart, discard or stop (`renewable-plan.ts`), and the next start sweeps stale sessions.
+51. [x] Run typecheck, strict lint, format check, deadcode, dependency check, build and the unit suites. Evidence: all green; the PR stays at or below 100 changed paths.

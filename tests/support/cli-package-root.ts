@@ -34,8 +34,17 @@ export interface RunningCli {
 export interface TempPackageRoot {
   readonly root: string;
   writeRecording(recording: Recording): void;
-  start(args: readonly string[], env?: Record<string, string>): RunningCli;
-  run(args: readonly string[], env?: Record<string, string>): Promise<CliRun>;
+  /** `stdin` is written and closed; without it the command reads none. */
+  start(
+    args: readonly string[],
+    env?: Record<string, string>,
+    stdin?: string,
+  ): RunningCli;
+  run(
+    args: readonly string[],
+    env?: Record<string, string>,
+    stdin?: string,
+  ): Promise<CliRun>;
   dispose(): void;
 }
 
@@ -58,6 +67,7 @@ export async function createTempPackageRoot(): Promise<TempPackageRoot> {
   const start = (
     args: readonly string[],
     env: Record<string, string> = {},
+    stdin?: string,
   ): RunningCli => {
     const child = spawn(process.execPath, [entry, ...args], {
       cwd: root,
@@ -67,8 +77,9 @@ export async function createTempPackageRoot(): Promise<TempPackageRoot> {
         BROWSER_RECORDER_FORBID_REAL_KEYSTORE: '1',
         ...env,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+    if (stdin !== undefined) child.stdin?.end(stdin);
     return observe(child);
   };
 
@@ -83,7 +94,7 @@ export async function createTempPackageRoot(): Promise<TempPackageRoot> {
       );
     },
     start,
-    run: (args, env) => start(args, env).result,
+    run: (args, env, stdin) => start(args, env, stdin).result,
     dispose() {
       removeDirSync(root);
     },

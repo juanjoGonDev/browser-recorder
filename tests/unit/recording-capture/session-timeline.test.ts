@@ -7,6 +7,11 @@ import {
   createTimeline,
 } from '../../../src/recording-capture/application/session-timeline.ts';
 import {
+  applyGatedSignal,
+  pauseTimeline,
+  resumeTimeline,
+} from '../../../src/recording-capture/application/timeline-pause.ts';
+import {
   clickPayload,
   domSignal,
   inputPayload,
@@ -701,6 +706,22 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         expect(timeline.events).toContainEqual(
           expect.objectContaining({ kind: 'page-opened', cause }),
         );
+      },
+    );
+
+    it.each([
+      { opening: 'reported', openingUrl: 'https://a.test/a', goto: ['goto'] },
+      { opening: 'blank', openingUrl: 'about:blank', goto: [] },
+    ])(
+      'adopts a first seen popup navigation as its opening only after a blank one ($opening)',
+      ({ openingUrl, goto }) => {
+        const start = run([domSignal(1900, clickPayload())]);
+        const paused = [
+          pageOpenedSignal(2100, 'page2', openingUrl),
+          navigationSignal(2200, 'https://a.test/b', { pageId: 'page2' }),
+        ].reduce(applyGatedSignal, pauseTimeline(start, 2000));
+        const resumed = resumeTimeline(paused, 3000);
+        expect(kinds(resumed).slice(1)).toEqual(['page-opened', ...goto]);
       },
     );
 

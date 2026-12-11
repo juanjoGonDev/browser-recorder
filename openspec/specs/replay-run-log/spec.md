@@ -112,6 +112,16 @@ Every URL in `run.json`, in markers and in any message MUST lose its query, its 
 - WHEN logged
 - THEN `run.json` does not contain the value in navigations, requests or block
 
+#### Scenario: Short supplied input
+- GIVEN a required string input `q` supplied as `abc`, a navigation to `https://shop.test/abc` and a message that quotes `abc`
+- WHEN logged
+- THEN neither the URL path piece nor the message keeps `abc`, as for the four-character `abcd`, while a three-character value a recording typed is still kept (only supplied inputs use the three-character floor)
+
+#### Scenario: Template fill
+- GIVEN a fill whose value is the template `private-password`, or `pass{pin}word`
+- WHEN logged
+- THEN the literal text (`private-password`, `pass` and `word`) is redacted like a typed string; placeholders are covered by the supplied inputs
+
 #### Scenario: Value covering the scheme
 - GIVEN a typed value `https://site.test` and the message `callback https://site.test/cb?code=SECRET#frag`
 - WHEN logged

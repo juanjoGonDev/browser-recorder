@@ -41,6 +41,16 @@ vault](#client-certificates-and-the-vault), below.
   masked in the file; the terminal UI never shows their value. `recordings/` is
   git-ignored. Do not commit, share or paste its contents, and delete a
   recording once it has served its purpose.
+- **Inputs travel in the environment, never in argv.** A replay hands its
+  input values to the script in `BROWSER_RECORDER_INPUTS`, which only the same
+  user can read: the same boundary as the plaintext `recording.json`. The app
+  always sets it, so a value left in your shell never reaches a run. A
+  sensitive input given with `--input` is refused, because every local user
+  can read a command line: pass it with `--input-file` or on standard input.
+  Values are data in the script, never source code. A URL template must write
+  out its origin, which is checked again once the values are in, and a
+  sensitive input cannot be put in a URL. The run log lists text inputs as
+  `•••` and redacts them wherever the run printed them.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone
@@ -113,6 +123,13 @@ vault](#client-certificates-and-the-vault), below.
   start, that the run folder is a real directory and not a link; it does not
   check again at capture time, a small local window since the folder sits in
   your own library.
+- **Pick-first and repeat are bounded and run no recorded code.** A `pick-first`
+  reads at most 500 candidates (100 by default) and a `repeat` runs at most 100
+  iterations (12 by default) within 10 minutes of looking, a body of at most 50
+  steps, one level deep. Candidate checks are data like every condition: the
+  script only builds Patchright locators and in-page reads from literals. A
+  value a `pick-first` types is stored in plaintext in `recording.json`, like
+  any other, and is redacted in the run log by the same rules.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
