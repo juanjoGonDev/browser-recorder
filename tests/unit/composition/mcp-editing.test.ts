@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createMcpEditor,
+  createProductionMcpEditor,
   revisionOf,
 } from '../../../src/composition/mcp-editing.ts';
 import { hiderOf } from '../../../src/mcp-server/domain/masked-fields.ts';
 import { viewRecording } from '../../../src/mcp-server/domain/recording-view.ts';
+import { generateScript } from '../../../src/script-generation/domain/generate-script.ts';
+import { createFileSystemRecordingRepository } from '../../../src/script-library/adapters/file-system-recording-repository.ts';
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
 import { createRecordingEdits } from '../../../src/script-library/application/recording-edits.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import { createScratchDir } from '../../support/scratch-root.ts';
 import { MemoryRepository } from '../../support/logging-recording-repository.ts';
 import { MemoryHistory } from '../../support/edit-fakes.ts';
 import { loginRecording, SECRET } from '../../support/edit-fakes.ts';
@@ -200,5 +204,45 @@ describe('src/composition/mcp-editing.ts', () => {
     expect((broken as Error).message).toBe(
       'The recording "golden" could not be edited.',
     );
+  });
+
+  it('answers a proposal the strict check refuses as not valid, with its problems', async () => {
+    const { editor, view } = await setup();
+    const proposal = await proposalFrom(view, () => [{ kind: 'bogus' }]);
+
+    const result = await editor.validate(SLUG, proposal);
+
+    expect(result).toMatchObject({
+      kind: 'checked',
+      isValid: false,
+      diff: { changed: 0 },
+    });
+    expect(result.kind === 'checked' ? result.problems.length : 0).toBe(1);
+  });
+
+  it('updates a recording on disk through the production editor', async () => {
+    const root = createScratchDir('mcp-editing-');
+    const library = createLibraryService({
+      repository: createFileSystemRecordingRepository({ root }),
+      renderScript: generateScript,
+      now: () => new Date(),
+    });
+    await library.save(loginRecording());
+    const seen = await library.load(SLUG);
+    const shown = viewRecording(seen, revisionOf(seen));
+    if (shown.kind !== 'view') throw new Error('too large');
+    const { revision, inputs } = shown.view;
+    const events = shown.view.events.slice(0, 2);
+
+    const result = await createProductionMcpEditor(root).update(SLUG, {
+      revision,
+      events,
+      inputs: [...inputs],
+      client: ME,
+      note: 'trim',
+    });
+
+    expect(result.kind).toBe('updated');
+    expect((await library.load(SLUG)).events).toHaveLength(2);
   });
 });

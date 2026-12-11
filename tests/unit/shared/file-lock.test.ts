@@ -3,14 +3,33 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import type { readFile as readFileFn } from 'node:fs/promises';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { withFileLock } from '../../../src/shared/adapters/file-lock.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
+
+const readHook = vi.hoisted(() => ({
+  afterRead: null as ((path: string) => void) | null,
+}));
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const readFile = actual['readFile'] as typeof readFileFn;
+  return {
+    ...actual,
+    readFile: async (...args: Parameters<typeof readFileFn>) => {
+      const content = await readFile(...args);
+      readHook.afterRead?.(args[0] as string);
+      return content;
+    },
+  };
+});
 
 const QUICK = { retryMs: 5, staleMs: 1000, timeoutMs: 200 };
 const LONG_AGO_MS = 60_000;
@@ -62,6 +81,43 @@ describe('src/shared/adapters/file-lock.ts', () => {
 
   it('takes over a lock its holder left behind', async () => {
     writeFileSync(lock, '');
+    ageLock();
+
+    await expect(
+      withFileLock(lock, QUICK, () => Promise.resolve('wrote')),
+    ).resolves.toBe('wrote');
+  });
+
+  it('puts back a lock that a new holder created while it judged the old one', async () => {
+    writeFileSync(lock, 'dead');
+    ageLock();
+    readHook.afterRead = (read) => {
+      readHook.afterRead = null;
+      if (read === lock) writeFileSync(lock, 'new-holder');
+    };
+
+    await expect(
+      withFileLock(lock, QUICK, () => Promise.resolve('wrote')),
+    ).rejects.toThrow(/locked by another browser-recorder process/u);
+
+    expect(readFileSync(lock, 'utf8')).toBe('new-holder');
+  });
+
+  it('lets a competitor that removed the dead lock first win the takeover', async () => {
+    writeFileSync(lock, 'dead');
+    ageLock();
+    readHook.afterRead = (read) => {
+      readHook.afterRead = null;
+      if (read === lock) unlinkSync(lock);
+    };
+
+    await expect(
+      withFileLock(lock, QUICK, () => Promise.resolve('wrote')),
+    ).resolves.toBe('wrote');
+  });
+
+  it('moves aside a stale lock it cannot read as text', async () => {
+    mkdirSync(lock);
     ageLock();
 
     await expect(
