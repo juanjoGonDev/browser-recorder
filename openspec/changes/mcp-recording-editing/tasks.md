@@ -45,9 +45,9 @@ REFACTOR. Commit per work package, Conventional Commits, no AI attribution,
 
 ## WP5. TUI Changes view (commit: `feat: show and restore recording changes in the TUI`)
 
-11. [ ] RED/GREEN: `reduce-changes.ts` (list, detail, y/n restore, errors),
+11. [x] RED/GREEN: `reduce-changes.ts` (list, detail, y/n restore, errors),
     keymap `h`, `changes-flow.ts`, `AppServices.library.changes/restore`.
-12. [ ] RED/GREEN: `changes-screen.ts` rows and detail within 80 columns,
+12. [x] RED/GREEN: `changes-screen.ts` rows and detail within 80 columns,
     sanitized; MCP hint line.
 
 ## WP6. Proof, docs and archive

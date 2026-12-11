@@ -20,3 +20,17 @@ export function messageOf(error: unknown): string {
 export function syncClock(deps: ControllerDeps): void {
   deps.store.dispatch({ type: 'tick', nowMs: deps.timers.now() });
 }
+
+/** Labels of the detected browsers that do not need the bundled install. */
+export async function otherBrowsers(
+  deps: ControllerDeps,
+): Promise<readonly string[]> {
+  try {
+    const views = await deps.services.browsers.list();
+    return views
+      .filter((view) => view.browserId !== 'bundled')
+      .map((view) => view.label);
+  } catch {
+    return [];
+  }
+}

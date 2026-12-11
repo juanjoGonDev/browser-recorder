@@ -72,6 +72,12 @@ import {
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
+import {
+  changesError,
+  changesLoaded,
+  changesMode,
+  moveChanges,
+} from './reduce-changes.ts';
 import { mcpError, mcpLoaded, mcpMode, moveMcp } from './reduce-mcp.ts';
 import { carryNotice } from './pending-notice.ts';
 import {
@@ -127,7 +133,8 @@ function moveSelection(state: AppState, delta: number): AppState {
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
   const lists = moveCertificates(moveListSelection(menu, delta), delta);
-  return moveMcp(moveRunInputs(moveEditorCursor(lists, delta), delta), delta);
+  const stepped = moveRunInputs(moveEditorCursor(lists, delta), delta);
+  return moveChanges(moveMcp(stepped, delta), delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -268,6 +275,10 @@ const handlers: ReducerHandlers = {
   'mcp-loaded': (state, action) => mcpLoaded(state, action.view),
   'mcp-error': (state, action) => mcpError(state, action.message),
   'mcp-mode': (state, action) => mcpMode(state, action.mode),
+  'changes-loaded': (state, action) =>
+    changesLoaded(state, action.entries, action.notice),
+  'changes-error': (state, action) => changesError(state, action.message),
+  'changes-mode': (state, action) => changesMode(state, action.mode),
   quit: (state) => ({ ...dropImportSecrets(state), isQuitting: true }),
 };
 

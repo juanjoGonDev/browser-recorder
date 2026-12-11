@@ -42,7 +42,10 @@ import {
   abortableSpawner,
   createMcpRecorderTools,
 } from './mcp-recorder-tools.ts';
-import { createProductionMcpEditor } from './mcp-editing.ts';
+import {
+  createProductionEdits,
+  createProductionMcpEditor,
+} from './mcp-editing.ts';
 import { createNodeScriptFiles } from './node-script-files.ts';
 import {
   createMcpAppServices,
@@ -175,6 +178,7 @@ function createProductionMcpScreen(paths: AppPaths): AppServicesDeps['mcp'] {
       // The published bin: what a client runs, whatever started the TUI.
       entryPath: join(paths.packageRoot, 'dist', 'main.js'),
     },
+    edits: createProductionEdits(paths.recordingsRoot),
   });
 }
 

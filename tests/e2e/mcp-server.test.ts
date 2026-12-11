@@ -13,6 +13,7 @@ import { recordingOf } from '../support/golden-recordings.ts';
 import type { FixtureServer } from '../support/fixture-server.ts';
 import { startFixtureServer } from '../support/fixture-server.ts';
 import { createScratchDir } from '../support/scratch-root.ts';
+import { NO_EDITS } from '../support/no-edits.ts';
 
 const SECRET = 'p@ss-€-secret';
 const QUERY_TOKEN = 'tok-5e4d3c2b1a';
@@ -249,6 +250,7 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     const screen = createMcpAppServices({
       appDataRoot: appDataRoot(),
       connect: { platform: process.platform, nodePath: 'node', entryPath: 'x' },
+      edits: NO_EDITS,
     });
     await screen.toggleGrant(CLIENT.toLowerCase(), 'read');
 
@@ -283,6 +285,7 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     const screen = createMcpAppServices({
       appDataRoot: appDataRoot(),
       connect: { platform: process.platform, nodePath: 'node', entryPath: 'x' },
+      edits: NO_EDITS,
     });
     const { clients } = await screen
       .load()

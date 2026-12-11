@@ -16,6 +16,7 @@ import { recordingOf } from '../../support/golden-recordings.ts';
 import { removeDirSync } from '../../support/remove-dir.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
+import { NO_EDITS } from '../../support/no-edits.ts';
 
 const CLIENT = 'Insight Client';
 const TYPED = 'typed-secret@example.test';
@@ -171,6 +172,7 @@ describe('inspect_page over the production wiring (headless, isolated app data)'
     const screen = createMcpAppServices({
       appDataRoot: paths.appDataRoot,
       connect: { platform: process.platform, nodePath: 'node', entryPath: 'x' },
+      edits: NO_EDITS,
     });
     for (const permission of ['read', 'replay', 'edit'] as const) {
       await screen.toggleGrant(CLIENT.toLowerCase(), permission);

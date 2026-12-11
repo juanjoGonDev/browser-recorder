@@ -9,6 +9,7 @@ import {
   runMcpServer,
 } from '../../../src/composition/mcp-wiring.ts';
 import type { RecorderTools } from '../../../src/mcp-server/application/ports/recorder-tools.ts';
+import { NO_EDITS } from '../../support/no-edits.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
 const NOW = new Date('2026-12-09T10:00:00.000Z');
@@ -125,6 +126,7 @@ describe('src/composition/mcp-wiring.ts', () => {
     const services = createMcpAppServices({
       appDataRoot: root,
       connect: CONNECT,
+      edits: NO_EDITS,
     });
 
     await services.toggleGrant('claude-code', 'read');
@@ -150,6 +152,7 @@ describe('src/composition/mcp-wiring.ts', () => {
     const services = createMcpAppServices({
       appDataRoot: root,
       connect: CONNECT,
+      edits: NO_EDITS,
     });
 
     await services.revoke('claude-code');
@@ -157,5 +160,32 @@ describe('src/composition/mcp-wiring.ts', () => {
     await services.forget('claude-code');
 
     expect((await services.load()).clients).toEqual([]);
+  });
+
+  it('lists the changes, newest 200, and restores one through the edits service', async () => {
+    const root = createScratchDir('mcp-wiring-');
+    const change = {
+      slug: 'booking',
+      file: 'a.json',
+      at: '2026-12-09T10:00:00.000Z',
+      client: 'Claude-Code',
+      tool: 'update' as const,
+      changed: 1,
+      note: 'adapt',
+      diff: ['~ step 1'],
+    };
+    const changes = vi.fn(() => Promise.resolve([change]));
+    const restore = vi.fn(() => Promise.resolve({ revision: 'r2' }));
+    const services = createMcpAppServices({
+      appDataRoot: root,
+      connect: CONNECT,
+      edits: { changes, restore },
+    });
+
+    await expect(services.changes()).resolves.toStrictEqual([change]);
+    await services.restore('booking', 'a.json');
+
+    expect(changes).toHaveBeenCalledWith(200);
+    expect(restore).toHaveBeenCalledWith('booking', 'a.json');
   });
 });

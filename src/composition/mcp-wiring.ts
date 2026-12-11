@@ -13,6 +13,7 @@ import type {
   ActivityLog,
   ClientStore,
 } from '../mcp-server/application/ports/mcp-storage.ts';
+import type { RecordingEdits } from '../script-library/application/recording-edits.ts';
 import type { RecorderTools } from '../mcp-server/application/ports/recorder-tools.ts';
 import type { RecordingEditor } from '../mcp-server/application/ports/recording-editor.ts';
 import { serveMcp } from '../mcp-server/application/serve-mcp.ts';
@@ -92,9 +93,13 @@ export async function runMcpServer(deps: McpServerDeps): Promise<number> {
   return EXIT_SUCCESS;
 }
 
+const SHOWN_CHANGES = 200;
+
 export interface McpAppServicesDeps {
   readonly appDataRoot: string;
   readonly connect: ConnectPaths;
+  /** The history of changes, which the Changes screen lists and restores from. */
+  readonly edits: Pick<RecordingEdits, 'changes' | 'restore'>;
 }
 
 /** The TUI's MCP screen over the same files the server reads at every call. */
@@ -125,6 +130,10 @@ export function createMcpAppServices(
     },
     forget: async (key) => {
       await clients.update((all) => forgetClient(all, key));
+    },
+    changes: () => deps.edits.changes(SHOWN_CHANGES),
+    restore: async (slug, file) => {
+      await deps.edits.restore(slug, file);
     },
   };
 }
