@@ -23,6 +23,18 @@ export interface LibraryServiceDeps {
   readonly now: () => Date;
 }
 
+/** The steps an editor changes; every other field is kept from the disk. */
+export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+
+/** A recording as an editor opened it, and where Save writes it back. */
+export interface EditableRecording {
+  /** The folder it was opened from, which the JSON `slug` may not match. */
+  readonly folder: string;
+  /** The file as read, unknown keys included; Save refuses once it differs. */
+  readonly revision: string;
+  readonly recording: Recording;
+}
+
 export interface LibraryService {
   createDraft(name: string, startUrl: string | null): Promise<Recording>;
   /** Newest first; a corrupt entry is listed as `invalid`, never thrown. */
@@ -30,6 +42,16 @@ export interface LibraryService {
   load(slug: string): Promise<Recording>;
   /** Writes `recording.json` and the regenerated `script.mjs` atomically. */
   save(recording: Recording): Promise<void>;
+  openForEdit(folder: string): Promise<EditableRecording>;
+  /**
+   * Replaces the steps of `opened`, as `openForEdit` or the last save
+   * returned it, in its folder. Refuses, writing nothing, when the file
+   * changed since or the new steps do not load or render.
+   */
+  saveSteps(
+    opened: EditableRecording,
+    steps: RecordingSteps,
+  ): Promise<EditableRecording>;
   /** Rewrites `script.mjs` from `recording.json`; the recording is untouched. */
   regenerateScript(slug: string): Promise<Recording>;
   rename(slug: string, name: string): Promise<Recording>;
@@ -56,6 +78,8 @@ const DEFAULT_DISPLAY: Recording['display'] = {
 };
 
 const JSON_INDENT = 2;
+const CHANGED_ON_DISK =
+  'The recording changed on disk since it was opened. Discard and open it again.';
 
 function assertValid(message: string | null): void {
   if (message !== null) throw new Error(message);
@@ -63,6 +87,37 @@ function assertValid(message: string | null): void {
 
 function describeFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The file's content as read; formatting alone is not a change. */
+function revisionOf(content: unknown): string {
+  return JSON.stringify(content);
+}
+
+/** The content without its save stamp, which every save renews. */
+function unstamped(content: unknown): string {
+  if (typeof content !== 'object' || content === null) return '';
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(content).filter(([key]) => key !== 'updatedAt'),
+    ),
+  );
+}
+
+/**
+ * The file is still what the editor opened, or already the draft being saved:
+ * a save whose `recording.json` landed and whose `script.mjs` did not can be
+ * retried.
+ */
+function isSafeToSave(
+  onDisk: unknown,
+  opened: EditableRecording,
+  next: Recording,
+): boolean {
+  return (
+    revisionOf(onDisk) === opened.revision ||
+    unstamped(onDisk) === unstamped(next)
+  );
 }
 
 function byNewestFirst(a: RecordingListing, b: RecordingListing): number {
@@ -79,6 +134,33 @@ function withCertificate(
   return Object.fromEntries(
     Object.entries(recording).filter(([key]) => key !== 'certificate'),
   ) as unknown as Recording;
+}
+
+/**
+ * A save whose `recording.json` landed and whose `script.mjs` did not. The
+ * file already holds `committed`, so a caller keeps it as its base until a
+ * retry brings the two files back in agreement.
+ */
+export class PartialSaveError<Committed> extends Error {
+  readonly committed: Committed;
+
+  constructor(cause: unknown, committed: Committed) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'PartialSaveError';
+    this.committed = committed;
+  }
+}
+
+/** Whether the file now reads as the document a failed write meant to leave. */
+export async function didDocumentLand(
+  read: () => Promise<unknown>,
+  revision: string,
+): Promise<boolean> {
+  try {
+    return JSON.stringify(await read()) === revision;
+  } catch {
+    return false;
+  }
 }
 
 export function createLibraryService(deps: LibraryServiceDeps): LibraryService {
@@ -128,10 +210,34 @@ class RepositoryLibraryService implements LibraryService {
     return parseRecording(await this.deps.repository.read(slug));
   }
 
-  save(recording: Recording): Promise<void> {
-    return this.serializer.run(recording.slug, () =>
-      this.writeFiles(recording),
-    );
+  async save(recording: Recording): Promise<void> {
+    await this.serializer.run(recording.slug, () => this.writeFiles(recording));
+  }
+
+  async openForEdit(folder: string): Promise<EditableRecording> {
+    const content = await this.deps.repository.read(folder);
+    const recording = parseRecording(content);
+    return { folder, revision: revisionOf(content), recording };
+  }
+
+  async saveSteps(
+    opened: EditableRecording,
+    steps: RecordingSteps,
+  ): Promise<EditableRecording> {
+    const { folder } = opened;
+    const { events, durationMs } = steps;
+    const next = parseRecording({ ...opened.recording, events, durationMs });
+    return await this.serializer.run(folder, async () => {
+      // A hand edit keeps `updatedAt`, so only the content can tell.
+      const onDisk = await this.deps.repository.read(folder);
+      if (!isSafeToSave(onDisk, opened, next)) throw new Error(CHANGED_ON_DISK);
+      // Fields the loader does not read stay in the file, as they were.
+      const { recording, document } = await this.writeDocument(next, {
+        folder,
+        base: onDisk,
+      });
+      return { folder, revision: revisionOf(document), recording };
+    });
   }
 
   async regenerateScript(slug: string): Promise<Recording> {
@@ -177,12 +283,38 @@ class RepositoryLibraryService implements LibraryService {
     return this.serializer.run(slug, () => this.deps.repository.remove(slug));
   }
 
-  private async writeFiles(recording: Recording): Promise<void> {
+  /** Renders before writing, so a step that cannot render writes nothing. */
+  private async writeFiles(
+    recording: Recording,
+    folder = recording.slug,
+  ): Promise<Recording> {
+    return (await this.writeDocument(recording, { folder })).recording;
+  }
+
+  private async writeDocument(
+    recording: Recording,
+    where: { readonly folder: string; readonly base?: unknown },
+  ): Promise<{ recording: Recording; document: object }> {
+    const { repository } = this.deps;
+    const { folder, base } = where;
     const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
-    await this.deps.repository.write(recording.slug, {
-      recordingJson: `${JSON.stringify(stamped, null, JSON_INDENT)}\n`,
-      scriptMjs: this.deps.renderScript(stamped),
-    });
+    const known = typeof base === 'object' && base !== null ? base : {};
+    const document = { ...known, ...stamped };
+    const scriptMjs = this.deps.renderScript(stamped);
+    try {
+      await repository.write(folder, {
+        recordingJson: `${JSON.stringify(document, null, JSON_INDENT)}\n`,
+        scriptMjs,
+      });
+    } catch (error) {
+      const revision = revisionOf(document);
+      if (!(await didDocumentLand(() => repository.read(folder), revision))) {
+        throw error;
+      }
+      const committed = { folder, revision, recording: stamped };
+      throw new PartialSaveError(error, committed);
+    }
+    return { recording: stamped, document };
   }
 
   private async reserveSlug(name: string): Promise<string> {

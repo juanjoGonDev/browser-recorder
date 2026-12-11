@@ -5,12 +5,28 @@ import {
   type ProfileMode,
 } from '../../shared/domain/browser-choice.ts';
 import type { Display, Recording } from '../../shared/domain/recording.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
+import {
+  containsCondition,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
+import {
+  describePageProblem,
+  pageOrderProblems,
+} from '../../shared/domain/page-order.ts';
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
+import { parseCondition } from './parse-condition.ts';
 
 const LEGACY_SCHEMA_VERSION = 1;
-const CURRENT_SCHEMA_VERSION = 2;
+const LINEAR_SCHEMA_VERSION = 2;
+/** Written only when a step holds a condition, so older releases refuse it. */
+const CONDITIONS_SCHEMA_VERSION = 3;
+const SUPPORTED_VERSIONS: ReadonlySet<unknown> = new Set([
+  LEGACY_SCHEMA_VERSION,
+  LINEAR_SCHEMA_VERSION,
+  CONDITIONS_SCHEMA_VERSION,
+]);
 const STATUSES: ReadonlySet<unknown> = new Set(['recording', 'complete']);
 const DISPLAY_KINDS: ReadonlySet<unknown> = new Set(['window', 'emulated']);
 const PROFILE_MODES: ReadonlySet<unknown> = new Set([
@@ -135,23 +151,61 @@ function readCertificateRequests(
   return requests.length === 0 ? {} : { certificateRequests: requests };
 }
 
-function readEvents(fields: Fields): readonly RecordingEvent[] {
-  const value = fields['events'];
-  if (!Array.isArray(value)) return fail('events', 'an array');
-  const events = value as readonly unknown[];
-  events.forEach((event, index) => {
-    const isEvent =
-      isObject(event) &&
-      typeof event['kind'] === 'string' &&
-      typeof event['offsetMs'] === 'number' &&
-      typeof event['pageId'] === 'string';
-    if (!isEvent)
-      fail(
-        `events[${String(index)}]`,
-        'an event with kind, offsetMs and pageId',
-      );
-  });
-  return events as readonly RecordingEvent[];
+function readIf(fields: Fields, field: string, depth: number): RecordingEvent {
+  if (depth >= MAX_BRANCH_DEPTH) {
+    return fail(field, `an if nested at most ${String(MAX_BRANCH_DEPTH)} deep`);
+  }
+  return {
+    ...(fields as unknown as Extract<RecordingEvent, { kind: 'if' }>),
+    condition: parseCondition(fields['condition'], `${field}.condition`),
+    then: readSteps(fields['then'], `${field}.then`, depth + 1),
+    else: readSteps(fields['else'], `${field}.else`, depth + 1),
+  };
+}
+
+const PAGE_ID = /^page\d+$/u;
+
+// Other kinds keep the loose check they always had: generating the script
+// refuses a kind it does not know.
+function readStep(
+  value: unknown,
+  field: string,
+  depth: number,
+): RecordingEvent {
+  const isEvent =
+    isObject(value) &&
+    typeof value['kind'] === 'string' &&
+    typeof value['offsetMs'] === 'number' &&
+    typeof value['pageId'] === 'string';
+  if (!isEvent) return fail(field, 'an event with kind, offsetMs and pageId');
+  // The page id becomes a variable name in the generated script: only the
+  // shape the recorder writes may pass.
+  if (!PAGE_ID.test(value['pageId'] as string)) {
+    return fail(`${field}.pageId`, "a page id like 'page1'");
+  }
+  return value['kind'] === 'if'
+    ? readIf(value, field, depth)
+    : (value as unknown as RecordingEvent);
+}
+
+function readSteps(
+  value: unknown,
+  field: string,
+  depth: number,
+): readonly RecordingEvent[] {
+  if (!Array.isArray(value)) return fail(field, 'an array');
+  return (value as readonly unknown[]).map((step, index) =>
+    readStep(step, `${field}[${String(index)}]`, depth),
+  );
+}
+
+// A tab only one branch opens is never assigned when the other runs, so a
+// later step on it would fail mid-replay: refuse it as the editor does.
+function refuseBranchOnlyTabs(events: readonly RecordingEvent[]): void {
+  const problem = pageOrderProblems(events).find(
+    (found) => found.kind === 'one-branch',
+  );
+  if (problem !== undefined) throw new Error(describePageProblem(problem));
 }
 
 function readStatus(fields: Fields): Recording['status'] {
@@ -163,18 +217,23 @@ function readStatus(fields: Fields): Recording['status'] {
 
 /**
  * Validates parsed JSON by hand; never touches the file it came from. A
- * version 1 file reads as the current version without being rewritten.
+ * version 1 file reads as version 2 without being rewritten, and the version
+ * follows the steps: 3 with a condition, 2 without.
  */
 export function parseRecording(raw: unknown): Recording {
   if (!isObject(raw)) return fail('content', 'an object');
   const version = raw['schemaVersion'];
-  if (version !== LEGACY_SCHEMA_VERSION && version !== CURRENT_SCHEMA_VERSION) {
+  if (!SUPPORTED_VERSIONS.has(version)) {
     throw new Error(
-      `Unsupported schemaVersion ${JSON.stringify(version)}; this version reads ${String(LEGACY_SCHEMA_VERSION)} and ${String(CURRENT_SCHEMA_VERSION)}.`,
+      `Unsupported schemaVersion ${JSON.stringify(version)}; this version reads ${String(LEGACY_SCHEMA_VERSION)} to ${String(CONDITIONS_SCHEMA_VERSION)}. Update browser-recorder to open it.`,
     );
   }
+  const events = readSteps(raw['events'], 'events', 0);
+  refuseBranchOnlyTabs(events);
   return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
+    schemaVersion: containsCondition(events)
+      ? CONDITIONS_SCHEMA_VERSION
+      : LINEAR_SCHEMA_VERSION,
     name: readString(raw, 'name'),
     slug: readString(raw, 'slug'),
     startUrl: readStartUrl(raw),
@@ -185,6 +244,6 @@ export function parseRecording(raw: unknown): Recording {
     ...readBrowserFields(raw, version),
     ...readCertificateAssignment(raw),
     ...readCertificateRequests(raw),
-    events: readEvents(raw),
+    events,
   };
 }

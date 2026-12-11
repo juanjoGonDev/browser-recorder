@@ -1,5 +1,8 @@
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
@@ -34,6 +37,7 @@ function stepStatus(
   outcome: RunOutcome,
 ): RunStepStatus {
   if (status === 'done') return 'passed';
+  if (status === 'skipped') return 'skipped';
   if (status === 'pending') return 'not-run';
   if (outcome === 'cancelled') return 'interrupted';
   return outcome === 'failed' ? 'failed' : 'passed';
@@ -65,7 +69,7 @@ function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
     target: (event) =>
       'url' in event
         ? address(pageTagOf(event), event.url)
-        : text(describeStep(event).target),
+        : text(describeStep(event, url).target),
   };
 }
 
@@ -78,7 +82,7 @@ function redactingCleaners(redactor: ValueRedactor): Cleaners {
 }
 
 function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
-  const { events } = input.recording;
+  const events = flattenSteps(input.recording.events);
   return input.steps.flatMap((step) => {
     const event = events[step.index];
     if (event === undefined) return [];
@@ -201,7 +205,7 @@ export function redactionWork(
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
   const textLength = freeTextWork(input, limit);
-  const typed = collectTypedValues(input.recording.events);
+  const typed = collectTypedValues(flattenSteps(input.recording.events));
   return textLength + variantWorkBound(typed, limit - textLength);
 }
 
@@ -212,7 +216,7 @@ function redactorWithin(
 ): ValueRedactor | null {
   if (redactionWork(input, workBudget) > workBudget) return null;
   return createRedactor(
-    prepareValues(collectTypedValues(input.recording.events)),
+    prepareValues(collectTypedValues(flattenSteps(input.recording.events))),
   );
 }
 

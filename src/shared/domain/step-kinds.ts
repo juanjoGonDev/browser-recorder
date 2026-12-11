@@ -1,7 +1,4 @@
-import type {
-  RecordingEvent,
-  RecordingEventKind,
-} from '../../shared/domain/recording-event.ts';
+import type { RecordingEvent, RecordingEventKind } from './recording-event.ts';
 
 const FIRST_PAGE = 'page1';
 
@@ -9,6 +6,8 @@ const FOLLOW_UP_KINDS: ReadonlySet<RecordingEventKind> = new Set([
   'wait-for-url',
   'dialog',
   'set-input-files',
+  // A condition only looks at the page; its window is its own wait.
+  'if',
 ]);
 
 /**
@@ -34,4 +33,15 @@ const PASSIVE_KINDS: ReadonlySet<RecordingEventKind> = new Set([
  */
 export function isPassive(event: RecordingEvent): boolean {
   return PASSIVE_KINDS.has(event.kind);
+}
+
+/**
+ * A step that arms the navigation log of its page: a later `wait-for-url` on
+ * that page waits for a navigation this step caused. A page that is opened by
+ * the step has no log yet, and follow-ups and passive steps arm nothing.
+ */
+export function armsNavigation(event: RecordingEvent): boolean {
+  return (
+    !isFollowUp(event) && !isPassive(event) && event.kind !== 'page-opened'
+  );
 }

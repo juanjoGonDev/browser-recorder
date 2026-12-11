@@ -5,10 +5,12 @@ import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
   AppServices,
   NewRecordingRequest,
+  RecordingSteps,
 } from '../../src/tui/application/ports/app-services.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
@@ -144,6 +146,16 @@ export interface FakeServicesHandle {
   readonly removed: string[];
   readonly renamed: { slug: string; name: string }[];
   readonly changedBrowsers: { slug: string; choice: BrowserChoice }[];
+  /** Every `saveSteps` call, in order. */
+  readonly savedSteps: { opened: EditableRecording; steps: RecordingSteps }[];
+  /** The folder of every `openForEdit` call, in order. */
+  readonly openedForEdit: string[];
+  /** What `library.load` returns. */
+  recording: Recording;
+  /** Makes `library.load` reject. */
+  loadError: Error | null;
+  /** Makes `library.saveSteps` reject. */
+  saveStepsError: Error | null;
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
@@ -199,6 +211,11 @@ export function createFakeServices(): FakeServicesHandle {
     removed: [],
     renamed: [],
     changedBrowsers: [],
+    savedSteps: [],
+    openedForEdit: [],
+    recording: recordingWith(clicks(3)),
+    loadError: null,
+    saveStepsError: null,
     replayed: [],
     replayTimings: [],
     certificateCalls: {
@@ -245,7 +262,32 @@ export function createFakeServices(): FakeServicesHandle {
           return handle.listGate.then(() => [...handle.entries]);
         },
         load: (): Promise<Recording> =>
-          Promise.resolve(recordingWith(clicks(3))),
+          handle.loadError === null
+            ? Promise.resolve(handle.recording)
+            : Promise.reject(handle.loadError),
+        openForEdit: (slug) => {
+          handle.openedForEdit.push(slug);
+          if (handle.loadError !== null)
+            return Promise.reject(handle.loadError);
+          const { recording } = handle;
+          return Promise.resolve({
+            folder: slug,
+            revision: 'opened',
+            recording,
+          });
+        },
+        saveSteps: (opened, steps) => {
+          if (handle.saveStepsError !== null) {
+            return Promise.reject(handle.saveStepsError);
+          }
+          handle.savedSteps.push({ opened, steps });
+          const recording = {
+            ...opened.recording,
+            ...steps,
+            updatedAt: 'saved',
+          };
+          return Promise.resolve({ ...opened, revision: 'saved', recording });
+        },
         validateName,
         validateStartUrl,
         rename: (slug, name) => {

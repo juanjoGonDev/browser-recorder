@@ -74,8 +74,9 @@ node dist/main.js     # the same file the `browser-recorder` bin points to
    fails, `r` tries again and `x` discards. Press `s` to stop and save, or `x`
    to discard. If a page crashes, a notice says so: pause and start over, or
    stop and save. Closing the browser window also saves and ends the recording.
-3. **Library**: pick a recording to replay, view its timeline, rename or delete
-   it, or change its browser and profile. While it reads the recordings it
+3. **Library**: pick a recording to replay, view its timeline, rename it or
+   change its browser and profile, edit its steps (see
+   [Editing a recording](#editing-a-recording)), or delete it. While it reads the recordings it
    says "Loading recordings…"; "No recordings yet." appears only once the
    list came back empty.
 4. A replay opens a browser, runs the script and shows each step with how far
@@ -112,6 +113,125 @@ reload to the same URL; a browser-started reload remains `reload`.
 Consecutive `wait-for-url` steps on one page merge only within one origin, so
 every cross-origin hop of a login chain stays its own step.
 
+### Editing a recording
+
+Press `e` on a recording in the library to fix it without touching
+`recording.json` by hand. Each row shows the step number, its offset from the
+start, its kind, its tab, what it does to the page and a short summary.
+Passwords are always shown as `••••••••`.
+
+The navigation column tells which step reloads the page: `loads` (`goto`),
+`reloads`, `back`, `forward`, `new tab`, `closes tab`, and `navigates` for a
+click or key press that a later `wait-for-url` waits for. A `wait-for-url`
+shows `after #N`, the step whose navigation it waits for, or `no trigger` in
+yellow when no earlier step on its tab can cause one. A tab a click opens shows
+`no opener` in yellow when no earlier action on its opener tab can open it. The
+line under the list describes the selected step in words.
+
+| Key                   | What it does                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `d`                   | Delete the step. Every other step keeps its time, so the next one waits out the deleted pause.                                     |
+| `m`, then `Up`/`Down` | Move the step; `Enter`, `Esc` or `m` drops it. Both swapped steps keep the pause before them.                                      |
+| `e`                   | Edit the text a fill types, or the URL of a `goto` or `wait-for-url`. A password starts empty and masked; an empty one is refused. |
+| `p`                   | Edit the pause before the step, in seconds (`1.5` or `1,5`, up to 3600). Every later step moves by the same amount.                |
+| `i`                   | Wrap the step (and the dialog, upload or URL wait that follows it) in an `if`; see [Conditions](#conditions).                      |
+| `x`                   | Unwrap the selected `if`: its then steps, then its else steps, take its place.                                                     |
+| `o`                   | Send a step inside an `if` to its other branch.                                                                                    |
+| `u`                   | Undo the last change (up to 100; a whole move is one change).                                                                      |
+| `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
+| `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
+
+Nothing is written before `s`, and it writes to the folder the editor opened,
+even when a hand-copied folder still names another slug inside. A change that
+would run a step on a tab before the step that opens it, or after the one that
+closes it, or that would leave a tab a click opens without that click before
+it, is refused with the reason. A paste only types: its newlines never apply a
+field and its letters never run a command. `q` does nothing in the editor, and
+`Ctrl+C` quits without saving.
+
+#### Conditions
+
+An `if` step runs its then steps when its condition holds and its else steps
+when it does not, so one recording copes with a page that changes between
+runs. The usual case is a cookie banner that only shows on the first visit:
+record the click on Accept, select it, press `i`, and save. The new `if` waits
+up to 5 s for that button to be visible. A replay with the banner clicks
+Accept; a replay without it marks the click `skipped` and goes on without
+waiting out the recorded time of the skipped steps. A branch starts where the
+steps the other branch recorded before its first step end, so it keeps its own
+pauses, and `browser-recorder replay` prints a taken branch before the skipped
+one.
+
+The editor indents the steps of a branch under their `if` and writes `else`
+before the first step of the else branch. Moving a grabbed step enters and
+leaves branches one place at a time, an `if` moves with its branches, and an
+`if` nests at most 4 deep. Deleting an `if` that holds steps asks
+`Delete step N and the M steps inside it? [y/N]` first. Wrapping, unwrapping,
+sending to the other branch and moving across a branch never change when a
+step runs. A step that would use, after an `if`, a tab only one of its
+branches opens is refused with the reason. The tab, opener and URL-wait checks
+look only at the steps on the same path, never at the other branch, and a move
+(`m`), a wrap or `o` that would leave a dialog, popup, file chooser or URL wait
+after a different step than the one that causes it is refused too.
+
+Press `e` on an `if` to edit its condition. Each row is one field: `Up`,
+`Down` or `Tab` to change row, `Left` / `Right` to change a choice (or move the
+caret in a typed field), `Ctrl+N` to add a check, `Ctrl+R` to remove the
+focused one, `Enter` to apply and `Esc` to cancel. A check is one of:
+
+| Check     | Holds when                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| `element` | the target exists, is visible, hidden, enabled or disabled                                                  |
+| `text`    | the target's text, input value or a named attribute contains, equals or matches a value                     |
+| `url`     | the tab's URL contains, equals or matches a value                                                           |
+| `count`   | the number of elements the target matches compares (`<`, `<=`, `=`, `>=`, `>`) with a number                |
+| `number`  | the first number read from the target compares with a number; `1.234,50` and `1,234.50` both read as 1234.5 |
+| `date`    | the day read from the target is before, on or before, on, on or after, after or between days                |
+
+Every check can be negated, and up to 8 checks join with "all of these" or
+"any of these". A date is read with the formats listed for the check
+(`dd/MM/yyyy`, `MM/dd/yyyy`, `d MMMM yyyy` with English or Spanish month names,
+`yyyy-MM-dd`, `iso`) and compared by calendar day; an `iso` date-time with a
+zone (`2026-12-09T23:30:00-05:00`, `...Z`) counts as the local day of the
+machine that replays; a date that does not exist (`2026-02-30`) or a clock field out of range is refused, and years below 100 are kept. A number may use a space, a no-break space, a narrow
+no-break space, a thin space, `.` or `,` between digit groups and the Unicode
+minus; a tab or a newline ends it, and the form reads the number you type by
+the same rules. A day is typed as
+`yyyy-MM-dd`, `today`, `+N` or `-N` days from the day of the replay, and
+`between` as `a..b`, such as `today..+7`; a range that ends before it starts
+(`+3..today`) is refused. `BROWSER_RECORDER_TODAY=yyyy-MM-dd` pins today for a
+reproducible run; a value that is not a real day stops the replay. The window,
+in seconds (0 to 60), is how long the replay keeps checking: each check holds,
+fails or stays pending, so the condition is true as soon as it holds and false
+when the window ends without it, and `not` a check is false as soon as the
+check holds and true only when the window ends without it. A page read never
+waits past the end of the window (the time left is counted after the presence check, and every read keeps a 250 ms floor, so one that starts near the end still gets 250 ms). A closed tab, a target that matches
+more than one element (except for `count`), or a value that is there but
+cannot be read as a number or a date stops the replay with an error instead of
+choosing a branch.
+
+A whole-number threshold is written without an exponent and reads back as it was stored. A recording whose page id is not `page<number>`, or whose step uses a tab that only one branch opens, is refused when it is loaded. A URL condition is redacted in the run log before the URL is shortened. Saving keeps the fields of `recording.json` that the loader does not read.
+
+A recording with an `if` is saved as `schemaVersion` 3; one without stays
+version 2 and byte for byte what it was. Opening a file never rewrites it.
+Older releases refuse version 3 with a message instead of misreading it.
+
+Security notes:
+
+- A `matches` value is a regular expression run by the replay on the URL or on
+  at most 2000 characters read from the page. It is refused when it is longer
+  than 200 characters, does not compile with the `u` flag, or repeats a group
+  that itself repeats or chooses between alternatives (`(a+)+`, `(a|a)+`,
+  `(.*a){12}`), which is how a pattern takes exponential time. The replay also
+  runs every pattern in an isolated context with a 100 ms limit, and a pattern
+  that runs out of time stops the replay with an error.
+- Targets, values and patterns are written into `script.mjs` only as string
+  and number literals, and the locator is built by Patchright from that data;
+  nothing in a recording is ever run as code. A recording still drives a real
+  browser, so replay only recordings you trust, as you would a script.
+- Condition values are stored in plaintext in `recording.json`, like
+  everything else in it.
+
 ### Keys
 
 | Where                                   | Keys                                                                                                                                                                                                                                                                                                                |
@@ -123,8 +243,9 @@ every cross-origin hop of a login chain stays its own step.
 | Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                                                   |
 | Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard, and `s` save when the old browser did not close and its events were kept                                                 |
 | Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered, except after a failed restart, whose keys stay active |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                                  |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                  |
 | Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                                                                           |
+| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `i` if, `x` unwrap, `o` other branch, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel; in a condition `Tab` / `Up` / `Down` field, `Left` / `Right` change, `Ctrl+N` add, `Ctrl+R` remove                         |
 | Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                                                                          |
 | Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                                                                         |
 
