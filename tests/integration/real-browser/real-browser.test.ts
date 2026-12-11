@@ -1,3 +1,4 @@
+import { createMemoryKeyStore } from '../../support/memory-certificate-vault.ts';
 import { mkdtempSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -99,6 +100,7 @@ describe.runIf(isRealBrowserEnabled(process.env))(
           appDataRoot: appData,
         },
         isHeadless,
+        keyStore: createMemoryKeyStore(),
       });
       services = createAppServices({
         ...deps,

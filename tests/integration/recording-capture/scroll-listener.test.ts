@@ -7,10 +7,17 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
 
   it('reports one scroll after a burst of wheel input settles', async () => {
     const harness = await site.open('scroll.html');
-    await harness.page.mouse.move(600, 400);
-    for (let step = 0; step < 5; step += 1) {
-      await harness.page.mouse.wheel(0, 120);
-    }
+    // The browser paces the wheel ticks one frame apart. Awaiting a
+    // `mouse.wheel` per tick would pace them by round trips instead, and on a
+    // slow runner one round trip can outlast the debounce and split the burst.
+    await harness.cdp.send('Input.synthesizeScrollGesture', {
+      x: 600,
+      y: 400,
+      // Negative scrolls down, the way a wheel turned towards the user does.
+      yDistance: -600,
+      speed: 4800,
+      gestureSourceType: 'mouse',
+    });
     await harness.waitForDom('scroll');
     await harness.page.waitForTimeout(300);
     const scrolls = harness.payloads('scroll');

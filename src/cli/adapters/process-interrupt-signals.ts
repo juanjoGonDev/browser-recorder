@@ -15,13 +15,17 @@ export interface ProcessInterruptDeps {
 
 const COMMON_SIGNALS: readonly InterruptSignal[] = ['SIGINT', 'SIGTERM'];
 
+/**
+ * Closing the terminal sends SIGHUP on POSIX; Windows has no such signal, but
+ * has Ctrl+Break.
+ */
 function signalsFor(platform: string): readonly InterruptSignal[] {
   return platform === 'win32'
     ? [...COMMON_SIGNALS, 'SIGBREAK']
-    : COMMON_SIGNALS;
+    : [...COMMON_SIGNALS, 'SIGHUP'];
 }
 
-/** Ctrl+C, termination and Ctrl+Break, as a port. */
+/** Ctrl+C, termination, hang-up and Ctrl+Break, as a port. */
 export function createProcessInterruptSignals(
   deps: ProcessInterruptDeps,
 ): InterruptSignals {

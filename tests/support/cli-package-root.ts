@@ -61,7 +61,12 @@ export async function createTempPackageRoot(): Promise<TempPackageRoot> {
   ): RunningCli => {
     const child = spawn(process.execPath, [entry, ...args], {
       cwd: root,
-      env: { ...process.env, BROWSER_RECORDER_HEADLESS: '1', ...env },
+      env: {
+        ...process.env,
+        BROWSER_RECORDER_HEADLESS: '1',
+        BROWSER_RECORDER_FORBID_REAL_KEYSTORE: '1',
+        ...env,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     return observe(child);

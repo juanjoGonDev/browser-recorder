@@ -52,6 +52,7 @@ import type {
   Display,
   Recording,
 } from '../../../src/shared/domain/recording.ts';
+import type { CertificateAssignment } from '../../../src/shared/domain/certificate-assignment.ts';
 import type { AppServices } from '../../../src/tui/application/ports/app-services.ts';
 import type { NewRecordingRequest } from '../../../src/tui/application/ports/app-services.ts';
 import type { AppAction } from '../../../src/tui/domain/app-action.ts';
@@ -248,7 +249,10 @@ describe('tui contracts', () => {
     expectTypeOf<AppServices['recording']['start']>()
       .parameter(0)
       .toEqualTypeOf<
-        NewRecordingRequest & { readonly browser: BrowserChoice }
+        NewRecordingRequest & {
+          readonly browser: BrowserChoice;
+          readonly certificate?: CertificateAssignment | null;
+        }
       >();
   });
 

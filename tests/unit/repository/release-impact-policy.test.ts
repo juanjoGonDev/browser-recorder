@@ -2,14 +2,18 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  createDirectorySymlink,
+  directorySymlinkType,
+} from '../../support/directory-symlink.ts';
 
 import {
   classifyGitRange,
@@ -116,6 +120,18 @@ function commitFile(
 }
 
 describe('scripts/release-impact-policy.ts', () => {
+  describe('directory symlink helper', () => {
+    it('avoids a Windows junction for a UNC target', () => {
+      expect(directorySymlinkType('\\\\server\\share\\repo', 'win32')).toBe(
+        'dir',
+      );
+      expect(
+        directorySymlinkType('\\\\?\\UNC\\server\\share\\repo', 'win32'),
+      ).toBe('dir');
+      expect(directorySymlinkType('C:\\repo', 'win32')).toBe('junction');
+    });
+  });
+
   afterEach(() => {
     for (const directory of temporaryDirectories.splice(0)) {
       rmSync(directory, { force: true, recursive: true });
@@ -644,7 +660,19 @@ describe('scripts/release-impact-policy.ts', () => {
       // release workflows read that empty stdout as the impact JSON.
       const directory = temporaryDirectory('browser-recorder-release-symlink-');
       const checkout = join(directory, 'checkout');
-      symlinkSync(repositoryRoot, checkout, 'dir');
+      const target = join(directory, 'target');
+      const targetScript = join(target, 'scripts', 'release-impact-policy.ts');
+      const targetRuntime = join(target, 'scripts', 'lib', 'script-runtime.ts');
+      mkdirSync(dirname(targetRuntime), { recursive: true });
+      writeFileSync(targetScript, readFileSync(policyPath, 'utf8'));
+      writeFileSync(
+        targetRuntime,
+        readFileSync(
+          resolve(repositoryRoot, 'scripts/lib/script-runtime.ts'),
+          'utf8',
+        ),
+      );
+      createDirectorySymlink(target, checkout);
       const pathsFile = join(directory, 'paths.bin');
       const packageFile = join(directory, 'package.json');
       writeFileSync(pathsFile, 'src/main.ts\0', 'utf8');

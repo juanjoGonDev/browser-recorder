@@ -91,6 +91,11 @@ export interface FixtureServerOptions {
    * answered, only after this delay. Stands in for a slow machine.
    */
   readonly reportDelayMs?: number;
+  /**
+   * How long every page and frame takes to arrive. Stands in for a runner whose
+   * first navigation is slow (a new renderer process on Windows CI).
+   */
+  readonly pageDelayMs?: number;
 }
 
 /** Serves `tests/fixtures/site` on an ephemeral loopback port. */
@@ -112,7 +117,10 @@ export async function startFixtureServer(
       else record();
       return;
     }
-    void serve(request.url ?? '/', response);
+    const pageDelayMs = options.pageDelayMs ?? 0;
+    const answer = (): void => void serve(request.url ?? '/', response);
+    if (pageDelayMs > 0) setTimeout(answer, pageDelayMs);
+    else answer();
   });
   const port = await listen(server);
   const baseUrl = `http://${LOOPBACK}:${String(port)}`;

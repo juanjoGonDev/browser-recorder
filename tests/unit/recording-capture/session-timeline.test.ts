@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { PageSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
 import type { Timeline } from '../../../src/recording-capture/application/session-timeline.ts';
 import {
   applyDialogAnswer,
@@ -17,7 +17,7 @@ import {
 
 const T0 = 1000;
 
-function run(signals: readonly SessionSignal[]): Timeline {
+function run(signals: readonly PageSignal[]): Timeline {
   return signals.reduce(applySignal, createTimeline(T0));
 }
 
@@ -131,6 +131,121 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
         navigationSignal(5300, 'https://a.test/lazy'),
       ]);
       expect(kinds(timeline)).toEqual(['hover', 'scroll', 'goto']);
+    });
+  });
+
+  describe('page-initiated navigation', () => {
+    const pageInitiated = { isPageInitiated: true };
+
+    it('waits for the URL of a navigation the page started 3 s after the last one', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/login'),
+        navigationSignal(5000, 'https://a.test/saml', pageInitiated),
+      ]);
+      expect(timeline.events).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/login' },
+        { kind: 'wait-for-url', url: 'https://a.test/saml' },
+      ]);
+    });
+
+    it('records a goto for the same signal when the page did not start it', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/login'),
+        navigationSignal(5000, 'https://a.test/saml'),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'goto']);
+    });
+
+    it('judges a reload against a same-URL push dropped after the action', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/a'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(5000, 'https://a.test/a', { navigationType: 'push' }),
+        navigationSignal(6000, 'https://a.test/a', {
+          navigationType: 'reload',
+          ...pageInitiated,
+        }),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'click']);
+    });
+
+    it('keeps one wait-for-url per origin of a page-initiated chain after a click', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://sede.test/'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(
+          5000,
+          'https://pasarela.clave.test/Proxy2/ServiceProvider',
+          pageInitiated,
+        ),
+        navigationSignal(
+          9000,
+          'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+          pageInitiated,
+        ),
+        navigationSignal(
+          13_000,
+          'https://sede.test/icp/acEntrada',
+          pageInitiated,
+        ),
+      ]);
+      expect(timeline.events).toMatchObject([
+        { kind: 'goto' },
+        { kind: 'click' },
+        {
+          kind: 'wait-for-url',
+          url: 'https://pasarela.clave.test/Proxy2/ServiceProvider',
+        },
+        {
+          kind: 'wait-for-url',
+          url: 'https://pasarela-ident.clave.test/IdP2/AuthenticateCitizen',
+        },
+        { kind: 'wait-for-url', url: 'https://sede.test/icp/acEntrada' },
+      ]);
+    });
+
+    it('waits for the URL of a reload the click caused', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://a.test/a'),
+        domSignal(3000, clickPayload()),
+        navigationSignal(6000, 'https://a.test/a', {
+          navigationType: 'reload',
+          ...pageInitiated,
+        }),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'click', 'wait-for-url']);
+    });
+  });
+
+  describe('a self-reload and actions in other tabs', () => {
+    const selfReload = {
+      navigationType: 'reload',
+      isPageInitiated: true,
+    } as const;
+
+    it('drops the self-reload of a page when only another tab was acted on', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://dash.test/'),
+        pageOpenedSignal(3000, 'page2', 'https://other.test/'),
+        domSignal(60_700, clickPayload(), { pageId: 'page2' }),
+        navigationSignal(61_000, 'https://dash.test/', selfReload),
+      ]);
+      expect(kinds(timeline)).toEqual(['goto', 'page-opened', 'click']);
+    });
+
+    it('still waits for the URL when the same page was acted on', () => {
+      const timeline = run([
+        navigationSignal(2000, 'https://dash.test/'),
+        pageOpenedSignal(3000, 'page2', 'https://other.test/'),
+        domSignal(60_700, clickPayload(), { pageId: 'page1' }),
+        navigationSignal(61_000, 'https://dash.test/', selfReload),
+      ]);
+      expect(kinds(timeline)).toEqual([
+        'goto',
+        'page-opened',
+        'click',
+        'wait-for-url',
+      ]);
     });
   });
 

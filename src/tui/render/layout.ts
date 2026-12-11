@@ -30,8 +30,12 @@ function isIn(ranges: readonly CodePointRange[], codePoint: number): boolean {
   return ranges.some(([low, high]) => codePoint >= low && codePoint <= high);
 }
 
+/** Every code point below this is one cell wide: no range above starts lower. */
+const FIRST_SPECIAL_WIDTH = 0x0300;
+
 function characterWidth(character: string): number {
   const codePoint = character.codePointAt(0) ?? 0;
+  if (codePoint < FIRST_SPECIAL_WIDTH) return 1;
   if (isIn(ZERO_WIDTH, codePoint)) return 0;
   return isIn(DOUBLE_WIDTH, codePoint) ? 2 : 1;
 }
@@ -67,10 +71,10 @@ export function stripAnsi(text: string): string {
 
 /** Terminal cells the text occupies once escape codes are ignored. */
 export function cellWidth(text: string): number {
-  return Array.from(stripAnsi(text)).reduce(
-    (total, character) => total + characterWidth(character),
-    0,
-  );
+  const plain = text.includes(ESC) ? stripAnsi(text) : text;
+  let total = 0;
+  for (const character of plain) total += characterWidth(character);
+  return total;
 }
 
 interface Walk {
@@ -106,6 +110,16 @@ export function clip(text: string, width: number): string {
   if (cellWidth(text) <= width) return text;
   const walk = takeCells(text, width - 1);
   return walk.text + ELLIPSIS + (walk.isEscaped ? RESET : '');
+}
+
+/** The last characters of `text` that fit `cells` cells. */
+export function takeEnd(text: string, cells: number): string {
+  let kept = '';
+  for (const character of Array.from(text).reverse()) {
+    if (cellWidth(character + kept) > cells) break;
+    kept = character + kept;
+  }
+  return kept;
 }
 
 export function padEnd(text: string, width: number): string {

@@ -1,6 +1,6 @@
 # Delta for replay
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Replay by spawning the script
 
@@ -18,7 +18,8 @@ The system MUST replay by spawning `node <recordings>/<slug>/script.mjs` with a 
 
 ### Requirement: Progress parsing
 
-The system MUST parse the script's progress lines from stdout, tolerating chunk splits and CRLF, and ignore other lines: `::step <index> <elapsedMs>`, `::done <elapsedMs>` and `::error <index or -> <JSON string message>`.
+The system MUST parse the script's progress lines from stdout, tolerating chunk splits and CRLF, and ignore other lines: `::step <index> <elapsedMs>`, `::done <elapsedMs>`, `::error <index or -> <JSON string message>`, and the run-log markers (navigation, problem request, block, evidence file) whose content MUST be folded into the replay progress. A malformed run-log marker MUST be ignored without failing the replay.
+(Previously: only `::step`, `::done` and `::error`)
 
 #### Scenario: Split chunk
 - GIVEN stdout arrives as `::ste` then `p 3 1200\r\n`
@@ -29,6 +30,16 @@ The system MUST parse the script's progress lines from stdout, tolerating chunk 
 - GIVEN a line `::step abc` or ordinary output
 - WHEN parsed
 - THEN no progress event is emitted
+
+#### Scenario: Block marker folded
+- GIVEN a block marker for F5, status 200, ID `123456789012345`
+- WHEN parsed
+- THEN the progress holds the block with vendor, status, sanitized URL and ID
+
+#### Scenario: Malformed run-log marker
+- GIVEN a block marker whose payload is not valid JSON
+- WHEN parsed
+- THEN it is ignored and the replay continues to its normal result
 
 ### Requirement: Timing tolerance
 
@@ -46,8 +57,8 @@ In `recorded` mode each step MUST start within ±100 ms of its recorded offset w
 - THEN no drift value is reported and the ±100 ms check is not applied
 ### Requirement: Exit handling
 
-The system MUST report success on exit code 0 and failure details (code, last stderr lines) otherwise, and MUST terminate the child on user cancel. Success MUST be reported only after the script has settled. A navigation timeout MUST fail the replay with a message naming the step. A settle-cap warning on stderr MUST be surfaced (CLI prints it on stderr, TUI shows it among warnings) without changing the success result.
-(Previously: success on exit 0 with no settle, navigation-timeout or warning semantics)
+The system MUST report success on exit code 0 and failure details (code, last stderr lines) otherwise, and MUST terminate the child on user cancel. Success MUST be reported only after the script has settled. A navigation timeout MUST fail the replay with a message naming the step. A settle-cap warning on stderr MUST be surfaced (CLI prints it on stderr, TUI shows it among warnings) without changing the success result. A reported block MUST keep the result `failed` and add a block result carrying the step, vendor, status, sanitized URL and support ID; a block MUST win over the generic message of the `::error` that follows it. Every result of a replay that created a run folder MUST carry the folder path.
+(Previously: no block result and no run folder path)
 
 #### Scenario: Failing step
 - GIVEN a locator no longer exists
@@ -83,6 +94,16 @@ The system MUST report success on exit code 0 and failure details (code, last st
 - GIVEN a replay is cancelled while requests are in flight
 - WHEN the child is terminated
 - THEN no quiet wait is performed
+
+#### Scenario: Blocked result
+- GIVEN the script prints a block marker for F5 with ID `123456789012345` then `::error 2 "..."`
+- WHEN the replay ends
+- THEN the result is failed at step 2 with a block carrying vendor, status, URL and ID, not the generic error text
+
+#### Scenario: Result carries the folder
+- GIVEN a replay that spawned the script
+- WHEN it ends as success, failure, block or cancel
+- THEN the result carries the run folder path
 
 ### Requirement: Hover warning surfaced
 
@@ -157,3 +178,172 @@ A replay request MUST carry a timing mode (`recorded` default, or `human` with a
 - WHEN built
 - THEN the script receives seed `42`
 
+
+### Requirement: Spawn contract with a certificate
+
+When the recording has a certificate assignment, the replay MUST spawn the script child with `--openssl-legacy-provider` as a Node option before the script path and MUST hand the certificate data, password, assigned origins and `extraCaCertificates` (an array of PEM strings, always present, possibly empty) to the child as the first stdin line, before any protocol line. The hand-off stays at version 1. Secrets MUST NOT appear in argv or in the child's environment. Without an assignment the spawn MUST be unchanged in both argv and environment: no extra option, no hand-off.
+(Previously: the hand-off carried only certificate data, password and origins.)
+
+#### Scenario: With assignment
+- GIVEN a recording assigned to a valid certificate and a fake spawner
+- WHEN replay starts
+- THEN the spawn arguments include `--openssl-legacy-provider` before the script path, the first stdin line is the hand-off, and no argument or environment value contains the password or certificate bytes
+
+#### Scenario: Hand-off carries the list
+- GIVEN a recording assigned to a certificate and completion that accepted one intermediate
+- WHEN replay starts
+- THEN the hand-off line has `extraCaCertificates` with exactly that intermediate as PEM and version 1
+
+#### Scenario: Empty list still present
+- GIVEN a recording assigned to a certificate and completion that accepted nothing
+- WHEN replay starts
+- THEN the hand-off line has `extraCaCertificates` equal to `[]`
+
+#### Scenario: Without assignment
+- GIVEN a recording without an assignment
+- WHEN replay starts
+- THEN the spawn arguments and environment equal those produced before this feature and stdin receives only the protocol
+
+#### Scenario: Abort still works
+- GIVEN a running replay with a certificate
+- WHEN the user cancels
+- THEN `abort` is sent after the hand-off and the child terminates
+
+### Requirement: Certificate fail-fast before spawn
+
+Before spawning, the replay MUST resolve the assigned certificate and MUST fail without spawning the replay script child when the certificate is missing from the vault, expired, or when the vault, key or keystore is unusable. The failure MUST be one of `certificate-missing`, `certificate-expired`, `vault-unreadable`, `key-missing`, `keystore-unavailable`, carry the certificate label when known and contain no secret. A certificate expiring within 30 days MUST NOT block replay. Keystore helper processes are allowed during resolution.
+
+#### Scenario: Missing after deletion
+- GIVEN a recording assigned to a certificate that was deleted
+- WHEN replayed
+- THEN the result is failed with `certificate-missing`, telling the user to assign another certificate, and no replay script child is spawned
+
+#### Scenario: Expired
+- GIVEN an expired certificate
+- WHEN replayed
+- THEN the result is failed with `certificate-expired` naming the label and no replay script child is spawned
+
+#### Scenario: Vault unreadable
+- GIVEN a vault that fails authentication
+- WHEN replayed
+- THEN the result is failed with `vault-unreadable`, the message MAY name the vault folder, and no replay script child is spawned
+
+#### Scenario: Key missing
+- GIVEN a keystore without the master key
+- WHEN replayed
+- THEN the result is failed with `key-missing`
+
+#### Scenario: Keystore down
+- GIVEN a keystore that reports itself unavailable
+- WHEN replayed
+- THEN the result is failed with `keystore-unavailable`
+
+#### Scenario: Legacy provider unavailable
+- GIVEN the legacy provider cannot be enabled for the child
+- WHEN replayed
+- THEN the replay never loads the certificate in its own process; the child's pre-check fails fast before any browser exists with the legacy-provider-unavailable text naming the label, and the replay fails with exit 1
+
+#### Scenario: Expiring soon proceeds
+- GIVEN a certificate expiring in 10 days
+- WHEN replayed
+- THEN the replay script child is spawned normally
+
+#### Scenario: Recovery after reassign
+- GIVEN a replay failed with `certificate-missing`
+- WHEN the recording is assigned another valid certificate and replayed
+- THEN the replay script child is spawned
+
+### Requirement: Certificate rejection by the server
+
+When the script reports a TLS client-certificate failure through `::error`, the replay MUST surface it as an ordinary failed step with the script's secret-free message, and the recording MUST NOT be modified.
+
+#### Scenario: Server rejects
+- GIVEN a script that emits `::error 2 "client certificate rejected"`
+- WHEN replayed
+- THEN the result is failed at step 2 with that message and `recording.json` is unchanged
+
+### Requirement: Chain completion before spawn
+
+For a recording with a certificate assignment, the replay MUST run the server trust completion for the assigned origins after the certificate is resolved and before the child is spawned, in both the TUI and the CLI paths, and MUST put the result in the hand-off. The completion MUST NOT run when the certificate fail-fast checks fail, and its failure or timeout MUST NOT prevent the spawn. The completion MUST add at most 10 s to the start of the replay and MUST print nothing.
+
+#### Scenario: Order
+- GIVEN a recording assigned to a valid certificate and a fake spawner and completion port
+- WHEN replay starts
+- THEN the completion is called after certificate resolution and before the spawn
+
+#### Scenario: Fail-fast skips completion
+- GIVEN a recording assigned to an expired certificate
+- WHEN replayed
+- THEN the result is failed with `certificate-expired`, the completion port is never called and no child is spawned
+
+#### Scenario: Completion failure does not block
+- GIVEN a completion port that rejects
+- WHEN replay starts
+- THEN the child is spawned with `extraCaCertificates` equal to `[]`
+
+#### Scenario: Both entry points
+- GIVEN the same assigned recording replayed once from the TUI path and once from the CLI path
+- WHEN each replay starts
+- THEN both call the completion with the same origins and hand off the same list
+
+#### Scenario: Missing intermediate fixed end to end
+- GIVEN a TLS server that requires a client certificate, omits its intermediate and serves it through AIA on a local port, and a recording assigned to it
+- WHEN replayed headless
+- THEN the server accepts the client certificate, because the chain check passed; with the completion stubbed to nothing the server accepts no certificate (Patchright answers a failed chain check with a 503 page, so the replay itself still ends as succeeded)
+
+### Requirement: Replay writes the run log
+
+For every replay that spawns the script, the replay MUST create the run folder before the spawn, pass it as `BROWSER_RECORDER_RUN_DIR`, write `run.json` after the child exits (also after a crash, a kill or a cancel) and then apply retention, as the `replay-run-log` capability defines. Writing the log or pruning MUST NOT change the replay result, and a failure to create the folder MUST NOT prevent the replay (the replay runs without a log, no path is reported and a visible warning says so). A failure to write the log MUST likewise add a visible, secret-free warning and nothing else. The spawn argv and environment otherwise MUST stay as before, and secrets MUST NOT reach `run.json`.
+
+#### Scenario: Log after exit
+- GIVEN a passing replay with a fake spawner
+- WHEN the child exits with code 0
+- THEN `run.json` exists with outcome `succeeded` and only 10 run folders remain after pruning
+
+#### Scenario: Cancel recorded
+- GIVEN the user cancels a replay
+- WHEN the child is terminated
+- THEN `run.json` has outcome `cancelled` and the result is cancelled
+
+#### Scenario: Folder creation fails
+- GIVEN `runs/` cannot be created
+- WHEN replay starts
+- THEN the script is still spawned with `BROWSER_RECORDER_RUN_DIR` set to the empty string (it is always set, so a value in the user's shell never reaches the script), the result is the usual one and carries no path, and a visible warning says the run will not be logged
+
+#### Scenario: Log write fails
+- GIVEN `run.json` cannot be written
+- WHEN the replay ends
+- THEN the result is unchanged (same outcome and exit code) and a visible warning says the run log could not be saved, with no secret in it
+
+#### Scenario: Spawn contract otherwise unchanged
+- GIVEN a recording without an assignment
+- WHEN replay starts
+- THEN argv and environment equal those before this feature plus `BROWSER_RECORDER_RUN_DIR`, and stdin receives only the protocol
+
+#### Scenario: Pre-spawn failure
+- GIVEN a certificate fail-fast error
+- WHEN replayed
+- THEN no folder is created and the result carries no path
+
+### Requirement: Blocks stop the replay without retries
+
+A block MUST end the replay as a failed result at the step in progress. The replay MUST NOT start the script again, wait for the failed step's timeout, rotate identity or proxy, or try to evade the block. The recording MUST NOT be modified.
+
+#### Scenario: Fast failure
+- GIVEN a fixture returning HTTP 429 for the document of step 1
+- WHEN replayed headless
+- THEN the result is failed with a block within 2 s of that response and exactly one child was spawned
+
+#### Scenario: Recording untouched
+- GIVEN a blocked replay
+- WHEN it ends
+- THEN `recording.json` and `script.mjs` are unchanged
+
+### Requirement: Cancel is bounded
+
+Cancelling a replay MUST request an abort, MUST force the child to stop with SIGTERM after the grace period and MUST escalate to a forced kill (SIGKILL on POSIX, the platform forced kill on Windows) after a second deadline, so `cancel` always resolves shortly after that deadline even when the script ignores SIGTERM.
+
+#### Scenario: Child ignores SIGTERM
+- GIVEN a child that ignores SIGTERM
+- WHEN the replay is cancelled
+- THEN a forced kill is sent after the deadline and `cancel` resolves

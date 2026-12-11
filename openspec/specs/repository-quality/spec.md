@@ -1,6 +1,6 @@
 # Delta for repository-quality
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Dependency hygiene
 
@@ -38,6 +38,8 @@ array MUST contain the exact keyword `cli`.
 
 ESLint MUST enforce function size limits, unicorn `filename-case` (kebab-case), and naming-convention for functions and types; knip and dependency-cruiser MUST pass and enforce domain/adapter direction.
 
+Values typed as a base Node socket MUST be runtime-narrowed before using class-specific APIs; an assertion to `TLSSocket` MUST NOT substitute for an `instanceof TLSSocket` check.
+
 #### Scenario: Long function
 - GIVEN a function exceeding the line limit
 - WHEN linted
@@ -52,6 +54,11 @@ ESLint MUST enforce function size limits, unicorn `filename-case` (kebab-case), 
 - GIVEN a domain module imports an adapter
 - WHEN `deps:check` runs
 - THEN it fails
+
+#### Scenario: TLS-only socket API
+- GIVEN an HTTPS request exposes its socket through the base socket type
+- WHEN code reads the peer certificate
+- THEN it first verifies the socket is a `TLSSocket` at runtime
 
 ### Requirement: Git hooks
 
@@ -70,20 +77,20 @@ lefthook MUST run prettier, eslint, typecheck and build on pre-commit; commitlin
 ### Requirement: CI and automation
 
 Workflows adapted from devbar (CI, CodeQL, Dependabot auto-merge/recreate, cache delete, required-QA auto-merge, release-impact label, version bump, auto-release), the Fastypest npm publication flow, and `dependabot.yml` MUST exist, preserve existing secret/PAT names, use protected npm Trusted Publishing through GitHub OIDC without a long-lived npm token, and produce no Electron artifacts.
-(Previously: only the sentence above; CI gate layout was unspecified.)
 
 The CI workflow MUST also satisfy CI gate parity:
 
 - A `Quality` job MUST run on Linux exactly once per PR revision and MUST contain one named step per static gate: Typecheck, Authored source policy, ESLint, Prettier, knip, dependency-cruiser, Audit, Commitlint — commits.
 - The `Test — linux`, `Test — macos` and `Test — win` matrix MUST run only dependency install, Chromium install, tests with coverage and build. It MUST NOT run any static gate.
-- A separate `Package — clean npm install` job MUST run once on Linux using Node 22.13.0, build and pack the package, inspect its contents, install globally from a fresh temporary prefix outside the checkout with lifecycle scripts enabled, and run the installed CLI's version command without opening a browser.
-- The protected npm publish job MUST use Node 22.14.0 or later and npm CLI 11.5.1 or later, with `id-token: write` limited to that job and the `admin` environment.
-- After `release.yml` creates and verifies a stable GitHub Release, it MUST dispatch the existing `publish-npm.workflow.yml` through `workflow_dispatch` with the release tag and successful release run ID. The npm workflow MUST validate that source run and release, build and verify the immutable release-tag package, and publish through the existing OIDC trusted publisher without adding a long-lived token. Re-running publication for a version already on npm MUST be an idempotent no-op.
+- A separate package job MUST run on Linux once per supported Node line, as a matrix of `22.19.0` (the minimum supported version) and `24.5.0`, named `Package — clean npm install (Node <version>)`, and each run MUST build and pack the package, inspect its contents, install globally from a fresh temporary prefix outside the checkout with lifecycle scripts enabled, and run the installed CLI's version command without opening a browser.
+- The protected npm publish job MUST use Node 22.14.0 or later and npm CLI 11.5.1 or later, with `id-token: write` limited to that job and the `admin` environment. This job only publishes and does not run the package code, so it MAY stay below the supported minimum.
+- After `release.yml` creates and verifies a stable GitHub Release, it MUST dispatch the existing `publish-npm.workflow.yml` through `workflow_dispatch` with the release tag and successful release run ID. The npm workflow MUST validate that source run and release, build and verify the immutable release-tag package, and publish through the existing OIDC trusted publisher without adding a long-lived token. Its `validate` job (`Validate package`), which builds the package, MUST use Node 22.19.0. Re-running publication for a version already on npm MUST be an idempotent no-op.
 - `Quality`, the `Test` matrix and the package job MUST start in parallel (none `needs` another).
 - The separate `pr-title` workflow (`Commitlint — PR title`) MUST always check the PR title with the repository commitlint config. The `Commitlint — commits` step in `Quality` MUST check the PR commits (`base..head`) only when the PR author is not a bot (author type `Bot`).
 - A PR title edit MUST re-check only the title and MUST NOT re-run the OS matrix; the title check MUST run on every `edited` event, because a skipped run on the same head SHA could hide an earlier failure.
 - The PR title MUST NOT be interpolated into shell; it MUST be passed through an environment variable.
 - Existing `permissions` (`read-all` / `contents: read`), repository guard, draft guard, concurrency and pinned action SHAs MUST be preserved. Full-history checkout MUST be used only where the commit range is needed.
+(Previously: the package job ran once on Node 22.19.0 as `Package — clean npm install`, before that on Node 22.13.0, and the publish workflow's `validate` job had no stated Node version.)
 
 #### Scenario: Secret and OIDC contract
 - GIVEN the workflows
@@ -180,6 +187,27 @@ The CI workflow MUST also satisfy CI gate parity:
 - GIVEN the published package surface or consumer install behavior changes
 - WHEN the release impact policy classifies the change
 - THEN the package version receives a semantic bump before publication
+
+#### Scenario: Package job matrix
+- GIVEN `ci.yml`
+- WHEN the package job is read
+- THEN its matrix is `[22.19.0, 24.5.0]`, its name is `Package — clean npm install (Node ${{ matrix.node }})` and its Node version is taken from the matrix
+
+#### Scenario: Publish build job at the minimum
+- GIVEN `publish-npm.workflow.yml`
+- WHEN its `validate` job is read
+- THEN its Node version is `22.19.0`
+
+#### Scenario: Publish-only job unchanged
+- GIVEN `publish-npm.workflow.yml`
+- WHEN the protected publish job is read
+- THEN its Node version is `22.14.0` and `id-token: write` is limited to that job
+
+#### Scenario: No job below the supported minimum runs package code
+- GIVEN every job in `ci.yml` and `publish-npm.workflow.yml` other than the protected publish job
+- WHEN their Node versions are read
+- THEN each is `22.19.0` or later, or the bare major `22` (the latest 22.x release)
+
 ### Requirement: Agent documentation
 
 `AGENTS.md` MUST state: SDD always, no budget, single PR, autonomous, strict TDD, clean code/SOLID, RAM-sized parallel worktrees merged then removed, never push. `CLAUDE.md` MUST import it.
@@ -214,6 +242,20 @@ The default test suite MUST be headless and MUST NOT read a real profile; real-b
 - GIVEN the variable is unset
 - WHEN tests run
 - THEN real-browser tests are skipped and no real profile path is read
+
+### Requirement: Bounded default test concurrency
+
+The shared Vitest configuration MUST cap the default worker count at two across unit, integration, spike, and end-to-end tests. On Windows and macOS CI, it MUST use one worker to avoid timing interference between real-browser tests. The full test set and coverage thresholds MUST remain enabled.
+
+#### Scenario: Windows and macOS CI coverage run
+- GIVEN `CI=true`, the platform is Windows or macOS, and `VITEST_MAX_WORKERS` is unset
+- WHEN `pnpm test:coverage` runs
+- THEN Vitest uses one worker and runs the full configured suite with its coverage thresholds
+
+#### Scenario: Other default coverage runs
+- GIVEN `CI` is unset or the platform is Linux CI
+- WHEN `pnpm test:coverage` runs without `VITEST_MAX_WORKERS`
+- THEN Vitest uses no more than two workers and runs the full configured suite with its coverage thresholds
 
 ### Requirement: Dependency direction for new modules
 
@@ -253,3 +295,12 @@ follow the release impact policy.
 - GIVEN a `src/cli/` module calls `console.log`
 - WHEN linted
 - THEN an error is reported
+
+### Requirement: Security documentation of server trust
+
+`SECURITY.md` MUST state that, while a client certificate is in use, Node trusts its default store, the operating system store and the intermediates fetched through AIA and verified (CA certificate, currently valid, issuing the previous certificate by signature, ending at an already trusted issuer), and that server verification is never disabled.
+
+#### Scenario: Paragraph present
+- GIVEN `SECURITY.md`
+- WHEN it is read
+- THEN it names the default and system stores, the verified AIA intermediates and the guarantee that server verification is never disabled

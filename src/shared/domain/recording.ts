@@ -1,4 +1,5 @@
 import type { BrowserChoice } from './browser-choice.ts';
+import type { CertificateAssignment } from './certificate-assignment.ts';
 import type { RecordingEvent } from './recording-event.ts';
 
 /**
@@ -24,5 +25,13 @@ export interface Recording {
   readonly durationMs: number;
   readonly display: Display;
   readonly browser: BrowserChoice;
+  /** Optional so recordings written before certificates stay valid. */
+  readonly certificate?: CertificateAssignment;
+  /**
+   * Https origins that asked for a client certificate while recording and are
+   * not covered by `certificate`. Optional and omitted when empty, so
+   * recordings without requests stay byte-identical.
+   */
+  readonly certificateRequests?: readonly string[];
   readonly events: readonly RecordingEvent[];
 }

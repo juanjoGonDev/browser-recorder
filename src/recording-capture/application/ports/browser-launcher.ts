@@ -1,3 +1,4 @@
+import type { ClientCertificateHandoff } from '../../../shared/domain/client-certificate.ts';
 import type { Locator } from '../../../shared/domain/locator.ts';
 import type {
   DialogType,
@@ -21,6 +22,8 @@ export interface LaunchOptions {
   readonly display: Display;
   readonly isHeadless: boolean;
   readonly target: LaunchTarget;
+  /** Offered to the listed origins only; absent keeps today's launch options. */
+  readonly clientCertificate?: ClientCertificateHandoff;
 }
 
 export interface DialogResponse {
@@ -37,8 +40,8 @@ export type NavigationType =
   | 'traverse'
   | 'unknown';
 
-/** What the browser adapter tells the session, stamped at Node receipt. */
-export type SessionSignal = {
+/** What a page tells the session, stamped at Node receipt. */
+export type PageSignal = {
   readonly receivedAt: number;
   readonly pageId: PageId;
 } & (
@@ -53,6 +56,8 @@ export type SessionSignal = {
       readonly url: string;
       readonly navigationType: NavigationType;
       readonly entryIndex: number | null;
+      /** The page asked for this navigation itself: link, form, script, self-reload. */
+      readonly isPageInitiated: boolean;
     }
   | {
       readonly kind: 'page-opened';
@@ -79,6 +84,19 @@ export type SessionSignal = {
       readonly promptText: string | null;
     }
 );
+
+/**
+ * A site asked for a client certificate. It belongs to the whole browser
+ * context, not to a page, so it never reaches the timeline.
+ */
+export interface CertificateRequestSignal {
+  readonly kind: 'certificate-requested';
+  /** The normalized https origin that asked. */
+  readonly origin: string;
+}
+
+/** What the browser adapter tells the session. */
+export type SessionSignal = PageSignal | CertificateRequestSignal;
 
 export interface BrowserSession {
   onSignal(listener: (signal: SessionSignal) => void): void;

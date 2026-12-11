@@ -1,4 +1,9 @@
 import type { ProgressMessage } from './parse-progress-line.ts';
+import {
+  createObservations,
+  observe,
+  type RunObservations,
+} from './run-observations.ts';
 
 export type StepStatus = 'pending' | 'running' | 'done';
 export type ReplayStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
@@ -15,7 +20,7 @@ export interface StepProgress {
 }
 
 /** A snapshot of a replay, rebuilt from the script's progress markers. */
-export interface ReplayProgress {
+export interface ReplayProgress extends RunObservations {
   readonly status: ReplayStatus;
   /** `false` in human timing, where offsets mean nothing and drift stays null. */
   readonly isDriftTracked: boolean;
@@ -24,6 +29,8 @@ export interface ReplayProgress {
   readonly lastStepIndex: number | null;
   readonly exitCode: number | null;
   readonly errorMessage: string | null;
+  /** The step the first script error names, `null` when it names none. */
+  readonly errorStepIndex: number | null;
   /** Non-fatal notes the script reported, such as a network settle cap. */
   readonly warnings: readonly string[];
   readonly stderrTail: readonly string[];
@@ -53,8 +60,10 @@ export function createReplayProgress(
     lastStepIndex: null,
     exitCode: null,
     errorMessage: null,
+    errorStepIndex: null,
     warnings: [],
     stderrTail: [],
+    ...createObservations(),
   };
 }
 
@@ -74,6 +83,21 @@ function reachStep(
     elapsedMs,
     driftMs:
       elapsedMs === null || !isDriftTracked ? null : elapsedMs - step.offsetMs,
+  };
+}
+
+type ErrorMessage = Extract<ProgressMessage, { kind: 'error' }>;
+
+/** The first error wins: later ones are consequences, such as a closed page. */
+function foldError(
+  progress: ReplayProgress,
+  message: ErrorMessage,
+): ReplayProgress {
+  if (progress.errorMessage !== null) return progress;
+  return {
+    ...progress,
+    errorMessage: message.message,
+    errorStepIndex: message.index,
   };
 }
 
@@ -97,11 +121,16 @@ export function applyMessage(
         steps: progress.steps.map((step) => ({ ...step, status: 'done' })),
       };
     case 'error':
-      return { ...progress, errorMessage: message.message };
+      return foldError(progress, message);
     case 'warning':
       return { ...progress, warnings: [...progress.warnings, message.message] };
     case 'log':
       return progress;
+    case 'navigation':
+    case 'request':
+    case 'block':
+    case 'evidence':
+      return observe(progress, message);
   }
 }
 

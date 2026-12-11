@@ -32,6 +32,9 @@ compromised local machine.
 
 ## What to know about the data it handles
 
+Client certificates have their own section, [Client certificates and the
+vault](#client-certificates-and-the-vault), below.
+
 - **Recordings are plaintext.** Everything typed during a session, including
   passwords, is stored as typed in `recordings/<slug>/recording.json` and in the
   generated `script.mjs`. Password fields are only flagged (`isSensitive`), not
@@ -51,6 +54,65 @@ compromised local machine.
   Node through Patchright events, so it adds no page code and never enables the
   `Runtime` or `Console` domains. Its warning counts requests and never prints
   their URLs, which may carry tokens.
+- **Human-like input sends input events and reads boxes only.** Pointer paths,
+  wheel ticks and typed keys are real input events sent through Patchright.
+  Positions come from element bounding boxes and the visible area from
+  `Page.getLayoutMetrics`, over a short-lived protocol session. Wheel progress
+  is read in a DevTools isolated world, never in the page's own world, and no
+  `Runtime` or `Console` domain is enabled. The read-back after a wheel uses the
+  same technique with a short lookup bound, and the scroll listener it keeps
+  (a capture listener on the window, or on the shadow root that holds the
+  element, removed when the wheel ends) also lives in the isolated world and
+  stores only a position. The input runtime never prints, logs or
+  puts a typed value in an error: a failure names the step and the action
+  only, and the `::error` marker carries the first line of the engine's message,
+  never its call log, which quotes the values an action was given. Patchright's
+  own `DEBUG` log would print each typed key, so every replay runs with `DEBUG`
+  and `DEBUG_FILE` cleared, in any letter case. The promise covers what the input
+  runtime writes: the address in a `::nav`, `::request` or `::block` marker is the
+  page's own and may hold a value that the page put in its path. (The run log is separate: its free text may quote short values, as
+  described below.)
+- **Run logs hold page evidence in plaintext.** A failed replay saves a
+  screenshot and the HTML of each open tab under
+  `recordings/<slug>/runs/<time>/`, as the page showed them. That can include
+  anything visible on the page, such as account data or values the page echoed
+  back. `run.json` never records what a step types (a step shows what it acts
+  on), and it reduces each address to origin and path. Every free-text field
+  (an error message, a warning, the output tail) has every typed value of 4 or
+  more characters blanked: each line of a multi-line value on its own, as typed
+  and trimmed, also in the forms a browser encodes it in, compared after NFKC
+  normalization and full case folding. Every address, in free text or in an
+  address field (a step's address, a navigation, a request, the block), is
+  rebuilt from what a URL parser makes of it, piece by piece (scheme, host
+  labels, port, path segments): a piece that shares a run of 4 characters with
+  a typed value, as written or as a browser shows it, is `[redacted]`, and an
+  address whose scheme shares one, that does not parse, that is longer than
+  4,096 characters or that is nested in another is `[url]`. This blanks more
+  than the values themselves (a typed e-mail blanks its domain's labels in
+  every address), so that the usual rewrites a browser makes cannot keep part of a value. A
+  marker can stand next to text that, with it, spells a typed value (`]abcd`
+  after `[redacted]`); that text was never where the value was. Past a work
+  budget of 4 million units, counted before any redaction is done, the
+  free-text and address fields are withheld (a step's page tag stays); the structured fields
+  stay (outcome, step indexes, kinds and statuses, timings, counts, HTTP
+  statuses and methods, request failure codes, the block's vendor and support
+  ID, evidence file names). A
+  shorter typed value (a PIN, say) is not blanked: blanking values that short would
+  also erase ordinary words and digits from the message, so such a value may
+  appear if the engine or the script quotes it. **Known limitations:** the
+  redaction is best effort and has open gaps (unusual Unicode in a host, a
+  combining mark next to a value, `+` read as a space and double
+  percent-encoding, free-text URLs written without `//`, percent-encoded or
+  slashless nested URLs, and the time a very long combining run costs). They are
+  tracked as follow-ups of the `review4-redaction` change, so treat `run.json` as
+  sensitive too. The evidence files are not
+  scrubbed at all. They live under the git-ignored `recordings/` folder: do not
+  commit, share or paste them, and note the newest 10 runs are kept. Evidence is
+  captured over the DevTools protocol (`Page.captureScreenshot`, `DOM`), never
+  with `Runtime` or `Console`: evidence capture runs no code in the page. The script checks once, at
+  start, that the run folder is a real directory and not a link; it does not
+  check again at capture time, a small local window since the folder sits in
+  your own library.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
@@ -67,9 +129,90 @@ compromised local machine.
   rights and never reads around the block. Granting Full Disk Access gives that
   terminal, and everything started from it, read access to protected data of
   other apps, so grant it only to a terminal you trust.
-- **No network service and no telemetry.** The app listens on no port and sends
-  nothing anywhere. The only network access is Patchright downloading Chromium
-  on first use.
+- **No service of its own and no telemetry.** The app hosts no server and
+  sends no usage data anywhere. Its network access is Patchright downloading
+  Chromium on first use, the pages you visit and, when a client certificate is
+  in use, the connections described under "Client certificates and the vault"
+  below (including a local proxy port).
 - **No privilege escalation.** The app never runs `sudo` or an installer with
   elevated rights. On Linux it prints the command for missing system libraries
   and leaves running it to you.
+
+## Client certificates and the vault
+
+A client certificate (`.p12` / `.pfx`) is a private key plus its password. It
+is the most sensitive thing browser-recorder handles, so it is stored and passed
+on differently from recordings.
+
+### Threat matrix
+
+| Threat                                                         | Response                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone reads the files in your app-data folder                | `certificates/vault.json` is one AES-256-GCM ciphertext (metadata, pfx and password, so even an FNMT subject with the national identity number is encrypted), written with mode 0600 in a 0700 folder. The key is never stored there in the clear.                                                                                                                                                                                                                                                                                                                                                                                                       |
+| The vault key is stolen from disk                              | The key lives in the OS keystore: macOS login keychain, Secret Service on Linux, and on Windows a DPAPI blob bound to your user. A stolen copy of the folder alone is useless.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| The vault is tampered with or the keystore is reset            | A failed authentication tag or a key id mismatch gives `vault-unreadable`, and a key gone from the keystore gives `key-missing`. Nothing is used and the file is left untouched.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| The certificate or password leaks through a process            | Secrets travel only on standard input: to the keystore tool, to the inspector child and to the replay script. They are never in argv, in the environment, in `recording.json`, in `script.mjs`, in logs or in messages.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| An AIA URL in a server certificate points somewhere unexpected | Only `http:` and `https:` URLs with no credentials are fetched, at most 5 URLs per certificate and 3 hops per origin, 64 KiB per body, 2 redirects, 5 s per fetch and 10 s overall, with no cookies and no auth header. The answer is kept only if it is a CA certificate, currently valid, issues the previous certificate by signature and the walk ends at an already trusted issuer; anything else is dropped silently.                                                                                                                                                                                                                              |
+| Debug logs print the launch options                            | Patchright's `DEBUG` log would print the pfx and password. The TUI clears `DEBUG` and `DEBUG_FILE`, in any letter case (so `debug` on Windows too), when it restarts itself, so debug output is off for the whole session; the inspector and an assigned replay run with both cleared too. Recording with a certificate is refused while `DEBUG` is set only when that restart did not happen (the legacy provider flag was already present, the restart failed, or Node.js uses an OpenSSL older than 3, where the flag is never passed and the TUI never restarts). On such a Node.js the inspector and certificate replays also run without the flag. |
+| Shell interpretation of paths and keys                         | Every child runs without a shell. The macOS `security -i` line carries fixed tokens and a key that must match a strict base64 pattern. Commands are absolute (`/usr/bin/security`, `powershell.exe` from `SystemRoot`, `process.execPath`); `secret-tool` is found on `PATH` and that is documented.                                                                                                                                                                                                                                                                                                                                                     |
+| A malicious or garbled helper output                           | Inspector and keystore output is validated; anything unexpected gives a typed failure and the helper's stderr is never shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Limits you should know
+
+- **`NODE_OPTIONS` reaches the replay child.** It is kept on purpose, so a
+  flag you rely on still works. Anyone who can set it for your user can already
+  read your keychain, so this is accepted as a same-user risk. The inspector
+  child drops `NODE_OPTIONS`, `DEBUG` and `DEBUG_FILE`.
+- **While a certificate is set, the browser ignores TLS errors on origins that
+  are not in the list.** Patchright's client-certificate mode routes the
+  browser through its own proxy, and the browser stops reporting certificate
+  problems for origins the certificate is not offered to. A recording or replay
+  with a certificate is therefore not a place to judge whether another site's TLS
+  is healthy.
+- **A certificate launch opens a local proxy port.** While a certificate is in
+  use, the Patchright engine runs a SOCKS5 proxy on `127.0.0.1` on a random
+  port for as long as that browser is open. The proxy accepts connections with
+  no authentication and, for the listed origins, performs the TLS handshake with
+  your certificate. Any local process or account on the same machine can
+  connect to it for that time and reach the listed sites as you. The proxy
+  belongs to the engine, so this repository cannot close it. Do not use client
+  certificates on shared or multi-user machines.
+- **A certificate launch connects to the listed sites.** Before the browser
+  starts, browser-recorder connects to every origin in the list to read its
+  certificate chain, and may fetch AIA issuer URLs named by a server
+  certificate (see the threat matrix for the limits).
+- **Proxy variables are ignored by the chain probe and the issuer fetcher.**
+  They connect directly and do not read `HTTPS_PROXY` or `NO_PROXY`, although
+  the browser's own certificate tunnel does. Behind a proxy that blocks direct
+  connections, each probe waits for its timeout, chain completion cannot
+  succeed and a server that omits its intermediate certificate shows the 503
+  page. Proxy support is not implemented.
+- **The certificate is offered to every origin in the list.** List only the
+  sites that should see it. Only exact origins match: a wildcard such as
+  `https://*.example.test` is refused as an invalid origin. Saving a
+  recording made with a certificate adds every https origin the recording
+  visited to the list, login hops through an identity provider included, so
+  review the list afterwards and trim it with `c` in the library.
+- **Which authorities are trusted.** While a client certificate is in use,
+  Node trusts its default store, the operating system's store and the
+  intermediates browser-recorder fetched through AIA and verified: a CA
+  certificate, currently valid, that issues the previous certificate by
+  signature, in a chain that ends at an issuer that was already trusted. That is
+  what lets a server that omits its intermediate certificate work, as it does in
+  a normal browser. The lists are applied before the browser starts and only
+  for a launch with a certificate; a recording gets Node's previous list back
+  when it ends. Server verification is never disabled: only the probe that reads
+  the chain skips it, it sends no client certificate and no data, and nothing it
+  reads is trusted merely because it was seen. An authority that is in neither
+  Node's list nor the operating system's store still needs
+  `NODE_EXTRA_CA_CERTS=/path/to/authority.pem`. The operating system store is
+  read through Node and holds public trust anchors only; the vault's keystore
+  entry is never touched.
+  When the chain cannot be completed, nothing is added and Patchright shows a
+  503 page for that site while the replay still reports success.
+- **Plain-text recordings still apply.** A recording stores only the
+  certificate's id and origins, but everything you type on the site is still
+  plaintext in `recording.json` (see above).
+- **Resetting.** Deleting the `certificates` folder in the app-data folder and
+  the keystore entry removes every certificate. The app tells you which folder
+  when the vault or its key is gone.

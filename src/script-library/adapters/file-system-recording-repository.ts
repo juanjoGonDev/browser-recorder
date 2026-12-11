@@ -16,6 +16,7 @@ import { resolveInsideRoot } from './resolve-inside-root.ts';
 
 const RECORDING_FILE = 'recording.json';
 const SCRIPT_FILE = 'script.mjs';
+const RUNS_FOLDER = 'runs';
 
 export interface FileSystemRecordingRepositoryOptions {
   readonly root: string;
@@ -107,6 +108,10 @@ class FileSystemRecordingRepository implements RecordingRepository {
 
   scriptPath(slug: string): string {
     return this.fileOf(slug, SCRIPT_FILE);
+  }
+
+  runsPath(slug: string): string {
+    return this.fileOf(slug, RUNS_FOLDER);
   }
 
   private slugDir(slug: string): string {

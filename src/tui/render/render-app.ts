@@ -2,6 +2,7 @@ import type { AppState, Screen } from '../domain/app-state.ts';
 import { MIN_COLUMNS, MIN_ROWS } from '../domain/viewport.ts';
 import { createStyle } from './ansi.ts';
 import { box, center, padEnd } from './layout.ts';
+import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
@@ -34,6 +35,8 @@ function renderScreen(screen: Screen, context: RenderContext): ScreenView {
       return renderRecordingScreen(screen, context);
     case 'library':
       return renderLibraryScreen(screen, context);
+    case 'certificates':
+      return renderCertificatesScreen(screen, context);
     case 'timeline':
       return renderTimelineScreen(screen, context);
     case 'replay':
@@ -49,6 +52,44 @@ function tooSmall(size: FrameSize): string[] {
   );
 }
 
+function isTooSmall(size: FrameSize): boolean {
+  return size.columns < MIN_COLUMNS || size.rows < MIN_ROWS;
+}
+
+function contextOf(
+  state: AppState,
+  size: FrameSize,
+  hasColor: boolean,
+): RenderContext {
+  const style = createStyle(hasColor);
+  return {
+    width: size.columns - BORDER_COLUMNS,
+    height: size.rows - CHROME_ROWS,
+    style,
+    nowMs: state.nowMs,
+    linuxHint: state.linuxHint,
+    isBrowserAvailable: state.isBrowserAvailable,
+    detectedBrowsers: state.detectedBrowsers,
+  };
+}
+
+/**
+ * Whether a frame of `size` shows the certificate notice, so the app can keep
+ * the notice until the user has had a chance to read it.
+ */
+export function isNoticeDrawn(
+  state: AppState,
+  size: FrameSize,
+  hasColor: boolean,
+): boolean {
+  if (isTooSmall(size) || state.screen.kind !== 'library') return false;
+  const view = renderLibraryScreen(
+    state.screen,
+    contextOf(state, size, hasColor),
+  );
+  return view.isNoticeDrawn === true;
+}
+
 /**
  * The whole frame as `size.rows` lines of exactly `size.columns` cells: a
  * pure function of state and size, so it is testable without a TTY.
@@ -58,18 +99,9 @@ export function renderApp(
   size: FrameSize,
   hasColor: boolean,
 ): string[] {
-  if (size.columns < MIN_COLUMNS || size.rows < MIN_ROWS) return tooSmall(size);
+  if (isTooSmall(size)) return tooSmall(size);
   const style = createStyle(hasColor);
-  const context: RenderContext = {
-    width: size.columns - BORDER_COLUMNS,
-    height: size.rows - CHROME_ROWS,
-    style,
-    nowMs: state.nowMs,
-    linuxHint: state.linuxHint,
-    isBrowserAvailable: state.isBrowserAvailable,
-    detectedBrowsers: state.detectedBrowsers,
-  };
-  const view = renderScreen(state.screen, context);
+  const view = renderScreen(state.screen, contextOf(state, size, hasColor));
   const framed = box({
     title: view.title,
     body: view.body,

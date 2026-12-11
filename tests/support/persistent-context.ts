@@ -18,6 +18,11 @@ export interface PersistentOptions {
   readonly isHeadless?: boolean;
   readonly args?: readonly string[];
   readonly viewport?: { width: number; height: number } | null;
+  /**
+   * Trusts the test CA's server certificates. Test-only: the product's launch
+   * options never set it.
+   */
+  readonly shouldIgnoreHttpsErrors?: boolean;
 }
 
 /**
@@ -32,6 +37,9 @@ export async function launchPersistent(
     headless: options.isHeadless ?? true,
     viewport: options.viewport ?? { width: 1280, height: 800 },
     ...(options.args === undefined ? {} : { args: [...options.args] }),
+    ...(options.shouldIgnoreHttpsErrors === true
+      ? { ignoreHTTPSErrors: true }
+      : {}),
   });
   return {
     context,

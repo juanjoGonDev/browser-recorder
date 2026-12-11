@@ -2,7 +2,6 @@ import type { AppAction } from './app-action.ts';
 import type {
   AppState,
   LibraryScreen,
-  NewRecordingScreen,
   RecordingScreen,
   Screen,
 } from './app-state.ts';
@@ -20,7 +19,10 @@ import {
   beginRename,
   cancelMode,
   libraryError,
+  libraryListingFailed,
   libraryLoaded,
+  libraryNotice,
+  libraryNoticeDrawn,
   moveListSelection,
   onLibrary,
   pageListSelection,
@@ -33,7 +35,10 @@ import {
   browsersFailed,
   browsersLoaded,
   cycleOption,
+  editFormText,
+  formCertificatesLoaded,
   onForm,
+  switchFormField,
 } from './reduce-form.ts';
 import {
   onRecording,
@@ -43,11 +48,36 @@ import {
   setStopping,
 } from './reduce-recording.ts';
 import {
+  certificateAssignOpened,
+  cycleAssignCertificate,
+  editAssignOrigins,
+  switchAssignField,
+} from './reduce-certificate-assign.ts';
+import {
+  beginCertificateImport,
+  beginCertificateRename,
+  blankCertificates,
+  cancelCertificatesMode,
+  certificateDeleteRequested,
+  certificatesError,
+  certificatesLoaded,
+  dropImportSecrets,
+  editCertificates,
+  importInspected,
+  importPasswordCleared,
+  moveCertificates,
+  pageCertificates,
+  resizeCertificates,
+  switchImportField,
+} from './reduce-certificates.ts';
+import {
   setupFailed,
   setupInstalling,
   setupOutput,
   setupReady,
 } from './reduce-setup.ts';
+import { carryNotice } from './pending-notice.ts';
+import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
@@ -82,6 +112,8 @@ function screenFor(target: MenuTarget): Screen {
       return { kind: 'main-menu', selected: 0 };
     case 'new-recording':
       return blankForm();
+    case 'certificates':
+      return blankCertificates();
     case 'library':
       return {
         kind: 'library',
@@ -89,6 +121,7 @@ function screenFor(target: MenuTarget): Screen {
         cursor: { selected: 0, top: 0 },
         mode: { kind: 'browse' },
         error: null,
+        certificateNotice: null,
         timing: RECORDED_TIMING,
       };
   }
@@ -99,17 +132,7 @@ function moveSelection(state: AppState, delta: number): AppState {
     ...screen,
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
-  return moveListSelection(menu, delta);
-}
-
-const FOCUS_ORDER = ['name', 'url', 'browser', 'profile'] as const;
-
-function nextFocus(screen: NewRecordingScreen): NewRecordingScreen {
-  const at = FOCUS_ORDER.indexOf(screen.focus);
-  return {
-    ...screen,
-    focus: FOCUS_ORDER[(at + 1) % FOCUS_ORDER.length] ?? 'name',
-  };
+  return moveCertificates(moveListSelection(menu, delta), delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -121,48 +144,48 @@ function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
   };
 }
 
-function editForm(
-  screen: NewRecordingScreen,
-  edit: TextEdit,
-): NewRecordingScreen {
-  if (screen.focus !== 'name' && screen.focus !== 'url') return screen;
-  const key = screen.focus === 'name' ? 'name' : 'startUrl';
-  return { ...screen, error: null, [key]: applyEdit(screen[key], edit) };
-}
-
 function editPrompt(screen: RecordingScreen, edit: TextEdit): RecordingScreen {
   if (screen.pendingDialog?.dialogType !== 'prompt') return screen;
   return { ...screen, promptText: applyEdit(screen.promptText, edit) };
 }
 
 function editText(state: AppState, edit: TextEdit): AppState {
-  const form = onForm(state, (screen) => editForm(screen, edit));
+  const form = editFormText(state, edit);
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
-  return onRecording(library, (screen) => editPrompt(screen, edit));
+  const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
+  return editAssignOrigins(editCertificates(prompt, edit), edit);
 }
 
-type Handlers = {
-  readonly [K in AppAction['type']]: (
-    state: AppState,
-    action: Extract<AppAction, { type: K }>,
-  ) => AppState;
-};
-
-const handlers: Handlers = {
+const handlers: ReducerHandlers = {
   tick: (state, action) => ({ ...state, nowMs: action.nowMs }),
-  resize: (state, action) => resizeLists(state, action.listRows),
+  resize: (state, action) =>
+    resizeCertificates(resizeLists(state, action.listRows), action.listRows),
   'setup-output': (state, action) => setupOutput(state, action.line),
   'setup-installing': setupInstalling,
   'setup-ready': (state, action) =>
     setupReady(state, action.linuxHint, action.browsers),
   'setup-failed': (state, action) => setupFailed(state, action),
-  navigate: (state, action) => ({ ...state, screen: screenFor(action.target) }),
+  navigate: (state, action) => ({
+    ...dropImportSecrets(state),
+    screen: screenFor(action.target),
+  }),
   'move-selection': (state, action) => moveSelection(state, action.delta),
   'page-selection': (state, action) =>
-    pageListSelection(state, action.direction),
-  'switch-field': (state) => switchChangeField(onForm(state, nextFocus)),
+    pageCertificates(
+      pageListSelection(state, action.direction),
+      action.direction,
+    ),
+  'switch-field': (state) =>
+    switchAssignField(
+      switchImportField(switchChangeField(switchFormField(state))),
+    ),
   'cycle-option': (state, action) =>
-    cycleChange(cycleOption(state, action.delta), action.delta),
+    cycleAssignCertificate(
+      cycleChange(cycleOption(state, action.delta), action.delta),
+      action.delta,
+    ),
+  'certificate-assign-opened': (state, action) =>
+    certificateAssignOpened(state, action),
   'browsers-loaded': (state, action) =>
     changeBrowsersLoaded(
       browsersLoaded(state, action.browsers),
@@ -170,6 +193,8 @@ const handlers: Handlers = {
     ),
   'browsers-failed': (state, action) =>
     changeBrowsersFailed(browsersFailed(state, action.message), action.message),
+  'form-certificates-loaded': (state, action) =>
+    formCertificatesLoaded(state, action.certificates),
   'edit-text': (state, action) => editText(state, action.edit),
   'form-error': (state, action) =>
     onForm(state, (screen) => ({ ...screen, error: action.message })),
@@ -180,11 +205,24 @@ const handlers: Handlers = {
   'request-discard': (state) => setConfirmingDiscard(state, true),
   'cancel-discard': (state) => setConfirmingDiscard(state, false),
   'library-loaded': (state, action) => libraryLoaded(state, action.entries),
-  'begin-rename': beginRename,
+  'certificates-loaded': (state, action) =>
+    certificatesLoaded(state, action.entries, action.selectId),
+  'certificates-error': (state, action) =>
+    certificatesError(state, action.message),
+  'begin-certificate-import': beginCertificateImport,
+  'import-password-cleared': importPasswordCleared,
+  'import-inspected': (state, action) => importInspected(state, action),
+  'certificate-delete-requested': (state, action) =>
+    certificateDeleteRequested(state, action),
+  'begin-rename': (state) => beginCertificateRename(beginRename(state)),
   'begin-delete': beginDelete,
   'begin-browser-change': beginBrowserChange,
-  'cancel-mode': cancelMode,
+  'cancel-mode': (state) => cancelCertificatesMode(cancelMode(state)),
   'library-error': (state, action) => libraryError(state, action.message),
+  'library-listing-failed': (state, action) =>
+    libraryListingFailed(state, action.message),
+  'library-notice': (state, action) => libraryNotice(state, action.message),
+  'library-notice-drawn': libraryNoticeDrawn,
   'toggle-timing': toggleReplayTiming,
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'replay-started': (state, action) => ({
@@ -205,7 +243,7 @@ const handlers: Handlers = {
       ...screen,
       view: action.view,
     })),
-  quit: (state) => ({ ...state, isQuitting: true }),
+  quit: (state) => ({ ...dropImportSecrets(state), isQuitting: true }),
 };
 
 /** The whole app state machine: pure, so the controller is the only IO. */
@@ -214,5 +252,5 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     current: AppState,
     next: AppAction,
   ) => AppState;
-  return handler(state, action);
+  return carryNotice(state, handler(state, action), action);
 }

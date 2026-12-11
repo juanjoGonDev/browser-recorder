@@ -13,5 +13,6 @@ describe('src/cli/domain/exit-code.ts', () => {
     expect(exitCodeFor({ kind: 'interrupted', signal: 'SIGINT' })).toBe(130);
     expect(exitCodeFor({ kind: 'interrupted', signal: 'SIGTERM' })).toBe(143);
     expect(exitCodeFor({ kind: 'interrupted', signal: 'SIGBREAK' })).toBe(149);
+    expect(exitCodeFor({ kind: 'interrupted', signal: 'SIGHUP' })).toBe(129);
   });
 });

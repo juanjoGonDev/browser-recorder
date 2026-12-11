@@ -1,3 +1,4 @@
+import { createMemoryKeyStore } from '../support/memory-certificate-vault.ts';
 import type { BrowserContext, Page } from 'patchright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RECORDED_TIMING } from '../../src/shared/domain/replay-timing.ts';
@@ -32,6 +33,11 @@ const DRIFT_TOLERANCE_MS = 100;
  */
 const THINK_TIME_MS = 1500;
 const FINAL_STATE = 'Ada Lovelace|agreed|sent';
+
+// The user and the replay both type the name key by key, so the page reports
+// every partial name as well. The states that matter are the ones with the whole name in.
+const settledStates = (reports: readonly string[]): string[] =>
+  reports.filter((report) => report.startsWith('Ada Lovelace|'));
 const WAIT = { timeout: 10_000, interval: 50 };
 
 describe('record, generate and replay round trip', () => {
@@ -75,6 +81,7 @@ describe('record, generate and replay round trip', () => {
         },
         isHeadless: true,
         launcher,
+        keyStore: createMemoryKeyStore(),
       }),
     );
   });
@@ -100,7 +107,7 @@ describe('record, generate and replay round trip', () => {
     const page = recordingPage();
     await page.waitForLoadState('load');
     await page.waitForTimeout(THINK_TIME_MS);
-    await page.getByLabel('Full name').fill('Ada Lovelace');
+    await page.getByLabel('Full name').pressSequentially('Ada Lovelace');
     await page.waitForTimeout(THINK_TIME_MS);
     await page.getByLabel('I agree').check();
     await page.waitForTimeout(THINK_TIME_MS);
@@ -144,7 +151,7 @@ describe('record, generate and replay round trip', () => {
     });
     await userSession(live);
     await live.stop();
-    const recordedStates = server.reports();
+    const recordedStates = settledStates(server.reports());
     expect(recordedStates).toEqual([
       'Ada Lovelace||',
       'Ada Lovelace|agreed|',
@@ -172,7 +179,7 @@ describe('record, generate and replay round trip', () => {
     expect(final.steps.map((step) => step.status)).toEqual(
       stepIndexes.map(() => 'done'),
     );
-    expect(server.reports()).toEqual(recordedStates);
+    expect(settledStates(server.reports())).toEqual(recordedStates);
     for (const step of final.steps) {
       expect(Math.abs(step.driftMs ?? Infinity)).toBeLessThanOrEqual(
         DRIFT_TOLERANCE_MS,

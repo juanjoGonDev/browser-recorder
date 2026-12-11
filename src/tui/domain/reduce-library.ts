@@ -1,9 +1,4 @@
-import type {
-  AppState,
-  LibraryMode,
-  LibraryScreen,
-  TimelineScreen,
-} from './app-state.ts';
+import type { AppState, LibraryScreen, TimelineScreen } from './app-state.ts';
 import type { LibraryEntryView } from './app-views.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import { toggleTiming } from '../../shared/domain/replay-timing.ts';
@@ -18,10 +13,6 @@ export function onLibrary(
   return updateScreen(state, 'library', update);
 }
 
-function setMode(state: AppState, mode: LibraryMode): AppState {
-  return onLibrary(state, (screen) => ({ ...screen, mode }));
-}
-
 export function libraryLoaded(
   state: AppState,
   entries: readonly LibraryEntryView[],
@@ -29,10 +20,23 @@ export function libraryLoaded(
   return onLibrary(state, (screen) => ({
     ...screen,
     entries,
+    isListingFailed: false,
     cursor: refitCursor(screen.cursor, {
       count: entries.length,
       rows: state.listRows,
     }),
+  }));
+}
+
+/** The entries stay as they were: a failed listing is not an empty one. */
+export function libraryListingFailed(
+  state: AppState,
+  message: string,
+): AppState {
+  return onLibrary(state, (screen) => ({
+    ...screen,
+    error: message,
+    isListingFailed: true,
   }));
 }
 
@@ -41,6 +45,32 @@ export function libraryError(
   message: string | null,
 ): AppState {
   return onLibrary(state, (screen) => ({ ...screen, error: message }));
+}
+
+/** A no-op returns the very same state, so nothing redraws for nothing. */
+export function libraryNotice(
+  state: AppState,
+  message: string | null,
+): AppState {
+  const { screen } = state;
+  if (screen.kind !== 'library' || screen.certificateNotice === message) {
+    return state;
+  }
+  return {
+    ...state,
+    screen: { ...screen, certificateNotice: message, isNoticeDrawn: false },
+  };
+}
+
+/** A frame drew the notice: from now on a key may close it. */
+export function libraryNoticeDrawn(state: AppState): AppState {
+  const { screen } = state;
+  const isPending =
+    screen.kind === 'library' &&
+    screen.certificateNotice !== null &&
+    screen.isNoticeDrawn !== true;
+  if (!isPending) return state;
+  return { ...state, screen: { ...screen, isNoticeDrawn: true } };
 }
 
 export function toggleReplayTiming(state: AppState): AppState {
@@ -71,7 +101,11 @@ export function beginDelete(state: AppState): AppState {
 }
 
 export function cancelMode(state: AppState): AppState {
-  return setMode(state, { kind: 'browse' });
+  return onLibrary(state, (screen) => ({
+    ...screen,
+    error: null,
+    mode: { kind: 'browse' },
+  }));
 }
 
 export function timelineOpened(
