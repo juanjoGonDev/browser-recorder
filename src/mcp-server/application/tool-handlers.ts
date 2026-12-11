@@ -1,12 +1,16 @@
 import type { ToolArguments } from '../domain/tool-arguments.ts';
-import { editingGuideCall, recordingViewCall } from './insight-handlers.ts';
+import {
+  editingGuideCall,
+  inspectionCall,
+  recordingViewCall,
+} from './insight-handlers.ts';
 import { ToolFailure, messageOf, type HandledCall } from './tool-failure.ts';
 import type {
   RecorderTools,
   ReplayRequest,
   RunSummary,
-  StepView,
 } from './ports/recorder-tools.ts';
+import type { StepView } from './ports/step-view.ts';
 
 export interface ToolHandlers {
   /** Rejects with a `ToolFailure` the caller shows as a tool error. */
@@ -106,6 +110,18 @@ class RecorderToolHandlers implements ToolHandlers {
     if (args.tool === 'get_last_run') return this.lastRun(slug);
     if (args.tool === 'get_recording')
       return recordingViewCall(this.tools, slug);
+    if (args.tool === 'inspect_page') {
+      const { stopBefore, timing, inputs, scope } = args;
+      return this.exclusive(() =>
+        inspectionCall(this.tools, slug, {
+          stopBefore,
+          timing,
+          inputs,
+          scope,
+          signal,
+        }),
+      );
+    }
     const { isHeadless, timing, inputs } = args;
     return this.replay(slug, { isHeadless, timing, inputs, signal });
   }
@@ -154,15 +170,23 @@ class RecorderToolHandlers implements ToolHandlers {
     };
   }
 
-  private async replay(
-    slug: string,
-    request: ReplayRequest,
+  /** One replay or inspection at a time: they share the browser and the site. */
+  private async exclusive(
+    run: () => Promise<HandledCall>,
   ): Promise<HandledCall> {
     if (this.isReplaying) {
       throw new ToolFailure(BUSY_MESSAGE, 'replay already running');
     }
     this.isReplaying = true;
     try {
+      return await run();
+    } finally {
+      this.isReplaying = false;
+    }
+  }
+
+  private replay(slug: string, request: ReplayRequest): Promise<HandledCall> {
+    return this.exclusive(async () => {
       const summary = await this.tools
         .replay(slug, request)
         .catch((error: unknown) => {
@@ -175,8 +199,6 @@ class RecorderToolHandlers implements ToolHandlers {
         structured: runResult(summary),
         summary: `${slug}: ${runWords(summary)}${inputsNote(request)}`,
       };
-    } finally {
-      this.isReplaying = false;
-    }
+    });
   }
 }

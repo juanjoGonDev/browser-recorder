@@ -3,6 +3,10 @@ import { basename } from 'node:path';
 
 import { findRecording } from '../cli/domain/find-recording.ts';
 import type {
+  InspectRequest,
+  PageInspection,
+} from '../mcp-server/application/ports/page-inspection.ts';
+import type {
   RecorderTools,
   RecordingDescription,
   RecordingListing,
@@ -24,16 +28,20 @@ import {
   summarizeRunLog,
   type RunLogSummary,
 } from '../replay-run-log/domain/summarize-run-log.ts';
+import { generateScript } from '../script-generation/domain/generate-script.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import type { Recording } from '../shared/domain/recording.ts';
+import { flattenSteps } from '../shared/domain/recording-event.ts';
 import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
 import { resolveInputs } from '../shared/domain/resolve-inputs.ts';
 import {
   RECORDED_TIMING,
   humanTiming,
 } from '../shared/domain/replay-timing.ts';
+import type { InspectLaunch } from './inspect-launch.ts';
 import type { LaunchedReplay, ReplayLaunchOptions } from './launch-replay.ts';
 import { describeRecording } from './mcp-describe.ts';
+import { inspectionOutcome } from './mcp-inspect.ts';
 import { toFinishedRun } from './run-log-wiring.ts';
 
 export interface McpRecorderToolsDeps {
@@ -45,6 +53,14 @@ export interface McpRecorderToolsDeps {
   readonly launch: (
     slug: string,
     options: ReplayLaunchOptions,
+    signal: AbortSignal,
+  ) => Promise<LaunchedReplay>;
+  /**
+   * Starts a script that stops before a step, headless and without a run
+   * folder. Once `signal` is aborted it must not start a browser.
+   */
+  readonly inspect: (
+    run: InspectLaunch,
     signal: AbortSignal,
   ) => Promise<LaunchedReplay>;
   readonly runLog: Pick<RunLogService, 'latestRun'> | undefined;
@@ -184,7 +200,8 @@ class LibraryRecorderTools implements RecorderTools {
     const startedAt = this.deps.now();
     const isHeadless = request.isHeadless || this.deps.isHeadlessForced;
     if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
-    const inputs = await this.resolveInputs(slug, request.inputs);
+    const recording = await this.loadReadable(slug);
+    const inputs = this.resolveInputs(recording, request.inputs);
     const launched = await this.deps
       .launch(
         slug,
@@ -212,11 +229,10 @@ class LibraryRecorderTools implements RecorderTools {
    * must make every input valid, or no browser starts. `null` when the
    * recording declares none and none was sent.
    */
-  private async resolveInputs(
-    slug: string,
+  private resolveInputs(
+    recording: Recording,
     supplied: Readonly<Record<string, unknown>>,
-  ): Promise<ResolvedInputs | null> {
-    const recording = await this.loadReadable(slug);
+  ): ResolvedInputs | null {
     const declarations = recording.inputs ?? [];
     if (declarations.length === 0 && Object.keys(supplied).length === 0) {
       return null;
@@ -227,6 +243,45 @@ class LibraryRecorderTools implements RecorderTools {
       return { values: resolution.values, today };
     }
     throw new Error(resolution.issues.map((issue) => issue.message).join('\n'));
+  }
+
+  async inspectPage(
+    slug: string,
+    request: InspectRequest,
+  ): Promise<PageInspection> {
+    if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
+    const recording = await this.loadReadable(slug);
+    const { stopBefore, scope, signal } = request;
+    const steps = flattenSteps(recording.events).length;
+    if (stopBefore >= steps) {
+      throw new Error(
+        `The recording "${slug}" has ${String(steps)} steps, counted from 0: step ${String(stopBefore)} does not exist.`,
+      );
+    }
+    const inputs = this.resolveInputs(recording, request.inputs);
+    const target =
+      scope === null
+        ? null
+        : { locator: scope, nth: null, framePath: [], description: '' };
+    const script = generateScript(recording, { stopBefore, scope: target });
+    const timing = request.timing === 'human' ? humanTiming() : RECORDED_TIMING;
+    const options = {
+      timing,
+      isHeadless: true,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    const launched = await this.deps
+      .inspect({ slug, recording, script, options }, signal)
+      .catch((error: unknown) => {
+        throw readableError(slug, error);
+      });
+    const progress = await settled(launched, signal);
+    const values = inputs?.values ?? {};
+    return inspectionOutcome(progress, {
+      recording,
+      inputs: values,
+      stopBefore,
+    });
   }
 
   async lastRun(slug: string): Promise<RunSummary | null> {

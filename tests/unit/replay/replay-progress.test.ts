@@ -324,4 +324,15 @@ describe('replay-progress', () => {
       ]);
     });
   });
+
+  it('keeps the inspection the script reported and none before', () => {
+    const initial = createReplayProgress([0, 100]);
+    const inspected = applyMessage(
+      initial,
+      parseProgressLine('::inspect {"url":"https://x.test/"}'),
+    );
+
+    expect(initial.inspection).toBeNull();
+    expect(inspected.inspection).toBe('{"url":"https://x.test/"}');
+  });
 });

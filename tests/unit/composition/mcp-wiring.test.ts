@@ -23,6 +23,7 @@ const TOOLS: RecorderTools = {
   describeRecording: () => Promise.reject(new Error('unused')),
   viewRecording: () => Promise.reject(new Error('unused')),
   replay: () => Promise.reject(new Error('unused')),
+  inspectPage: () => Promise.reject(new Error('unused')),
   lastRun: () => Promise.resolve(null),
 };
 

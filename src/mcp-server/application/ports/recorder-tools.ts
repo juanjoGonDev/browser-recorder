@@ -3,6 +3,8 @@ import type {
   InputValues,
 } from '../../../shared/domain/recording-inputs.ts';
 import type { RecordingView } from '../../domain/recording-view.ts';
+import type { InspectRequest, PageInspection } from './page-inspection.ts';
+import type { StepView } from './step-view.ts';
 import type { StepPlace } from '../../domain/step-outline.ts';
 import type { ReplayTimingChoice } from '../../domain/tool-arguments.ts';
 import type { ObjectSchema } from '../../domain/tool-definition.ts';
@@ -14,13 +16,6 @@ export interface RecordingListing {
   readonly isReadable: boolean;
   readonly stepCount: number | null;
   readonly createdAt: string | null;
-}
-
-/** A step as a result shows it: what it acts on, never what it types. */
-export interface StepView {
-  readonly index: number;
-  readonly kind: string;
-  readonly target: string;
 }
 
 /** A step of a description: where it sits and what it does besides acting. */
@@ -106,6 +101,12 @@ export interface RecorderTools {
   viewRecording(slug: string): Promise<RecordingView>;
   /** Settles after the profile copy of the run was deleted. */
   replay(slug: string, request: ReplayRequest): Promise<RunSummary>;
+  /**
+   * Runs the recording headless up to, not including, a step and reads the
+   * page there. Settles after the profile copy was deleted and the temporary
+   * script removed; leaves no run folder.
+   */
+  inspectPage(slug: string, request: InspectRequest): Promise<PageInspection>;
   /** The newest saved run of the recording, `null` when none can be read. */
   lastRun(slug: string): Promise<RunSummary | null>;
 }

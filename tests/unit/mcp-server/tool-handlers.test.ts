@@ -110,6 +110,7 @@ function fakeTools(overrides: Partial<RecorderTools> = {}): FakeTools {
         finishers.push(resolve);
       });
     },
+    inspectPage: () => Promise.reject(new Error('unused')),
     lastRun: () => Promise.resolve(null),
     ...overrides,
   };

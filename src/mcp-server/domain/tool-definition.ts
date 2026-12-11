@@ -6,6 +6,7 @@ export type ToolName =
   | 'replay_recording'
   | 'get_last_run'
   | 'get_recording'
+  | 'inspect_page'
   | 'get_editing_guide';
 
 /** A JSON Schema whose root is an object, as MCP requires for tools. */

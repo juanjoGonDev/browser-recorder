@@ -39,6 +39,8 @@ export type ProgressMessage =
       readonly message: string;
     }
   | { readonly kind: 'warning'; readonly message: string }
+  /** What the page looked like where an inspection stopped, as JSON text. */
+  | { readonly kind: 'inspection'; readonly json: string }
   | { readonly kind: 'log'; readonly text: string };
 
 const STEP_MARKER = /^::step (\d+)(?: (\d+))?$/;
@@ -48,6 +50,7 @@ const WARN_MARKER = /^::warn (.*)$/;
 const SKIP_MARKER = /^::skip (\d+) (\d+)$/;
 const ITER_MARKER = /^::iter (\d+) (\d+) (\d+) (\d+)$/;
 const PICK_MARKER = /^::pick (\d+) (\d+) (\d+)$/;
+const INSPECT_MARKER = /^::inspect (.+)$/;
 const NONE_MARKER = /^::none (\d+) (none-found|exhausted)$/;
 
 function toNumberOrNull(digits: string | undefined): number | null {
@@ -135,6 +138,13 @@ function readNone(line: string): ProgressMessage | null {
   };
 }
 
+function readInspection(line: string): ProgressMessage | null {
+  const match = INSPECT_MARKER.exec(line);
+  return match?.[1] === undefined
+    ? null
+    : { kind: 'inspection', json: match[1] };
+}
+
 const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readStep,
   readSkip,
@@ -144,6 +154,7 @@ const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readDone,
   readError,
   readWarning,
+  readInspection,
   decodeRunMarker,
 ];
 

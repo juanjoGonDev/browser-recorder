@@ -14,6 +14,7 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
       ['replay_recording', ['replay']],
       ['get_last_run', ['read']],
       ['get_recording', ['edit']],
+      ['inspect_page', ['edit', 'replay']],
       ['get_editing_guide', ['read']],
     ]);
   });
@@ -103,6 +104,27 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
     );
     expect(view?.annotations).toMatchObject({ readOnlyHint: true });
     expect(view?.description).toContain('"Edit" permission');
+  });
+
+  it('marks the inspection as a run that changes things and asks for both grants', () => {
+    const inspection = listedTools().find(
+      (tool) => tool.name === 'inspect_page',
+    );
+
+    expect(inspection?.annotations).toStrictEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(inspection?.inputSchema).toMatchObject({
+      required: ['recording', 'stopBefore'],
+      additionalProperties: false,
+    });
+    expect(Object.keys(inspection?.inputSchema.properties ?? {})).toStrictEqual(
+      ['recording', 'stopBefore', 'inputs', 'timing', 'scope'],
+    );
+    expect(inspection?.description).toContain('"Edit" and "Replay"');
   });
 
   it('marks the guide as reading only and tells where it applies', () => {

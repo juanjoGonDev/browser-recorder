@@ -46,13 +46,13 @@ R4. [x] Gates green on `feat/mcp-server`.
 
 ## WP4. Inspection (commit: `feat: inspect the page before a step over MCP`)
 
-8. [ ] RED/GREEN: `generateScript(..., { stopBefore })` and
+8. [x] RED/GREEN: `generateScript(..., { stopBefore })` and
    `inspect-prelude.ts` (snapshot with values stripped, candidates, groups,
    limits, fallback walker); `::inspect` parsing.
-9. [ ] RED/GREEN: `mcp-inspect.ts`: headless, no run folder, shared slot,
+9. [x] RED/GREEN: `mcp-inspect.ts`: headless, no run folder, shared slot,
    cancellation, redaction, temp script cleanup, not-reached reasons;
    `inspect_page` handler and catalog entry.
-10. [ ] Headless integration (`tests/integration/composition/mcp-inspect.test.ts`)
+10. [x] Headless integration (`tests/integration/composition/mcp-inspect.test.ts`)
     on the booking fixture: group locator for slots, a typed e-mail absent
     from the output, a skipped-branch stop.
 

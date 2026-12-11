@@ -189,6 +189,7 @@ function tools(
       launches.push({ slug, ...launchOptions, signal });
       return options.launch?.() ?? Promise.reject(new Error('no launch'));
     },
+    inspect: () => Promise.reject(new Error('no inspection')),
     runLog: { latestRun: () => Promise.resolve(options.latest ?? null) },
     isHeadlessForced: false,
     now: () => NOW,

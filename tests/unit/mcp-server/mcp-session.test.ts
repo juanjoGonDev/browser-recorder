@@ -153,6 +153,7 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
       'replay_recording',
       'get_last_run',
       'get_recording',
+      'inspect_page',
       'get_editing_guide',
     ]);
   });
