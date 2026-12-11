@@ -20,6 +20,11 @@ import { assertPageVariable } from './render-target.ts';
 import { pagesOpenedInBranches, renderDecision } from './render-condition.ts';
 import { inputName, renderDayFill, renderInputPlan } from './render-input.ts';
 import { renderStep } from './render-step.ts';
+import {
+  renderPickBlock,
+  renderRepeatBlock,
+  type BlockTools,
+} from './render-workflow-steps.ts';
 import { scriptPrelude } from './script-prelude.ts';
 import {
   armsNavigation,
@@ -246,6 +251,24 @@ function renderIfBlock(event: IfStep, index: number, walk: Walk): string[] {
   ];
 }
 
+function renderBlock(
+  event: RecordingEvent,
+  index: number,
+  context: {
+    readonly siblings: readonly RecordingEvent[];
+    readonly walk: Walk;
+  },
+): string[] {
+  const tools: BlockTools = {
+    wait: (step, at) => renderWait(step, [], at),
+    steps: (events, first) => renderSteps(events, first, context.walk),
+  };
+  if (event.kind === 'if') return renderIfBlock(event, index, context.walk);
+  if (event.kind === 'repeat') return renderRepeatBlock(event, index, tools);
+  if (event.kind === 'pick-first') return renderPickBlock(event, index, tools);
+  return renderStepBlock(event, index, context);
+}
+
 /** Steps of one list, numbered in run order from `firstIndex`. */
 function renderSteps(
   events: readonly RecordingEvent[],
@@ -254,10 +277,7 @@ function renderSteps(
 ): string[] {
   let index = firstIndex;
   return events.flatMap((event) => {
-    const lines =
-      event.kind === 'if'
-        ? renderIfBlock(event, index, walk)
-        : renderStepBlock(event, index, { siblings: events, walk });
+    const lines = renderBlock(event, index, { siblings: events, walk });
     index += flattenSteps([event]).length;
     return lines;
   });

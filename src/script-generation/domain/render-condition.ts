@@ -1,4 +1,5 @@
 import type {
+  CandidateCheck,
   DateRange,
   Predicate,
   PredicateKind,
@@ -20,10 +21,23 @@ import {
 
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
 type PredicateOf<K extends PredicateKind> = Extract<Predicate, { kind: K }>;
+type CheckOf<K extends PredicateKind> = Extract<CandidateCheck, { kind: K }>;
+
+/**
+ * Where a predicate reads from: the page it looks at, or the candidate a
+ * check is evaluated on. A leaf finds its element with `locator`, rendered
+ * from its target or standing for the candidate.
+ */
+interface Scope {
+  readonly page: string;
+  readonly item: string | null;
+}
+
 type Renderers = {
   readonly [K in PredicateKind]: (
-    predicate: PredicateOf<K>,
-    page: string,
+    predicate: PredicateOf<K> | CheckOf<K>,
+    locator: string,
+    scope: Scope,
   ) => string;
 };
 
@@ -43,7 +57,7 @@ function renderRange(range: DateRange): string {
 
 function renderTextMatch(
   actual: string,
-  predicate: PredicateOf<'text'> | PredicateOf<'url'>,
+  predicate: PredicateOf<'text'> | PredicateOf<'url'> | CheckOf<'text'>,
 ): string {
   const flag = jsBoolean(predicate.isCaseSensitive, 'isCaseSensitive');
   return `probe.text(${actual}, { operator: ${jsString(predicate.operator)}, text: ${renderTextValue(predicate.value)}, isCaseSensitive: ${flag} })`;
@@ -51,62 +65,85 @@ function renderTextMatch(
 
 function renderCompare(
   actual: string,
-  predicate: PredicateOf<'count'> | PredicateOf<'number'>,
+  predicate: PredicateOf<'count'> | PredicateOf<'number'> | CheckOf<'number'>,
 ): string {
   return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${renderNumberValue(predicate.value)})`;
 }
 
 /** Each part is a function, so the group stops at the first that decides. */
 function renderGroup(
-  predicates: readonly Predicate[],
-  page: string,
+  predicates: readonly (Predicate | CandidateCheck)[],
+  scope: Scope,
   group: 'all' | 'any',
 ): string {
   const parts = predicates.map(
-    (predicate) => `async () => ${renderPredicate(predicate, page)}`,
+    (predicate) => `async () => ${renderPredicate(predicate, scope)}`,
   );
   return `await probe.${group}([${parts.join(', ')}])`;
 }
 
 const RENDERERS: Renderers = {
-  element: (p, page) =>
-    `await probe.state(${renderTarget(page, p.target)}, ${jsString(p.state)})`,
-  text: (p, page) =>
+  element: (p, locator) =>
+    `await probe.state(${locator}, ${jsString(p.state)})`,
+  text: (p, locator) =>
     renderTextMatch(
-      `await probe.read(${renderTarget(page, p.target)}, ${renderSource(p.source)})`,
+      `await probe.read(${locator}, ${renderSource(p.source)})`,
       p,
     ),
   url: (p) => renderTextMatch('probe.url()', p),
-  count: (p, page) =>
-    renderCompare(`await probe.count(${renderTarget(page, p.target)})`, p),
-  number: (p, page) =>
+  count: (p, locator) => renderCompare(`await probe.count(${locator})`, p),
+  number: (p, locator) =>
     renderCompare(
-      `await probe.number(${renderTarget(page, p.target)}, ${renderSource(p.source)})`,
+      `await probe.number(${locator}, ${renderSource(p.source)})`,
       p,
     ),
-  date: (p, page) =>
-    `probe.inRange(await probe.date(${renderTarget(page, p.target)}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
-  some: () => {
-    throw new Error('A some predicate is not generated yet');
-  },
+  date: (p, locator) =>
+    `probe.inRange(await probe.date(${locator}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
   // An input is fixed for the run, so it decides at once, never pending.
   'input-is-true': (p) => `(${renderInputIsTrue(p.name)} ? HOLDS : FAILS)`,
-  not: (p, page) => `probe.not(${renderPredicate(p.predicate, page)})`,
-  all: (p, page) => renderGroup(p.predicates, page, 'all'),
-  any: (p, page) => renderGroup(p.predicates, page, 'any'),
+  some: (p, locator) =>
+    `await probe.some(${locator}, ${renderCheckFunction(p.where)}, ${jsNumber(p.maxCandidates)})`,
+  not: (p, _locator, scope) =>
+    `probe.not(${renderPredicate(p.predicate, scope)})`,
+  all: (p, _locator, scope) => renderGroup(p.predicates, scope, 'all'),
+  any: (p, _locator, scope) => renderGroup(p.predicates, scope, 'any'),
 };
+
+/** The element a leaf reads: the candidate of a check, else its own target. */
+function locatorOf(
+  predicate: Predicate | CandidateCheck,
+  scope: Scope,
+): string {
+  if (scope.item !== null) return scope.item;
+  return 'target' in predicate
+    ? renderTarget(scope.page, predicate.target)
+    : '';
+}
 
 /**
  * A predicate as one JavaScript expression over the runtime's `probe`, which
  * resolves to holds, fails or pending. Every value is a literal or an input
  * the runtime holds: nothing from the recording is evaluated as code.
  */
-function renderPredicate(predicate: Predicate, page: string): string {
+export function renderPredicate(
+  predicate: Predicate | CandidateCheck,
+  scope: Scope,
+): string {
   const render = RENDERERS[predicate.kind] as (
-    value: Predicate,
-    page: string,
+    value: Predicate | CandidateCheck,
+    locator: string,
+    scope: Scope,
   ) => string;
-  return render(predicate, page);
+  return render(predicate, locatorOf(predicate, scope), scope);
+}
+
+/**
+ * A candidate check as the function a scan calls with the probe it reads
+ * through and the candidate it reads.
+ */
+export function renderCheckFunction(check: CandidateCheck): string {
+  const scope = { page: '', item: 'item' };
+  return `async (probe, item) => ${renderPredicate(check, scope)}`;
 }
 
 function renderRangeOf(first: number, count: number): string {
@@ -129,7 +166,10 @@ export function renderDecision(event: IfStep, index: number): string {
     `then: ${renderRangeOf(index + 1, thenCount)}`,
     `else: ${renderRangeOf(index + 1 + thenCount, elseCount)}`,
   ].join(', ');
-  const predicate = renderPredicate(event.condition.predicate, page);
+  const predicate = renderPredicate(event.condition.predicate, {
+    page,
+    item: null,
+  });
   return `await rt.decide({ ${spec} }, async (probe) => ${predicate})`;
 }
 
