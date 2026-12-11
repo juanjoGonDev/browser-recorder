@@ -17,6 +17,17 @@ export const MAX_PATTERN_LENGTH = 200;
 export const MAX_RELATIVE_DAYS = 3660;
 /** Characters of an attribute name. */
 export const MAX_ATTRIBUTE_NAME_LENGTH = 64;
+/** Candidates a `some` or `pick-first` looks at, at most and by default. */
+export const MAX_CANDIDATES = 500;
+export const DEFAULT_MAX_CANDIDATES = 100;
+/** Body runs of a `repeat`, at most and by default. */
+export const MAX_ITERATIONS = 100;
+export const DEFAULT_MAX_ITERATIONS = 12;
+/** Iterations times the `until` window: ten minutes. */
+export const MAX_REPEAT_OBSERVATION_MS = 600_000;
+export const MAX_REPEAT_BODY_STEPS = 50;
+/** How many `repeat` steps may hold each other: none. */
+export const MAX_REPEAT_DEPTH = 1;
 
 export type ElementState =
   'exists' | 'visible' | 'hidden' | 'enabled' | 'disabled';
@@ -66,8 +77,8 @@ export type DateRange =
       readonly to: DateValue;
     };
 
-/** Something the page shows that a condition checks. */
-export type Predicate =
+/** A predicate that reads one element: the shapes a candidate check reuses. */
+type TargetedPredicate =
   | {
       readonly kind: 'element';
       readonly target: Target;
@@ -80,18 +91,6 @@ export type Predicate =
       readonly operator: TextOperator;
       readonly value: TextValue;
       readonly isCaseSensitive: boolean;
-    }
-  | {
-      readonly kind: 'url';
-      readonly operator: TextOperator;
-      readonly value: TextValue;
-      readonly isCaseSensitive: boolean;
-    }
-  | {
-      readonly kind: 'count';
-      readonly target: Target;
-      readonly comparison: NumberComparison;
-      readonly value: NumberValue;
     }
   | {
       readonly kind: 'number';
@@ -107,9 +106,41 @@ export type Predicate =
       /** Tried in order; the first that finds a date wins. */
       readonly formats: readonly DateFormat[];
       readonly range: DateRange;
+    };
+
+type WithoutTarget<T> = T extends unknown ? Omit<T, 'target'> : never;
+
+/** A predicate read from one candidate: the shapes above without a target. */
+export type CandidateCheck =
+  | WithoutTarget<TargetedPredicate>
+  | { readonly kind: 'not'; readonly predicate: CandidateCheck }
+  | { readonly kind: 'all'; readonly predicates: readonly CandidateCheck[] }
+  | { readonly kind: 'any'; readonly predicates: readonly CandidateCheck[] };
+
+/** Something the page shows that a condition checks. */
+export type Predicate =
+  | TargetedPredicate
+  | {
+      readonly kind: 'url';
+      readonly operator: TextOperator;
+      readonly value: TextValue;
+      readonly isCaseSensitive: boolean;
+    }
+  | {
+      readonly kind: 'count';
+      readonly target: Target;
+      readonly comparison: NumberComparison;
+      readonly value: NumberValue;
     }
   /** True exactly when the boolean input `name` is true. */
   | { readonly kind: 'input-is-true'; readonly name: string }
+  /** True when one of the first `maxCandidates` matches satisfies `where`. */
+  | {
+      readonly kind: 'some';
+      readonly target: Target;
+      readonly where: CandidateCheck;
+      readonly maxCandidates: number;
+    }
   | { readonly kind: 'not'; readonly predicate: Predicate }
   | { readonly kind: 'all'; readonly predicates: readonly Predicate[] }
   | { readonly kind: 'any'; readonly predicates: readonly Predicate[] };

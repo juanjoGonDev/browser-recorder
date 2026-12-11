@@ -11,6 +11,7 @@ import {
   isPassive,
 } from '../../../src/shared/domain/step-kinds.ts';
 import { clickAt, visibleIf } from '../../support/tui-fixtures.ts';
+import { pickFirst, repeatUntil } from '../../support/workflow-steps.ts';
 
 function hover(): RecordingEvent {
   return {
@@ -77,6 +78,16 @@ describe('src/shared/domain/step-kinds.ts', () => {
     expect(isFollowUp(visibleIf(0, []))).toBe(true);
     expect(armsNavigation(visibleIf(0, []))).toBe(false);
   });
+
+  it('arms a navigation wait for a pick-first, which acts like a click', () => {
+    expect(armsNavigation(pickFirst(0))).toBe(true);
+    expect(isFollowUp(pickFirst(0))).toBe(false);
+  });
+
+  it('neither paces nor arms a navigation wait for a repeat', () => {
+    expect(isFollowUp(repeatUntil(0, [clickAt(1)]))).toBe(true);
+    expect(armsNavigation(repeatUntil(0, [clickAt(1)]))).toBe(false);
+  });
 });
 
 // The run-order helpers live with the step model they walk.
@@ -94,6 +105,18 @@ describe('src/shared/domain/recording-event.ts', () => {
     const inner = visibleIf(3, [c], [d]);
     const outer = visibleIf(1, [b, inner]);
     expect(flattenSteps([a, outer, e])).toEqual([a, outer, b, inner, c, d, e]);
+  });
+
+  it('puts a repeat body right after the repeat and keeps a pick-first a leaf', () => {
+    const body = [clickAt(2, 'Next'), pickFirst(3)];
+    const loop = repeatUntil(1, body);
+    const after = clickAt(4, 'After');
+    expect(flattenSteps([loop, after])).toEqual([loop, ...body, after]);
+  });
+
+  it('finds a repeat and a pick-first as conditions of the version 3 format', () => {
+    expect(containsCondition([repeatUntil(1, [clickAt(2)])])).toBe(true);
+    expect(containsCondition([clickAt(0), pickFirst(1)])).toBe(true);
   });
 
   it('finds a condition only when there is one', () => {

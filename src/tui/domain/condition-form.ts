@@ -18,7 +18,7 @@ import type { Target } from '../../shared/domain/locator.ts';
 /** A check one clause of the condition form makes. */
 export type CheckKind = Exclude<
   PredicateKind,
-  'not' | 'all' | 'any' | 'input-is-true'
+  'not' | 'all' | 'any' | 'input-is-true' | 'some'
 >;
 export type ClauseField =
   | 'check'
@@ -297,6 +297,7 @@ function clauseOf(
       : { ...inner, negate: 'yes' };
   }
   if (predicate.kind === 'all' || predicate.kind === 'any') return null;
+  if (predicate.kind === 'some') return null;
   if (predicate.kind === 'input-is-true' || refersToInput(predicate)) {
     return null;
   }

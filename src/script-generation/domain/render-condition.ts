@@ -86,6 +86,9 @@ const RENDERERS: Renderers = {
     ),
   date: (p, page) =>
     `probe.inRange(await probe.date(${renderTarget(page, p.target)}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
+  some: () => {
+    throw new Error('A some predicate is not generated yet');
+  },
   // An input is fixed for the run, so it decides at once, never pending.
   'input-is-true': (p) => `(${renderInputIsTrue(p.name)} ? HOLDS : FAILS)`,
   not: (p, page) => `probe.not(${renderPredicate(p.predicate, page)})`,

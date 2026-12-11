@@ -171,6 +171,9 @@ const PREDICATE_WALKERS: PredicateWalkers = {
   'input-is-true': (p, field) => [
     { field: `${field}.name`, name: p.name, slot: 'boolean', hasFormat: false },
   ],
+  // A candidate check has the shapes of a predicate, minus the target no walker reads.
+  some: (p, field) =>
+    predicateReferences(p.where as unknown as Predicate, `${field}.where`),
   not: (p, field) => predicateReferences(p.predicate, `${field}.predicate`),
   all: (p, field) => groupReferences(p.predicates, field),
   any: (p, field) => groupReferences(p.predicates, field),
@@ -207,12 +210,37 @@ function fillReferences(value: FillValue, field: string): Reference[] {
   ];
 }
 
+function pickReferences(
+  event: Extract<RecordingEvent, { kind: 'pick-first' }>,
+  field: string,
+): Reference[] {
+  const where = event.where as unknown as Predicate;
+  return [
+    ...predicateReferences(where, `${field}.where`),
+    ...(event.action.kind === 'fill'
+      ? fillReferences(event.action.value, `${field}.action.value`)
+      : []),
+  ];
+}
+
+function repeatReferences(
+  event: Extract<RecordingEvent, { kind: 'repeat' }>,
+  field: string,
+): Reference[] {
+  return [
+    ...predicateReferences(event.until.predicate, `${field}.until.predicate`),
+    ...stepReferences(event.body, `${field}.body`),
+  ];
+}
+
 function eventReferences(event: RecordingEvent, field: string): Reference[] {
   if (event.kind === 'fill')
     return fillReferences(event.value, `${field}.value`);
   if (event.kind === 'goto' && typeof event.url !== 'string') {
     return templateReferences(event.url.text, `${field}.url.text`, 'url');
   }
+  if (event.kind === 'pick-first') return pickReferences(event, field);
+  if (event.kind === 'repeat') return repeatReferences(event, field);
   if (event.kind !== 'if') return [];
   return [
     ...predicateReferences(

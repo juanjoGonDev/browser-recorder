@@ -68,6 +68,7 @@ export function stepsOnPath(
     list.reduce((seen, event) => {
       steps.push({ event, index: steps.length, before: seen });
       const withEvent = [...seen, event];
+      if (event.kind === 'repeat') return walk(event.body, withEvent);
       if (event.kind !== 'if') return withEvent;
       const afterThen = walk(event.then, withEvent);
       const afterElse = walk(event.else, withEvent);
@@ -162,6 +163,8 @@ export function pageOrderProblems(
       if (problem !== null) found.push(problem);
       index += 1;
       const after = afterStep(event, tabs);
+      // A body opens and closes no tab: it only has to find its own open.
+      if (event.kind === 'repeat') return visit(event.body, after);
       if (event.kind !== 'if') return after;
       return joined(visit(event.then, after), visit(event.else, after));
     }, start);
@@ -260,6 +263,7 @@ function identityOf(event: RecordingEvent, walk: Walk): string {
 }
 
 function step(event: RecordingEvent, triggers: Triggers, walk: Walk) {
+  if (event.kind === 'repeat') return visit(event.body, triggers, walk);
   if (event.kind === 'if') {
     const then = visit(event.then, triggers, walk);
     return merged(then, visit(event.else, triggers, walk));

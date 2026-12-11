@@ -86,6 +86,8 @@ describe('frozen contracts', () => {
       | 'dialog'
       | 'page-opened'
       | 'if'
+      | 'pick-first'
+      | 'repeat'
     >();
   });
 
@@ -98,6 +100,7 @@ describe('frozen contracts', () => {
       | 'number'
       | 'date'
       | 'input-is-true'
+      | 'some'
       | 'not'
       | 'all'
       | 'any'
