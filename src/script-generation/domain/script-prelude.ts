@@ -27,6 +27,7 @@ const imports = String.raw`import { existsSync, lstatSync, mkdtempSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 `;
 

@@ -1,5 +1,6 @@
 import type { Condition } from './condition.ts';
 import type { Target } from './locator.ts';
+import type { FillValue, UrlValue } from './recording-inputs.ts';
 
 export type PageId = `page${number}`;
 export type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
@@ -14,7 +15,7 @@ interface Base<K extends string> {
 
 /** One recorded user action. The order of the array is the replay order. */
 export type RecordingEvent =
-  | (Base<'goto'> & { readonly url: string })
+  | (Base<'goto'> & { readonly url: UrlValue })
   // Matched on origin and pathname only.
   | (Base<'wait-for-url'> & { readonly url: string })
   | Base<'reload'>
@@ -34,7 +35,7 @@ export type RecordingEvent =
   | (Base<'check'> & { readonly target: Target; readonly checked: boolean })
   | (Base<'fill'> & {
       readonly target: Target;
-      readonly value: string;
+      readonly value: FillValue;
       readonly isSensitive: boolean;
     })
   | (Base<'select-option'> & {
@@ -72,3 +73,32 @@ export type RecordingEvent =
     });
 
 export type RecordingEventKind = RecordingEvent['kind'];
+
+/**
+ * Every step in run order: an `if`, then its `then` steps, then its `else`
+ * steps. A step's position here is its number in the script, the progress
+ * markers, the CLI and the run log.
+ */
+export function flattenSteps(
+  events: readonly RecordingEvent[],
+): readonly RecordingEvent[] {
+  return events.flatMap((event) =>
+    event.kind === 'if'
+      ? [event, ...flattenSteps(event.then), ...flattenSteps(event.else)]
+      : [event],
+  );
+}
+
+/** Whether any step, at any depth, is an `if`. */
+export function containsCondition(events: readonly RecordingEvent[]): boolean {
+  return events.some((event) => event.kind === 'if');
+}
+
+/** The last recorded offset of a step and, for an `if`, both its branches. */
+export function blockEndMs(event: RecordingEvent): number {
+  // A reduction: a branch may hold more steps than a call takes arguments.
+  return flattenSteps([event]).reduce(
+    (latest, step) => Math.max(latest, step.offsetMs),
+    -Infinity,
+  );
+}

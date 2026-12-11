@@ -123,6 +123,7 @@ describe('src/recording-capture/application/session-timeline.ts with a real brow
     }
 
     expect(first.entryId).toBeTypeOf('number');
+    expect(pushedSignal.entryId).toBeTypeOf('number');
     expect(pushedSignal.entryId).not.toBe(first.entryId);
     expect(backSignal.entryId).toBe(first.entryId);
   });

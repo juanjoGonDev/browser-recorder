@@ -558,11 +558,41 @@ describe('src/script-generation/domain/generate-script.ts', () => {
           '  if (await rt.decide({ page: page1, windowMs: 5000, then: [2, 2], else: [3, 3] }, async (probe) => await probe.state(page1.getByRole("button", { name: "Accept", exact: true }), "visible"))) {\n' +
           '    const input2 = rt.click(page1.locator("#x"));\n',
       );
-      expect(script).toContain('  } else {\n    const input3 = rt.click(');
+      expect(script).toContain(
+        '  } else {\n    rt.reach(2000);\n    const input3 = rt.click(',
+      );
       expect(script).toContain(
         '  }\n  rt.reach(9000);\n  const input4 = rt.click(page1.locator("#x"));\n  await rt.at(9500, { input: input4, page: page1 }); rt.mark(4);',
       );
       expect(checkModuleSyntax(script)).toEqual({ isValid: true, stderr: '' });
+    });
+
+    it('starts a branch where the other one recorded before it ends, keeping its own pause', () => {
+      const thenFirst = scriptOf([
+        visibleIf(
+          1000,
+          [clickAt(2000), clickAt(20_000)],
+          [clickAt(21_000, 'Other')],
+        ),
+      ]);
+      expect(thenFirst).toContain(') {\n    const input1 = rt.click(');
+      expect(thenFirst).toContain(
+        '  } else {\n    rt.reach(20000);\n    const input3 = rt.click(',
+      );
+      expect(thenFirst).toContain('await rt.at(21000, { input: input3');
+
+      const elseFirst = scriptOf([
+        visibleIf(
+          1000,
+          [clickAt(21_000, 'Late')],
+          [clickAt(2000), clickAt(20_000)],
+        ),
+      ]);
+      expect(elseFirst).toContain(
+        ') {\n    rt.reach(20000);\n    const input1 = rt.click(',
+      );
+      expect(elseFirst).toContain('  } else {\n    const input2 = rt.click(');
+      expect(checkModuleSyntax(elseFirst).isValid).toBe(true);
     });
 
     it('numbers nested branches in run order and omits an empty else', () => {
@@ -650,12 +680,12 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       const accept =
         'page1.getByRole("button", { name: "Accept", exact: true })';
       expect(script).toContain(
-        `async (probe) => (!(await probe.state(${accept}, "exists")) || ` +
-          `probe.text(await probe.read(${accept}, { kind: "attribute", name: "title" }), { operator: "contains", text: "\\"); process.exit(1); (\\"", isCaseSensitive: false }) || ` +
-          'probe.text(probe.url(), { operator: "matches", text: "^https://", isCaseSensitive: true }) || ' +
-          `probe.compare(await probe.count(${accept}), ">=", 2) || ` +
-          `(probe.compare(await probe.number(${accept}, { kind: "value" }), "<", 1.5) && ` +
-          `probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: -1 }, to: { kind: "absolute", date: "2026-12-31" } }))))`,
+        `async (probe) => await probe.any([async () => probe.not(await probe.state(${accept}, "exists")), ` +
+          `async () => probe.text(await probe.read(${accept}, { kind: "attribute", name: "title" }), { operator: "contains", text: "\\"); process.exit(1); (\\"", isCaseSensitive: false }), ` +
+          'async () => probe.text(probe.url(), { operator: "matches", text: "^https://", isCaseSensitive: true }), ' +
+          `async () => probe.compare(await probe.count(${accept}), ">=", 2), ` +
+          `async () => await probe.all([async () => probe.compare(await probe.number(${accept}, { kind: "value" }), "<", 1.5), ` +
+          `async () => probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: -1 }, to: { kind: "absolute", date: "2026-12-31" } })])]))`,
       );
       expect(script).not.toContain(`(${hostile})`);
       expect(checkModuleSyntax(script).isValid).toBe(true);
@@ -687,6 +717,48 @@ describe('src/script-generation/domain/generate-script.ts', () => {
         '    page2 = await rt.nextPage();\n    rt.expectDialogs(page2, [{ index: 3, action: "accept", promptText: null }]);',
       );
       expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
+    it('decides a boolean input at once, never pending on the window', () => {
+      const step: RecordingEvent = {
+        kind: 'if',
+        offsetMs: 1000,
+        pageId: 'page1',
+        condition: {
+          windowMs: 5000,
+          predicate: {
+            kind: 'not',
+            predicate: { kind: 'input-is-true', name: 'book' },
+          },
+        },
+        then: [],
+        else: [],
+      };
+      const script = generateScript(
+        recordingOf([gotoStep, step], {
+          schemaVersion: 3,
+          inputs: [
+            {
+              name: 'book',
+              type: 'boolean',
+              isRequired: false,
+              default: false,
+            },
+          ],
+        }),
+      );
+      expect(script).toContain(
+        'async (probe) => probe.not(((rt.input("book") === true) ? HOLDS : FAILS))',
+      );
+      expect(checkModuleSyntax(script).isValid).toBe(true);
+    });
+
+    it('renders a branch of 150000 steps without spreading them into a call', () => {
+      const many = Array.from({ length: 150_000 }, (_, at) =>
+        clickAt(2000 + at),
+      );
+      const script = scriptOf([visibleIf(1000, many)]);
+      expect(script).toContain('rt.reach(151999);');
     });
 
     it('reads input neighbours among the siblings of a branch only', () => {

@@ -17,7 +17,7 @@
 15. [x] Add failing behavior regressions for pending triggers through unrelated traversal/actions and page-initiated reload, unique ID rebinding, recorded-action popup cause, receipt-time pause gating, four-warning restart confirmation, and seeded no-change resume.
 16. [x] Fix pending-trigger lifetime and replay-ID rebinding; keep page-initiated same-URL reloads replayable without changing browser-started reload behavior.
 17. [x] Preserve popup opening cause across pause reconciliation and suppress queued actions according to receipt-time pause state while retaining their navigation context.
-18. [x] Pin failed empty-snapshot save behavior and reconcile specs: live state resets, renewal waits for save, and the last successful disk draft is not discarded if persistence fails.
+18. [x] Pin failed empty-snapshot save behavior and reconcile specs: live state resets, renewal waits for save, and a failed `recording.json` write keeps the last successful disk draft (a failed `script.mjs` write leaves the empty `recording.json` beside the previous `script.mjs`).
 19. [x] Reserve restart-confirmation space only when needed; seed the no-change resume test with a prior event.
 20. [x] Run focused tests plus full quality, coverage and build; record CI/review evidence, restore the archived OpenSpec path, and verify the PR remains at or below 100 changed paths.
 21. [x] Add failing regressions for ambiguous navigation-history reads, receipt-time gating of native dialog answers and pre-pause queued signals, delayed-event offsets after a completed pause, and pending-trigger preservation across unrelated reload/same-URL history changes.

@@ -45,23 +45,3 @@ export function armsNavigation(event: RecordingEvent): boolean {
     !isFollowUp(event) && !isPassive(event) && event.kind !== 'page-opened'
   );
 }
-
-/**
- * Every step in run order: an `if`, then its `then` steps, then its `else`
- * steps. A step's position here is its number in the script, the progress
- * markers, the CLI and the run log.
- */
-export function flattenSteps(
-  events: readonly RecordingEvent[],
-): readonly RecordingEvent[] {
-  return events.flatMap((event) =>
-    event.kind === 'if'
-      ? [event, ...flattenSteps(event.then), ...flattenSteps(event.else)]
-      : [event],
-  );
-}
-
-/** Whether any step, at any depth, is an `if`. */
-export function containsCondition(events: readonly RecordingEvent[]): boolean {
-  return events.some((event) => event.kind === 'if');
-}

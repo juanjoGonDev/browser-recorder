@@ -1,17 +1,22 @@
 import type {
   DateRange,
-  DateValue,
   Predicate,
   PredicateKind,
   ValueSource,
 } from '../../shared/domain/condition.ts';
-import type {
-  PageId,
-  RecordingEvent,
+import {
+  flattenSteps,
+  type PageId,
+  type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import { flattenSteps } from '../../shared/domain/step-kinds.ts';
 import { jsBoolean, jsNumber, jsString, jsStringArray } from './js-literal.ts';
-import { assertPageVariable, renderTarget } from './render-target.ts';
+import { pageVariable, renderTarget } from './render-target.ts';
+import {
+  renderDayValue,
+  renderInputIsTrue,
+  renderNumberValue,
+  renderTextValue,
+} from './render-value.ts';
 
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
 type PredicateOf<K extends PredicateKind> = Extract<Predicate, { kind: K }>;
@@ -30,16 +35,10 @@ function renderSource(source: ValueSource): string {
     : `{ kind: ${jsString(source.kind)} }`;
 }
 
-function renderDay(date: DateValue): string {
-  return date.kind === 'absolute'
-    ? `{ kind: "absolute", date: ${jsString(date.date)} }`
-    : `{ kind: "relative", days: ${jsNumber(date.days)} }`;
-}
-
 function renderRange(range: DateRange): string {
   return range.kind === 'between'
-    ? `{ kind: "between", from: ${renderDay(range.from)}, to: ${renderDay(range.to)} }`
-    : `{ kind: ${jsString(range.kind)}, date: ${renderDay(range.date)} }`;
+    ? `{ kind: "between", from: ${renderDayValue(range.from)}, to: ${renderDayValue(range.to)} }`
+    : `{ kind: ${jsString(range.kind)}, date: ${renderDayValue(range.date)} }`;
 }
 
 function renderTextMatch(
@@ -47,23 +46,26 @@ function renderTextMatch(
   predicate: PredicateOf<'text'> | PredicateOf<'url'>,
 ): string {
   const flag = jsBoolean(predicate.isCaseSensitive, 'isCaseSensitive');
-  return `probe.text(${actual}, { operator: ${jsString(predicate.operator)}, text: ${jsString(predicate.value.text)}, isCaseSensitive: ${flag} })`;
+  return `probe.text(${actual}, { operator: ${jsString(predicate.operator)}, text: ${renderTextValue(predicate.value)}, isCaseSensitive: ${flag} })`;
 }
 
 function renderCompare(
   actual: string,
   predicate: PredicateOf<'count'> | PredicateOf<'number'>,
 ): string {
-  return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${jsNumber(predicate.value.number)})`;
+  return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${renderNumberValue(predicate.value)})`;
 }
 
+/** Each part is a function, so the group stops at the first that decides. */
 function renderGroup(
   predicates: readonly Predicate[],
   page: string,
-  operator: string,
+  group: 'all' | 'any',
 ): string {
-  const parts = predicates.map((predicate) => renderPredicate(predicate, page));
-  return `(${parts.join(` ${operator} `)})`;
+  const parts = predicates.map(
+    (predicate) => `async () => ${renderPredicate(predicate, page)}`,
+  );
+  return `await probe.${group}([${parts.join(', ')}])`;
 }
 
 const RENDERERS: Renderers = {
@@ -84,14 +86,17 @@ const RENDERERS: Renderers = {
     ),
   date: (p, page) =>
     `probe.inRange(await probe.date(${renderTarget(page, p.target)}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
-  not: (p, page) => `!(${renderPredicate(p.predicate, page)})`,
-  all: (p, page) => renderGroup(p.predicates, page, '&&'),
-  any: (p, page) => renderGroup(p.predicates, page, '||'),
+  // An input is fixed for the run, so it decides at once, never pending.
+  'input-is-true': (p) => `(${renderInputIsTrue(p.name)} ? HOLDS : FAILS)`,
+  not: (p, page) => `probe.not(${renderPredicate(p.predicate, page)})`,
+  all: (p, page) => renderGroup(p.predicates, page, 'all'),
+  any: (p, page) => renderGroup(p.predicates, page, 'any'),
 };
 
 /**
- * A predicate as one JavaScript expression over the runtime's `probe`. Every
- * value is a literal: nothing from the recording is evaluated as code.
+ * A predicate as one JavaScript expression over the runtime's `probe`, which
+ * resolves to holds, fails or pending. Every value is a literal or an input
+ * the runtime holds: nothing from the recording is evaluated as code.
  */
 function renderPredicate(predicate: Predicate, page: string): string {
   const render = RENDERERS[predicate.kind] as (
@@ -112,22 +117,17 @@ function renderRangeOf(first: number, count: number): string {
  * reports the branch it does not take, by the run-order numbers of its steps.
  */
 export function renderDecision(event: IfStep, index: number): string {
-  assertPageVariable(event.pageId);
+  const page = pageVariable(event.pageId);
   const thenCount = flattenSteps(event.then).length;
   const elseCount = flattenSteps(event.else).length;
   const spec = [
-    `page: ${event.pageId}`,
+    `page: ${page}`,
     `windowMs: ${jsNumber(event.condition.windowMs)}`,
     `then: ${renderRangeOf(index + 1, thenCount)}`,
     `else: ${renderRangeOf(index + 1 + thenCount, elseCount)}`,
   ].join(', ');
-  const predicate = renderPredicate(event.condition.predicate, event.pageId);
+  const predicate = renderPredicate(event.condition.predicate, page);
   return `await rt.decide({ ${spec} }, async (probe) => ${predicate})`;
-}
-
-/** The last recorded offset of an `if` and both its branches. */
-export function blockEndMs(event: IfStep): number {
-  return Math.max(...flattenSteps([event]).map((step) => step.offsetMs));
 }
 
 /**

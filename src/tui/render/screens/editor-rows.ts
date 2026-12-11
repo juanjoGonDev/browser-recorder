@@ -1,12 +1,43 @@
 import { formatOffset } from '../../../shared/domain/format-offset.ts';
-import type { RecordingEvent } from '../../../shared/domain/recording-event.ts';
-import { pauseBefore } from '../../domain/edit-steps.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../../shared/domain/recording-event.ts';
+import {
+  pauseBefore,
+  pauseReference,
+  stepAt,
+} from '../../domain/edit-steps.ts';
 import { formatSeconds } from '../../domain/editor-input.ts';
-import { tabLabel } from '../../domain/page-order.ts';
+import { tabLabel } from '../../../shared/domain/page-order.ts';
+import type { EditorMode } from '../../domain/app-state.ts';
 import type { NavigationEffect } from '../../domain/step-navigation.ts';
 import { describeEventDetail } from '../describe-event.ts';
 import { padEnd } from '../layout.ts';
 import type { RenderContext } from '../screen-view.ts';
+import type { KeyHint } from '../status-bar.ts';
+
+/** A step as the editor lists it: how deep it sits and where `else` starts. */
+export interface StepRow {
+  readonly event: RecordingEvent;
+  readonly depth: number;
+  readonly isElseStart: boolean;
+}
+
+/** Every step in run order with its depth; `else` starts are marked. */
+export function stepRows(
+  events: readonly RecordingEvent[],
+  depth = 0,
+): StepRow[] {
+  return events.flatMap((event) => {
+    const row = { event, depth, isElseStart: false };
+    if (event.kind !== 'if') return [row];
+    const otherwise = stepRows(event.else, depth + 1).map((inner, at) =>
+      at === 0 ? { ...inner, isElseStart: true } : inner,
+    );
+    return [row, ...stepRows(event.then, depth + 1), ...otherwise];
+  });
+}
 
 /** `grabbed` while the step is being moved. */
 export type StepMarker = 'selected' | 'grabbed' | 'none';
@@ -34,6 +65,7 @@ const NAVIGATION_WIDTH = 10;
 /** Below this the summary is unreadable, so the offset and tab give way. */
 const MIN_SUMMARY_WIDTH = 16;
 const SEPARATOR = ' · ';
+const INDENT = '  ';
 const NONE: NavigationEffect = { kind: 'none' };
 const MARKERS: Readonly<Record<StepMarker, string>> = {
   selected: '❯',
@@ -134,7 +166,14 @@ function navigationCell(effect: NavigationEffect, spec: StepRowSpec): string {
   return isBroken(effect) ? spec.context.style.warning(cell) : cell;
 }
 
-function cellsOf(event: RecordingEvent, spec: StepRowSpec): string[] {
+/** The summary, indented by its depth; the first `else` step says so. */
+function summaryOf(row: StepRow): string {
+  const opening = row.isElseStart ? 'else ' : '';
+  return `${INDENT.repeat(row.depth)}${opening}${describeEventDetail(row.event)}`;
+}
+
+function cellsOf(row: StepRow, spec: StepRowSpec): string[] {
+  const { event } = row;
   const { plan, context, index } = spec;
   const { style } = context;
   const effect = spec.effects[index] ?? NONE;
@@ -145,17 +184,18 @@ function cellsOf(event: RecordingEvent, spec: StepRowSpec): string[] {
     style.accent(padEnd(event.kind, KIND_WIDTH)),
     ...(plan.hasTab ? [padEnd(tabLabel(event.pageId), TAB_WIDTH)] : []),
     navigationCell(effect, spec),
-    describeEventDetail(event),
+    summaryOf(row),
   ];
 }
 
 /** One step line of exactly the frame's width; a sensitive value is masked. */
 export function stepRow(spec: StepRowSpec): string {
-  const event = spec.events[spec.index];
+  // ponytail: rebuilds the rows per line, a list of rows in the spec if long recordings lag
+  const row = stepRows(spec.events)[spec.index];
   const { style, width } = spec.context;
-  if (event === undefined) return ' '.repeat(width);
+  if (row === undefined) return ' '.repeat(width);
   const marker = style.accent(MARKERS[spec.marker]);
-  const line = padEnd([marker, ...cellsOf(event, spec)].join(' '), width);
+  const line = padEnd([marker, ...cellsOf(row, spec)].join(' '), width);
   return spec.marker === 'none' ? line : style.inverse(line);
 }
 
@@ -164,9 +204,16 @@ function pauseInWords(
   index: number,
 ): string {
   const pause = `${formatSeconds(pauseBefore(events, index))} s`;
-  return index === 0
-    ? `${pause} from the start`
-    : `${pause} after step ${String(index)}`;
+  const reference = pauseReference(events, index);
+  if (reference === null) return `${pause} from the start`;
+  const steps = flattenSteps(events);
+  const number = String(steps.indexOf(reference) + 1);
+  const step = steps[index];
+  const isInside =
+    step !== undefined && flattenSteps([reference]).includes(step);
+  return reference.kind === 'if' && !isInside
+    ? `${pause} after the branches of step ${number}`
+    : `${pause} after step ${number}`;
 }
 
 /** The selected step in words: where it runs, when, and what it loads. */
@@ -175,7 +222,7 @@ export function stepDetail(
   effects: readonly NavigationEffect[],
   index: number,
 ): string {
-  const event = events[index];
+  const event = stepAt(events, index);
   if (event === undefined) return '';
   return [
     `Step ${String(index + 1)}`,
@@ -185,3 +232,48 @@ export function stepDetail(
     textOf(WORD_TEXTS, effects[index] ?? NONE, tabLabel(event.pageId)),
   ].join(SEPARATOR);
 }
+
+/** The key hints of the editor: browsing, and one set per other mode. */
+export const SELECT: KeyHint = { key: '↑↓', label: 'select' };
+export const UNWRAP: KeyHint = { key: 'x', label: 'unwrap' };
+export const OTHER: KeyHint = { key: 'o', label: 'other' };
+export const UNDO: KeyHint = { key: 'u', label: 'undo' };
+export const BROWSE_HINTS: readonly KeyHint[] = [
+  SELECT,
+  { key: 'e', label: 'edit' },
+  { key: 'p', label: 'pause' },
+  { key: 'm', label: 'move' },
+  { key: 'i', label: 'if' },
+  { key: 'd', label: 'del' },
+  UNDO,
+  { key: 's', label: 'save' },
+  { key: 'esc', label: 'back' },
+];
+export const WRAP_AT = BROWSE_HINTS.findIndex((hint) => hint.key === 'i') + 1;
+type ModeKind = Exclude<EditorMode['kind'], 'browse'>;
+export const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
+  move: [
+    { key: '↑↓', label: 'move' },
+    { key: 'enter', label: 'drop' },
+  ],
+  edit: [
+    { key: 'enter', label: 'apply' },
+    { key: 'esc', label: 'cancel' },
+  ],
+  'confirm-discard': [
+    { key: 'y', label: 'discard' },
+    { key: 'n', label: 'keep' },
+  ],
+  condition: [
+    { key: '↑↓', label: 'field' },
+    { key: '←→', label: 'change' },
+    { key: 'ctrl+n', label: 'add' },
+    { key: 'ctrl+r', label: 'remove' },
+    { key: 'enter', label: 'apply' },
+    { key: 'esc', label: 'cancel' },
+  ],
+  'confirm-delete': [
+    { key: 'y', label: 'delete' },
+    { key: 'n', label: 'keep' },
+  ],
+};

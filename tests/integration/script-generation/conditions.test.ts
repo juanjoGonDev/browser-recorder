@@ -15,6 +15,11 @@ import { createScratchDir } from '../../support/scratch-root.ts';
 const ENV = {
   BROWSER_RECORDER_HEADLESS: '1',
   BROWSER_RECORDER_TODAY: '2026-12-10',
+  // The date matrix reads 2026-12-12T09:30:00Z as a day of this zone.
+  TZ: 'UTC',
+  // An empty path or flag is unset: never a real profile or keychain.
+  BROWSER_RECORDER_USER_DATA_DIR: '',
+  BROWSER_RECORDER_REAL_KEYCHAIN: '',
 };
 const LONG_BRANCH_MS = 15_000;
 // Browser start-up and a slow runner stay far below the skipped branch.
@@ -22,6 +27,8 @@ const SKIPPED_RUN_LIMIT_MS = 10_000;
 const CASE_SPACING_MS = 100;
 const CONTINUE_MS = 1500;
 const ON_TIME_MS = 400;
+// Two windows decided at their end would take longer than one run.
+const NEGATED_WINDOW_MS = 8000;
 
 const FIRST_PAGE: RecordingEvent = {
   kind: 'page-opened',
@@ -405,6 +412,25 @@ describe('generated script with conditions', () => {
     expect(server.reports()).toEqual(['continued']);
   });
 
+  it('starts either branch after what the other recorded before it', async () => {
+    const startedAt = performance.now();
+    const run = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=0')),
+      when(100, visible(button('Accept')), {
+        then: [shift(200), shift(LONG_BRANCH_MS)],
+        else: [shift(LONG_BRANCH_MS + 100)],
+      }),
+      when(LONG_BRANCH_MS + 200, visible(button('Continue')), {
+        then: [shift(2 * LONG_BRANCH_MS + 300)],
+        else: [shift(LONG_BRANCH_MS + 300), shift(2 * LONG_BRANCH_MS + 200)],
+      }),
+    ]);
+    expect(run.exitCode).toBe(0);
+    expect(skips(run)).toEqual(['3-4', '8-9']);
+    expect(performance.now() - startedAt).toBeLessThan(SKIPPED_RUN_LIMIT_MS);
+  });
+
   it('decides every predicate, nests, keeps dialogs on the path and fails when ambiguous', async () => {
     const cases = matrixSteps();
     const after = CASE_SPACING_MS * (cases.length + 2);
@@ -461,5 +487,60 @@ describe('generated script with conditions', () => {
     expect(skips(run)).toEqual([]);
     expect(steps(run).has(3)).toBe(false);
     expect(steps(run).has(4)).toBe(false);
+  });
+
+  it('lets a negated check fail as soon as what it negates shows, and fails on a value it never reads', async () => {
+    const totalOver100: Predicate = {
+      kind: 'number',
+      target: css('#total'),
+      source: SLOT_TEXT,
+      comparison: '>',
+      value: { kind: 'literal', number: 100 },
+    };
+    const startedAt = performance.now();
+    const negated = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=late')),
+      when(
+        100,
+        { kind: 'not', predicate: totalOver100 },
+        {
+          then: [shift(200)],
+          else: [shift(300)],
+          windowMs: NEGATED_WINDOW_MS,
+        },
+      ),
+      when(
+        400,
+        { kind: 'not', predicate: visible(button('Accept')) },
+        {
+          then: [shift(500)],
+          else: [shift(600)],
+          windowMs: NEGATED_WINDOW_MS,
+        },
+      ),
+    ]);
+    expect(negated.exitCode).toBe(0);
+    expect(skips(negated)).toEqual(['3-3', '6-6']);
+    // Each decision came when the page changed, not at the end of a window.
+    expect(performance.now() - startedAt).toBeLessThan(NEGATED_WINDOW_MS);
+
+    const unread = await execute([
+      FIRST_PAGE,
+      goto(server.urlFor('conditions.html?banner=0')),
+      when(
+        100,
+        { ...totalOver100, target: css('#pending') },
+        {
+          then: [shift(200)],
+          windowMs: 300,
+        },
+      ),
+    ]);
+    expect(unread.exitCode).toBe(1);
+    expect(unread.stdout).toMatch(
+      /^::error 2 .*Could not read a number from the condition target/mu,
+    );
+    expect(skips(unread)).toEqual([]);
   });
 });

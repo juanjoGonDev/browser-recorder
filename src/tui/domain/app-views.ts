@@ -144,7 +144,8 @@ export interface LiveRecordingView {
 
 export interface ReplayStepView {
   readonly index: number;
-  readonly status: 'pending' | 'running' | 'done';
+  /** `skipped`: in a branch a condition did not take. */
+  readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly driftMs: number | null;
 }
 

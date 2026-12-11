@@ -96,7 +96,7 @@ consumer and no dead `value` can hold a stale secret.
 
 Named limits: `MAX_INPUTS` 20, `INPUT_NAME_PATTERN`, `MAX_DESCRIPTION_LENGTH`
 200, `MAX_STRING_INPUT_LENGTH` 2000, `MAX_OPTIONS` 50, `MAX_TEMPLATE_LENGTH`
-2000, `MAX_PLACEHOLDERS` 10, `MAX_INPUTS_JSON_BYTES` 65536, and the contract's
+2000, `MAX_PLACEHOLDERS` 10, `MAX_INPUTS_JSON_BYTES` 16384, and the contract's
 `MAX_RELATIVE_DAYS` 3660.
 
 ## Decisions
@@ -166,7 +166,7 @@ The environment is readable by the same user only, the same boundary as the
 plaintext `recording.json`. SECURITY.md says so; a stdin handoff for sensitive
 inputs is a follow-up.
 
-The prelude reads the variable once, parses at most 64 KiB, resolves, and on
+The prelude reads the variable once, parses at most 16 KiB, resolves, and on
 a problem prints `::error - "<message>"` and exits 2 before `openContext`.
 
 ### D6. Date-formatted fill
@@ -244,7 +244,7 @@ CLI, the TUI (slice 3) and composition all need it and it is pure.
 - No input value is ever source code; templates render through `jsString`.
 - Origins of URL templates are literal and re-checked at run time; sensitive
   inputs never enter URLs, the CLI's argv, the run log or a view.
-- The inputs file is bounded to 64 KiB and parsed with `JSON.parse` only.
+- The inputs file is bounded to 16 KiB and parsed with `JSON.parse` only.
 - Input names are restricted to a pattern, so they are safe in the script
   header and in terminal output; descriptions are sanitized when shown and are
   never printed into the script.

@@ -10,7 +10,7 @@ import {
 
 // The JavaScript inside the prelude strings is the one code in src/ that ESLint
 // never sees, so the limits of AGENTS.md are checked here, on the generated
-// scripts: a plain one and one that carries the certificate prelude.
+// scripts: a plain one and ones that carry the certificate or inputs prelude.
 const MAX_LINES = 40;
 const MAX_PARAMETERS = 3;
 const MAX_COMPLEXITY = 10;
@@ -122,12 +122,21 @@ const SCRIPTS = [
       recordingOf(BASIC_RECORDING.events, { certificate: CERTIFICATE }),
     ),
   ],
+  [
+    'a script with the inputs prelude',
+    generateScript(
+      recordingOf(BASIC_RECORDING.events, {
+        inputs: [{ name: 'from', type: 'date', isRequired: true }],
+      }),
+    ),
+  ],
 ] as const;
 
 describe('the generated script prelude', () => {
   it('carries the certificate prelude in the second script, so the scan reaches it', () => {
     expect(SCRIPTS[1][1]).toContain('function parseHandoff(');
     expect(SCRIPTS[0][1]).not.toContain('function parseHandoff(');
+    expect(SCRIPTS[2][1]).toContain('function withInputs(');
   });
 
   it.each(SCRIPTS)(

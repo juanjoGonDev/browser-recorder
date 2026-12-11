@@ -1,12 +1,15 @@
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
+import type { InputValues } from '../../shared/domain/recording-inputs.ts';
 
 export const RUN_LOG_VERSION = 1;
 export const RUN_FILE_NAME = 'run.json';
 
 export type RunOutcome = 'succeeded' | 'failed' | 'cancelled';
 export type RunTiming = 'recorded' | 'human';
-export type RunStepStatus = 'passed' | 'failed' | 'interrupted' | 'not-run';
+/** `skipped`: in a branch a condition did not take, so it never ran. */
+export type RunStepStatus =
+  'passed' | 'failed' | 'interrupted' | 'not-run' | 'skipped';
 
 export interface RunBlock {
   readonly step: number | null;
@@ -68,6 +71,8 @@ export interface RunLogV1 {
     readonly profileMode: BrowserChoice['profileMode'];
   };
   readonly timing: RunTiming;
+  /** The run's inputs, text masked; absent when it had none. */
+  readonly inputs?: InputValues;
   readonly startedAt: string;
   readonly durationMs: number;
   readonly outcome: RunOutcome;
@@ -85,15 +90,20 @@ export interface RunLogV1 {
   readonly stderrTail: readonly string[];
 }
 
-export type StepProgressStatus = 'pending' | 'running' | 'done';
+export type StepProgressStatus = 'pending' | 'running' | 'done' | 'skipped';
 
 /**
  * Everything a log is built from. Plain data, so the feature never imports
  * the replay feature: composition maps a replay's progress onto it.
  */
 export interface RunLogInput {
-  readonly recording: Pick<Recording, 'slug' | 'name' | 'browser' | 'events'>;
+  readonly recording: Pick<
+    Recording,
+    'slug' | 'name' | 'browser' | 'events' | 'inputs'
+  >;
   readonly timing: RunTiming;
+  /** The values the run was given, which must never appear in the log. */
+  readonly inputs?: InputValues;
   readonly startedAt: Date;
   readonly durationMs: number;
   readonly outcome: RunOutcome;

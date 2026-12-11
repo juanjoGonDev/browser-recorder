@@ -119,13 +119,17 @@ function delayedHistoryCdp() {
   };
 }
 
-function announceNavigation(events: EventEmitter, url: string): void {
+function announceNavigation(
+  events: EventEmitter,
+  url: string,
+  urlFragment?: string,
+): void {
   events.emit('Page.frameStartedNavigating', {
     frameId: 'main',
     url,
     navigationType: 'differentDocument',
   });
-  events.emit('Page.frameNavigated', { frame: { url } });
+  events.emit('Page.frameNavigated', { frame: { url, urlFragment } });
 }
 
 async function startPendingHistory(url: string, wiring: WiringDeps) {
@@ -446,6 +450,27 @@ describe('src/recording-capture/adapters/navigation-tracker.ts', () => {
     expect(reports).toEqual([
       { url: 'https://a.test/first', entryIndex: null, entryId: null },
     ]);
+  });
+
+  it('matches the history entry of a commit whose fragment CDP reports apart', async () => {
+    const fake = delayedHistoryCdp();
+    const reports: { url: string; entryId: number | null }[] = [];
+    await trackNavigation(fake.cdp, {
+      now: () => 0,
+      onNavigation: ({ url, entryId }) => reports.push({ url, entryId }),
+      sleep: () => Promise.resolve(),
+    });
+
+    announceNavigation(fake.events, 'https://a.test/b', '#details');
+    await tick();
+    fake.resolveFirst({
+      currentIndex: 0,
+      entries: [{ id: 7, url: 'https://a.test/b#details' }],
+    });
+    await tick();
+    await tick();
+
+    expect(reports).toEqual([{ url: 'https://a.test/b#details', entryId: 7 }]);
   });
 
   it('does not map an earlier commit to a later history snapshot', async () => {

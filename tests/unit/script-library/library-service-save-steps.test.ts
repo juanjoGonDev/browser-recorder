@@ -241,4 +241,56 @@ describe('src/script-library/application/library-service.ts saveSteps', () => {
       service.saveSteps(opened, { events: [], durationMs: 0 }),
     ).rejects.toThrow('changed on disk');
   });
+
+  it('keeps a field the loader does not read, in the file and in the revision', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, { ...THREE_STEPS, note: 'keep me' });
+    const opened = await service.openForEdit(FOLDER);
+    const saved = await service.saveSteps(opened, {
+      events: opened.recording.events.slice(1),
+      durationMs: 3000,
+    });
+    expect(onDisk(repository)).toMatchObject({ note: 'keep me' });
+    expect(saved.revision).toBe((await service.openForEdit(FOLDER)).revision);
+    await expect(
+      service.saveSteps(saved, { events: [], durationMs: 0 }),
+    ).resolves.toMatchObject({ folder: FOLDER });
+    expect(onDisk(repository)).toMatchObject({ note: 'keep me' });
+  });
+
+  it('hands the committed state to the caller when only script.mjs failed', async () => {
+    const repository = new HalfWritingRepository();
+    const { service } = setup(repository);
+    store(repository, FOLDER, { ...THREE_STEPS, note: 'keep me' });
+    const opened = await service.openForEdit(FOLDER);
+    const events = opened.recording.events.slice(1);
+    repository.shouldFailScript = true;
+    const failure = await service
+      .saveSteps(opened, { events, durationMs: 3000 })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    const { committed } = failure as { committed: typeof opened };
+    expect(committed.recording.events).toEqual(events);
+    expect(committed.revision).toBe(
+      (await service.openForEdit(FOLDER)).revision,
+    );
+    await expect(
+      service.saveSteps(committed, { events, durationMs: 3000 }),
+    ).resolves.toMatchObject({ folder: FOLDER });
+    expect(repository.files.get(FOLDER)?.scriptMjs).toBe(
+      '// 2 steps, reload go-back\n',
+    );
+  });
+
+  it('carries no committed state when nothing was written', async () => {
+    const repository = new MemoryRepository();
+    const { service } = setup(repository);
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    store(repository, FOLDER, { ...THREE_STEPS, durationMs: 1 });
+    const failure = await service
+      .saveSteps(opened, { events: [], durationMs: 0 })
+      .catch((error: unknown) => error);
+    expect(failure).not.toHaveProperty('committed');
+  });
 });

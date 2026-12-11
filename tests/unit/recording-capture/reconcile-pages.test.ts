@@ -215,6 +215,26 @@ describe('src/recording-capture/domain/reconcile-pages.ts', () => {
       ]);
     });
 
+    it('skips the final navigation of a transient popup that already closed', () => {
+      const popup = {
+        url: 'https://c.test/elsewhere',
+        isOpen: false,
+        openerPageId: 'page1',
+        cause: 'action',
+        openingUrl: 'about:blank',
+        actionOpenedUrl: 'https://b.test/result',
+      } as PageState;
+      const kinds = reconcile(
+        states([['page1', open('https://a.test/')]]),
+        states([
+          ['page1', open('https://a.test/')],
+          ['page2', popup],
+        ]),
+      ).map((event) => `${event.kind}:${event.pageId}`);
+
+      expect(kinds).toEqual(['page-opened:page2', 'page-closed:page2']);
+    });
+
     it('adds nothing for a page that was already closed', () => {
       const same = states([
         ['page1', open('https://a.test/')],

@@ -1,4 +1,8 @@
 import { describeStep } from '../../shared/domain/describe-step.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {
@@ -18,7 +22,9 @@ import type {
   ReplayCommandServices,
   ReplayRun,
   RunView,
+  StartOptions,
 } from './ports/replay-command-services.ts';
+import { prepareInputs } from './replay-inputs.ts';
 
 export type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -36,6 +42,8 @@ const FALLBACK_STEP_KIND = 'step';
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
 interface InterruptWatch {
   received(): InterruptSignal | null;
+  /** Settles with the first signal, so a pending read can be abandoned. */
+  whenInterrupted(): Promise<InterruptSignal>;
   /** Cancels at once when a signal already arrived. */
   attach(run: ReplayRun): void;
   dispose(): void;
@@ -48,13 +56,19 @@ function cancelQuietly(run: ReplayRun): void {
 function watchInterrupts(signals: InterruptSignals): InterruptWatch {
   let signal: InterruptSignal | null = null;
   let attached: ReplayRun | null = null;
+  let notify: (received: InterruptSignal) => void = () => undefined;
+  const interrupted = new Promise<InterruptSignal>((resolve) => {
+    notify = resolve;
+  });
   const stop = signals.listen((received) => {
     if (signal !== null) return;
     signal = received;
+    notify(received);
     if (attached !== null) cancelQuietly(attached);
   });
   return {
     received: () => signal,
+    whenInterrupted: () => interrupted,
     attach(run) {
       attached = run;
       if (signal !== null) cancelQuietly(run);
@@ -90,29 +104,49 @@ async function resolveRecording(
   return { kind: 'exit', exitCode: EXIT_USAGE };
 }
 
-/** Prints each step once, the moment the script reports it. */
+/** The last step the script reported or skipped: skipped steps get no marker. */
+/**
+ * A step prints once its marker is reached or it settles. Steps print in run
+ * order, so a skipped branch after a taken one waits for the taken one.
+ */
+function isSettled(view: RunView, index: number): boolean {
+  const status = view.steps[index]?.status ?? 'pending';
+  return index <= (view.lastStepIndex ?? -1) || status !== 'pending';
+}
+
+function stepLine(
+  steps: readonly RecordingEvent[],
+  view: RunView,
+  index: number,
+): string | null {
+  const event = steps[index];
+  if (event === undefined) return null;
+  const { kind, target } = describeStep(event);
+  const step = view.steps[index];
+  const isSkipped = step?.status === 'skipped';
+  const line = formatStepLine({
+    index,
+    total: steps.length,
+    kind,
+    target,
+    elapsedMs: isSkipped ? null : (step?.elapsedMs ?? null),
+  });
+  return isSkipped ? `${line} (skipped)` : line;
+}
+
+/** Prints each step once, the moment the script reports or skips it. */
 function createStepPrinter(
   run: ReplayRun,
   output: CommandOutput,
 ): (view: RunView) => void {
+  const steps = flattenSteps(run.events);
   let printed = -1;
   return (view) => {
-    const reached = view.lastStepIndex ?? -1;
-    for (let index = printed + 1; index <= reached; index += 1) {
-      const event = run.events[index];
-      if (event === undefined) continue;
-      const step = describeStep(event);
-      output.out(
-        `${formatStepLine({
-          index,
-          total: run.events.length,
-          kind: step.kind,
-          target: step.target,
-          elapsedMs: view.steps[index]?.elapsedMs ?? null,
-        })}\n`,
-      );
+    while (printed + 1 < steps.length && isSettled(view, printed + 1)) {
+      printed += 1;
+      const line = stepLine(steps, view, printed);
+      if (line !== null) output.out(`${line}\n`);
     }
-    printed = Math.max(printed, reached);
   };
 }
 
@@ -156,7 +190,7 @@ function reportFailure(
       painter,
     );
   }
-  const kind = run.events[index]?.kind ?? FALLBACK_STEP_KIND;
+  const kind = flattenSteps(run.events)[index]?.kind ?? FALLBACK_STEP_KIND;
   return formatFailure(
     {
       name: run.name,
@@ -202,15 +236,12 @@ function conclude(
 }
 
 async function startOrReport(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   deps: ReplayCommandDeps,
 ): Promise<ReplayRun | null> {
   try {
-    return await deps.services.startReplay(slug, {
-      timing: command.timing,
-      isHeadless: command.isHeadless,
-    });
+    return await deps.services.startReplay(slug, options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const [, ...rest] = message.split('\n');
@@ -228,8 +259,8 @@ async function startOrReport(
 }
 
 async function runResolved(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   context: {
     readonly deps: ReplayCommandDeps;
     readonly watch: InterruptWatch;
@@ -237,7 +268,7 @@ async function runResolved(
 ): Promise<number> {
   const { deps, watch } = context;
   const startedAtMs = deps.services.now();
-  const run = await startOrReport(command, slug, deps);
+  const run = await startOrReport(slug, options, deps);
   if (run === null) return interruptedOr(watch, EXIT_FAILURE);
   watch.attach(run);
   run.warnings.forEach((warning) => {
@@ -279,8 +310,25 @@ export async function runReplayCommand(
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
+    // An open stdin pipe can hold the read forever: a signal abandons it, and
+    // the process exit closes the stream.
+    const prepared = await Promise.race([
+      prepareInputs(command.inputs, resolution.slug, deps),
+      watch.whenInterrupted(),
+    ]);
+    if (typeof prepared === 'string') return interruptedOr(watch, EXIT_FAILURE);
+    if (prepared.kind === 'exit') {
+      return interruptedOr(watch, prepared.exitCode);
+    }
     if (watch.received() !== null) return interruptedOr(watch, EXIT_FAILURE);
-    return await runResolved(command, resolution.slug, { deps, watch });
+    const { timing, isHeadless } = command;
+    const { inputs } = prepared;
+    const options = {
+      timing,
+      isHeadless,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    return await runResolved(resolution.slug, options, { deps, watch });
   } finally {
     watch.dispose();
   }
