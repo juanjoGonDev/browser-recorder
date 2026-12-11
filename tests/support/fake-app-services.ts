@@ -1,6 +1,7 @@
 import type { BrowserChoice } from '../../src/shared/domain/browser-choice.ts';
 import type { CertificateAssignment } from '../../src/shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
+import type { ResolvedInputs } from '../../src/shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
   AppServices,
@@ -158,9 +159,17 @@ export interface FakeServicesHandle {
   loadError: Error | null;
   /** Makes `library.saveSteps` reject. */
   saveStepsError: Error | null;
+  /** Every recording `library.check` was asked about, in order. */
+  readonly checked: Recording[];
+  /** What `library.check` answers: a refusal message, or `null`. */
+  checkError: string | null;
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
+  /** The inputs each replay was started with, in order; `undefined` for none. */
+  readonly replayInputs: (ResolvedInputs | undefined)[];
+  /** What `replay.today()` answers. */
+  today: string;
   /** Everything the certificate services were asked, in order. */
   readonly certificateCalls: {
     readonly inspected: { path: string; password: string }[];
@@ -219,6 +228,10 @@ export function createFakeServices(): FakeServicesHandle {
     renamed: [],
     changedBrowsers: [],
     savedSteps: [],
+    replayInputs: [],
+    today: '2027-01-15',
+    checked: [],
+    checkError: null,
     openedForEdit: [],
     recording: recordingWith(clicks(3)),
     loadError: null,
@@ -299,6 +312,10 @@ export function createFakeServices(): FakeServicesHandle {
           };
           return Promise.resolve({ ...opened, revision: 'saved', recording });
         },
+        check: (recording) => {
+          handle.checked.push(recording);
+          return handle.checkError;
+        },
         validateName,
         validateStartUrl,
         rename: (slug, name) => {
@@ -352,14 +369,16 @@ export function createFakeServices(): FakeServicesHandle {
         },
       },
       replay: {
-        start: (slug, timing) => {
+        start: (slug, timing, inputs) => {
           if (handle.replayError !== null) {
             return Promise.reject(handle.replayError);
           }
           handle.replayed.push(slug);
           handle.replayTimings.push(timing);
+          handle.replayInputs.push(inputs);
           return Promise.resolve(replay);
         },
+        today: () => handle.today,
       },
     },
   };

@@ -1,4 +1,6 @@
+import { createInputFileReader } from '../cli/adapters/read-input-file.ts';
 import type {
+  InputFileContent,
   ReplayCommandServices,
   ReplayRun,
   RunView,
@@ -10,12 +12,13 @@ import type { BrowserInstallation } from '../environment-setup/application/ports
 import type { LaunchPlanner } from './browser-launch-plan.ts';
 import {
   launchReplay,
+  replayDay,
   type LaunchedReplay,
   type ReplayDeps,
 } from './launch-replay.ts';
 
 export interface ReplayCommandServicesDeps {
-  readonly library: Pick<LibraryService, 'list' | 'regenerateScript'>;
+  readonly library: Pick<LibraryService, 'list' | 'load' | 'regenerateScript'>;
   readonly planner: Pick<LaunchPlanner, 'forReplay'>;
   readonly installation: Pick<BrowserInstallation, 'isInstalled'>;
   readonly replay: ReplayDeps;
@@ -23,6 +26,8 @@ export interface ReplayCommandServicesDeps {
   readonly certificates?: ClientCertificateSource;
   /** A monotonic clock in milliseconds. */
   readonly now: () => number;
+  /** Reads `--input-file`; the process's own standard input for `-` when absent. */
+  readonly readInputFile?: (path: string) => Promise<InputFileContent>;
 }
 
 /** The slice of a replay snapshot the command line prints. */
@@ -32,13 +37,19 @@ function toRunView(
 ): RunView {
   return {
     status: progress.status,
-    steps: progress.steps.map(({ index, status, elapsedMs }) => ({
-      index,
-      status,
-      elapsedMs,
-    })),
+    steps: progress.steps.map(
+      ({ index, status, elapsedMs, iteration, loopEnd, pick }) => ({
+        index,
+        status,
+        elapsedMs,
+        iteration,
+        isLooping: loopEnd !== null,
+        pick,
+      }),
+    ),
     lastStepIndex: progress.lastStepIndex,
     errorMessage: progress.errorMessage,
+    notFound: progress.notFound,
     warnings: progress.warnings,
     stderrTail: progress.stderrTail,
     runDirectory,
@@ -90,5 +101,8 @@ export function createReplayCommandServices(
         ),
       ),
     now: deps.now,
+    inputsOf: async (slug) => (await library.load(slug)).inputs ?? [],
+    readInputFile: deps.readInputFile ?? createInputFileReader(process.stdin),
+    today: () => replayDay(replay.parentEnv),
   };
 }

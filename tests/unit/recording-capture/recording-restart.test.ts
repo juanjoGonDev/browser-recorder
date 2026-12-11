@@ -397,6 +397,28 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       });
     });
 
+    it('relaunches nothing until the old browser closes, then retries it', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      await expect(harness.live.restart()).rejects.toThrow(
+        'The previous browser could not be closed: Target crashed',
+      );
+      const launchesAfterFailure = harness.launches.length;
+      await harness.live.restart();
+      expect(launchesAfterFailure).toBe(1);
+      expect(harness.browser.close).toHaveBeenCalledTimes(2);
+      expect(harness.launches).toHaveLength(2);
+    });
+
+    it('closes an old browser that failed to close when discarded', async () => {
+      const harness = await begin();
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      await expect(harness.live.restart()).rejects.toThrow();
+      await harness.live.discard();
+      expect(harness.browser.close).toHaveBeenCalledTimes(2);
+      expect(harness.launches).toHaveLength(1);
+    });
+
     it('makes no automatic retry', async () => {
       const harness = await begin();
       harness.fake.failNextLaunch(LOCKED);
@@ -460,6 +482,27 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
       await harness.live.discard();
       expect(harness.updates.at(-1)?.isClosed).toBe(true);
       expect(harness.launches).toHaveLength(2);
+    });
+
+    it('keeps the retained events and their duration when the old browser did not close', async () => {
+      const harness = await withFiveEvents();
+      harness.clock.advance(10_000);
+      const keptDurationMs = harness.clock.now() - START_MS;
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      await expect(harness.live.restart()).rejects.toThrow();
+      harness.clock.advance(30_000);
+      const recording = await harness.live.stop();
+      expect(recording.events).toHaveLength(5);
+      expect(recording.durationMs).toBe(keptDurationMs);
+    });
+
+    it('publishes the retained events when the old browser did not close', async () => {
+      const harness = await withFiveEvents();
+      harness.browser.close.mockRejectedValueOnce(new Error('Target crashed'));
+      const updatesBefore = harness.updates.length;
+      await expect(harness.live.restart()).rejects.toThrow();
+      expect(harness.updates).toHaveLength(updatesBefore + 1);
+      expect(harness.updates.at(-1)?.events).toHaveLength(5);
     });
 
     it('lets stop save the empty snapshot and end', async () => {

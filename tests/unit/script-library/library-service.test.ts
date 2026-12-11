@@ -253,13 +253,13 @@ describe('createLibraryService', () => {
     it('lists an unsupported schema version as invalid with its reason', async () => {
       const { repository, service } = setup();
       repository.files.set('future', {
-        recordingJson: '{"schemaVersion":3}',
+        recordingJson: '{"schemaVersion":4}',
         scriptMjs: '',
       });
       const [entry, ...rest] = await service.list();
       expect(rest).toEqual([]);
       expect(entry).toMatchObject({ kind: 'invalid', slug: 'future' });
-      expect(JSON.stringify(entry)).toMatch(/schemaVersion 3/);
+      expect(JSON.stringify(entry)).toMatch(/schemaVersion 4/);
     });
   });
 

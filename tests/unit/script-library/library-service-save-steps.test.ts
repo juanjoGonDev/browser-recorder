@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
 import type { RecordingFiles } from '../../../src/script-library/application/ports/recording-repository.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import type { InputDeclaration } from '../../../src/shared/domain/recording-inputs.ts';
+import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
 import {
   BASIC_RECORDING,
   recordingOf,
 } from '../../support/golden-recordings.ts';
 import { MemoryRepository } from '../../support/logging-recording-repository.ts';
+import { visibleIf } from '../../support/tui-fixtures.ts';
 
 const SAVED_AT = new Date('2026-03-04T05:06:07.000Z');
 const EDITED_AT = new Date('2026-03-04T05:09:00.000Z');
@@ -90,6 +93,58 @@ describe('src/script-library/application/library-service.ts saveSteps', () => {
     expect(repository.files.get(FOLDER)?.scriptMjs).toBe(
       '// 2 steps, goto go-back\n',
     );
+  });
+
+  it('writes version 3 with a condition and version 2 again without one', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    const [first, ...rest] = THREE_STEPS.events as [
+      RecordingEvent,
+      ...RecordingEvent[],
+    ];
+    const wrapped = [visibleIf(0, [first]), ...rest];
+    const saved = await service.saveSteps(opened, {
+      events: wrapped,
+      durationMs: THREE_STEPS.durationMs,
+    });
+    expect(onDisk(repository)).toMatchObject({
+      schemaVersion: 3,
+      events: wrapped,
+    });
+    await service.saveSteps(saved, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+    });
+    expect(onDisk(repository)).toMatchObject({ schemaVersion: 2 });
+  });
+
+  it('writes the declared inputs and drops them again when none are left', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    const from: InputDeclaration = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    };
+    const saved = await service.saveSteps(opened, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+      inputs: [from],
+    });
+    expect(onDisk(repository)).toMatchObject({
+      schemaVersion: 3,
+      inputs: [from],
+    });
+    await service.saveSteps(saved, {
+      events: THREE_STEPS.events,
+      durationMs: THREE_STEPS.durationMs,
+      inputs: [],
+    });
+    expect(onDisk(repository)).not.toHaveProperty('inputs');
+    expect(onDisk(repository)).toMatchObject({ schemaVersion: 2 });
   });
 
   it('saves to the folder it opened, whatever slug the file names', async () => {
@@ -214,5 +269,57 @@ describe('src/script-library/application/library-service.ts saveSteps', () => {
     await expect(
       service.saveSteps(opened, { events: [], durationMs: 0 }),
     ).rejects.toThrow('changed on disk');
+  });
+
+  it('keeps a field the loader does not read, in the file and in the revision', async () => {
+    const { repository, service } = setup();
+    store(repository, FOLDER, { ...THREE_STEPS, note: 'keep me' });
+    const opened = await service.openForEdit(FOLDER);
+    const saved = await service.saveSteps(opened, {
+      events: opened.recording.events.slice(1),
+      durationMs: 3000,
+    });
+    expect(onDisk(repository)).toMatchObject({ note: 'keep me' });
+    expect(saved.revision).toBe((await service.openForEdit(FOLDER)).revision);
+    await expect(
+      service.saveSteps(saved, { events: [], durationMs: 0 }),
+    ).resolves.toMatchObject({ folder: FOLDER });
+    expect(onDisk(repository)).toMatchObject({ note: 'keep me' });
+  });
+
+  it('hands the committed state to the caller when only script.mjs failed', async () => {
+    const repository = new HalfWritingRepository();
+    const { service } = setup(repository);
+    store(repository, FOLDER, { ...THREE_STEPS, note: 'keep me' });
+    const opened = await service.openForEdit(FOLDER);
+    const events = opened.recording.events.slice(1);
+    repository.shouldFailScript = true;
+    const failure = await service
+      .saveSteps(opened, { events, durationMs: 3000 })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    const { committed } = failure as { committed: typeof opened };
+    expect(committed.recording.events).toEqual(events);
+    expect(committed.revision).toBe(
+      (await service.openForEdit(FOLDER)).revision,
+    );
+    await expect(
+      service.saveSteps(committed, { events, durationMs: 3000 }),
+    ).resolves.toMatchObject({ folder: FOLDER });
+    expect(repository.files.get(FOLDER)?.scriptMjs).toBe(
+      '// 2 steps, reload go-back\n',
+    );
+  });
+
+  it('carries no committed state when nothing was written', async () => {
+    const repository = new MemoryRepository();
+    const { service } = setup(repository);
+    store(repository, FOLDER, THREE_STEPS);
+    const opened = await service.openForEdit(FOLDER);
+    store(repository, FOLDER, { ...THREE_STEPS, durationMs: 1 });
+    const failure = await service
+      .saveSteps(opened, { events: [], durationMs: 0 })
+      .catch((error: unknown) => error);
+    expect(failure).not.toHaveProperty('committed');
   });
 });

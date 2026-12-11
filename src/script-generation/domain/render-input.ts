@@ -1,4 +1,5 @@
 import type { Target } from '../../shared/domain/locator.ts';
+import type { InputSource } from '../../shared/domain/recording-inputs.ts';
 import type {
   Modifier,
   RecordingEvent,
@@ -11,17 +12,25 @@ import {
   renderTarget,
   renderTargetChain,
 } from './render-target.ts';
+import { renderFillValue, renderInputSource } from './render-value.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
   { kind: K }
 >;
 
+/** The steps that run next to a step: its own list, a branch or the top. */
+interface Siblings {
+  readonly events: readonly RecordingEvent[];
+  readonly position: number;
+}
+
 interface PlanContext {
+  /** The step's number in run order, which names its plan. */
   readonly index: number;
   /** The page variable the event happened on. */
   readonly page: string;
-  readonly events: readonly RecordingEvent[];
+  readonly siblings: Siblings;
 }
 
 type PlanRenderer<K extends RecordingEventKind> = (
@@ -74,16 +83,39 @@ function renderScroll(event: EventOf<'scroll'>, context: PlanContext): string {
   );
 }
 
-function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
-  // Decided here, from the recording, so the output never depends on the run.
-  const options = isFieldFocused(context.events, context.index)
+// Decided here, from the recording, so the output never depends on the run.
+function focusOption(siblings: Siblings): string {
+  return isFieldFocused(siblings.events, siblings.position)
     ? optionsArgument(['isFocused: true'])
     : '';
+}
+
+function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   const target = on(context, event.target);
+  const value = renderFillValue(event.value);
   return declare(
     context,
-    `rt.fill(${target}, ${jsString(event.value)}${options})`,
+    `rt.fill(${target}, ${value}${focusOption(context.siblings)})`,
   );
+}
+
+/**
+ * A fill of a whole date input has no plan: only at run time does the field
+ * tell whether it takes a native value or typed text, so the runtime decides
+ * after the marker.
+ */
+export function renderDayFill(
+  event: EventOf<'fill'>,
+  source: InputSource,
+  siblings: readonly RecordingEvent[],
+): string {
+  assertPageVariable(event.pageId);
+  const target = renderTarget(event.pageId, event.target);
+  const focus = focusOption({
+    events: siblings,
+    position: siblings.indexOf(event),
+  });
+  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focus});`;
 }
 
 function renderCheck(event: EventOf<'check'>, context: PlanContext): string {
@@ -100,13 +132,31 @@ function renderDrag(
   event: EventOf<'drag-and-drop'>,
   context: PlanContext,
 ): string {
-  const next = nextOffsetMs(context.events, context.index);
+  const next = nextOffsetMs(context.siblings.events, context.siblings.position);
   const options = next === null ? '' : `, { nextOffsetMs: ${jsNumber(next)} }`;
   const source = on(context, event.source);
   return declare(
     context,
     `rt.drag(${source}, ${on(context, event.target)}${options})`,
   );
+}
+
+/**
+ * The statements that act on the candidate a pick-first chose: the plan of a
+ * click or a fill, built on the picked locator and performed right after.
+ */
+export function renderPickedPlan(
+  event: EventOf<'pick-first'>,
+  index: number,
+): string[] {
+  const picked = `pick${jsNumber(index)}.locator`;
+  const { action } = event;
+  const call =
+    action.kind === 'click'
+      ? `rt.click(${picked})`
+      : `rt.fill(${picked}, ${renderFillValue(action.value)})`;
+  const plan = inputName(index);
+  return [`const ${plan} = ${call};`, `await ${plan}.perform();`];
 }
 
 const PLAN_RENDERERS: {
@@ -139,7 +189,7 @@ const PLAN_RENDERERS: {
 export function renderInputPlan(
   event: RecordingEvent,
   index: number,
-  events: readonly RecordingEvent[],
+  siblings: readonly RecordingEvent[],
 ): string[] {
   const renderer = (
     PLAN_RENDERERS as Readonly<
@@ -148,5 +198,7 @@ export function renderInputPlan(
   )[event.kind];
   if (renderer === undefined) return [];
   assertPageVariable(event.pageId);
-  return [renderer(event, { index, page: event.pageId, events })];
+  const position = siblings.indexOf(event);
+  const context = { events: siblings, position };
+  return [renderer(event, { index, page: event.pageId, siblings: context })];
 }

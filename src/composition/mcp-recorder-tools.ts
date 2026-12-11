@@ -213,7 +213,7 @@ class LibraryRecorderTools implements RecorderTools {
       });
     const progress = await settled(launched, request.signal);
     const log = buildRunLog({
-      ...toFinishedRun(progress, launched.recording, timing),
+      ...toFinishedRun(progress, { recording: launched.recording, timing }),
       startedAt,
       durationMs: this.deps.now().getTime() - startedAt.getTime(),
     });

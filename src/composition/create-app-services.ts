@@ -5,8 +5,11 @@ import type { MonotonicClock } from '../recording-capture/application/ports/mono
 import type { LiveRecording } from '../recording-capture/application/recording-session.ts';
 import type { LiveReplay } from '../replay/application/replay-runner.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
+import { parseRecording } from '../script-library/domain/parse-recording.ts';
 import { validateName } from '../script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../script-library/domain/validate-start-url.ts';
+import type { Recording } from '../shared/domain/recording.ts';
+import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
 import type { AppServices } from '../tui/application/ports/app-services.ts';
 import type {
@@ -27,7 +30,7 @@ import {
   type RecordingLaunchRequest,
 } from './recording-launch.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
-import { launchReplay, type ReplayDeps } from './launch-replay.ts';
+import { launchReplay, replayDay, type ReplayDeps } from './launch-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
 import type { ServerTrust } from './server-trust-wiring.ts';
 
@@ -60,6 +63,16 @@ export interface AppServicesDeps {
 export interface ComposedServices extends AppServices {
   /** Saves the live recording and cancels the live replay; never rejects. */
   persistActiveRecording(): Promise<void>;
+}
+
+/** The loader's own verdict on a recording, as text. */
+function checkRecording(recording: Recording): string | null {
+  try {
+    parseRecording(recording);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 const INSTALLING_MESSAGE =
@@ -119,6 +132,7 @@ class Composition {
         load: (slug) => library.load(slug),
         openForEdit: (slug) => library.openForEdit(slug),
         saveSteps: (opened, steps) => library.saveSteps(opened, steps),
+        check: checkRecording,
         validateName,
         validateStartUrl,
         rename: async (slug, name) => {
@@ -136,7 +150,10 @@ class Composition {
       recording: {
         start: (request) => this.startRecording(request),
       },
-      replay: { start: (slug, timing) => this.startReplay(slug, timing) },
+      replay: {
+        start: (slug, timing, inputs) => this.startReplay(slug, timing, inputs),
+        today: () => replayDay(this.deps.replay.parentEnv),
+      },
       mcp: this.deps.mcp,
       persistActiveRecording: () => this.persistActiveRecording(),
     };
@@ -181,7 +198,11 @@ class Composition {
     return view;
   }
 
-  private async startReplay(slug: string, timing: ReplayTiming) {
+  private async startReplay(
+    slug: string,
+    timing: ReplayTiming,
+    inputs?: ResolvedInputs,
+  ) {
     const { library, replay, isHeadless, planner, installation } = this.deps;
     const { certificates } = this.deps;
     const { live, warnings, runDirectory } = await launchReplay(
@@ -198,7 +219,7 @@ class Composition {
         }),
       },
       slug,
-      { timing, isHeadless },
+      { timing, isHeadless, ...(inputs === undefined ? {} : { inputs }) },
     );
     this.trackReplay(live);
     return toLiveReplayView(live, warnings, runDirectory);

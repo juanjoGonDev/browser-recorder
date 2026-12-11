@@ -4,7 +4,7 @@ import {
   initialReplayEntry,
   invalidateReplayMappings,
 } from '../domain/replay-history.ts';
-import { changedEntriesDuringPause } from './replay-history-events.ts';
+import { changedEntriesDuringPause } from './paused-history-changes.ts';
 import type { PageSignal } from './ports/browser-launcher.ts';
 import {
   applySignal,

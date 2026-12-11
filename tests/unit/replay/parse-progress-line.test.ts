@@ -135,4 +135,45 @@ describe('parseProgressLine run markers', () => {
       ).kind,
     ).toBe('log');
   });
+
+  it('parses the start of an iteration with the body it runs', () => {
+    expect(parseProgressLine('::iter 4 2 5 6')).toEqual({
+      kind: 'iteration',
+      step: 4,
+      iteration: 2,
+      first: 5,
+      last: 6,
+    });
+  });
+
+  it('parses the candidate a pick chose, counted from one', () => {
+    expect(parseProgressLine('::pick 7 3 12')).toEqual({
+      kind: 'pick',
+      step: 7,
+      position: 3,
+      scanned: 12,
+    });
+  });
+
+  it('parses both reasons for a not-found outcome', () => {
+    expect(parseProgressLine('::none 7 none-found')).toEqual({
+      kind: 'none',
+      step: 7,
+      reason: 'none-found',
+    });
+    expect(parseProgressLine('::none 4 exhausted')).toEqual({
+      kind: 'none',
+      step: 4,
+      reason: 'exhausted',
+    });
+  });
+
+  it.each([
+    '::iter 4 2 5',
+    '::pick 7 x 12',
+    '::none 7 gone',
+    '::none x exhausted',
+  ])('treats %s as noise', (line) => {
+    expect(parseProgressLine(line)).toEqual({ kind: 'log', text: line });
+  });
 });
