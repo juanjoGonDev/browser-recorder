@@ -1,6 +1,6 @@
 # Implementation plan
 
-All tasks are pending. Use strict TDD and dependency boundaries. Each work package may be a commit group; deliver one implementation PR unless the owner directs otherwise. Do not mark tasks done without evidence.
+Struck-through tasks are done and annotated tasks are partial, each with the pull request that delivered it; the rest are pending. Use strict TDD and dependency boundaries. Each work package may be a commit group; deliver one implementation PR unless the owner directs otherwise. Do not mark tasks done without evidence.
 
 ## 1. Contracts and structured results
 - [ ] Freeze versioned workflow and result contracts; add exhaustive parser/validator and v1/v2 migration tests. — partial in [#30](https://github.com/juanjoGonDev/browser-recorder/pull/30): v3 workflow contract without the result contract
