@@ -16,6 +16,7 @@ export interface ReadlineDialogDeps {
 function createLineReader(lines: Interface): () => Promise<string | null> {
   const waiting: ((line: string | null) => void)[] = [];
   const buffered: (string | null)[] = [];
+  let isClosed = false;
   const deliver = (line: string | null): void => {
     const next = waiting.shift();
     if (next === undefined) buffered.push(line);
@@ -23,14 +24,15 @@ function createLineReader(lines: Interface): () => Promise<string | null> {
   };
   lines.on('line', deliver);
   lines.on('close', () => {
+    isClosed = true;
     waiting.splice(0).forEach((next) => {
       next(null);
     });
-    buffered.push(null);
   });
   return () => {
     const ready = buffered.shift();
     if (ready !== undefined) return Promise.resolve(ready);
+    if (isClosed) return Promise.resolve(null);
     return new Promise((resolve) => waiting.push(resolve));
   };
 }

@@ -29,6 +29,18 @@ function rig() {
 }
 
 describe('src/cli/adapters/readline-dialog-asker.ts', () => {
+  it('answers every later question with no answer once the input ended', async () => {
+    const { asker, input, tick } = rig();
+    const first = asker.ask(CONFIRM);
+    await tick();
+    input.end();
+    await expect(first).resolves.toBeNull();
+    await expect(asker.ask(CONFIRM)).resolves.toBeNull();
+    const third = asker.ask(PROMPT);
+    const outcome = await Promise.race([third, tick().then(() => 'pending')]);
+    expect(outcome).toBeNull();
+  });
+
   it('shows the dialog text and takes accept or dismiss', async () => {
     const { asker, input, written, tick } = rig();
     const answer = asker.ask(CONFIRM);
