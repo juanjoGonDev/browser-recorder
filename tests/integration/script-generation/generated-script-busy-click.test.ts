@@ -19,8 +19,8 @@ const REPLAYS = 10;
 const TOLERANCE_MS = 100;
 const BUSY_TASK_MS = 150;
 const MAX_OUTLIER_SHARE = 1 / 3;
-// CI may deschedule Node independently of the busy Chromium renderer.
-const MAX_RUNNER_STALL_MS = 2_000;
+// Windows CI has delayed an individual marker by 4.6 s under runner load.
+const MAX_RUNNER_STALL_MS = 6_000;
 const SCROLL_GOAL_PX = 217;
 const FIRST_SCROLL_MS = 1000;
 const SCROLL_TO_CLICK_MS = 700;
