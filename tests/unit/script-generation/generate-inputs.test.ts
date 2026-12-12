@@ -109,7 +109,7 @@ describe('generateScript with inputs', () => {
       },
     ]);
     expect(script).toContain(
-      'await page1.goto(rt.url("https://clinic.example", ["https://clinic.example/s?d=", { name: "from" }]));',
+      'await page1.goto(rt.url("https:\\u002F\\u002Fclinic.example", ["https:\\u002F\\u002Fclinic.example\\u002Fs?d=", { name: "from" }]));',
     );
   });
 });

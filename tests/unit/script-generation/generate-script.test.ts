@@ -584,7 +584,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       ]);
       expect(script).toContain(
         'await rt.at(1000, { isFollowUp: true }); rt.mark(1);\n' +
-          '  if (await rt.decide({ page: page1, windowMs: 5000, then: [2, 2], else: [3, 3] }, async (probe) => await probe.state(page1.getByRole("button", { name: "Accept", exact: true }), "visible"))) {\n' +
+          '  if (await rt.decide({ page: page1, windowMs: Number("5000"), then: [Number("2"), Number("2")], else: [Number("3"), Number("3")] }, async (probe) => await probe.state(page1.getByRole("button", { name: "Accept", exact: true }), "visible"))) {\n' +
           '    const input2 = rt.click(page1.locator("#x"));\n',
       );
       expect(script).toContain(
@@ -629,8 +629,10 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       const script = scriptOf([
         visibleIf(1000, [clickAt(2000), inner], [clickAt(4000)]),
       ]);
-      expect(script).toContain('then: [1, 3], else: [4, 4]');
-      expect(script).toContain('then: [3, 3], else: null');
+      expect(script).toContain(
+        'then: [Number("1"), Number("3")], else: [Number("4"), Number("4")]',
+      );
+      expect(script).toContain('then: [Number("3"), Number("3")], else: null');
       expect(script).toContain('rt.mark(3);');
       const body = script.slice(script.indexOf('rt.start();'));
       expect(body.match(/\} else \{/gu)).toHaveLength(1);
@@ -644,7 +646,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
         offsetMs: 0,
         pageId: 'page1',
         condition: {
-          windowMs: 0,
+          windowMs: 125,
           predicate: {
             kind: 'any',
             predicates: [
@@ -708,13 +710,14 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       const script = scriptOf([step]);
       const accept =
         'page1.getByRole("button", { name: "Accept", exact: true })';
+      expect(script).toContain('windowMs: Number("125")');
       expect(script).toContain(
         `async (probe) => await probe.any([async () => probe.not(await probe.state(${accept}, "exists")), ` +
           `async () => probe.text(await probe.read(${accept}, { kind: "attribute", name: "title" }), { operator: "contains", text: "\\"); process.exit(1); (\\"", isCaseSensitive: false }), ` +
-          'async () => probe.text(probe.url(), { operator: "matches", text: "^https://", isCaseSensitive: true }), ' +
-          `async () => probe.compare(await probe.count(${accept}), "\\u003E=", 2), ` +
-          `async () => await probe.all([async () => probe.compare(await probe.number(${accept}, { kind: "value" }), "\\u003C", 1.5), ` +
-          `async () => probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: -1 }, to: { kind: "absolute", date: "2026-12-31" } })])]))`,
+          'async () => probe.text(probe.url(), { operator: "matches", text: "^https:\\u002F\\u002F", isCaseSensitive: true }), ' +
+          `async () => probe.compare(await probe.count(${accept}), "\\u003E=", Number("2")), ` +
+          `async () => await probe.all([async () => probe.compare(await probe.number(${accept}, { kind: "value" }), "\\u003C", Number("1.5")), ` +
+          `async () => probe.inRange(await probe.date(${accept}, { kind: "text" }, ["iso", "d MMMM yyyy"]), { kind: "between", from: { kind: "relative", days: Number("-1") }, to: { kind: "absolute", date: "2026-12-31" } })])]))`,
       );
       expect(script).not.toContain(`(${hostile})`);
       expect(checkModuleSyntax(script).isValid).toBe(true);
