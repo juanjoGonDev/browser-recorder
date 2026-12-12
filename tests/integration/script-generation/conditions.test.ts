@@ -395,7 +395,8 @@ describe('generated script with conditions', () => {
     // The two seconds spent looking for the banner are not charged: the next
     // step keeps its recorded pause after the condition.
     const pauseAfterCondition =
-      (steps(absent).get(4) ?? Infinity) - (steps(absent).get(2) ?? 0);
+      (steps(absent).get(4) ?? Number.NaN) -
+      (steps(absent).get(2) ?? Number.NaN);
     expect(pauseAfterCondition).toBeLessThan(BANNER_WINDOW_MS);
   });
 
