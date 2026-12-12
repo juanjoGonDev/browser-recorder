@@ -1,11 +1,7 @@
-// The part of the runtime that answers native dialogs. Plain JavaScript inside
-// a string, like the rest of the prelude: no backticks and no dollar-brace.
 export const dialogPrelude = String.raw`const DIALOG_ASK_ENV = 'BROWSER_RECORDER_ASK_DIALOGS';
 const DIALOG_TEXT_LIMIT = 200;
 const DIALOG_LINE = /^dialog (\d+) (.*)$/u;
 
-// The dialog is numbered by what the page received, moved up once for each
-// entry of a skipped step that is not above it.
 function dialogNumber(seen, entries, skipped) {
   const gone = entries
     .filter((entry) => skipped.has(entry.index))
@@ -23,7 +19,6 @@ async function applyDialogAnswer(dialog, answer) {
   else await dialog.dismiss();
 }
 
-// Asks the parent one dialog at a time: the next ask waits for the last answer.
 function createAsker(print) {
   const waiting = new Map();
   let nextId = 1;
@@ -43,7 +38,6 @@ function createAsker(print) {
       last = last.then(() => send(request));
       return last;
     },
-    // One stdin line from the parent: false when it is not an answer we wait for.
     deliver(line) {
       const match = DIALOG_LINE.exec(line.trim());
       const resolve = match && waiting.get(Number(match[1]));

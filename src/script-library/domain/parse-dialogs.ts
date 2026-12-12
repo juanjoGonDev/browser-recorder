@@ -48,7 +48,6 @@ function numbered(
   });
 }
 
-/** An old file has no ordinal: it is the dialog's place among its page's. */
 export function numberDialogs(
   events: readonly RecordingEvent[],
 ): readonly RecordingEvent[] {

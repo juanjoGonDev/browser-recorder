@@ -1,6 +1,7 @@
 import type { ClientCertificateHandoff } from '../../../shared/domain/client-certificate.ts';
 import type { Locator } from '../../../shared/domain/locator.ts';
 import type {
+  DialogAction,
   DialogType,
   PageId,
 } from '../../../shared/domain/recording-event.ts';
@@ -27,7 +28,7 @@ export interface LaunchOptions {
 }
 
 export interface DialogResponse {
-  readonly action: 'accept' | 'dismiss';
+  readonly action: DialogAction;
   readonly promptText: string | null;
 }
 
@@ -73,7 +74,6 @@ export type PageSignal = {
       readonly dialogType: DialogType;
       readonly message: string;
       readonly defaultValue: string;
-      /** The dialog's number on its page, from 1, counted when it opens. */
       readonly ordinal: number;
     }
   /**

@@ -4,6 +4,7 @@ import type { FillValue, UrlValue } from './recording-inputs.ts';
 
 export type PageId = `page${number}`;
 export type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
+export type DialogAction = 'accept' | 'dismiss';
 export type DialogType = 'alert' | 'confirm' | 'prompt' | 'beforeunload';
 
 interface Base<K extends string> {
@@ -58,10 +59,8 @@ export type RecordingEvent =
       readonly dialogType: DialogType;
       readonly message: string;
       readonly defaultValue: string;
-      /** 1 for the first dialog the page opened; answered or not. */
       readonly ordinal: number;
-      /** `null`: no answer was recorded. */
-      readonly action: 'accept' | 'dismiss' | null;
+      readonly action: DialogAction | null;
       readonly promptText: string | null;
     })
   | (Base<'page-opened'> & {
