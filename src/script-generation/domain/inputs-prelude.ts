@@ -252,13 +252,8 @@ function withInputs(rt, inputs) {
       if (new URL(url).origin !== origin) throw new Error('The address left ' + origin + ' once its inputs were filled in');
       return url;
     },
-    async fillDay(locator, part, options = {}) {
-      const native = await nativeDayValue(locator, valueOf(part.name));
-      if (native !== null) return locator.fill(native);
-      const plan = rt.fill(locator, rt.text([part]), options);
-      await plan.lead(null);
-      return plan.perform();
-    },
+    fillDay: (locator, part, options = {}) =>
+      rt.fill(locator, rt.text([part]), { ...options, nativeValue: () => nativeDayValue(locator, valueOf(part.name)) }),
   });
 }
 `;

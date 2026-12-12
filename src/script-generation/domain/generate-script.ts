@@ -8,10 +8,7 @@ import {
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import type {
-  InputDeclaration,
-  InputSource,
-} from '../../shared/domain/recording-inputs.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
 import { inspectPrelude } from './inspect-prelude.ts';
 import { inputsPrelude } from './inputs-prelude.ts';
@@ -19,7 +16,7 @@ import { jsJson, jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
 import { assertPageVariable } from './render-target.ts';
 import { pagesOpenedInBranches, renderDecision } from './render-condition.ts';
-import { inputName, renderDayFill, renderInputPlan } from './render-input.ts';
+import { inputName, renderInputPlan } from './render-input.ts';
 import {
   inspectionOf,
   withInspection,
@@ -141,16 +138,6 @@ function renderHeader(
   ];
 }
 
-/** The whole date input a fill types, if that is what it types. */
-function dayFillSource(
-  event: RecordingEvent,
-  dayInputs: ReadonlySet<string>,
-): InputSource | null {
-  if (event.kind !== 'fill' || typeof event.value === 'string') return null;
-  const { value } = event;
-  return value.kind === 'input' && dayInputs.has(value.name) ? value : null;
-}
-
 /**
  * An acting step arms the navigation log of the page it acts on, and only that
  * one. A page that is opened by the step has no variable yet, and a follow-up
@@ -194,19 +181,15 @@ function renderStepBlock(
   },
 ): string[] {
   const { siblings, walk } = context;
-  const daySource = dayFillSource(event, walk.dayInputs);
-  const plan =
-    daySource === null ? renderInputPlan(event, index, siblings) : [];
-  const statements =
-    daySource === null
-      ? renderStep(event, index, walk.declaredPages.has(event.pageId))
-      : [
-          renderDayFill(
-            event as Extract<RecordingEvent, { kind: 'fill' }>,
-            daySource,
-            siblings,
-          ),
-        ];
+  const plan = renderInputPlan(event, index, {
+    siblings,
+    dayInputs: walk.dayInputs,
+  });
+  const statements = renderStep(
+    event,
+    index,
+    walk.declaredPages.has(event.pageId),
+  );
   const hooks =
     event.kind === 'page-opened' && event.pageId !== FIRST_PAGE
       ? renderPageHooks(event.pageId, walk.flat)

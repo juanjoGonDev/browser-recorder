@@ -589,7 +589,10 @@ export interface Input {
   readonly fill: (
     locator: unknown,
     value: string,
-    options?: { readonly isFocused: boolean },
+    options?: {
+      readonly isFocused?: boolean;
+      readonly nativeValue?: () => Promise<string | null>;
+    },
   ) => InputPlan;
   readonly scroll: (
     page: unknown,
