@@ -7,6 +7,7 @@ import {
 } from '../../../src/shared/domain/recording-event.ts';
 import {
   armsNavigation,
+  canRepeat,
   isFollowUp,
   isPassive,
 } from '../../../src/shared/domain/step-kinds.ts';
@@ -122,5 +123,28 @@ describe('src/shared/domain/recording-event.ts', () => {
   it('finds a condition only when there is one', () => {
     expect(containsCondition([clickAt(0)])).toBe(false);
     expect(containsCondition([clickAt(0), visibleIf(1, [])])).toBe(true);
+  });
+});
+
+describe('src/shared/domain/step-kinds.ts canRepeat', () => {
+  it.each([
+    'click',
+    'fill',
+    'goto',
+    'if',
+    'pick-first',
+    'wait-for-url',
+  ] as const)('lets a repeat body hold a %s', (kind) => {
+    expect(canRepeat(kind)).toBe(true);
+  });
+
+  it.each([
+    'page-opened',
+    'page-closed',
+    'dialog',
+    'set-input-files',
+    'repeat',
+  ] as const)('keeps a %s out of a repeat body', (kind) => {
+    expect(canRepeat(kind)).toBe(false);
   });
 });

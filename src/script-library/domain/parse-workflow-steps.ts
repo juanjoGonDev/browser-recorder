@@ -9,8 +9,8 @@ import {
 import {
   flattenSteps,
   type RecordingEvent,
-  type RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
+import { canRepeat } from '../../shared/domain/step-kinds.ts';
 import { failRecording as fail } from '../../shared/domain/recording-format-error.ts';
 import {
   readCandidateCheck,
@@ -40,15 +40,6 @@ export interface BodyContext {
     depth: number,
   ) => readonly RecordingEvent[];
 }
-
-/** Steps that change the set of tabs or wait for the page's own prompts. */
-const FORBIDDEN_IN_BODY: ReadonlySet<RecordingEventKind> = new Set([
-  'page-opened',
-  'page-closed',
-  'dialog',
-  'set-input-files',
-  'repeat',
-]);
 
 function readAction(node: Node): PickFirst['action'] {
   const kind = pickOr(node, 'kind', {
@@ -109,7 +100,7 @@ function checkBody(body: readonly RecordingEvent[], field: string): void {
   if (flat.length === 0 || flat.length > MAX_REPEAT_BODY_STEPS) {
     fail(field, `a list of 1 to ${String(MAX_REPEAT_BODY_STEPS)} steps`);
   }
-  const forbidden = flat.find((step) => FORBIDDEN_IN_BODY.has(step.kind));
+  const forbidden = flat.find((step) => !canRepeat(step.kind));
   if (forbidden !== undefined) {
     fail(field, `free of ${forbidden.kind} steps`);
   }

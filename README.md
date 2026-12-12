@@ -135,8 +135,12 @@ line under the list describes the selected step in words.
 | `e`                   | Edit the text a fill types, or the URL of a `goto` or `wait-for-url`. A password starts empty and masked; an empty one is refused. |
 | `p`                   | Edit the pause before the step, in seconds (`1.5` or `1,5`, up to 3600). Every later step moves by the same amount.                |
 | `i`                   | Wrap the step (and the dialog, upload or URL wait that follows it) in an `if`; see [Conditions](#conditions).                      |
-| `x`                   | Unwrap the selected `if`: its then steps, then its else steps, take its place.                                                     |
+| `x`                   | Unwrap the selected `if` (its then steps, then its else steps) or `repeat` (its body): they take its place.                        |
 | `o`                   | Send a step inside an `if` to its other branch.                                                                                    |
+| `n`                   | Open the inputs panel: `a` add, `e` / `Enter` edit, `d` delete (refused while a step uses the input), `Esc` back.                  |
+| `b`                   | Bind the value of a fill or a `goto` to an input (with a date format) or a `{name}` template, or back to literal text.             |
+| `f`                   | Turn a click or a fill into a `pick-first` on every match of its target; it checks for a date on or after the first date input.    |
+| `l`                   | Wrap the step and its follow-ups in a `repeat` until the next step's target is visible (12 times, then fail).                      |
 | `u`                   | Undo the last change (up to 100; a whole move is one change).                                                                      |
 | `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
 | `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
@@ -219,9 +223,12 @@ Older releases refuse version 3 with a message instead of misreading it.
 #### Picking and repeating
 
 Two more steps live in `recording.json`; the editor shows them (as
-`pick first slot buttons where ...` and `repeat until ... up to 12 times`)
-but opens such a recording read-only: `Repeat and pick-first steps can be
-viewed but not edited yet.`
+`pick first slot buttons where ...` and `repeat until ... up to 12 times`) and
+edits them: `f` and `l` create them, `e` opens a form (the locator, the check,
+the action, the window and "if none" of a `pick-first`; the condition with its
+maximum iterations and "if exhausted" for a `repeat`), `x` unwraps a repeat, and
+a step moves into or out of a body one slot at a time (a tab, dialog, file or
+repeat step cannot go inside a body, and the move says why).
 
 - `pick-first` looks at every element its target matches, in page order, and
   acts on the first one where its check holds (`click` or `fill`). It waits up to `windowMs` for one, reads at most `maxCandidates`
@@ -259,20 +266,21 @@ Security notes:
 
 ### Keys
 
-| Where                                   | Keys                                                                                                                                                                                                                                                                                                                |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                                                                                                                                           |
-| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                                                                                                                                           |
-| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                                                                                                                                          |
-| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                                                                                     |
-| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                                                   |
-| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard, and `s` save when the old browser did not close and its events were kept                                                 |
-| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered, except after a failed restart, whose keys stay active |
-| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                  |
-| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                                                                           |
-| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `i` if, `x` unwrap, `o` other branch, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel; in a condition `Tab` / `Up` / `Down` field, `Left` / `Right` change, `Ctrl+N` add, `Ctrl+R` remove                         |
-| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                                                                          |
-| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                                                                         |
+| Where                                   | Keys                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everywhere                              | `Ctrl+C` saves a live recording and quits                                                                                                                                                                                                                                                                                                     |
+| Menus and lists                         | `Up` / `Down` or `k` / `j`, `PgUp` / `PgDn`, `Enter` to open, `q` to quit                                                                                                                                                                                                                                                                     |
+| New recording                           | `Tab` / `Up` / `Down` switch field, `Left` / `Right` change the browser, profile or certificate, `Enter` start, `Esc` back, `Ctrl+U` clear                                                                                                                                                                                                    |
+| Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                                                                                                               |
+| Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                                                                             |
+| Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard, and `s` save when the old browser did not close and its events were kept                                                                           |
+| Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered, except after a failed restart, whose keys stay active                           |
+| Replay inputs                           | `Up` / `Down` field, `Left` / `Right` change a choice, `Enter` run, `Esc` back                                                                                                                                                                                                                                                                |
+| Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                                            |
+| Certificates                            | `Up` / `Down`, `i` import, `r` rename, `d` delete (`y` / `n`), `Esc` back                                                                                                                                                                                                                                                                     |
+| Editor                                  | `Up` / `Down`, `PgUp` / `PgDn`, `d` delete, `m` move, `e` edit, `p` pause, `i` if, `x` unwrap, `o` other branch, `n` inputs, `b` bind, `f` pick first, `l` repeat, `u` undo, `s` save, `Esc` back; in a field `Enter` apply, `Esc` cancel; in a condition `Tab` / `Up` / `Down` field, `Left` / `Right` change, `Ctrl+N` add, `Ctrl+R` remove |
+| Timeline                                | `Up` / `Down`, `PgUp` / `PgDn`, `Esc` back                                                                                                                                                                                                                                                                                                    |
+| Replay                                  | `c` or `Esc` cancel while running, `Esc` back when finished                                                                                                                                                                                                                                                                                   |
 
 `NO_COLOR` turns colors off.
 
@@ -370,8 +378,13 @@ with `--input`, because every local user can read a command line: pass it in
 a file or on standard input. Every problem is printed on its own line and the
 command exits 2 before a browser starts. A replay with inputs prints them
 first, sensitive ones masked: `inputs  from=2027-01-17  people=2  pin=•••`.
-The terminal UI runs a recording on its defaults; one with a required input
-says which command can run it.
+The terminal UI asks for the inputs before it replays a recording that has
+any: one row per input, with its type, default and the rule it must meet, and
+the first problem shown on the row until it is fixed. A sensitive input is
+masked and never remembered; the other values are kept for the session only and
+never written to disk. In the editor, `n` opens the inputs panel and `b` binds
+the value of a fill or a `goto` to an input; a condition accepts `{name}` in a
+value field, and the checks `input is true` and `some`.
 
 A script run by hand reads its inputs from `BROWSER_RECORDER_INPUTS`, one JSON
 object, and the day relative dates start from `BROWSER_RECORDER_TODAY`
