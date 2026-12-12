@@ -102,3 +102,12 @@ spec and `openspec/specs/`):
 - Saving keeps the on-disk fields the loader does not read; a partial save
   exposes the committed steps to the editor, which keeps the draft unsaved.
 - The undo hint is hidden when there is no history.
+
+## 8. Stack integration follow-up
+
+24. [x] Align the generated-condition assertion with the inherited safe-literal
+    serializer: expect escaped comparison operators and verify the script still
+    parses. Keep the production serializer unchanged.
+25. [ ] Keep finite numeric condition values as data: render safe string
+    literals converted with `Number`, update the generated-script regression
+    test, and verify CodeQL closes the code-construction alerts.
