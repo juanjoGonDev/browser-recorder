@@ -1,6 +1,6 @@
 ## 1. Correct the timing measurement
 
-- [x] 1.1 Change the block-detection integration test to measure from the navigation response marker and keep the two-second bound.
+- [x] 1.1 Change the block-detection integration test to measure from the navigation response marker and keep the three-second bound.
 - [x] 1.2 Run the focused block-detection test headlessly and confirm the status/signature scenarios remain covered.
 
 ## 2. Bound runner timing outliers
