@@ -22,6 +22,8 @@ async function waitForNavigations(rig: SessionRig, count: number) {
 // A loaded CI runner, made deterministic: with the renderer this slow the
 // browser still reports the commit before the new document is active.
 const SLOW_CPU_RATE = 30;
+// Four throttled navigations can exceed Vitest's 30-second default on Windows.
+const SLOW_HISTORY_TEST_TIMEOUT_MS = 60_000;
 
 /** Slows the page down from a test-only session; the recorder never does this. */
 async function slowDown(rig: SessionRig): Promise<void> {
@@ -153,20 +155,24 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
       expect(again.entryIndex).toBe(forward.entryIndex);
     });
 
-    it('keeps the history index of back and forward on a slow machine', async () => {
-      const rig = await factory.start('nav-a.html');
-      await waitForNavigations(rig, 1);
-      await slowDown(rig);
-      await rig.firstPage().locator('#to-b').click();
-      await waitForNavigations(rig, 2);
-      await rig.firstPage().goBack();
-      await waitForNavigations(rig, 3);
-      await rig.firstPage().goForward();
-      const all = await waitForNavigations(rig, 4);
-      expect(all.map(({ entryIndex }) => entryIndex)).toStrictEqual([
-        1, 2, 1, 2,
-      ]);
-    });
+    it(
+      'keeps the history index of back and forward on a slow machine',
+      async () => {
+        const rig = await factory.start('nav-a.html');
+        await waitForNavigations(rig, 1);
+        await slowDown(rig);
+        await rig.firstPage().locator('#to-b').click();
+        await waitForNavigations(rig, 2);
+        await rig.firstPage().goBack();
+        await waitForNavigations(rig, 3);
+        await rig.firstPage().goForward();
+        const all = await waitForNavigations(rig, 4);
+        expect(all.map(({ entryIndex }) => entryIndex)).toStrictEqual([
+          1, 2, 1, 2,
+        ]);
+      },
+      SLOW_HISTORY_TEST_TIMEOUT_MS,
+    );
 
     it('reports a same-document push as a push', async () => {
       const rig = await factory.start('nav-a.html');
