@@ -208,7 +208,12 @@ describe('src/recording-capture/domain/to-recording-event.ts', () => {
   });
 
   describe('dialogToEvent', () => {
-    const opened = { pageId: 'page1', message: 'Name?' } as const;
+    const opened = {
+      pageId: 'page1',
+      message: 'Name?',
+      defaultValue: 'Ana',
+      ordinal: 3,
+    } as const;
 
     it('stores the typed text of an accepted prompt', () => {
       const event = dialogToEvent(
@@ -222,6 +227,8 @@ describe('src/recording-capture/domain/to-recording-event.ts', () => {
         pageId: 'page1',
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: 'Ana',
+        ordinal: 3,
         action: 'accept',
         promptText: 'abc',
       });

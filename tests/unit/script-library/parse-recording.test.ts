@@ -578,4 +578,58 @@ describe('parseRecording', () => {
       expect(parsed.certificateRequests).toEqual(['https://c.test']);
     });
   });
+  describe('dialog steps', () => {
+    const dialog = (pageId: string, rest: Record<string, unknown> = {}) => ({
+      kind: 'dialog',
+      offsetMs: 1,
+      pageId,
+      dialogType: 'confirm',
+      message: 'Sure?',
+      action: 'accept',
+      promptText: null,
+      ...rest,
+    });
+
+    function readDialogs(events: readonly unknown[]): unknown[] {
+      const raw = withField('events', events) as Record<string, unknown>;
+      return parseRecording(raw).events.filter(
+        (event) => event.kind === 'dialog',
+      );
+    }
+
+    it('numbers dialogs of an old file per page in order', () => {
+      const events = readDialogs([
+        dialog('page1'),
+        dialog('page2'),
+        dialog('page1'),
+      ]);
+      expect(events).toMatchObject([
+        { pageId: 'page1', ordinal: 1, defaultValue: '' },
+        { pageId: 'page2', ordinal: 1, defaultValue: '' },
+        { pageId: 'page1', ordinal: 2, defaultValue: '' },
+      ]);
+    });
+
+    it('keeps a stored ordinal and default value', () => {
+      const [event] = readDialogs([
+        dialog('page1', { ordinal: 4, defaultValue: 'x' }),
+      ]);
+      expect(event).toMatchObject({ ordinal: 4, defaultValue: 'x' });
+    });
+
+    it.each([0, -1, 1.5, '2'])('refuses the ordinal %j', (ordinal) => {
+      expect(() => readDialogs([dialog('page1', { ordinal })])).toThrow(
+        /events\[0\]\.ordinal/u,
+      );
+    });
+
+    it('writes version 3 only when a dialog has no answer', () => {
+      const answered = withField('events', [dialog('page1')]);
+      const unanswered = withField('events', [
+        dialog('page1', { action: null }),
+      ]);
+      expect(parseRecording(answered).schemaVersion).toBe(2);
+      expect(parseRecording(unanswered).schemaVersion).toBe(3);
+    });
+  });
 });

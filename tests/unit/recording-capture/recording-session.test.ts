@@ -538,6 +538,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       pageId: 'page1',
       dialogType: 'prompt',
       message: 'Name?',
+      ordinal: 1,
       defaultValue: '',
     };
 
@@ -566,6 +567,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         kind: 'dialog',
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'abc',
         offsetMs: 900,
@@ -589,6 +592,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         pageId: 'page1',
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'native',
       };
@@ -606,6 +611,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
             pageId: 'page1',
             dialogType: 'prompt',
             message: 'Name?',
+            defaultValue: '',
+            ordinal: 1,
             action: 'accept',
             promptText: 'native',
           },

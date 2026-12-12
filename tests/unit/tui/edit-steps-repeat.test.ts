@@ -75,6 +75,8 @@ describe('src/tui/domain/edit-steps.ts repeat bodies', () => {
       pageId: 'page1',
       dialogType: 'alert',
       message: 'Hi',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: null,
     };

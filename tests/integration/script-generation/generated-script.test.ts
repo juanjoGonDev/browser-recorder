@@ -195,6 +195,8 @@ describe('generated script against the fixture site', () => {
         pageId: 'page1',
         dialogType: 'prompt',
         message: 'Your name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'Ana',
       },

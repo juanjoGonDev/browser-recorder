@@ -250,6 +250,8 @@ describe('src/tui/domain/edit-steps.ts', () => {
         pageId: 'page1',
         dialogType: 'confirm',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       };

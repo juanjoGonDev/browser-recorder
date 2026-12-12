@@ -149,6 +149,8 @@ describe('src/tui/render/describe-event.ts', () => {
       kind: 'dialog',
       dialogType: 'confirm',
       message: 'Sure?',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: null,
     };

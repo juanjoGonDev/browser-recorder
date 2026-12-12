@@ -38,6 +38,8 @@ function dialog(): RecordingEvent {
     pageId: 'page1',
     dialogType: 'alert',
     message: 'Sure?',
+    defaultValue: '',
+    ordinal: 1,
     action: 'accept',
     promptText: null,
   };

@@ -1,5 +1,6 @@
 import type { Locator, Target } from '../../shared/domain/locator.ts';
 import type {
+  DialogAction,
   DialogType,
   PageId,
   RecordingEvent,
@@ -19,10 +20,12 @@ export interface DialogInput {
   readonly pageId: PageId;
   readonly dialogType: DialogType;
   readonly message: string;
+  readonly defaultValue: string;
+  readonly ordinal: number;
 }
 
 export interface DialogAnswer {
-  readonly action: 'accept' | 'dismiss';
+  readonly action: DialogAction;
   readonly promptText: string | null;
 }
 
@@ -171,6 +174,8 @@ export function dialogToEvent(
     pageId: dialog.pageId,
     dialogType: dialog.dialogType,
     message: dialog.message,
+    defaultValue: dialog.defaultValue,
+    ordinal: dialog.ordinal,
     action: answer.action,
     promptText: hasText ? answer.promptText : null,
   };

@@ -418,6 +418,8 @@ describe('src/tui/domain/reduce-editor.ts', () => {
         pageId: 'page1',
         dialogType: 'alert',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       };
