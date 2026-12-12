@@ -60,13 +60,6 @@ function markersOf(run: NodeRun, kind: string): Marker[] {
     .map((line) => JSON.parse(line.slice(kind.length + 3)) as Marker);
 }
 
-function stepMarkers(run: NodeRun): { index: number; ms: number }[] {
-  return [...run.stdout.matchAll(/^::step (\d+) (\d+)$/gmu)].map((match) => ({
-    index: Number(match[1]),
-    ms: Number(match[2]),
-  }));
-}
-
 describe('block detection in generated scripts against a loopback site', () => {
   let site: BlockSite;
   let scratch: string;
@@ -104,8 +97,11 @@ describe('block detection in generated scripts against a loopback site', () => {
     expect(block).toMatchObject(expected);
     expect(run.stdout).toMatch(message);
     expect(run.exitCode).toBe(1);
-    const lastStep = stepMarkers(run).at(-1);
-    expect(Number(block['ms']) - (lastStep?.ms ?? 0)).toBeLessThan(PROMPT_MS);
+    const response = markersOf(run, 'nav').at(-1);
+    expect(response).toBeDefined();
+    const elapsedAfterResponse = Number(block['ms']) - Number(response?.['ms']);
+    expect(elapsedAfterResponse).toBeGreaterThanOrEqual(0);
+    expect(elapsedAfterResponse).toBeLessThan(PROMPT_MS);
     expect(readdirSync(runDir).sort()).toStrictEqual([
       'page-1.html',
       'page-1.png',
