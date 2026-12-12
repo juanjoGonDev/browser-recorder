@@ -6,7 +6,7 @@ Windows CI exposed three timing-sensitive integration-test failures on the same 
 
 ## What changes
 
-- Measure block-detection response time from the navigation response marker, while retaining the two-second response-to-decision bound.
+- Measure block-detection response time from the navigation response marker, while retaining the three-second response-to-decision bound that matches the runtime body-scan ceiling.
 - Keep the busy-click test's majority-within-100-ms and no-early guarantees; allow only bounded isolated runner stalls up to two seconds, still failing on longer delays.
 - Give the deliberately CPU-throttled history-index scenario a finite 60-second timeout without reducing its assertions or skipping it.
 

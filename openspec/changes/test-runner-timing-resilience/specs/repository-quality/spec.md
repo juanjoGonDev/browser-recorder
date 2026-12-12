@@ -9,7 +9,7 @@ Timing-sensitive integration tests MUST measure the behavior under test from its
 - GIVEN a generated replay receives a blocked document response
 - WHEN block detection decides the response is blocked
 - THEN the test measures the decision from the navigation response marker
-- AND the decision remains within two seconds of that marker
+- AND the decision remains within three seconds of that marker
 
 #### Scenario: Busy-page click scheduling
 
