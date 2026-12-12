@@ -4,8 +4,7 @@
 
 ### Requirement: Storage layout
 
-Each recording MUST live at `recordings/<slug>/recording.json` (metadata and events) and `script.mjs`. The `runs/` entry inside the recording directory MUST be reserved for replay run logs (`runs/<timestamp>/run.json` and its `page-<tab>` evidence files): the library MUST NOT treat it as part of the recording data, and its presence, absence or content MUST NOT make a recording invalid or change its listing. `recordings/` MUST be gitignored.
-(Previously: no `runs/` entry)
+Each recording MUST live at `recordings/<slug>/recording.json` (metadata and events) and `script.mjs`. The `runs/` entry inside the recording directory MUST be reserved for replay run logs (`runs/<timestamp>/run.json` and its `page-<tab>` evidence files) and the `history/` entry for previous versions (`history/<time>-<n>.json`); the library MUST NOT treat either as part of the recording data, and their presence, absence or content MUST NOT make a recording invalid or change its listing. A lock file `recording.json.lock` MAY exist while a write runs. `recordings/` MUST be gitignored.
 
 #### Scenario: Create
 - GIVEN name "Login Flow"
@@ -16,6 +15,11 @@ Each recording MUST live at `recordings/<slug>/recording.json` (metadata and eve
 - GIVEN a valid recording whose directory holds `runs/` with run folders, and another with a corrupt `runs/` entry (a file instead of a folder)
 - WHEN listing
 - THEN both recordings are returned as valid and unchanged
+
+#### Scenario: History ignored by listing
+- GIVEN a valid recording whose directory holds `history/` with a damaged entry
+- WHEN listing
+- THEN the recording is returned as valid and unchanged
 
 #### Scenario: Runs not created by the library
 - GIVEN a recording that was never replayed
@@ -113,6 +117,7 @@ All JSON and script writes MUST use temp file plus rename, and leftover temp fil
 - GIVEN `recording.json` has an unsupported version
 - WHEN loaded
 - THEN a descriptive error is returned and the file is not modified
+
 ### Requirement: Browser fields in recording schema
 
 `recording.json` MUST carry a browser id and a profile mode (`managed`, `copy-of-real` or `ephemeral`), plus the chosen real-profile directory name for `copy-of-real`. The schema version MUST be bumped or the fields MUST be optional so existing files stay valid.
@@ -445,3 +450,73 @@ field of the TUI, by `assignCertificate`, and when reading `recording.json`.
   `https://*.corp.test`
 - WHEN the recording is read
 - THEN the read fails as an invalid certificate assignment
+
+### Requirement: Save edited steps
+
+The library service MUST offer `openForEdit(folder)` and `saveSteps(opened, steps)`. `openForEdit` MUST read the recording in the Library folder `folder` and return that folder, the file's content as read, unknown keys included, and the parsed recording. `saveSteps` takes what `openForEdit` or the previous `saveSteps` returned and `steps` with the new `events` and `durationMs`. Serialized per folder, it MUST read the file in that same folder again, whatever `slug` the file holds, and refuse, writing nothing, unless its content equals the content opened in every key, keys the loader does not know included, or already equals the recording being saved apart from `updatedAt`, so a save whose `recording.json` landed and whose `script.mjs` did not can be retried. It MUST validate the recording with the new steps with the same parser that loading uses and MUST render the script before writing anything, so an invalid draft or an unsupported step writes nothing. On success it MUST rewrite `recording.json` and the regenerated `script.mjs` in that folder with temp file plus rename, keep every field other than `events`, `durationMs` and `updatedAt` (fields the loader does not read included), and return the folder, the content as written and the recording as written, including its new `updatedAt`.
+
+#### Scenario: Steps saved
+- GIVEN recording `golden` with three events
+- WHEN `saveSteps` stores two of them and a shorter duration
+- THEN a reload returns those two events and that duration with the same name, slug, browser and createdAt
+- AND `script.mjs` is regenerated from them
+
+A save whose `recording.json` landed and whose later write failed MUST fail with the committed steps attached, so the editor takes them as its base and keeps the draft unsaved.
+
+#### Scenario: Changed on disk
+- GIVEN the editor opened `golden` and then its file was edited by hand
+- WHEN `saveSteps` runs with the opened recording
+- THEN it fails with a message that the recording changed on disk and nothing is written
+
+#### Scenario: Unknown key edited by hand
+- GIVEN the editor opened `golden` and then a key the loader does not know was added to its file
+- WHEN `saveSteps` runs with the opened recording
+- THEN it fails as changed on disk and the added key is kept
+
+#### Scenario: Folder and slug differ
+- GIVEN folder `golden-copy` holds a copy of folder `golden`, slug `golden` included
+- WHEN the editor opens `golden-copy` and saves
+- THEN only `golden-copy` changes
+
+#### Scenario: Retry after a half-written save
+- GIVEN a save wrote `recording.json` and then failed to write `script.mjs`
+- WHEN the same steps are saved again from the same opened recording
+- THEN the save succeeds and `script.mjs` is regenerated
+
+#### Scenario: Invalid draft
+- GIVEN steps with an event that has no `pageId`
+- WHEN `saveSteps` runs
+- THEN it fails with the loader's message and nothing is written
+
+#### Scenario: Save twice
+- GIVEN a successful `saveSteps`
+- WHEN a second `saveSteps` runs with what the first one returned
+- THEN it succeeds
+
+### Requirement: Writes serialized across processes
+
+Every write of `recording.json` MUST hold the recording's lock file, so the TUI and an MCP server process never interleave their writes to one recording. The lock MUST carry an owner token, MUST be released when the write ends, and MUST be taken over when it is older than its stale time; waiting for it MUST end within 10 seconds with a clear error that writes nothing. The revision check of `saveSteps` and of MCP updates MUST run while the lock is held.
+
+#### Scenario: TUI and MCP save at once
+- GIVEN the TUI editor and an MCP client both opened revision A
+- WHEN both save at the same moment
+- THEN one write lands and the other is refused as changed, and the file is one of the two whole versions
+
+#### Scenario: Abandoned lock
+- GIVEN a lock file left by a process that died
+- WHEN a save runs after the stale time
+- THEN it takes the lock over and writes
+
+### Requirement: Recording history
+
+Before an MCP update, an MCP undo or a TUI restore writes a recording, the library MUST add an entry to its `history/` folder holding the time, the client name (or `TUI`), the tool (`update`, `undo` or `restore`), the revisions before and after, the note, the diff lines, and the `events`, `inputs` and `durationMs` from before the write. It MUST keep the newest 20 entries and delete older ones. Restoring an entry MUST put back its `events`, `inputs` and `durationMs`, keep every other field as it is now, regenerate `script.mjs` and add its own entry, so a restore can be restored. History entries hold the same plaintext as `recording.json` and MUST stay inside the recording's folder; renaming or deleting the recording MUST carry or delete them with it. A damaged entry MUST be skipped when listing and MUST NOT block a write.
+
+#### Scenario: Bounded history
+- GIVEN a recording with 20 history entries
+- WHEN another update is written
+- THEN the history holds the newest 20 entries
+
+#### Scenario: Restore keeps later renames
+- GIVEN an MCP update followed by a rename in the TUI
+- WHEN the owner restores the version before the update
+- THEN the steps and inputs are the old ones and the name is the new one

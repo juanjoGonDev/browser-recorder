@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Date inputs</title>
+  </head>
+  <body>
+    <label>Fecha <input id="text-date" type="text" /></label>
+    <label>Día <input id="native-date" type="date" /></label>
+    <label>Mes <input id="native-month" type="month" /></label>
+    <label>Personas <input id="people" type="text" /></label>
+    <button type="button" id="book">Book</button>
+    <button type="button" id="done">Done</button>
+    <script>
+      const report = (state) =>
+        fetch('/__report?state=' + encodeURIComponent(state), {
+          method: 'POST',
+        });
+      const valueOf = (id) => document.getElementById(id).value;
+      document.getElementById('book').addEventListener('click', () => {
+        void report('booked');
+      });
+      document.getElementById('done').addEventListener('click', () => {
+        void report(
+          JSON.stringify({
+            query: location.search,
+            textDate: valueOf('text-date'),
+            nativeDate: valueOf('native-date'),
+            month: valueOf('native-month'),
+            people: valueOf('people'),
+          }),
+        );
+      });
+    </script>
+  </body>
+</html>

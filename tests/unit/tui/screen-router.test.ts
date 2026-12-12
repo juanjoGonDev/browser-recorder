@@ -6,10 +6,10 @@ import type { AppState } from '../../../src/tui/domain/app-state.ts';
 
 type ScreenKind = AppState['screen']['kind'];
 
-function setup(kind: ScreenKind) {
+function setup(kind: ScreenKind, extra: object = {}) {
   const dispatch = vi.fn();
   const store = {
-    getState: () => ({ screen: { kind } }) as AppState,
+    getState: () => ({ screen: { kind, ...extra } }) as AppState,
     dispatch,
     subscribe: () => () => undefined,
   } satisfies AppStore;
@@ -24,9 +24,16 @@ function setup(kind: ScreenKind) {
       show: vi.fn(() => Promise.resolve()),
       answerDelete: vi.fn(() => Promise.resolve()),
     },
+    editor: {
+      submit: vi.fn(),
+      cancel: vi.fn(),
+      answerDiscard: vi.fn(),
+      change: vi.fn(),
+    },
     recording: {
       submitForm: vi.fn(() => Promise.resolve()),
       answerDiscard: vi.fn(() => Promise.resolve()),
+      answerRestart: vi.fn(() => Promise.resolve()),
     },
   };
   const router = createScreenRouter(store, flows as unknown as ScreenFlows);
@@ -87,6 +94,19 @@ describe('src/tui/application/screen-router.ts', () => {
     expect(library.flows.library.answerDelete).toHaveBeenCalledWith(true);
   });
 
+  it('routes a yes or no to the restart when that confirm is open', async () => {
+    const asking = setup('recording', { isConfirmingRestart: true });
+    await asking.router.answerConfirm(true);
+    expect(asking.flows.recording.answerRestart).toHaveBeenCalledWith(true);
+    expect(asking.flows.recording.answerDiscard).not.toHaveBeenCalled();
+    const discarding = setup('recording', { isConfirmingRestart: false });
+    await discarding.router.answerConfirm(false);
+    expect(discarding.flows.recording.answerDiscard).toHaveBeenCalledWith(
+      false,
+    );
+    expect(discarding.flows.recording.answerRestart).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['new-recording', { type: 'form-error', message: 'boom' }],
     ['library', { type: 'library-error', message: 'boom' }],
@@ -99,6 +119,23 @@ describe('src/tui/application/screen-router.ts', () => {
       expect(dispatch).toHaveBeenCalledWith(action);
     },
   );
+
+  it('routes enter, esc, a yes or no and a failure to the editor', async () => {
+    const { router, flows } = setup('editor');
+    await router.submit();
+    expect(flows.editor.submit).toHaveBeenCalledOnce();
+    await router.cancel();
+    expect(flows.editor.cancel).toHaveBeenCalledOnce();
+    expect(flows.library.show).not.toHaveBeenCalled();
+    await router.answerConfirm(true);
+    expect(flows.editor.answerDiscard).toHaveBeenCalledWith(true);
+    expect(flows.library.answerDelete).not.toHaveBeenCalled();
+    router.report('boom');
+    expect(flows.editor.change).toHaveBeenCalledWith({
+      kind: 'failed',
+      message: 'boom',
+    });
+  });
 
   it('has nowhere to report on a screen without an error line', () => {
     const { router, dispatch } = setup('main-menu');

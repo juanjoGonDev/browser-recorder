@@ -2,6 +2,7 @@
 // string because the script must run with `node` alone and import nothing from
 // this project. Keep it free of backticks and `${`: it is a raw template.
 import { blockPrelude } from './block-prelude.ts';
+import { conditionPrelude } from './condition-prelude.ts';
 import { evidencePrelude } from './evidence-prelude.ts';
 import { failurePrelude } from './failure-prelude.ts';
 import { hoverPrelude } from './hover-prelude.ts';
@@ -10,7 +11,9 @@ import { inputPrelude } from './input-prelude.ts';
 import { launchPrelude } from './launch-prelude.ts';
 import { pointerPathPrelude } from './pointer-path-prelude.ts';
 import { pointerPrelude } from './pointer-prelude.ts';
+import { repeatPrelude } from './repeat-prelude.ts';
 import { requestPrelude } from './request-prelude.ts';
+import { scanPrelude } from './scan-prelude.ts';
 import { scrollPrelude } from './scroll-prelude.ts';
 import { settlePrelude } from './settle-prelude.ts';
 import { tabsPrelude } from './tabs-prelude.ts';
@@ -26,6 +29,7 @@ const imports = String.raw`import { existsSync, lstatSync, mkdtempSync, rmSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 `;
 
@@ -47,6 +51,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
   const openedPages = [];
   const pageWaiters = [];
   const fileOutcomes = new Map();
+  const skipped = new Set();
   let startedAt = performance.now();
   let currentStep = null;
   let isFinished = false;
@@ -70,8 +75,8 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     capture: () => evidence.capture(),
     close: async () => options.close?.(),
     release,
-    markFailed: () => {
-      process.exitCode = 1;
+    markFailed: (error) => {
+      process.exitCode = error instanceof NotFoundError ? NOT_FOUND_EXIT_CODE : 1;
     },
     cancelTimers: sleeper.cancelAll,
   });
@@ -93,6 +98,16 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     guard: failing.guard,
     isFailed: failing.isFailed,
   });
+  const observing = {
+    env, sleep, print, skipped, guard: failing.guard,
+    pause: (ms) => { startedAt += ms; },
+    // Each iteration of a loop starts again at the offset the repeat was recorded at.
+    rewind: (offsetMs) => { startedAt = performance.now() - offsetMs; },
+    setStep: (index) => { currentStep = index; },
+  };
+  const conditions = createConditions(observing);
+  const picking = createPicking(observing);
+  const repeating = createRepeating(observing);
   const hovering = createHovering({
     timeoutMs: options.hoverTimeoutMs ?? HOVER_TIMEOUT_MS,
     print,
@@ -136,7 +151,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
   }
 
   async function answerDialog(queue, dialog) {
-    const next = queue.shift();
+    const next = nextLive(queue, skipped);
     if (next && next.action === 'accept') {
       await dialog.accept(next.promptText ?? undefined);
     } else {
@@ -145,7 +160,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
   }
 
   async function chooseFiles(queue, chooser) {
-    const next = queue.shift();
+    const next = nextLive(queue, skipped);
     if (!next) return;
     const outcome = outcomeFor(next.index);
     // A recorded name is data: it may only point inside the files directory.
@@ -213,6 +228,13 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
       print('::done ' + elapsed());
       release();
     },
+    decide: conditions.decide,
+    pick: picking.pick,
+    repeat: repeating.repeat,
+    // After a block the clock is at least its last recorded offset, never back.
+    reach(endMs) {
+      startedAt = Math.min(startedAt, performance.now() - endMs);
+    },
     fail: failing.fail,
     nextPage() {
       const page = openedPages.shift();
@@ -277,4 +299,7 @@ ${failurePrelude}
 ${evidencePrelude}
 ${requestPrelude}
 ${blockPrelude}
+${conditionPrelude}
+${scanPrelude}
+${repeatPrelude}
 ${runtime}`;

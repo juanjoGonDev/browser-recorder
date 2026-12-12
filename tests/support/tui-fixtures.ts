@@ -1,11 +1,19 @@
 import type { Recording } from '../../src/shared/domain/recording.ts';
 import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts';
-import type { NewRecordingScreen } from '../../src/tui/domain/app-state.ts';
+import type { Target } from '../../src/shared/domain/locator.ts';
+import type {
+  NewRecordingScreen,
+  RecordingScreen,
+} from '../../src/tui/domain/app-state.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   LibraryEntryView,
+  McpClientView,
+  McpView,
   PendingImportView,
+  RecordingUpdateView,
 } from '../../src/tui/domain/app-views.ts';
 import { blankPicker } from '../../src/tui/domain/certificate-picker.ts';
 import { emptyField } from '../../src/tui/domain/text-input.ts';
@@ -31,6 +39,53 @@ export function clickAt(
     },
     button: 'left',
     modifiers: [],
+  };
+}
+
+/** The "Accept" button of a cookie banner. */
+export const ACCEPT_TARGET: Target = {
+  locator: { kind: 'role', role: 'button', name: 'Accept' },
+  nth: null,
+  framePath: [],
+  description: 'button "Accept"',
+};
+
+/** An `if` that the "Accept" button is visible within 5 s. */
+export function visibleIf(
+  offsetMs: number,
+  then: readonly RecordingEvent[],
+  otherwise: readonly RecordingEvent[] = [],
+): RecordingEvent {
+  return {
+    kind: 'if',
+    offsetMs,
+    pageId: 'page1',
+    condition: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    then,
+    else: otherwise,
+  };
+}
+
+/** A `repeat` until the "Accept" button is visible, failing when exhausted. */
+export function repeatUntilVisible(
+  offsetMs: number,
+  body: readonly RecordingEvent[],
+  maxIterations = 3,
+): RecordingEvent {
+  return {
+    kind: 'repeat',
+    offsetMs,
+    pageId: 'page1',
+    until: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    maxIterations,
+    ifExhausted: 'fail',
+    body,
   };
 }
 
@@ -86,6 +141,17 @@ export function recordingWith(events: readonly RecordingEvent[]): Recording {
     display: WINDOW_DISPLAY,
     browser: BUNDLED_CHOICE,
     events,
+  };
+}
+
+/** A recording as the editor opens it from its Library folder. */
+export function editableWith(
+  events: readonly RecordingEvent[],
+): EditableRecording {
+  return {
+    folder: 'checkout-flow',
+    revision: 'opened',
+    recording: recordingWith(events),
   };
 }
 
@@ -202,3 +268,71 @@ export const PENDING_IMPORT: PendingImportView = {
     daysLeft: 300,
   },
 };
+
+/** A recording screen at rest; override only what a test cares about. */
+export function recordingScreen(
+  overrides: Partial<RecordingScreen> = {},
+): RecordingScreen {
+  return {
+    kind: 'recording',
+    name: 'Demo',
+    browser: BUNDLED_CHOICE,
+    warnings: [],
+    startedAtMs: 0,
+    events: [],
+    pendingDialog: null,
+    promptText: emptyField(),
+    isConfirmingDiscard: false,
+    isStopping: false,
+    pausedAtMs: null,
+    isConfirmingRestart: false,
+    isRestarting: false,
+    restartError: null,
+    hasCrashedPage: false,
+    ...overrides,
+  };
+}
+
+/** An open recording update with nothing new; override what a test sends. */
+export function recordingUpdateView(
+  overrides: Partial<RecordingUpdateView> = {},
+): RecordingUpdateView {
+  return {
+    events: [],
+    pendingDialog: null,
+    isClosed: false,
+    isPaused: false,
+    hasCrashedPage: false,
+    certificateRequests: [],
+    ...overrides,
+  };
+}
+
+/** A known MCP client; pending with no grant unless a test says otherwise. */
+export function mcpClient(
+  key: string,
+  overrides: Partial<McpClientView> = {},
+): McpClientView {
+  return {
+    key,
+    name: key,
+    status: 'pending',
+    grants: { read: false, replay: false, edit: false },
+    lastSeenAt: '2026-12-09T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** What the MCP screen loads; no client and no activity by default. */
+export function mcpView(overrides: Partial<McpView> = {}): McpView {
+  return {
+    clients: [],
+    activity: [],
+    connect: {
+      claudeCode:
+        "claude mcp add --scope user browser-recorder -- '/usr/bin/node' '/app/dist/main.js' mcp",
+      json: '{\n  "mcpServers": {}\n}',
+    },
+    ...overrides,
+  };
+}

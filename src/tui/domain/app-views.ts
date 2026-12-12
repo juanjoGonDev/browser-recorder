@@ -2,10 +2,20 @@ import type {
   BrowserChoice,
   BrowserId,
 } from '../../shared/domain/browser-choice.ts';
+import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   DialogType,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+
+/** A recording opened in the editor and where its Save writes it back. */
+export interface EditableRecording {
+  /** The Library folder, which the recording's own slug may not match. */
+  readonly folder: string;
+  /** The file as opened; Save refuses once the file differs from it. */
+  readonly revision: string;
+  readonly recording: Recording;
+}
 
 /** The TUI's own view of a library entry; composition adapts the real one. */
 export type LibraryEntryView =
@@ -87,6 +97,10 @@ export interface RecordingUpdateView {
   readonly events: readonly RecordingEvent[];
   readonly pendingDialog: DialogView | null;
   readonly isClosed: boolean;
+  readonly isPaused: boolean;
+  readonly hasCrashedPage: boolean;
+  /** Replaces launch warnings after a recording restart. */
+  readonly warnings?: readonly string[];
   /** What the save stored; non-empty only on the closing update. */
   readonly certificateRequests: readonly string[];
 }
@@ -122,18 +136,35 @@ export interface LiveRecordingView {
   /** Saves and ends the session. */
   stop(): Promise<SavedRecordingView>;
   discard(): Promise<void>;
+  /** Starts over with the same setup; rejects with the failure message. */
+  restart(): Promise<void>;
+  pause(): void;
+  resume(): Promise<void>;
 }
 
 export interface ReplayStepView {
   readonly index: number;
-  readonly status: 'pending' | 'running' | 'done';
+  /** `skipped`: in a branch a condition did not take. */
+  readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly driftMs: number | null;
+  /** The iteration a repeat is in, `null` for any other step. */
+  readonly iteration?: number | null;
+  /** The candidate a pick-first chose, counted from one. */
+  readonly pick?: {
+    readonly position: number;
+    readonly scanned: number;
+  } | null;
 }
 
 export interface ReplayView {
   readonly status: 'running' | 'succeeded' | 'failed' | 'cancelled';
   readonly steps: readonly ReplayStepView[];
   readonly errorMessage: string | null;
+  /** The step that found nothing and why; `null` for every other ending. */
+  readonly notFound?: {
+    readonly step: number;
+    readonly reason: 'none-found' | 'exhausted';
+  } | null;
   /** Non-fatal notes the script printed, such as a network settle cap. */
   readonly warnings: readonly string[];
   /** The folder holding this run's log and evidence; `null` without one. */
@@ -145,4 +176,45 @@ export interface LiveReplayView {
   subscribe(listener: (view: ReplayView) => void): () => void;
   cancel(): Promise<void>;
   readonly finished: Promise<ReplayView>;
+}
+
+export type McpPermissionView = 'read' | 'replay' | 'edit';
+
+/** An MCP client as the owner decides on it; its name is plain text. */
+export interface McpClientView {
+  readonly key: string;
+  readonly name: string;
+  readonly status: 'pending' | 'allowed' | 'revoked';
+  readonly grants: Readonly<Record<McpPermissionView, boolean>>;
+  readonly lastSeenAt: string;
+}
+
+/** One tool call, with no argument: only a fixed-vocabulary summary. */
+export interface McpActivityView {
+  readonly at: string;
+  readonly client: string;
+  readonly tool: string;
+  readonly outcome: 'ok' | 'denied' | 'error';
+  readonly summary: string | null;
+}
+
+/** One entry of the history of changes made to recordings. */
+export interface ChangeView {
+  readonly slug: string;
+  /** The history file, which names the version a restore puts back. */
+  readonly file: string;
+  readonly at: string;
+  readonly client: string;
+  readonly tool: 'update' | 'undo' | 'restore';
+  readonly changed: number;
+  readonly note: string;
+  readonly diff: readonly string[];
+}
+
+export interface McpView {
+  readonly clients: readonly McpClientView[];
+  /** Oldest first. */
+  readonly activity: readonly McpActivityView[];
+  /** Commands built from this installation's Node and entry paths. */
+  readonly connect: { readonly claudeCode: string; readonly json: string };
 }

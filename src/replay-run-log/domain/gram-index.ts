@@ -5,7 +5,12 @@ export const GRAM_LENGTH = 4;
 export interface GramIndex {
   /** Whether the `GRAM_LENGTH` units at `at` are a run of an indexed text. */
   has(units: Uint16Array, at: number): boolean;
+  /** Whether the `SHORT_LENGTH` units at `at` are a whole short indexed text. */
+  hasShort(units: Uint16Array, at: number): boolean;
 }
+
+/** A supplied input of this length has no run of `GRAM_LENGTH` to index. */
+export const SHORT_LENGTH = 3;
 
 const MIN_CAPACITY = 16;
 const UNIT_BITS = 16;
@@ -22,7 +27,7 @@ function pairAt(units: Uint16Array, at: number): number {
  * An open-addressing hash set over typed arrays: a run is two 32-bit halves,
  * so a million runs cost a few megabytes and no object each.
  */
-class GramTable implements GramIndex {
+class GramTable implements Pick<GramIndex, 'has'> {
   private readonly heads: Uint32Array;
   private readonly tails: Uint32Array;
   private readonly used: Uint8Array;
@@ -71,10 +76,16 @@ class GramTable implements GramIndex {
   }
 }
 
-const NOTHING_INDEXED: GramIndex = { has: () => false };
+const NOTHING_INDEXED = { has: () => false };
+const SHORT_UNIT_RANGE = 2 ** UNIT_BITS;
 
-/** Built once per run log: linear in the total length of `texts`. */
-export function createGramIndex(texts: readonly Uint16Array[]): GramIndex {
+/** Three units in one number below 2^48, exact in a double. */
+function shortKey(units: Uint16Array, at: number): number {
+  const [first = 0, second = 0, third = 0] = units.subarray(at, at + 3);
+  return (first * SHORT_UNIT_RANGE + second) * SHORT_UNIT_RANGE + third;
+}
+
+function createRunTable(texts: readonly Uint16Array[]): Pick<GramIndex, 'has'> {
   let count = 0;
   for (const text of texts) count += Math.max(0, text.length - GRAM_LENGTH + 1);
   if (count === 0) return NOTHING_INDEXED;
@@ -85,4 +96,23 @@ export function createGramIndex(texts: readonly Uint16Array[]): GramIndex {
     }
   }
   return table;
+}
+
+/**
+ * Built once per run log: linear in the total length of `texts`. `shorts`
+ * are the texts of exactly `SHORT_LENGTH` units, matched whole.
+ */
+export function createGramIndex(
+  texts: readonly Uint16Array[],
+  shorts: readonly Uint16Array[] = [],
+): GramIndex {
+  const runs = createRunTable(texts);
+  const keys = new Set(shorts.map((text) => shortKey(text, 0)));
+  return {
+    has: (units, at) => runs.has(units, at),
+    hasShort: (units, at) =>
+      at >= 0 &&
+      at + SHORT_LENGTH <= units.length &&
+      keys.has(shortKey(units, at)),
+  };
 }

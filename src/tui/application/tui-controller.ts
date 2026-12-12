@@ -5,6 +5,7 @@ import { MAIN_MENU_ITEMS } from '../domain/main-menu-items.ts';
 import type { AppStore } from './app-store.ts';
 import {
   messageOf,
+  otherBrowsers,
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
@@ -14,10 +15,19 @@ import {
   createCertificatesFlow,
   type CertificatesFlow,
 } from './certificates-flow.ts';
+import { createEditorFlow, type EditorFlow } from './editor-flow.ts';
+import { editorHandlers, type EditorHandlers } from './editor-intents.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
+import {
+  changesHandlers,
+  createChangesFlow,
+  type ChangesFlow,
+} from './changes-flow.ts';
+import { createMcpFlow, mcpHandlers, type McpFlow } from './mcp-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
+import { recordingHandlers } from './recording-intents.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
@@ -27,7 +37,7 @@ export interface TuiController {
   /** Checks (and if needed installs) Chromium, then opens the main menu. */
   start(): Promise<void>;
   handleKey(key: KeyPress): Promise<void>;
-  /** Called on a timer: reloads the library list while it is on screen. */
+  /** Called on a timer: reloads the library or MCP list while it is shown. */
   refreshLibrary(): Promise<void>;
 }
 
@@ -41,13 +51,21 @@ export function createTuiController(deps: TuiControllerDeps): TuiController {
   return new IntentController(deps);
 }
 
+/** Key names readline gives the markers around a bracketed paste. */
+const PASTE_START = 'paste-start';
+const PASTE_END = 'paste-end';
+
 class IntentController implements TuiController {
   private isBusy = false;
+  private isPasting = false;
+  private busyIntent: Intent['kind'] | null = null;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
   private readonly replay: ReplayFlow;
   private readonly certificates: CertificatesFlow;
+  private readonly mcp: McpFlow;
+  private readonly changes: ChangesFlow;
   private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
@@ -57,12 +75,19 @@ class IntentController implements TuiController {
     this.recording = createRecordingFlow(deps, () => this.library.show());
     this.replay = createReplayFlow(deps);
     this.certificates = createCertificatesFlow(deps);
+    const editor = createEditorFlow(deps, this.library);
+    this.mcp = createMcpFlow(deps);
+    this.changes = createChangesFlow(deps, this.mcp);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      replay: this.replay,
+      editor,
+      mcp: this.mcp,
+      changes: this.changes,
     });
-    this.handlers = this.buildHandlers();
+    this.handlers = this.buildHandlers(editor);
   }
 
   async start(): Promise<void> {
@@ -86,7 +111,7 @@ class IntentController implements TuiController {
               type: 'setup-failed',
               manualCommand: result.manualCommand,
               exitCode: result.exitCode,
-              browsers: await this.otherBrowsers(),
+              browsers: await otherBrowsers(this.deps),
             },
       );
     } catch (error) {
@@ -95,45 +120,65 @@ class IntentController implements TuiController {
         type: 'setup-failed',
         manualCommand: MANUAL_INSTALL_COMMAND,
         exitCode: null,
-        browsers: await this.otherBrowsers(),
+        browsers: await otherBrowsers(this.deps),
       });
     }
   }
 
-  /** Labels of the detected browsers that do not need the bundled install. */
-  private async otherBrowsers(): Promise<readonly string[]> {
-    try {
-      const views = await this.deps.services.browsers.list();
-      return views
-        .filter((view) => view.browserId !== 'bundled')
-        .map((view) => view.label);
-    } catch {
-      return [];
-    }
+  /** A submitted prompt answer is final; only a resume drain keeps typing. */
+  private keepsBusyEdits(): boolean {
+    return (
+      this.deps.store.getState().screen.kind === 'recording' &&
+      this.busyIntent !== 'respond-dialog'
+    );
   }
 
   async handleKey(key: KeyPress): Promise<void> {
+    if (this.tracksPaste(key)) return;
     // Any key closes a drawn notice, even one that means nothing; the key
     // then does its normal job.
     this.library.dismissNotice();
-    const intent = keymap(this.deps.store.getState(), key);
-    if (intent === null || (this.isBusy && intent.kind !== 'quit')) return;
+    const intent = this.intentOf(key);
+    if (intent === null) return;
+    if (this.isBusy && intent.kind === 'edit-text' && this.keepsBusyEdits()) {
+      // A prompt keeps its text through a resume drain; a submitted form does
+      // not, so its fields stay as submitted.
+      void this.run(intent);
+      return;
+    }
+    if (this.isBusy && intent.kind !== 'quit') return;
     try {
       const pending = this.run(intent);
       // Synchronous intents (typing, moving) never block the next key, so a
       // paste that arrives as many key presses in one tick is not dropped.
       if (pending === undefined) return;
       this.isBusy = true;
+      this.busyIntent = intent.kind;
       await pending;
     } catch (error) {
       this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
+      this.busyIntent = null;
     }
   }
 
-  refreshLibrary(): Promise<void> {
-    return this.library.refresh();
+  /** True for a paste marker, which only opens or closes a paste. */
+  private tracksPaste(key: KeyPress): boolean {
+    if (key.name !== PASTE_START && key.name !== PASTE_END) return false;
+    this.isPasting = key.name === PASTE_START;
+    return true;
+  }
+
+  /** A paste only types: its newlines and letters never run a command. */
+  private intentOf(key: KeyPress): Intent | null {
+    const intent = keymap(this.deps.store.getState(), key);
+    if (this.isPasting && intent?.kind !== 'edit-text') return null;
+    return intent;
+  }
+
+  async refreshLibrary(): Promise<void> {
+    await Promise.all([this.library.refresh(), this.mcp.refresh()]);
   }
 
   private run(intent: Intent): Promise<void> | undefined {
@@ -158,7 +203,10 @@ class IntentController implements TuiController {
     this.certificates.discardPending();
     if (target === 'library') return this.library.show();
     if (target === 'certificates') return this.certificates.show();
-    if (target === 'new-recording' && !this.isBrowserAvailable()) {
+    if (target === 'mcp') return this.mcp.show();
+    if (target === 'changes') return this.changes.show();
+    const { isBrowserAvailable } = this.deps.store.getState();
+    if (target === 'new-recording' && !isBrowserAvailable) {
       this.explainBrowserRequired();
       return undefined;
     }
@@ -181,10 +229,6 @@ class IntentController implements TuiController {
     return item.target === 'quit' ? this.shutdown() : this.open(item.target);
   }
 
-  private isBrowserAvailable(): boolean {
-    return this.deps.store.getState().isBrowserAvailable;
-  }
-
   /** The menu always shows the reason; the library needs an inline error. */
   private explainBrowserRequired(): void {
     const { store } = this.deps;
@@ -197,7 +241,7 @@ class IntentController implements TuiController {
   }
 
   private async replaySelected(): Promise<void> {
-    if (!this.isBrowserAvailable()) {
+    if (!this.deps.store.getState().isBrowserAvailable) {
       this.explainBrowserRequired();
       return;
     }
@@ -208,8 +252,12 @@ class IntentController implements TuiController {
     }
   }
 
-  private buildHandlers(): Handlers {
-    return { ...this.screenHandlers(), ...this.flowHandlers() };
+  private buildHandlers(editor: EditorFlow): Handlers {
+    return {
+      ...this.screenHandlers(),
+      ...this.flowHandlers(),
+      ...editorHandlers(editor),
+    };
   }
 
   private screenHandlers(): Pick<
@@ -253,7 +301,7 @@ class IntentController implements TuiController {
 
   private flowHandlers(): Omit<
     Handlers,
-    keyof ReturnType<IntentController['screenHandlers']>
+    keyof ReturnType<IntentController['screenHandlers']> | keyof EditorHandlers
   > {
     const { store } = this.deps;
     return {
@@ -261,16 +309,15 @@ class IntentController implements TuiController {
         certificates: this.certificates,
         library: this.library,
       }),
-      'stop-recording': () => this.recording.stop(),
+      ...recordingHandlers(store, {
+        recording: this.recording,
+        router: this.router,
+      }),
+      ...mcpHandlers(this.mcp),
+      ...changesHandlers(this.changes),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },
-      'request-discard': () => {
-        store.dispatch({ type: 'request-discard' });
-      },
-      'answer-confirm': (intent) => this.router.answerConfirm(intent.isYes),
-      'respond-dialog': (intent) =>
-        this.recording.respondToDialog(intent.action),
       'replay-selected': () => this.replaySelected(),
       'toggle-timing': () => {
         store.dispatch({ type: 'toggle-timing' });

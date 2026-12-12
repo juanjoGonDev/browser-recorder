@@ -104,6 +104,18 @@ describe('src/replay-run-log/adapters/node-run-log-store.ts', () => {
     expect(existsSync(path.join(root, 'demo', 'runs', NAME))).toBe(false);
   });
 
+  it('reads back run.json, and nothing for a run without one', async () => {
+    const runs = store();
+    await runs.makeRunsDirectory('demo');
+    await runs.makeFolder('demo', NAME);
+    expect(await runs.readRunJson('demo', NAME)).toBeNull();
+    await runs.writeRunJson('demo', NAME, '{"version":1}\n');
+    expect(await runs.readRunJson('demo', NAME)).toBe('{"version":1}\n');
+    await expect(runs.readRunJson('demo', '../x')).rejects.toThrow(
+      /path segment/u,
+    );
+  });
+
   it('lists nothing for a recording without runs', async () => {
     expect(await store().listFolders('demo')).toStrictEqual([]);
   });

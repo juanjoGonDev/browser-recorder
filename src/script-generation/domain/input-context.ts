@@ -1,6 +1,6 @@
 import type { Target } from '../../shared/domain/locator.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
-import { isFollowUp, isPassive } from './step-kinds.ts';
+import { isFollowUp, isPassive } from '../../shared/domain/step-kinds.ts';
 
 const FOCUS_KEYS: ReadonlySet<string> = new Set(['Tab', 'Shift+Tab']);
 

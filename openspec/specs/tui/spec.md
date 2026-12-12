@@ -21,9 +21,10 @@ The TUI MUST use the alternate screen and hidden cursor, and MUST restore the te
 - GIVEN stdin and stdout are not TTYs
 - WHEN `replay <name>` runs
 - THEN no TTY error occurs and the replay proceeds
+
 ### Requirement: Library screen
 
-The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay, rename, delete, quit, and show key hints.
+The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay, edit, rename, delete, quit, and show key hints.
 
 #### Scenario: Navigate
 - GIVEN 3 recordings, selection on the first
@@ -34,6 +35,16 @@ The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay
 - GIVEN no recordings
 - WHEN the screen renders
 - THEN an empty-state message with the "new" hint is shown
+
+### Requirement: Library loading state
+
+Opening the Library MUST show `Loading recordings…` until its first listing arrives or fails, and MUST NOT show the empty-state message or its "new" hint meanwhile. The empty state MUST appear only after a listing finished with no recordings. A background refresh of an open Library MUST keep the rows it shows.
+
+#### Scenario: Library opened while the listing is pending
+- GIVEN one recording and a listing that has not returned yet
+- WHEN the user opens the Library
+- THEN `Loading recordings…` is shown and `No recordings yet.` and `Press n to create` are not
+- AND once the listing returns, the recording's row is shown and the loading line is gone
 
 ### Requirement: Create flow
 
@@ -111,6 +122,7 @@ Frame rendering MUST be a pure function of state and size, enabling snapshot tes
 - GIVEN fixed state and 80x24 size
 - WHEN rendered twice
 - THEN output strings are equal
+
 ### Requirement: Lock and fallback messages
 
 The TUI MUST show the profile-lock error and the fallback warning in a visible message without crashing, and MUST warn when copying from a running browser.
@@ -124,6 +136,7 @@ The TUI MUST show the profile-lock error and the fallback warning in a visible m
 - GIVEN a replay falls back to bundled Chromium
 - WHEN the screen renders
 - THEN the warning is visible with the missing browser name
+
 ### Requirement: Replay timing toggle
 
 Before starting a replay the TUI MUST offer a key that toggles timing between recorded and human. The default MUST be recorded on every replay (the choice is not remembered). The replay view MUST show the active mode, and key hints MUST list the toggle.
@@ -920,3 +933,544 @@ Every body fitted to the frame (the Library, the empty Library, the Certificates
 - GIVEN 2000 Library and 800 Certificates frames from a fixed seed, 40 to 200 columns by 10 to 40 rows, with errors of one to nine rows, zero to twelve notice origins, an empty list, rename with short, long and double-width values, delete with short, long and double-width labels, and each picker focus
 - WHEN each frame renders
 - THEN every rule of this requirement holds, and the empty Library keeps its message and hint whenever they fit
+
+### Requirement: Recording keys and hints
+
+To start over or to continue where it was, the owner first pauses the recording. While recording, the screen MUST offer these keys: `p` pauses, `s` stops and saves, `x` asks to discard; `r` MUST NOT be available. While paused, the screen MUST offer: `p` continues (resume), `r` starts over (asks to restart), `s` stops and saves, `x` asks to discard. With a pending alert or confirm, `p` MUST remain available to pause or continue in either state. With a pending prompt, `Ctrl+P` MUST pause or continue without inserting text. With any pending dialog, `s` and `x` MUST NOT stop or discard until it is answered (a prompt takes them as text), as "Resume leaves a pending dialog open" defines. The key hints line MUST list the keys of the current state (`p`, `s`, `x` while recording; `p`, `r`, `s`, `x` while paused; `r`, `x` after a failed restart, plus `s` when the old browser did not close and its capture was kept) with the label of `p` reading `pause` while recording and `continue` while paused, and the paused labels of `s` and `x` shortened to `save` and `drop` so all four fit, and MUST fit the minimum supported width (40 columns) without dropping `s` and `x`. While the recording is stopping, `p`, `r`, `s` and `x` MUST be disabled: the keys do nothing and no second stop or restart starts. While a confirm is open (restart or discard) the other recording keys MUST be ignored until it is answered. While the restart is relaunching, `p`, `r`, `s` and `x` MUST be disabled until it ends in success or failure.
+
+#### Scenario: Hints while recording
+- GIVEN a recording that is running
+- WHEN the screen renders at 80x24 and at 40x10
+- THEN the hints show `p`, `s` and `x` (no `r`), and `p` reads `pause`
+
+#### Scenario: Hints while paused
+- GIVEN a paused recording
+- WHEN the screen renders
+- THEN the hints show `p` reading `continue`, `r` reading `start over`, `s` and `x`
+
+#### Scenario: Keys map while recording
+- GIVEN a running recording
+- WHEN `p`, `r`, `s` and `x` are pressed in turn
+- THEN they request pause, nothing (`r` is not available), stop and discard confirm
+
+#### Scenario: Keys map while paused
+- GIVEN a paused recording
+- WHEN `p`, `r`, `s` and `x` are pressed in turn
+- THEN they request resume, restart confirm, stop and discard confirm
+
+#### Scenario: Pause while a non-prompt dialog is pending
+- GIVEN a recording with an alert or confirm pending
+- WHEN `p` is pressed while recording or paused
+- THEN capture toggles pause without answering the dialog
+
+#### Scenario: Pause while a prompt is pending
+- GIVEN a recording with a prompt pending
+- WHEN `Ctrl+P` is pressed while recording or paused
+- THEN capture toggles pause without changing the prompt text
+
+#### Scenario: Keys disabled while stopping
+- GIVEN a stop in progress
+- WHEN `p`, `r`, `s` and `x` are pressed
+- THEN nothing is requested
+
+#### Scenario: Keys disabled while relaunching
+- GIVEN a restart in progress
+- WHEN `p`, `r`, `s` and `x` are pressed
+- THEN nothing is requested
+
+#### Scenario: Pure rendering
+- GIVEN a fixed recording state at 80x24
+- WHEN rendered twice
+- THEN the output strings are equal
+
+### Requirement: Pause banner and frozen clock
+
+While the recording is paused the screen MUST show a `PAUSED` banner, and the elapsed clock MUST stay frozen at the value it had when the pause began and MUST NOT advance on later frames. After resume, the pause adjustment MUST use the resume transition's observed time when its update is applied, not an earlier rendered clock tick; the banner MUST be gone and the clock MUST continue from the frozen value without counting the pause. The banner MUST stay visible at the minimum supported size.
+
+#### Scenario: Banner and frozen clock
+- GIVEN a recording paused at 00:05
+- WHEN frames render 30 s later
+- THEN every frame shows `PAUSED` and `00:05`
+
+#### Scenario: Resume continues the clock
+- GIVEN a recording paused at 00:05 for 30 s that is then resumed
+- WHEN 2 s pass and a frame renders
+- THEN the banner is gone and the clock shows about `00:07`
+
+#### Scenario: Resume update uses its transition time
+- GIVEN a paused recording whose latest rendered clock tick is older than the resume transition
+- WHEN the resume update arrives after asynchronous signal draining
+- THEN the full paused interval is excluded and the elapsed clock does not permanently gain the stale-tick delay
+
+#### Scenario: Banner at the minimum size
+- GIVEN a paused recording at 40x10
+- WHEN the frame renders
+- THEN `PAUSED` is visible
+
+### Requirement: Restart confirm
+
+While paused, `r` MUST open a confirm line that names the consequence in English (the captured events are discarded and the recording starts again with the same setup) and asks `[y/N]`. The full prompt MUST explicitly state both that events are discarded and that the same setup is kept. `y` MUST start the restart; `n`, Return or Escape MUST cancel with nothing changed: events, clock and pause state stay as they were. Any other key MUST be ignored and the confirm stays open, exactly like the discard confirm. The full confirm MUST fit 40x10 when its row budget allows it; if warning rows would otherwise remove every confirmation row, the TUI MUST compact only enough warning rows to preserve the confirmation. When all warnings and the confirmation fit, all warnings MUST remain visible. If only one banner row remains, a concise prompt that still names restart and discarded events MUST keep `[y/N]` visible.
+
+#### Scenario: Confirm shown
+- GIVEN a paused recording
+- WHEN `r` is pressed
+- THEN the confirm line is shown with `[y/N]` and nothing is relaunched
+
+#### Scenario: Full confirm names the same setup
+- GIVEN a paused recording with enough banner rows
+- WHEN the restart confirmation renders
+- THEN it says the restart keeps the same setup and discards captured events
+
+#### Scenario: Confirm yes
+- GIVEN the restart confirm is open
+- WHEN `y` is pressed
+- THEN one restart is requested
+
+#### Scenario: Confirm cancel
+- GIVEN the restart confirm is open
+- WHEN `n`, Return or Escape is pressed
+- THEN no restart is requested, the confirm closes and the events, clock and pause state are unchanged
+
+#### Scenario: Confirm ignores other keys
+- GIVEN the restart confirm is open
+- WHEN a key other than `y`, `n`, Return or Escape is pressed
+- THEN nothing happens and the confirm stays open
+
+#### Scenario: Confirm at the minimum size
+- GIVEN the restart confirm at 40x10
+- WHEN the frame renders
+- THEN the whole confirm with `[y/N]` is visible
+
+#### Scenario: Confirm with warnings and one banner row
+- GIVEN a 40x10 frame with multiple warnings and one banner row left for the confirm
+- WHEN the frame renders
+- THEN a concise restart/discard prompt and `[y/N]` remain visible
+
+#### Scenario: Confirm while paused
+- GIVEN a paused recording
+- WHEN `r` is pressed and then `n`
+- THEN the recording is still paused and the clock is still frozen
+
+#### Scenario: Restart is not offered while recording
+- GIVEN a running recording that is not paused
+- WHEN `r` is pressed
+- THEN no confirm opens and nothing is requested
+
+### Requirement: Restart progress and failure on screen
+
+While a restart relaunches the browser the screen MUST say so and show an empty timeline. The old capture's crash notice MUST be cleared when the fresh reset state is published, even if the empty-draft save fails. If the reset save fails, the failure message MUST indicate that restart did not persist the reset; the last successful draft may still be on disk. On success the screen stays, with an empty timeline unless the replacement capture has already published new events, the clock restarted, the recording running unpaused and no old crash message. Events, a pending dialog, or a crash notice already published by the replacement capture MUST remain visible when restart completion arrives. While the restart relaunches or after it failed, the elapsed clock shows 0. On failure the screen MUST stay on the recording view, the header MUST NOT claim `REC` or `PAUSED` while no browser is running, and the screen MUST show the failure message in English (whole when it fits, cut after its first rows with a last row that ends with `…` when it does not, like every fitted body) with the hints for the recovery: `r` retries the restart without a confirm and `x` discards. An optional `Could not start over:` prefix MUST be shown only when the complete prefixed message fits the available banner rows; otherwise omit the prefix before cutting or compacting the error. Banner sizing and rendering MUST use the same prefix choice. When the old browser did not close, its capture is retained: the screen MUST list its events again, offer `s` (hint `s save`) to stop and save them, and MUST NOT suggest that an empty recording will be saved. After any failure past the reset `s` is not offered (Ctrl+C still saves the empty recording). Nothing but the message from the failure is shown: no secrets, no certificate password, no profile path of the real profile other than what the existing profile messages already show.
+
+#### Scenario: Restart in progress
+- GIVEN the restart confirmed
+- WHEN the relaunch is not finished
+- THEN the screen shows a restarting message and no timeline rows
+
+#### Scenario: Restart succeeded
+- GIVEN the relaunch finishes
+- WHEN the next frame renders
+- THEN the timeline is empty unless new capture events were already published, the clock is near `00:00`, and no `PAUSED` or old crash message is shown
+
+#### Scenario: Replacement capture updates before completion
+- GIVEN the replacement browser publishes events, a pending dialog, or a crash notice while attaching
+- WHEN restart completion arrives
+- THEN the new capture state remains visible and the old timeline stays cleared
+
+#### Scenario: Reset state published before an empty-save failure
+- GIVEN a crashed recording whose empty restart snapshot cannot be saved
+- WHEN restart fails
+- THEN the failure screen does not restore the old crash notice
+
+#### Scenario: Restart failed
+- GIVEN the relaunch failed with a locked profile
+- WHEN the frame renders
+- THEN the failure status and message, plus the hints for `r` and `x`, are visible and the screen is still the recording screen
+
+#### Scenario: Retry from the failure
+- GIVEN the failure screen
+- WHEN `r` is pressed
+- THEN one new restart is requested without a confirm
+
+#### Scenario: Discard from the failure
+- GIVEN the failure screen
+- WHEN `x` and then `y` are pressed
+- THEN the recording is discarded and the library is shown
+
+#### Scenario: Failure at the minimum size
+- GIVEN a restart failure at 40x10
+- WHEN the frame renders
+- THEN the start of the message and the hints for `r` and `x` are visible and the body is not taller than the frame
+
+#### Scenario: Failure takes the row reserved for an empty timeline
+- GIVEN an empty timeline, warnings and a failure message that use every available banner row
+- WHEN the screen renders
+- THEN the failure remains visible, the empty-timeline placeholder is omitted if needed, and the body stays within the frame
+
+### Requirement: Page crash message
+
+When the recording reports that a page crashed, the screen MUST show a message in English that says a page crashed and gives state-correct recovery keys: while recording, pause (`p`) then restart (`r`), or stop and save (`s`); while paused, restart (`r`) or stop and save (`s`), never describe `p` as pause because it resumes. With a pending dialog, the notice MUST show the usable pause/restart key and explain that the dialog must be answered before saving; a paused prompt uses `Ctrl+R` for restart. When only one banner row remains and no confirmation or failure takes priority, the crash notice MUST use a compact one-row form with the same state-correct keys instead of disappearing. Confirmation and restart-failure content MUST take priority over the crash notice. A restart-failure message MUST keep every row visible at 40x10 when it fits; the empty-timeline placeholder MUST yield and excess header warnings MUST be compacted only as much as needed. The crash message MUST stay until the next restart, stop or discard, and capture on the other pages continues. The recording MUST NOT leave the screen because of it.
+
+#### Scenario: Crash message
+- GIVEN a recording with a crash notice
+- WHEN the frame renders
+- THEN the message names the crash and suggests pausing to start over or stopping and saving (`s`)
+
+#### Scenario: Message stays
+- GIVEN a crash message on screen
+- WHEN new events arrive on another page
+- THEN the message is still shown and the events are listed
+
+#### Scenario: Message cleared by a restart
+- GIVEN a crash message on screen
+- WHEN the restart succeeds
+- THEN the message is no longer shown
+
+#### Scenario: Crash message at the minimum size
+- GIVEN a crash notice at 40x10
+- WHEN the frame renders
+- THEN the message and the key hints are visible
+
+#### Scenario: Paused crash message
+- GIVEN a paused recording with a crash notice
+- WHEN the frame renders
+- THEN the message suggests restart (`r`) or stop and save (`s`), and does not say `p` pauses
+
+#### Scenario: Compact crash notice with one banner row
+- GIVEN a crash notice and warnings leave one banner row with no confirmation or failure
+- WHEN the frame renders
+- THEN a compact crash notice remains visible and the body fits the frame
+
+#### Scenario: Four warnings and a fitting restart failure
+- GIVEN four profile/certificate warnings, an empty timeline and a multi-line restart failure that fits at 40x10 when warnings are compacted
+- WHEN the frame renders
+- THEN the full failure is visible, the body fits, and warnings are compacted only as needed
+
+### Requirement: Recording dialog updates preserve input
+
+An unrelated recording update MUST NOT replace an unchanged pending dialog's view identity or reset text already entered in its prompt. A genuinely new dialog MUST initialize the prompt from its default value.
+
+#### Scenario: Unrelated update while answering a prompt
+- GIVEN a prompt dialog with text already entered
+- WHEN a crash notice or timeline update arrives without changing the dialog
+- THEN the entered text remains unchanged
+
+### Requirement: Resume leaves a pending dialog open
+
+While a JavaScript dialog is pending, the TUI MUST allow pausing and resuming without answering it. Use `p` for a non-prompt dialog and `Ctrl+P` for a prompt in either state. The prompt key MUST be distinct from accept/dismiss and from prompt text entry. Resuming MUST leave the pending dialog and typed prompt text intact.
+
+While paused with a pending dialog, restart MUST remain reachable without consuming prompt input: use `r` for a non-prompt and `Ctrl+R` for a prompt. Save and discard shortcuts are intentionally unavailable until a pending dialog is answered; README MUST document this exception. The exception does not cover a failed restart: its keys (`r` retry, `x` discard, and `s` save when the old capture was retained) stay active over a pending dialog.
+
+#### Scenario: Resume with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user resumes with `Ctrl+P`
+- THEN capture resumes while the dialog and typed answer remain open
+
+#### Scenario: Resume with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user resumes with `p`
+- THEN capture resumes while accept and dismiss remain available
+
+#### Scenario: Restart with a pending prompt
+- GIVEN a paused recording with a pending prompt and typed answer
+- WHEN the user restarts with `Ctrl+R`
+- THEN restart is requested without changing the prompt answer
+
+#### Scenario: Restart with a pending non-prompt dialog
+- GIVEN a paused recording with a pending alert or confirm dialog
+- WHEN the user restarts with `r`
+- THEN restart is requested while accept and dismiss remain available
+
+### Requirement: Crash notice fits with dialogs and warnings
+
+When a crash notice has priority over the current recording state, its banner budget MUST account for rows already used by a pending dialog. With a dialog pending, the notice MUST name the usable recovery key and explain that the dialog must be answered before saving. Warning compaction MUST reserve enough space for at least one compact crash-notice row, and the final framed screen MUST keep the notice visible without exceeding its allocated height.
+
+#### Scenario: Crash notice with dialog and warnings
+- GIVEN a crashed recording with a pending prompt and enough warnings to fill the frame
+- WHEN the 40x10 frame renders
+- THEN the prompt and a compact crash notice remain visible and the body stays within the frame
+
+### Requirement: Restart does not leave the recording screen
+
+Starting, succeeding or failing a restart MUST NOT navigate to the library or any other screen, MUST NOT ask for the certificate password or open the vault, and MUST NOT show the recording form again. Only the end of the run (stop, discard or the browser closing) leaves the recording screen as today.
+
+#### Scenario: Stay on the screen
+- GIVEN a recording with a certificate
+- WHEN the restart is confirmed and succeeds
+- THEN the screen mode is still recording and no password prompt was shown
+
+#### Scenario: Stop after a restart
+- GIVEN a recording that restarted
+- WHEN `s` is pressed
+- THEN the recording is saved and the library is shown as before
+
+### Requirement: Recording editor screen
+
+Pressing `e` on a readable recording in the Library MUST open an editor screen on a draft of its steps. An unreadable entry MUST NOT open the editor. Each step row MUST show its 1-based number, its kind, its tab, its offset from the session start, its navigation effect and a terminal-safe summary. When the frame is narrow, the offset column MUST give way first and the tab column second; the selected row MUST always be shown. A line under the list MUST describe the selected step: number, tab, offset, the pause before it and its navigation effect in words. The value of a sensitive fill MUST NOT be rendered, neither in a row nor in an edit field. A draft with no steps MUST say so and MUST offer `u` only when there is a change to undo.
+
+#### Scenario: Open from the Library
+- GIVEN the Library with a readable recording selected
+- WHEN the user presses `e`
+- THEN the editor shows every step of that recording and the title names it
+
+#### Scenario: Password masked
+- GIVEN a recording with a sensitive fill whose value is `hunter2`
+- WHEN the editor renders at any size
+- THEN `hunter2` appears nowhere in the frame
+
+#### Scenario: Narrow frame
+- GIVEN the editor at 40x10
+- WHEN it renders
+- THEN the selected row and the key hints are shown and no line is wider than the frame
+
+#### Scenario: Opened without steps
+- GIVEN a recording with no steps
+- WHEN the editor opens it
+- THEN it says there are no steps and does not offer undo
+
+### Requirement: Navigation effect of each step
+
+The navigation column MUST name, for each step: `loads` for a `goto`, `reloads` for a `reload`, `back` and `forward` for history steps, `new tab` for an opened page, or `no opener` in a warning style for a tab an action opens when no earlier step can open it (see "Editor keeps tabs in order"), `closes tab` for a closed page, `navigates` for an acting step whose navigation a later `wait-for-url` waits for, and `after #N` for a `wait-for-url`, where N is the latest earlier step on the same tab that arms a navigation wait in the generated script. A `wait-for-url` with no such step MUST be shown as `no trigger` in a warning style. Other steps show nothing.
+
+#### Scenario: Click then wait
+- GIVEN step 2 clicks a link on tab 1 and step 3 is a `wait-for-url` on tab 1
+- WHEN the editor renders
+- THEN step 2 shows `navigates` and step 3 shows `after #2`
+
+#### Scenario: Passive steps do not trigger
+- GIVEN a click, a hover and then a `wait-for-url` on the same tab
+- WHEN the editor renders
+- THEN the `wait-for-url` shows `after` the click, not the hover
+
+#### Scenario: Reload is visible
+- GIVEN a `reload` step
+- WHEN the editor renders
+- THEN its navigation column shows `reloads`
+
+### Requirement: Editor operations
+
+The editor MUST change only its in-memory draft until the user saves. It MUST offer: `d` delete the selected step; `m` then Up and Down to move the selected step, Enter, Esc or `m` to drop it; `e` edit the text of a fill or the URL of a `goto` or `wait-for-url`; `p` edit the pause before the step in seconds; `u` undo the last change (the hint is hidden while there is no history). A whole move, from `m` to the drop, MUST be one change for undo. Undo MUST keep at least the last 100 changes. A URL MUST be an http or https URL. A pause MUST be a number of seconds from 0 to 3600 with at most three decimals, written with `.` or `,`. A sensitive fill MUST start its edit field empty, MUST show it masked and MUST refuse an empty value. An invalid edit MUST keep the field open with an inline error and MUST leave the draft unchanged. Pressing `e` on a step without text or URL MUST say that only its pause can be edited.
+
+#### Scenario: Delete and undo
+- GIVEN a draft with steps A, B, C and B selected
+- WHEN the user presses `d` and then `u`
+- THEN the draft is A, C after `d` and A, B, C after `u`
+
+#### Scenario: Move as one change
+- GIVEN steps A, B, C with C selected
+- WHEN the user presses `m`, Up twice, Enter, then `u`
+- THEN the draft was C, A, B after Enter and is A, B, C after `u`
+
+#### Scenario: Invalid URL
+- GIVEN a `goto` step in its edit field
+- WHEN the user enters `ftp://example.com` and presses Enter
+- THEN an inline error is shown, the field stays open and the draft keeps the old URL
+
+#### Scenario: Step without a value
+- GIVEN a click selected
+- WHEN the user presses `e`
+- THEN an inline message says only its pause can be edited
+
+#### Scenario: Password edit
+- GIVEN a sensitive fill selected
+- WHEN the user presses `e`
+- THEN the field is empty and masked, and Enter on an empty field is refused
+
+### Requirement: Editor timing rules
+
+The pause before a step MUST be its offset minus the previous step's offset, or its offset for the first step, and never less than 0. Deleting a step MUST keep the offset of every other step, so the next step's pause grows by the deleted pause, and MUST keep the duration. Moving a step one place MUST swap it with its neighbour so that each of the two keeps its own pause; every other step MUST keep its offset and the duration MUST stay. Editing the pause of a step MUST shift that step and every later step by the difference and the duration by the same amount, never below the last offset. Editing text or a URL MUST NOT change any offset. Offsets the draft gets from these operations MUST be non-decreasing when the opened offsets were.
+
+#### Scenario: Delete keeps offsets
+- GIVEN offsets 0, 1000, 3000 and duration 4000
+- WHEN the step at 1000 is deleted
+- THEN the offsets are 0, 3000 and the duration is 4000
+
+#### Scenario: Move keeps pauses
+- GIVEN offsets 1000, 1500, 4000 (pauses 1000, 500, 2500)
+- WHEN the third step moves up one place
+- THEN the offsets are 1000, 3500, 4000 and the moved step keeps its pause of 2500
+
+#### Scenario: Pause shifts what follows
+- GIVEN offsets 0, 1000, 3000 and duration 4000
+- WHEN the pause of the second step is set to 2.5 s
+- THEN the offsets are 0, 2500, 4500 and the duration is 5500
+
+### Requirement: Editor keeps tabs in order
+
+An operation MUST be refused, with an inline error naming the step and tab, when it would make a step run on a tab before the step that opens it, on a tab no step opens, or after the step that closes it, or when a tab an action opens, which the script waits for as the next new tab, would have no acting step before it on its opener tab, unless the opened draft already had such a problem. Follow-up and passive steps are skipped when looking for that acting step, and a `goto`, `reload`, history step or tab step cannot open a tab. The first tab exists before any step and needs no opening step.
+
+#### Scenario: Step above the tab that it uses
+- GIVEN step 3 opens tab 2 and step 4 clicks on tab 2
+- WHEN the user moves step 4 above step 3
+- THEN the move is refused and the draft is unchanged
+
+#### Scenario: Deleting a used tab
+- GIVEN step 3 opens tab 2 and step 4 clicks on tab 2
+- WHEN the user deletes step 3
+- THEN the delete is refused and the draft is unchanged
+
+#### Scenario: Popup without its click
+- GIVEN step 1 loads a page, step 2 clicks on tab 1, step 3 is the tab that click opens and step 4 reloads that tab
+- WHEN the user moves step 3 above step 2, or deletes step 2
+- THEN the operation is refused and the draft is unchanged
+
+### Requirement: Editor save and discard
+
+`s` MUST save the draft through the library service and keep the editor open with a `Saved.` notice; a failed save MUST keep the draft and show the reason inline. With no changes, `s` MUST write nothing and say so. Esc with unsaved changes MUST ask `Discard unsaved changes? [y/N]`; only `y` returns to the Library without writing. Esc without unsaved changes MUST return to the Library at once. Undoing every change MUST count as no unsaved changes.
+
+#### Scenario: Save
+- GIVEN a draft with a deleted step
+- WHEN the user presses `s`
+- THEN the library service receives the opened recording and the edited steps, and `Saved.` is shown
+
+#### Scenario: Discard declined
+- GIVEN unsaved changes
+- WHEN the user presses Esc and then `n`
+- THEN the editor stays open with the draft unchanged
+
+#### Scenario: Discard confirmed
+- GIVEN unsaved changes
+- WHEN the user presses Esc and then `y`
+- THEN the Library is shown and nothing was saved
+
+### Requirement: Pasted text only types
+
+The TUI MUST turn on bracketed paste while it holds the terminal and turn it off when it restores the terminal. Between the paste markers only typing into the focused field MUST take effect: a pasted newline MUST NOT apply or submit a field and pasted letters MUST NOT run commands. A terminal without bracketed paste delivers a paste as plain keys.
+
+#### Scenario: Newline in a paste
+- GIVEN the editor's pause field is open and empty
+- WHEN `3`, a newline and `0` are pasted
+- THEN the field stays open, and Enter then sets a pause of 30 s
+
+#### Scenario: Paste outside a field
+- GIVEN the editor is browsing its steps
+- WHEN `dds` is pasted
+- THEN no step is deleted and nothing is saved
+
+### Requirement: MCP screen
+
+The main menu MUST offer "MCP" before "Quit". The MCP screen MUST list the
+known clients with their status (pending, allowed, revoked) and their read,
+replay and edit grants, the most recent activity entries, and the keys to
+change them. `r` and `p` MUST toggle the read and replay grants of the selected
+client and allow it. `e` MUST turn the edit grant off at once, and MUST turn it
+on only after a y/n question that says the client will read every step,
+typed text included but passwords and sensitive inputs hidden, and, with
+Replay, run recordings up to a step to look at the page. `x` MUST revoke the
+client (status revoked, every grant off); `f` MUST ask y/n before forgetting
+it; `c` MUST show the connect instructions; Esc MUST leave a mode, then return
+to the main menu. The screen MUST reload its data while it is shown, so a
+client that just connected appears as pending. The client rows and key hints
+MUST fit 80 columns.
+(Previously: read and replay grants only.)
+
+#### Scenario: Grant a pending client
+- GIVEN a pending client selected on the MCP screen
+- WHEN the user presses `r`
+- THEN the client shows as allowed with read on, replay off and edit off
+
+#### Scenario: Edit asks first
+- GIVEN an allowed client with edit off
+- WHEN the user presses `e` and then `n`
+- THEN edit stays off
+- AND pressing `e` then `y` turns it on, and pressing `e` again turns it off without a question
+
+#### Scenario: Revoke
+- GIVEN an allowed client with every grant
+- WHEN the user presses `x`
+- THEN it shows as revoked with every grant off
+
+#### Scenario: Forget asks first
+- GIVEN a selected client
+- WHEN the user presses `f` and then `n`
+- THEN the client is still listed
+- AND pressing `f` then `y` removes it
+
+#### Scenario: Connect instructions
+- GIVEN the MCP screen
+- WHEN the user presses `c`
+- THEN the screen shows the `claude mcp add` command and the JSON entry, both built from this installation's Node and entry paths
+
+#### Scenario: No clients yet
+- GIVEN no client ever connected
+- WHEN the MCP screen opens
+- THEN it says so and points to `c` for the connect instructions
+
+### Requirement: Run-inputs prompt
+
+Replaying from the Library a recording that declares inputs MUST first show a form with one row per input in declaration order: its name, type, description, value field and a hint with its default and bounds. Fields MUST be prefilled with the value used last in this TUI session, else the default written in the input grammar (`+1` for a relative date, with the resolved day beside it); a sensitive field MUST start empty and show one bullet per character. Up, Down and Tab MUST move between fields, Left and Right MUST cycle booleans and options, Enter MUST start the replay when every value resolves and otherwise move to the first invalid field with its message, and Esc MUST go back without replaying. Values MUST be remembered per recording for the TUI session only, sensitive values never, and nothing MUST be written to disk. A recording without inputs MUST replay at once as before.
+
+#### Scenario: Prompt with defaults
+- GIVEN a recording with `from` (date, default `+1`) and `people` (number, default 1)
+- WHEN the user presses `p` on it in the Library
+- THEN the prompt shows `+1` with the resolved day and `1`, and Enter starts the replay with them
+
+#### Scenario: Invalid value
+- GIVEN the prompt with `people` max 8
+- WHEN the user types 9 and presses Enter
+- THEN no replay starts and the cursor is on `people` with the bound in the message
+
+#### Scenario: Sensitive input
+- GIVEN a required sensitive input `pin`
+- WHEN the prompt opens again after a replay in the same session
+- THEN the `pin` field is empty and masked
+
+### Requirement: Inputs panel
+
+In the editor, `n` MUST open a panel listing the recording's inputs (name, type, required or default, bounds) with `a` add, `e` or Enter edit, `d` delete and Esc back to the steps. The input form MUST adapt its fields to the type: name, type, required, default, min and max, length bounds and options for strings, integer for numbers, sensitive for strings, description. Deleting or renaming an input that a step references MUST be refused with a message naming those steps. Every applied form MUST pass the library's validation before it changes the draft; a refused one MUST keep the form open with the validation message. Undo MUST revert panel changes.
+
+#### Scenario: Add a date input
+- GIVEN an editor with no inputs
+- WHEN the user presses `n`, `a`, types `from`, picks `date`, sets default `+1` and applies
+- THEN the panel lists `from date default +1` and the draft is unsaved
+
+#### Scenario: Delete a used input
+- GIVEN an input `from` referenced by step 4
+- WHEN the user presses `d` on it
+- THEN it is refused with `Input from is used by step 4.`
+
+### Requirement: Value bindings
+
+`b` on a fill MUST open a binding form that cycles its source between literal text, an input of a compatible type (with format and language for a date input) and a template; `b` on a goto MUST edit its URL as literal or template. Rows MUST show a bound value by its source (`← {from|dd/MM/yyyy}`). The condition form MUST accept `{name}` in a value field for an input of the matching type, and MUST offer the checks `input is true` and `some`, whose target names the candidates and whose clause fields are the candidate check.
+
+#### Scenario: Bind a date field
+- GIVEN a fill of `15/01/2027` into "Date" and an input `from`
+- WHEN the user presses `b`, picks input `from` and format `dd/MM/yyyy`, applies and saves
+- THEN the saved fill's value is `{ kind: 'input', name: 'from', format: 'dd/MM/yyyy' }`
+
+### Requirement: Editing pick-first and repeat
+
+`f` on a click or a fill MUST replace it with a `pick-first` on the same target with `nth` null, the same action, and a check that is "date on or after" the first date input when one exists, else "enabled"; offsets MUST NOT change. `e` on a `pick-first` MUST open a form for its locator (kind and text), read source, check, operator, value, formats, action, window and "if none". `l` MUST wrap the selected step and its follow-ups into a `repeat` whose `until` is "visible" on the target of the next step with a target, with 12 iterations and "fail" when exhausted; `e` on a `repeat` MUST open the condition form with its maximum iterations and "if exhausted" above the clauses; `x` MUST unwrap it; `d` on a non-empty repeat MUST ask first; `m` MUST move steps into and out of its body one slot at a time and MUST refuse a step kind a body cannot hold. Wrap, unwrap and moves MUST NOT change offsets. Rows MUST show `repeat ≤12 until …` with its body indented and `pick-first … → click`. Recordings holding these steps MUST be fully editable, and the key hints MUST fit 80 columns.
+
+#### Scenario: Turn a slot click into pick-first
+- GIVEN a click on the slot "Fri 15 Jan 10:30" and a date input `from`
+- WHEN the user presses `f`
+- THEN the row reads as a pick-first on the slot locator where the date is on or after `{from}`, then click
+
+#### Scenario: Wrap next month in a repeat
+- GIVEN a click on "Next month" followed by a click on a slot
+- WHEN the user presses `l` on the first click
+- THEN a repeat holds the "Next month" click and waits until the slot target is visible, at most 12 times
+
+#### Scenario: Refused move into a body
+- GIVEN a `page-opened` step after a repeat
+- WHEN the user moves it up into the repeat's body
+- THEN the move is refused with the reason
+
+### Requirement: Recording changes view
+
+On the MCP screen, `h` MUST open the Changes view: the history entries of every recording, newest first, each with its time, client, recording, tool (`update`, `undo`, `restore`) and the number of changed steps, at most 200 entries. Enter MUST show the entry's note and diff lines, cut to the screen with the number of lines left out; `r` MUST ask y/n and then restore the version before that entry, saying that the current version stays in the history; Esc MUST go back to the list and then to the MCP screen. Every text MUST be sanitized and rows MUST fit 80 columns. A restore that fails (the lock times out, the entry is damaged) MUST show the reason and change nothing. When the editor has the restored recording open, its next save MUST be refused as changed on disk.
+
+#### Scenario: See who changed what
+- GIVEN `claude-code` updated `book-dentist` five minutes ago
+- WHEN the owner opens the Changes view
+- THEN the first row shows the time, `claude-code`, `book-dentist`, `update` and the number of changed steps
+
+#### Scenario: Restore asks first
+- GIVEN an entry selected in the Changes view
+- WHEN the owner presses `r` and then `n`
+- THEN nothing changes
+- AND pressing `r` then `y` restores the version before that entry and adds a `restore` entry
+
+#### Scenario: No changes yet
+- GIVEN no recording was ever changed over MCP
+- WHEN the Changes view opens
+- THEN it says so

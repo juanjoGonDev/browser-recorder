@@ -1,59 +1,44 @@
-import { appendEvent } from '../domain/coalesce-events.ts';
-import {
-  classifyNavigation,
-  classifyPageOpenCause,
-} from '../domain/classify-navigation.ts';
-import type { NavigationStep } from '../domain/classify-navigation.ts';
+import { classifyPageOpenCause } from '../domain/classify-navigation.ts';
 import {
   closePage,
-  createPageRegistry,
   hasOpenPages,
   registerPage,
 } from '../domain/page-registry.ts';
-import type { PageRegistry } from '../domain/page-registry.ts';
-import { stampOffset } from '../domain/stamp-offset.ts';
 import {
   dialogToEvent,
   domSignalToEvent,
 } from '../domain/to-recording-event.ts';
 import type {
-  DialogAnswer,
-  DialogInput,
-} from '../domain/to-recording-event.ts';
-import type {
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
-import type { PageSignal } from './ports/browser-launcher.ts';
-
-interface PageNavigation {
-  readonly url: string | null;
-  readonly entryIndex: number | null;
-  readonly lastNavigationAtMs: number | null;
-  /** Receipt time of the last action performed on this page itself. */
-  readonly lastActionAtMs: number | null;
-  /** URL the tab was opened with; its first navigation to it is not news. */
-  readonly openedUrl: string | null;
-}
-
-/** Everything the session derives from the signals received so far. */
-export interface Timeline {
-  readonly t0: number;
-  readonly events: readonly RecordingEvent[];
-  readonly lastOffsetMs: number;
-  /** Receipt time of the last click, key or other page-changing action. */
-  readonly lastActionAtMs: number | null;
-  readonly pages: PageRegistry;
-  readonly navigation: ReadonlyMap<PageId, PageNavigation>;
-  /** The last page closed: nothing more can be recorded. */
-  readonly hasEnded: boolean;
-}
-
-export interface DialogAnswerInput {
-  readonly dialog: DialogInput;
-  readonly answer: DialogAnswer;
-  readonly nowMs: number;
-}
+import type { NavigationType, PageSignal } from './ports/browser-launcher.ts';
+import {
+  isOpeningNavigation,
+  isUnexplainedSameUrlChange,
+  preservesPendingNavigationTrigger,
+} from './replay-history-events.ts';
+import type { PendingTriggerContext } from './replay-history-events.ts';
+import { isReplacementEntry } from './paused-history-changes.ts';
+import type {
+  DialogAnswerInput,
+  PageNavigation,
+  Timeline,
+} from './session-timeline-state.ts';
+import {
+  NO_NAVIGATION,
+  navigationEvents,
+  offsetFor,
+  pageNavigationAfterSignal,
+  withEvents,
+} from './session-timeline-state.ts';
+export type { DialogAnswerInput, Timeline } from './session-timeline-state.ts';
+export {
+  createTimeline,
+  offsetFor,
+  withEvents,
+} from './session-timeline-state.ts';
+export { pageStatesOf } from './session-timeline-state.ts';
 
 type DomSignal = Extract<PageSignal, { kind: 'dom' }>;
 type NavigationSignal = Extract<PageSignal, { kind: 'navigation' }>;
@@ -62,49 +47,20 @@ type PageOpenedSignal = Extract<PageSignal, { kind: 'page-opened' }>;
 /** Pointer travel and scrolling never cause a navigation by themselves. */
 const PASSIVE_KINDS: ReadonlySet<string> = new Set(['hover', 'scroll']);
 
-const NO_NAVIGATION: PageNavigation = {
-  url: null,
-  entryIndex: null,
-  lastNavigationAtMs: null,
-  lastActionAtMs: null,
-  openedUrl: null,
-};
-
-export function createTimeline(t0: number): Timeline {
-  return {
-    t0,
-    events: [],
-    lastOffsetMs: 0,
-    lastActionAtMs: null,
-    pages: createPageRegistry(),
-    navigation: new Map(),
-    hasEnded: false,
-  };
+export function isPassiveSignal(signal: PageSignal): boolean {
+  return signal.kind === 'dom' && PASSIVE_KINDS.has(signal.payload.kind);
 }
 
-function offsetFor(
+function withoutPendingTrigger(
   timeline: Timeline,
-  receivedAt: number,
-  ageMs: number,
-): number {
-  return stampOffset({
-    receivedAt,
-    t0: timeline.t0,
-    ageMs,
-    previousOffsetMs: timeline.lastOffsetMs,
-  });
-}
-
-function withEvents(
-  timeline: Timeline,
-  events: readonly RecordingEvent[],
-): Timeline {
-  const appended = events.reduce(appendEvent, timeline.events);
-  const lastOffsetMs = events.reduce(
-    (latest, event) => Math.max(latest, event.offsetMs),
-    timeline.lastOffsetMs,
-  );
-  return { ...timeline, events: appended, lastOffsetMs };
+  pageId: PageId,
+): ReadonlySet<PageId> {
+  if (!timeline.pendingPausedNavigationTriggers.has(pageId)) {
+    return timeline.pendingPausedNavigationTriggers;
+  }
+  const pending = new Set(timeline.pendingPausedNavigationTriggers);
+  pending.delete(pageId);
+  return pending;
 }
 
 function withPageAction(
@@ -121,7 +77,7 @@ function withPageAction(
 function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   const offsetMs = offsetFor(timeline, signal.receivedAt, signal.payload.ageMs);
   const event = domSignalToEvent(signal, offsetMs);
-  const isAction = !PASSIVE_KINDS.has(signal.payload.kind);
+  const isAction = !isPassiveSignal(signal);
   const lastActionAtMs = isAction ? signal.receivedAt : timeline.lastActionAtMs;
   const next = {
     ...timeline,
@@ -133,37 +89,62 @@ function applyDom(timeline: Timeline, signal: DomSignal): Timeline {
   return event === null ? next : withEvents(next, [event]);
 }
 
-function stepToEvent(
-  step: NavigationStep,
-  base: { readonly offsetMs: number; readonly pageId: PageId },
-): RecordingEvent {
-  return 'url' in step ? { ...base, ...step } : { ...base, kind: step.kind };
-}
-
-function navigationSteps(
+/** A navigation unrelated to a pending paused action must not consume it. */
+export function isUnrelatedToPausedTrigger(
   timeline: Timeline,
   signal: NavigationSignal,
-  previous: PageNavigation,
-): readonly NavigationStep[] {
-  const isOpeningUrl =
-    previous.openedUrl === signal.url && signal.navigationType === 'navigate';
-  if (isOpeningUrl) return [];
-  return classifyNavigation(
-    {
+  previous: PageNavigation | undefined,
+): boolean {
+  return preservesPendingNavigationTrigger(
+    pendingContextOf(timeline, signal, previous ?? NO_NAVIGATION),
+  );
+}
+
+function pendingContextOf(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  page: PageNavigation,
+): PendingTriggerContext {
+  return {
+    navigation: {
       navigationType: signal.navigationType,
       url: signal.url,
       entryIndex: signal.entryIndex,
       nowMs: signal.receivedAt,
       isPageInitiated: signal.isPageInitiated,
     },
-    {
+    history: {
       lastActionAtMs: timeline.lastActionAtMs,
-      lastPageActionAtMs: previous.lastActionAtMs,
-      lastNavigationAtMs: previous.lastNavigationAtMs,
-      currentUrl: previous.url,
-      previousEntryIndex: previous.entryIndex,
+      lastPageActionAtMs: page.lastActionAtMs,
+      lastNavigationAtMs: page.lastNavigationAtMs,
+      currentUrl: page.url,
+      previousEntryIndex: page.entryIndex,
     },
-  );
+    isPaused: timeline.pause !== null,
+    resumedAtMs: timeline.resumedAtMs,
+    hasPendingTrigger:
+      timeline.pause === null &&
+      timeline.pendingPausedNavigationTriggers.has(signal.pageId),
+  };
+}
+
+function replayNavigationTypeOf(
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): NavigationType {
+  return isReplacementEntry(signal, previous)
+    ? 'replace'
+    : signal.navigationType;
+}
+
+function pendingTriggersAfter(
+  timeline: Timeline,
+  signal: NavigationSignal,
+  previous: PageNavigation,
+): ReadonlySet<PageId> {
+  return isUnrelatedToPausedTrigger(timeline, signal, previous)
+    ? timeline.pendingPausedNavigationTriggers
+    : withoutPendingTrigger(timeline, signal.pageId);
 }
 
 function applyNavigation(
@@ -171,37 +152,62 @@ function applyNavigation(
   signal: NavigationSignal,
 ): Timeline {
   const previous = timeline.navigation.get(signal.pageId) ?? NO_NAVIGATION;
-  const base = {
-    offsetMs: offsetFor(timeline, signal.receivedAt, 0),
-    pageId: signal.pageId,
+  const events = navigationEvents(timeline, signal, previous);
+  const replayNavigationType = replayNavigationTypeOf(signal, previous);
+  const current = pageNavigationAfterSignal({
+    previous,
+    signal,
+    events,
+    isPaused: timeline.pause !== null,
+    isOpeningUrl: isOpeningNavigation({
+      navigationType: signal.navigationType,
+      url: signal.url,
+      openedUrl: previous.openedUrl,
+    }),
+    isUnexplainedSameUrlChange: isUnexplainedSameUrlChange(
+      pendingContextOf(timeline, signal, previous),
+    ),
+    replayNavigationType,
+  });
+  const next = {
+    ...timeline,
+    navigation: new Map(timeline.navigation).set(signal.pageId, current),
+    pendingPausedNavigationTriggers: pendingTriggersAfter(
+      timeline,
+      signal,
+      previous,
+    ),
   };
-  const events = navigationSteps(timeline, signal, previous).map((step) =>
-    stepToEvent(step, base),
-  );
-  const current: PageNavigation = {
-    url: signal.url,
-    entryIndex: signal.entryIndex,
-    lastNavigationAtMs: signal.receivedAt,
-    lastActionAtMs: previous.lastActionAtMs,
-    openedUrl: null,
-  };
-  const navigation = new Map(timeline.navigation).set(signal.pageId, current);
-  return withEvents({ ...timeline, navigation }, events);
+  const isWaitedReload =
+    signal.navigationType === 'reload' &&
+    events.some((event) => event.kind === 'wait-for-url');
+  return withEvents(next, events, {
+    ...(isWaitedReload ? { reloadedPageId: signal.pageId } : {}),
+    navigationType: replayNavigationType,
+  });
 }
 
 function applyPageOpened(
   timeline: Timeline,
   signal: PageOpenedSignal,
 ): Timeline {
+  const cause = pageOpenCause(timeline, signal);
   const event: RecordingEvent = {
     kind: 'page-opened',
     offsetMs: offsetFor(timeline, signal.receivedAt, 0),
     pageId: signal.pageId,
     openerPageId: signal.openerPageId,
-    cause: classifyPageOpenCause(timeline.lastActionAtMs, signal.receivedAt),
+    cause,
     url: signal.url,
   };
-  const opened: PageNavigation = { ...NO_NAVIGATION, openedUrl: signal.url };
+  const opened: PageNavigation = {
+    ...NO_NAVIGATION,
+    openedUrl: signal.url,
+    wasOpenedByAction: cause === 'action',
+    openingCause: cause,
+    openingUrl: signal.url,
+    actionOpenedEntry: null,
+  };
   const navigation = new Map(timeline.navigation).set(signal.pageId, opened);
   const pages = registerPage(
     timeline.pages,
@@ -211,19 +217,65 @@ function applyPageOpened(
   return withEvents({ ...timeline, pages, navigation }, [event]);
 }
 
+function pageOpenCause(
+  timeline: Timeline,
+  signal: PageOpenedSignal,
+): 'action' | 'user' {
+  const opener = signal.openerPageId;
+  const pending = timeline.pendingPausedNavigationTriggers;
+  const triggered = timeline.pause?.triggeredPageIds ?? new Set<PageId>();
+  // An opener that closed at once is unknown, so any recorded action or
+  // paused trigger may have opened the popup.
+  const hasUnrecordedAction =
+    opener === null
+      ? triggered.size + pending.size > 0
+      : triggered.has(opener) || pending.has(opener);
+  return classifyPageOpenCauseForOpener({
+    lastActionAtMs:
+      opener === null
+        ? timeline.lastActionAtMs
+        : (timeline.navigation.get(opener)?.lastActionAtMs ?? null),
+    nowMs: signal.receivedAt,
+    hasUnrecordedAction,
+    resumedAtMs: timeline.resumedAtMs,
+  });
+}
+
+function classifyPageOpenCauseForOpener(input: {
+  readonly lastActionAtMs: number | null;
+  readonly nowMs: number;
+  readonly hasUnrecordedAction: boolean;
+  readonly resumedAtMs: number | null;
+}): 'action' | 'user' {
+  const hasRecordedActionAfterResume =
+    input.resumedAtMs !== null &&
+    input.lastActionAtMs !== null &&
+    input.lastActionAtMs >= input.resumedAtMs;
+  const lastRecordedActionAtMs =
+    input.hasUnrecordedAction && !hasRecordedActionAfterResume
+      ? null
+      : input.lastActionAtMs;
+  return classifyPageOpenCause(lastRecordedActionAtMs, input.nowMs);
+}
+
 function applyPageClosed(
   timeline: Timeline,
   pageId: PageId,
   receivedAt: number,
 ): Timeline {
   const pages = closePage(timeline.pages, pageId);
-  if (!hasOpenPages(pages)) return { ...timeline, pages, hasEnded: true };
+  const next = {
+    ...timeline,
+    pages,
+    pendingPausedNavigationTriggers: withoutPendingTrigger(timeline, pageId),
+  };
+  if (!hasOpenPages(pages)) return { ...next, hasEnded: true };
   const event: RecordingEvent = {
     kind: 'page-closed',
     offsetMs: offsetFor(timeline, receivedAt, 0),
     pageId,
   };
-  return withEvents({ ...timeline, pages }, [event]);
+  return withEvents(next, [event]);
 }
 
 /**

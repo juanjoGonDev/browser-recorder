@@ -5,8 +5,10 @@ import { createAppStore } from '../../../src/tui/application/app-store.ts';
 import { createFrameScheduler } from '../../../src/tui/application/frame-scheduler.ts';
 import type { Screen } from '../../../src/tui/domain/app-state.ts';
 import { initialState } from '../../../src/tui/domain/app-reducer.ts';
+import { blankMcp } from '../../../src/tui/domain/reduce-mcp.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
+import { recordingScreen } from '../../support/tui-fixtures.ts';
 
 function setup(screen: Screen) {
   const clock = createFakeClock(1000);
@@ -23,18 +25,10 @@ function setup(screen: Screen) {
   return { clock, timers, store, draw, refreshLibrary, scheduler };
 }
 
-const recording: Screen = {
-  kind: 'recording',
+const recording: Screen = recordingScreen({
   browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
   startedAtMs: 1000,
-  events: [],
-  pendingDialog: null,
-  promptText: { value: '', cursor: 0 },
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+});
 const menu: Screen = { kind: 'main-menu', selected: 0 };
 const library: Screen = {
   kind: 'library',
@@ -127,6 +121,12 @@ describe('src/tui/application/frame-scheduler.ts', () => {
     expect(refreshLibrary).toHaveBeenCalledTimes(1);
     clock.advance(2000);
     expect(refreshLibrary).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes the MCP screen too, so a new client shows up', () => {
+    const { clock, refreshLibrary } = setup(blankMcp());
+    clock.advance(2000);
+    expect(refreshLibrary).toHaveBeenCalledTimes(1);
   });
 
   it('does not refresh the library from other screens', () => {

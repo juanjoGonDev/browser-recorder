@@ -60,7 +60,7 @@ skipped unless `BROWSER_RECORDER_HEADED_TESTS=1` is set.
 
 Screaming and hexagonal. One top-level folder per capability under `src/`
 (`recording-capture`, `script-generation`, `replay`, `script-library`,
-`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `server-trust`, `replay-run-log`, `tui`, `cli`), each split into `domain/` (pure),
+`environment-setup`, `browser-selection`, `browser-profiles`, `certificate-vault`, `server-trust`, `replay-run-log`, `tui`, `cli`, `mcp-server`), each split into `domain/` (pure),
 `application/` (use cases and `ports/`) and `adapters/` (Node and Patchright
 IO). `src/shared/domain/` is the shared kernel. Only `src/main.ts` and
 `src/composition/` wire features together; features never import each other.
@@ -74,6 +74,13 @@ the replay only through the `ReplayCommandServices` port that
 `src/composition/` implements, and nothing in it touches `console` (output goes
 through the `CommandOutput` port). `src/main.ts` only dispatches: no argument
 opens the TUI, any argument runs the command.
+
+The `mcp-server` feature (`browser-recorder mcp`) speaks MCP over stdio by
+hand, with no SDK: stdout belongs to the protocol for the whole run, so
+nothing in that path may print to it. It reaches recordings and replays only
+through the `RecorderTools` port that `src/composition/` implements, and
+every result goes through the run log's redaction: never return a typed
+value, a password or a URL query to a client.
 
 ## Naming and lint rules
 

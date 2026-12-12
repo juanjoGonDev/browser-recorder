@@ -21,6 +21,7 @@ export function libraryLoaded(
     ...screen,
     entries,
     isListingFailed: false,
+    isLoading: false,
     cursor: refitCursor(screen.cursor, {
       count: entries.length,
       rows: state.listRows,
@@ -37,6 +38,7 @@ export function libraryListingFailed(
     ...screen,
     error: message,
     isListingFailed: true,
+    isLoading: false,
   }));
 }
 

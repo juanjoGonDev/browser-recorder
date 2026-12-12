@@ -1,0 +1,125 @@
+import type { EditorChange } from '../domain/app-action.ts';
+import type { EditableRecording } from '../domain/app-views.ts';
+import type { EditorScreen } from '../domain/app-state.ts';
+import { editedDraft } from '../domain/editor-edits.ts';
+import { isDirty } from '../domain/reduce-editor.ts';
+import { messageOf, type ControllerDeps } from './controller-deps.ts';
+import type { LibraryFlow } from './library-flow.ts';
+
+const NO_CHANGES = 'No changes to save.';
+
+/** A save that wrote `recording.json` only carries what the file now holds. */
+function failureChange(error: unknown): EditorChange {
+  const message = messageOf(error);
+  const committed = (error as { committed?: EditableRecording } | null)
+    ?.committed;
+  return committed === undefined
+    ? { kind: 'failed', message }
+    : { kind: 'partly-saved', opened: committed, message };
+}
+
+export interface EditorFlow {
+  /** Opens the highlighted Library recording; a load failure stays there. */
+  open(): Promise<void>;
+  save(): Promise<void>;
+  /** Enter: applies the open field. */
+  submit(): void;
+  /** Esc: closes the open field, or leaves, asking first if unsaved. */
+  cancel(): Promise<void> | undefined;
+  answerDiscard(isYes: boolean): Promise<void> | undefined;
+  /** Any EditorChange the reducer handles on its own. */
+  change(change: EditorChange): void;
+}
+
+export function createEditorFlow(
+  deps: ControllerDeps,
+  library: LibraryFlow,
+): EditorFlow {
+  return new StoreEditorFlow(deps, library);
+}
+
+class StoreEditorFlow implements EditorFlow {
+  private readonly deps: ControllerDeps;
+  private readonly library: LibraryFlow;
+
+  constructor(deps: ControllerDeps, library: LibraryFlow) {
+    this.deps = deps;
+    this.library = library;
+  }
+
+  async open(): Promise<void> {
+    const entry = this.library.selectedEntry();
+    if (entry === null) return;
+    const { store, services } = this.deps;
+    try {
+      const opened = await services.library.openForEdit(entry.slug);
+      store.dispatch({ type: 'editor-opened', opened });
+    } catch (error) {
+      store.dispatch({ type: 'library-error', message: messageOf(error) });
+    }
+  }
+
+  /** The base is the recording as opened, so a hand edit since is refused. */
+  async save(): Promise<void> {
+    const screen = this.screen();
+    if (screen === null) return;
+    if (!isDirty(screen)) {
+      this.change({ kind: 'notice', message: NO_CHANGES });
+      return;
+    }
+    try {
+      const opened = await this.deps.services.library.saveSteps(
+        screen.opened,
+        screen.draft,
+      );
+      this.change({ kind: 'saved', opened });
+    } catch (error) {
+      this.change(failureChange(error));
+    }
+  }
+
+  /** The loader's verdict comes first: a refused form stays open. */
+  submit(): void {
+    const message = this.refusal();
+    if (message === null) this.change({ kind: 'apply-edit' });
+    else this.change({ kind: 'failed', message });
+  }
+
+  cancel(): Promise<void> | undefined {
+    const screen = this.screen();
+    if (screen === null) return undefined;
+    if (screen.mode.kind !== 'browse') this.change({ kind: 'close-mode' });
+    else if (isDirty(screen)) this.change({ kind: 'request-discard' });
+    else return this.library.show();
+    return undefined;
+  }
+
+  /** Answers the open question: discard the draft, or delete an `if`. */
+  answerDiscard(isYes: boolean): Promise<void> | undefined {
+    if (this.screen()?.mode.kind === 'confirm-delete') {
+      this.change({ kind: 'confirm-delete', isYes });
+      return undefined;
+    }
+    if (isYes) return this.library.show();
+    this.change({ kind: 'close-mode' });
+    return undefined;
+  }
+
+  change(change: EditorChange): void {
+    this.deps.store.dispatch({ type: 'editor', change });
+  }
+
+  private refusal(): string | null {
+    const screen = this.screen();
+    const edited = screen === null ? null : editedDraft(screen);
+    if (screen === null || edited === null) return null;
+    if (!edited.isValid || edited.value === screen.draft) return null;
+    const recording = { ...screen.opened.recording, ...edited.value };
+    return this.deps.services.library.check(recording);
+  }
+
+  private screen(): EditorScreen | null {
+    const { screen } = this.deps.store.getState();
+    return screen.kind === 'editor' ? screen : null;
+  }
+}

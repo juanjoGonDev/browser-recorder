@@ -9,6 +9,8 @@ import type {
   LibraryScreen,
 } from '../../../src/tui/domain/app-state.ts';
 import type { LibraryEntryView } from '../../../src/tui/domain/app-views.ts';
+import { createAppStore } from '../../../src/tui/application/app-store.ts';
+import { createTuiController } from '../../../src/tui/application/tui-controller.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { createStyle } from '../../../src/tui/render/ansi.ts';
 import { cellWidth } from '../../../src/tui/render/layout.ts';
@@ -16,6 +18,9 @@ import { renderLibraryScreen } from '../../../src/tui/render/screens/library-scr
 import type { ScreenView } from '../../../src/tui/render/screen-view.ts';
 import { plainContext } from '../../support/render-context.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
+import { createFakeServices } from '../../support/fake-app-services.ts';
+import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
+import { named } from '../../support/keys.ts';
 import { BROWSER_VIEWS, validEntry } from '../../support/tui-fixtures.ts';
 
 function screen(
@@ -42,6 +47,39 @@ describe('src/tui/render/screens/library-screen.ts', () => {
     expect(text).toContain('Press n to create your first recording.');
   });
 
+  describe('while the recordings load', () => {
+    const bodyOf = (overrides: Partial<LibraryScreen>): string =>
+      renderLibraryScreen(
+        { ...screen([]), ...overrides },
+        plainContext(),
+      ).body.join('\n');
+
+    it('says it is loading instead of claiming the library is empty', () => {
+      const text = bodyOf({ isLoading: true });
+      expect(text).toContain('Loading recordings…');
+      expect(text).not.toContain('No recordings yet.');
+      expect(text).not.toContain('Press n to create');
+    });
+
+    it('shows the empty state once a listing finished with no recordings', () => {
+      const text = bodyOf({ isLoading: false });
+      expect(text).toContain('No recordings yet.');
+      expect(text).toContain('Press n to create your first recording.');
+      expect(text).not.toContain('Loading recordings…');
+    });
+
+    it('shows the rows once a listing finished with recordings', () => {
+      const text = bodyOf({
+        entries: [validEntry('a', 'Alpha'), validEntry('b', 'Beta')],
+        isLoading: false,
+      });
+      expect(text).toContain('Alpha');
+      expect(text).toContain('Beta');
+      expect(text).not.toContain('Loading recordings…');
+      expect(text).not.toContain('No recordings yet.');
+    });
+  });
+
   it('drops replay and new from the hints while the browser is unavailable', () => {
     const keys = (isBrowserAvailable: boolean): string[] =>
       renderLibraryScreen(
@@ -49,10 +87,10 @@ describe('src/tui/render/screens/library-screen.ts', () => {
         plainContext({ isBrowserAvailable }),
       ).hints.map((hint) => hint.key);
     expect(keys(true)).toEqual([
-      '↑↓',
       'enter',
       'h',
       't',
+      'e',
       'r',
       'b',
       'c',
@@ -60,7 +98,7 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       'n',
       'esc',
     ]);
-    expect(keys(false)).toEqual(['↑↓', 't', 'r', 'b', 'c', 'd', 'esc']);
+    expect(keys(false)).toEqual(['t', 'e', 'r', 'b', 'c', 'd', 'esc']);
   });
 
   it('shows the replay timing mode next to the position', () => {
@@ -354,10 +392,10 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       plainContext(),
     ).hints.map((hint) => hint.key);
     expect(keys).toEqual([
-      '↑↓',
       'enter',
       'h',
       't',
+      'e',
       'r',
       'b',
       'c',
@@ -366,4 +404,56 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       'esc',
     ]);
   });
+});
+
+describe('src/tui/application/library-flow.ts listing of an earlier visit', () => {
+  it.each(['completes', 'fails'] as const)(
+    'keeps the current visit loading when a refresh from an earlier visit %s',
+    async (outcome) => {
+      const fake = createFakeServices();
+      const listings: {
+        resolve: (entries: readonly never[]) => void;
+        reject: (error: Error) => void;
+      }[] = [];
+      const services = {
+        ...fake.services,
+        library: {
+          ...fake.services.library,
+          list: () =>
+            new Promise<readonly never[]>((resolve, reject) => {
+              listings.push({ resolve, reject });
+            }),
+        },
+      };
+      const store = createAppStore();
+      const controller = createTuiController({
+        services,
+        store,
+        timers: createFakeTimers(createFakeClock(1000)),
+      });
+      const library = (): LibraryScreen => {
+        const current = store.getState().screen;
+        if (current.kind !== 'library') throw new Error('not the library');
+        return current;
+      };
+      await controller.start();
+      await controller.handleKey(named('down'));
+      const firstVisit = controller.handleKey(named('return'));
+      listings[0]?.resolve([]);
+      await firstVisit;
+      const staleRefresh = controller.refreshLibrary();
+      await controller.handleKey(named('escape'));
+      await controller.handleKey(named('down'));
+      const secondVisit = controller.handleKey(named('return'));
+      if (outcome === 'completes') listings[1]?.resolve([]);
+      else listings[1]?.reject(new Error('EACCES: permission denied'));
+      await staleRefresh;
+      const afterStale = library();
+      listings[2]?.resolve([]);
+      await secondVisit;
+
+      expect(afterStale).toMatchObject({ isLoading: true, error: null });
+      expect(library().isLoading).toBe(false);
+    },
+  );
 });

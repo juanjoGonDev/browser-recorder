@@ -18,6 +18,7 @@ import type {
 import { scopeOfFrame, verifyInScope } from './locator-verifier.ts';
 import type { LocatorScope } from './locator-verifier.ts';
 import { trackNavigation } from './navigation-tracker.ts';
+import type { NavigationReader } from './navigation-tracker.ts';
 import { captureOutOfProcessFrames } from './out-of-process-frames.ts';
 import type { PageIds } from './page-ids.ts';
 import type { SignalQueue } from './signal-queue.ts';
@@ -30,6 +31,8 @@ export interface WiringDeps {
   readonly ids: PageIds;
   readonly dialogs: DialogRegistry;
   readonly emit: (signal: SessionSignal) => void;
+  /** This session's readers only: a resume drains its own browser's reads. */
+  readonly navigationReaders: Set<NavigationReader>;
 }
 
 // A page blocked on a dialog answers no CDP call until the dialog is
@@ -173,7 +176,7 @@ export async function wirePage(
   const world = await attachCapture(cdp, capture);
   hosts.add({ cdp, world });
   captureOutOfProcessFrames(page, { context: deps.context, hosts, capture });
-  await trackNavigation(cdp, {
+  const reader = await trackNavigation(cdp, {
     now: () => deps.clock.now(),
     onNavigation: (report) => {
       deps.queue.enqueue(() => {
@@ -182,6 +185,7 @@ export async function wirePage(
       });
     },
   });
+  deps.navigationReaders.add(reader);
   watchDialogs(page, pageId, deps);
   watchNativeAnswers(cdp, page, deps);
   return { settled: () => world.settled() };

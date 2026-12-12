@@ -1,5 +1,12 @@
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  type RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
+import {
+  findInput,
+  type InputValue,
+} from '../../shared/domain/recording-inputs.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
@@ -34,6 +41,7 @@ function stepStatus(
   outcome: RunOutcome,
 ): RunStepStatus {
   if (status === 'done') return 'passed';
+  if (status === 'skipped') return 'skipped';
   if (status === 'pending') return 'not-run';
   if (outcome === 'cancelled') return 'interrupted';
   return outcome === 'failed' ? 'failed' : 'passed';
@@ -56,16 +64,16 @@ interface Cleaners {
 /**
  * A step with an address (`goto`, `wait-for-url`, `page-opened`) gets it
  * cleaned as a URL field after its page tag, so a value across the two is
- * found; any other target is free text.
+ * found; any other target, a URL template included, is free text.
  */
 function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
   return {
     text,
     url,
     target: (event) =>
-      'url' in event
+      'url' in event && typeof event.url === 'string'
         ? address(pageTagOf(event), event.url)
-        : text(describeStep(event).target),
+        : text(describeStep(event, url).target),
   };
 }
 
@@ -78,7 +86,7 @@ function redactingCleaners(redactor: ValueRedactor): Cleaners {
 }
 
 function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
-  const { events } = input.recording;
+  const events = flattenSteps(input.recording.events);
   return input.steps.flatMap((step) => {
     const event = events[step.index];
     if (event === undefined) return [];
@@ -90,6 +98,8 @@ function buildSteps(input: RunLogInput, cleaners: Cleaners): RunStep[] {
         status: stepStatus(step.status, input.outcome),
         startedAtMs: step.elapsedMs,
         driftMs: step.driftMs,
+        ...(step.iteration == null ? {} : { iteration: step.iteration }),
+        ...(step.pick == null ? {} : { pick: step.pick }),
       },
     ];
   });
@@ -127,6 +137,38 @@ function cleanUrls<T extends { readonly url: string }>(
 }
 
 /** The log with every free-text field passed through its cleaner. */
+const MASKED_INPUT = '•••';
+
+// Only text is masked, and redacted: a number, a day or a flag is no secret,
+// and text may be. Text with no declaration to tell is masked too.
+function isMasked(input: RunLogInput, name: string, value: InputValue) {
+  if (typeof value !== 'string') return false;
+  return findInput(input.recording.inputs ?? [], name)?.type !== 'date';
+}
+
+function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
+  const entries = Object.entries(input.inputs ?? {});
+  if (entries.length === 0) return {};
+  return {
+    inputs: Object.fromEntries(
+      entries.map(([name, value]) => [
+        name,
+        isMasked(input, name, value) ? MASKED_INPUT : value,
+      ]),
+    ),
+  };
+}
+
+function suppliedValues(input: RunLogInput): readonly string[] {
+  return Object.entries(input.inputs ?? {})
+    .filter(([name, value]) => isMasked(input, name, value))
+    .map(([, value]) => String(value));
+}
+
+function recordedValues(input: RunLogInput): readonly string[] {
+  return collectTypedValues(flattenSteps(input.recording.events));
+}
+
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
   const { text, url } = cleaners;
   return {
@@ -140,12 +182,14 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
       profileMode: input.recording.browser.profileMode,
     },
     timing: input.timing,
+    ...maskedInputs(input),
     startedAt: input.startedAt.toISOString(),
     durationMs: input.durationMs,
     outcome: input.outcome,
     exitCode: input.exitCode,
     error: buildError(input, text),
     block: cleanBlock(input.block, url),
+    ...(input.notFound == null ? {} : { notFound: input.notFound }),
     steps: buildSteps(input, cleaners),
     warnings: input.warnings.map(text),
     navigations: cleanUrls(input.navigations, url),
@@ -201,7 +245,7 @@ export function redactionWork(
   limit: number = Number.MAX_SAFE_INTEGER,
 ): number {
   const textLength = freeTextWork(input, limit);
-  const typed = collectTypedValues(input.recording.events);
+  const typed = [...recordedValues(input), ...suppliedValues(input)];
   return textLength + variantWorkBound(typed, limit - textLength);
 }
 
@@ -212,7 +256,7 @@ function redactorWithin(
 ): ValueRedactor | null {
   if (redactionWork(input, workBudget) > workBudget) return null;
   return createRedactor(
-    prepareValues(collectTypedValues(input.recording.events)),
+    prepareValues(recordedValues(input), suppliedValues(input)),
   );
 }
 

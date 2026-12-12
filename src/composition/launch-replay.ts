@@ -1,3 +1,4 @@
+import { flattenSteps } from '../shared/domain/recording-event.ts';
 import type { BrowserInstallation } from '../environment-setup/application/ports/browser-installation.ts';
 import { MANUAL_INSTALL_COMMAND } from '../environment-setup/application/ensure-browser.ts';
 import type {
@@ -12,7 +13,10 @@ import type {
   RunLogService,
 } from '../replay-run-log/application/run-log-service.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
+import { runDay } from '../shared/domain/calendar-day.ts';
 import type { Recording } from '../shared/domain/recording.ts';
+import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
+import { resolveInputs } from '../shared/domain/resolve-inputs.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
 import type { LaunchPlan, LaunchPlanner } from './browser-launch-plan.ts';
 import { toReplayEnvironment } from './browser-launch-plan.ts';
@@ -34,7 +38,7 @@ export interface ReplayDeps {
   /** Node options of a certificate replay; the legacy provider flag when absent. */
   readonly legacyProviderArgs?: readonly string[];
   /** Absent in tests that do not care: a replay then leaves no run folder. */
-  readonly runLog?: RunLogService;
+  readonly runLog?: RunLogService | undefined;
 }
 
 export interface ReplayLaunchDeps {
@@ -49,6 +53,8 @@ export interface ReplayLaunchDeps {
 export interface ReplayLaunchOptions {
   readonly timing: ReplayTiming;
   readonly isHeadless: boolean;
+  /** Values resolved by the caller; the defaults alone when absent. */
+  readonly inputs?: ResolvedInputs;
 }
 
 export interface LaunchedReplay {
@@ -100,11 +106,43 @@ async function planReplay(
   return plan;
 }
 
+const TODAY_ENV = 'BROWSER_RECORDER_TODAY';
+
+/** The day a replay reads relative dates on: pinned by the parent, or today. */
+export function replayDay(parentEnv: ReplayDeps['parentEnv']): string {
+  return runDay(parentEnv?.[TODAY_ENV], new Date());
+}
+
+/**
+ * The run's inputs, or none for a recording without any. Nothing supplied
+ * (the TUI, until it asks for values) runs on the defaults; a required input
+ * then fails before a browser starts, naming the command that can pass it.
+ */
+function runInputs(
+  recording: Recording,
+  options: ReplayLaunchOptions,
+  parentEnv: ReplayDeps['parentEnv'],
+): ResolvedInputs | null {
+  if (options.inputs !== undefined) return options.inputs;
+  const declarations = recording.inputs ?? [];
+  if (declarations.length === 0) return null;
+  const today = replayDay(parentEnv);
+  const resolution = resolveInputs(declarations, {}, today);
+  if (resolution.kind === 'resolved') {
+    return { values: resolution.values, today };
+  }
+  const problems = resolution.issues.map((issue) => issue.message).join(' ');
+  throw new Error(
+    `${problems} Run it with browser-recorder replay ${recording.slug} --input-file -.`,
+  );
+}
+
 interface StartedRun {
   readonly started: LiveReplay;
   readonly folder: RunFolder | null;
   readonly recording: Recording;
   readonly options: ReplayLaunchOptions;
+  readonly inputs: ResolvedInputs | null;
 }
 
 /**
@@ -115,7 +153,7 @@ async function logRun(
   run: StartedRun,
   runLog: RunLogService | undefined,
 ): Promise<{ live: LiveReplay; runDirectory: string | null }> {
-  const { started, folder, recording, options } = run;
+  const { started, folder, recording, options, inputs } = run;
   if (runLog === undefined || folder === null) {
     return { live: started, runDirectory: null };
   }
@@ -123,7 +161,13 @@ async function logRun(
     await runLog.discardRun(folder);
     return { live: started, runDirectory: null };
   }
-  const context = { runLog, folder, recording, timing: options.timing };
+  const context = {
+    runLog,
+    folder,
+    recording,
+    timing: options.timing,
+    ...(inputs === null ? {} : { inputs: inputs.values }),
+  };
   return { live: withRunLog(started, context), runDirectory: folder.path };
 }
 
@@ -150,19 +194,24 @@ function replayRequest(
     readonly options: ReplayLaunchOptions;
     readonly certificate: PreparedCertificate | null;
     readonly folder: RunFolder | null;
+    readonly inputs: ResolvedInputs | null;
   },
 ) {
   const { replay, slug, recording, plan } = source;
-  const { options, certificate, folder } = launch;
+  const { options, certificate, folder, inputs } = launch;
   return {
     scriptPath: replay.scriptPathOf(slug),
     cwd: replay.cwd,
     isHeadless: options.isHeadless,
     launchEnv: toReplayEnvironment(plan.target),
     timing: options.timing,
-    stepOffsetsMs: recording.events.map((event) => event.offsetMs),
+    // The script numbers the steps of every branch in run order.
+    stepOffsetsMs: flattenSteps(recording.events).map(
+      (event) => event.offsetMs,
+    ),
     ...(certificate === null ? {} : { certificate: certificate.handoff }),
     ...(folder === null ? {} : { runDirectory: folder.path }),
+    ...(inputs === null ? {} : { inputs }),
   };
 }
 
@@ -178,6 +227,7 @@ export async function launchReplay(
   const { replay } = deps;
   // A script written before Patchright imports a package that is gone.
   const recording = await deps.library.regenerateScript(slug);
+  const inputs = runInputs(recording, options, replay.parentEnv);
   // Unlock before planning: a refused certificate must not copy a profile.
   const certificate = (await deps.certificates?.handoffFor(recording)) ?? null;
   const plan = await planReplay(deps, recording);
@@ -187,11 +237,11 @@ export async function launchReplay(
     spawnSettings(replay),
     replayRequest(
       { replay, slug, recording, plan },
-      { options, certificate, folder },
+      { options, certificate, folder, inputs },
     ),
   );
   const { live, runDirectory } = await logRun(
-    { started, folder, recording, options },
+    { started, folder, recording, options, inputs },
     replay.runLog,
   );
   const release = (): Promise<void> => releaseQuietly(plan);

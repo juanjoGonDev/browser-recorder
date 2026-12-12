@@ -11,6 +11,7 @@ import {
 } from '../support/cli-package-root.ts';
 import { startFixtureServer } from '../support/fixture-server.ts';
 import type { FixtureServer } from '../support/fixture-server.ts';
+import { bookingRecording } from '../support/booking-recording.ts';
 import { recordingOf } from '../support/golden-recordings.ts';
 
 const REAL_RECORDINGS = path.resolve(
@@ -66,6 +67,21 @@ function typingEvents(
   ];
 }
 
+const PIN = '4321';
+
+function bookingEvents(url: string): RecordingEvent[] {
+  const [opened, goto, , click] = typingEvents(url, '');
+  const note: RecordingEvent = {
+    kind: 'fill',
+    offsetMs: 100,
+    pageId: 'page1',
+    target: NOTES,
+    value: { kind: 'template', text: '{people}:{pin}' },
+    isSensitive: true,
+  };
+  return [opened, goto, note, click];
+}
+
 function realRecordings(): string[] {
   try {
     return readdirSync(REAL_RECORDINGS).sort();
@@ -119,6 +135,26 @@ describe('node dist/main.js replay (temporary package root, headless)', () => {
         name: 'Secret flow',
       }),
     );
+    pkg.writeRecording(
+      recordingOf(bookingEvents(url), {
+        slug: 'booking',
+        name: 'Booking',
+        schemaVersion: 3,
+        inputs: [
+          { name: 'people', type: 'number', isRequired: true },
+          { name: 'pin', type: 'string', isRequired: true, isSensitive: true },
+        ],
+      }),
+    );
+    pkg.writeRecording({
+      ...bookingRecording({
+        url: server.urlFor('booking-calendar.html?open=2020-01-01'),
+        isPickOnly: true,
+        pick: { windowMs: 300 },
+      }),
+      slug: 'no-slot',
+      name: 'No slot',
+    });
     pkg.writeRecording(
       recordingOf(typingEvents('http://127.0.0.1:1/', TYPED), {
         slug: 'unreachable',
@@ -204,11 +240,57 @@ describe('node dist/main.js replay (temporary package root, headless)', () => {
     expect(run.stdout + run.stderr).not.toContain('p@ss');
   });
 
+  it('takes an input from a flag and a secret from stdin, and shows neither secret', async () => {
+    server.clearReports();
+    const run = await pkg.run(
+      ['replay', 'booking', '--input', 'people=2', '--input-file', '-'],
+      {},
+      `{"pin":"${PIN}"}`,
+    );
+    expect(run.stderr).toBe('');
+    expect(run.code).toBe(0);
+    expect(run.stdout.split('\n')[0]).toBe('inputs  people=2  pin=•••');
+    const clicks = parseReports(server.reports()).filter(
+      (report) => report.kind === 'click',
+    );
+    expect(clicks.map((report) => report.value)).toStrictEqual([`2:${PIN}`]);
+    expect(run.stdout).not.toContain(PIN);
+    const runs = path.join(pkg.root, 'recordings', 'booking', 'runs');
+    const [folder = ''] = readdirSync(runs);
+    const log = readFileSync(path.join(runs, folder, 'run.json'), 'utf8');
+    expect(JSON.parse(log)).toMatchObject({
+      inputs: { people: 2, pin: '•••' },
+    });
+    expect(log).not.toContain(PIN);
+  });
+
+  it.each([
+    [['--input', `pin=${PIN}`, '--input', 'people=2'], /pin.*--input-file/u],
+    [['--input', 'people=2'], /^Input "pin" is required\.$/mu],
+  ])(
+    'refuses %j before a browser starts, with exit 2',
+    async (flags, message) => {
+      server.clearReports();
+      const run = await pkg.run(['replay', 'booking', ...flags]);
+      expect(run.code).toBe(2);
+      expect(run.stderr).toMatch(message);
+      expect(run.stdout).toBe('');
+      expect(server.reports()).toStrictEqual([]);
+    },
+  );
+
   it('reports a failing step on stderr and exits 1', async () => {
     const run = await pkg.run(['replay', 'unreachable']);
     expect(run.code).toBe(1);
     expect(run.stdout).toContain('[2/4] goto http://127.0.0.1:1/');
     expect(run.stderr).toMatch(/^✖ Unreachable failed at step 2 \(goto\): /u);
+    expect(run.stdout).not.toContain('✔');
+  });
+
+  it('exits 3 and names the step when no candidate matched', async () => {
+    const run = await pkg.run(['replay', 'no-slot']);
+    expect(run.code).toBe(3);
+    expect(run.stderr).toMatch(/^✖ No slot failed at step 3 \(pick-first\): /u);
     expect(run.stdout).not.toContain('✔');
   });
 
@@ -261,7 +343,7 @@ describe('node dist/main.js replay (temporary package root, headless)', () => {
   it('leaves the real recordings folder as it found it', () => {
     // No test uses it as scratch, so it must be exactly as it was.
     const after = realRecordings();
-    for (const slug of ['typing', 'secret', 'unreachable']) {
+    for (const slug of ['typing', 'secret', 'booking', 'unreachable']) {
       expect(after).not.toContain(slug);
     }
     expect(after).toStrictEqual(recordingsBefore);

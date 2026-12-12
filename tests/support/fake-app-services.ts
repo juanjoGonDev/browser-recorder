@@ -1,18 +1,23 @@
 import type { BrowserChoice } from '../../src/shared/domain/browser-choice.ts';
 import type { CertificateAssignment } from '../../src/shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
+import type { ResolvedInputs } from '../../src/shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
   AppServices,
   NewRecordingRequest,
+  RecordingSteps,
 } from '../../src/tui/application/ports/app-services.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  McpView,
+  ChangeView,
   PendingImportView,
   RecordingUpdateView,
   ReplayView,
@@ -24,6 +29,7 @@ import {
   BROWSER_VIEWS,
   PENDING_IMPORT,
   certificateView,
+  mcpView,
   recordingWith,
   clicks,
 } from './tui-fixtures.ts';
@@ -40,6 +46,11 @@ export class FakeLiveRecording implements LiveRecordingView {
   /** When set, `stop()` rejects with it. */
   stopError: Error | null = null;
   discardCount = 0;
+  restartCount = 0;
+  pauseCount = 0;
+  resumeCount = 0;
+  /** When set, `restart()` rejects with it. */
+  restartError: Error | null = null;
   unsubscribeCount = 0;
   private readonly listeners: ((update: RecordingUpdateView) => void)[] = [];
 
@@ -72,6 +83,21 @@ export class FakeLiveRecording implements LiveRecordingView {
 
   discard(): Promise<void> {
     this.discardCount += 1;
+    return Promise.resolve();
+  }
+
+  restart(): Promise<void> {
+    this.restartCount += 1;
+    if (this.restartError !== null) return Promise.reject(this.restartError);
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.pauseCount += 1;
+  }
+
+  resume(): Promise<void> {
+    this.resumeCount += 1;
     return Promise.resolve();
   }
 }
@@ -124,9 +150,27 @@ export interface FakeServicesHandle {
   readonly removed: string[];
   readonly renamed: { slug: string; name: string }[];
   readonly changedBrowsers: { slug: string; choice: BrowserChoice }[];
+  /** Every `saveSteps` call, in order. */
+  readonly savedSteps: { opened: EditableRecording; steps: RecordingSteps }[];
+  /** The folder of every `openForEdit` call, in order. */
+  readonly openedForEdit: string[];
+  /** What `library.load` returns. */
+  recording: Recording;
+  /** Makes `library.load` reject. */
+  loadError: Error | null;
+  /** Makes `library.saveSteps` reject. */
+  saveStepsError: Error | null;
+  /** Every recording `library.check` was asked about, in order. */
+  readonly checked: Recording[];
+  /** What `library.check` answers: a refusal message, or `null`. */
+  checkError: string | null;
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
+  /** The inputs each replay was started with, in order; `undefined` for none. */
+  readonly replayInputs: (ResolvedInputs | undefined)[];
+  /** What `replay.today()` answers. */
+  today: string;
   /** Everything the certificate services were asked, in order. */
   readonly certificateCalls: {
     readonly inspected: { path: string; password: string }[];
@@ -162,7 +206,20 @@ export interface FakeServicesHandle {
   browsersError: Error | null;
   /** While set, `browsers.list()` waits for it: detection in progress. */
   browsersGate: Promise<void> | null;
+  /** While set, `library.list()` waits for it: the listing is in progress. */
+  listGate: Promise<void> | null;
   listCount: number;
+  /** What the MCP screen loads; the fake changes it like the real store. */
+  mcp: McpView;
+  /** Makes every MCP call reject. */
+  mcpError: Error | null;
+  mcpLoadCount: number;
+  /** What the Changes screen lists. */
+  changes: ChangeView[];
+  /** Makes the changes list and restore reject. */
+  changesError: Error | null;
+  /** The `slug/file` of every restore, in order. */
+  restored: string[];
 }
 
 /** Fake `AppServices` using the real validators, with everything observable. */
@@ -177,6 +234,15 @@ export function createFakeServices(): FakeServicesHandle {
     removed: [],
     renamed: [],
     changedBrowsers: [],
+    savedSteps: [],
+    replayInputs: [],
+    today: '2027-01-15',
+    checked: [],
+    checkError: null,
+    openedForEdit: [],
+    recording: recordingWith(clicks(3)),
+    loadError: null,
+    saveStepsError: null,
     replayed: [],
     replayTimings: [],
     certificateCalls: {
@@ -207,18 +273,59 @@ export function createFakeServices(): FakeServicesHandle {
     replayError: null,
     browsersError: null,
     browsersGate: null,
+    listGate: null,
     listCount: 0,
+    mcp: mcpView(),
+    mcpError: null,
+    mcpLoadCount: 0,
+    changes: [],
+    changesError: null,
+    restored: [],
     services: {
+      mcp: mcpServices(() => handle),
       environment: {
         ensureBrowser: (onLine) => handle.environment(onLine),
       },
       library: {
         list: () => {
           handle.listCount += 1;
-          return Promise.resolve([...handle.entries]);
+          // Ungated listings resolve as before, so no other test changes pace.
+          if (handle.listGate === null) {
+            return Promise.resolve([...handle.entries]);
+          }
+          return handle.listGate.then(() => [...handle.entries]);
         },
         load: (): Promise<Recording> =>
-          Promise.resolve(recordingWith(clicks(3))),
+          handle.loadError === null
+            ? Promise.resolve(handle.recording)
+            : Promise.reject(handle.loadError),
+        openForEdit: (slug) => {
+          handle.openedForEdit.push(slug);
+          if (handle.loadError !== null)
+            return Promise.reject(handle.loadError);
+          const { recording } = handle;
+          return Promise.resolve({
+            folder: slug,
+            revision: 'opened',
+            recording,
+          });
+        },
+        saveSteps: (opened, steps) => {
+          if (handle.saveStepsError !== null) {
+            return Promise.reject(handle.saveStepsError);
+          }
+          handle.savedSteps.push({ opened, steps });
+          const recording = {
+            ...opened.recording,
+            ...steps,
+            updatedAt: 'saved',
+          };
+          return Promise.resolve({ ...opened, revision: 'saved', recording });
+        },
+        check: (recording) => {
+          handle.checked.push(recording);
+          return handle.checkError;
+        },
         validateName,
         validateStartUrl,
         rename: (slug, name) => {
@@ -272,14 +379,16 @@ export function createFakeServices(): FakeServicesHandle {
         },
       },
       replay: {
-        start: (slug, timing) => {
+        start: (slug, timing, inputs) => {
           if (handle.replayError !== null) {
             return Promise.reject(handle.replayError);
           }
           handle.replayed.push(slug);
           handle.replayTimings.push(timing);
+          handle.replayInputs.push(inputs);
           return Promise.resolve(replay);
         },
+        today: () => handle.today,
       },
     },
   };
@@ -341,5 +450,60 @@ function certificateServices(
       Promise.resolve(current().assignedCounts[id] ?? 0),
     validateLabel: (label) =>
       label.trim() === '' ? 'A label is required.' : null,
+  };
+}
+
+function mcpServices(current: () => FakeServicesHandle): AppServices['mcp'] {
+  const change = (
+    key: string,
+    update: (client: McpView['clients'][number]) => McpView['clients'][number],
+  ): Promise<void> => {
+    const handle = current();
+    if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+    const clients = handle.mcp.clients.map((client) =>
+      client.key === key ? update(client) : client,
+    );
+    handle.mcp = { ...handle.mcp, clients };
+    return Promise.resolve();
+  };
+  return {
+    load: () => {
+      const handle = current();
+      handle.mcpLoadCount += 1;
+      if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+      return Promise.resolve(handle.mcp);
+    },
+    toggleGrant: (key, permission) =>
+      change(key, (client) => ({
+        ...client,
+        status: 'allowed',
+        grants: { ...client.grants, [permission]: !client.grants[permission] },
+      })),
+    revoke: (key) =>
+      change(key, (client) => ({
+        ...client,
+        status: 'revoked',
+        grants: { read: false, replay: false, edit: false },
+      })),
+    changes: () => {
+      const handle = current();
+      if (handle.changesError !== null)
+        return Promise.reject(handle.changesError);
+      return Promise.resolve(handle.changes);
+    },
+    restore: (slug, file) => {
+      const handle = current();
+      if (handle.changesError !== null)
+        return Promise.reject(handle.changesError);
+      handle.restored.push(`${slug}/${file}`);
+      return Promise.resolve();
+    },
+    forget: (key) => {
+      const handle = current();
+      if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+      const clients = handle.mcp.clients.filter((client) => client.key !== key);
+      handle.mcp = { ...handle.mcp, clients };
+      return Promise.resolve();
+    },
   };
 }

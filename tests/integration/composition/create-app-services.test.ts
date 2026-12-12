@@ -19,6 +19,10 @@ import {
   BRAVE_CHOICE,
   BUNDLED_CHOICE,
 } from '../../support/browser-fixtures.ts';
+import {
+  BASIC_RECORDING,
+  recordingOf,
+} from '../../support/golden-recordings.ts';
 import { createFakeClock } from '../../support/fake-clock.ts';
 import { MemoryRecordingRepository } from '../../support/memory-recording-repository.ts';
 import { clickPayload, domSignal } from '../../support/session-signals.ts';
@@ -192,6 +196,48 @@ describe('src/composition/create-app-services.ts', () => {
       ).rejects.toThrow();
     });
 
+    it('saves edited steps with their script and refuses a stale base', async () => {
+      const { services, repository, launcher, clock } = setup();
+      const live = await services.recording.start({
+        name: 'Edited flow',
+        startUrl: null,
+        browser: BUNDLED_CHOICE,
+      });
+      clock.advance(800);
+      launcher.sessions[0]?.emit(domSignal(clock.now(), clickPayload()));
+      await live.stop();
+      const opened = await services.library.openForEdit('edited-flow');
+      expect(opened.folder).toBe('edited-flow');
+      expect(opened.recording.events).toHaveLength(1);
+      const saved = await services.library.saveSteps(opened, {
+        events: [],
+        durationMs: opened.recording.durationMs,
+      });
+      const stored = repository.files.get('edited-flow');
+      expect(JSON.parse(stored?.recordingJson ?? '{}')).toMatchObject({
+        name: 'Edited flow',
+        events: [],
+      });
+      expect(stored?.scriptMjs).toBe(generateScript(saved.recording));
+      await expect(
+        services.library.saveSteps(opened, { events: [], durationMs: 1 }),
+      ).rejects.toThrow(/changed on disk/);
+    });
+
+    it('checks a recording with the loader and names what it refuses', () => {
+      const { services } = setup();
+      const missing = recordingOf([
+        {
+          kind: 'goto',
+          offsetMs: 0,
+          pageId: 'page1',
+          url: { kind: 'template', text: 'https://shop.test/?d={missing}' },
+        },
+      ]);
+      expect(services.library.check(BASIC_RECORDING)).toBeNull();
+      expect(services.library.check(missing)).toMatch(/missing/u);
+    });
+
     it('removes a recording', async () => {
       const { services, repository } = setup();
       await seed(services);
@@ -340,6 +386,8 @@ describe('src/composition/create-app-services.ts', () => {
           defaultValue: 'anon',
         },
         isClosed: false,
+        isPaused: false,
+        hasCrashedPage: false,
         certificateRequests: [],
       });
     });
