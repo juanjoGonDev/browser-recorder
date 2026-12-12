@@ -415,22 +415,25 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     const view = await viewOf('booking');
     const edit = retimed(view, 2, 250);
 
+    const validated = await session(
+      HANDSHAKE +
+        call(1, 'validate_recording', { recording: 'booking', ...edit }),
+    );
     const { lines, replies } = await session(
       HANDSHAKE +
-        call(1, 'validate_recording', { recording: 'booking', ...edit }) +
-        call(2, 'update_recording', {
+        call(1, 'update_recording', {
           recording: 'booking',
           ...edit,
           note: 'slow the click',
         }),
     );
 
-    expect(resultOf(replies, 1).structuredContent).toMatchObject({
+    expect(resultOf(validated.replies, 1).structuredContent).toMatchObject({
       isValid: true,
       problems: [],
     });
-    expect(resultOf(replies, 2).isError).toBe(false);
-    const updated = resultOf(replies, 2).structuredContent as {
+    expect(resultOf(replies, 1).isError).toBe(false);
+    const updated = resultOf(replies, 1).structuredContent as {
       revision: string;
     };
     expect(updated.revision).not.toBe(view.revision);
@@ -464,7 +467,13 @@ describe('node dist/main.js mcp (temporary package root, isolated home)', () => 
     expect(resultOf(undone.replies, 1).isError).toBe(false);
     const restored = await viewOf('booking');
     expect(restored.events[2]?.offsetMs).toBe(200);
-    const sent = [lines, replayed.lines, refused.lines, undone.lines];
+    const sent = [
+      validated.lines,
+      lines,
+      replayed.lines,
+      refused.lines,
+      undone.lines,
+    ];
     expect(sent.flat().join('\n')).not.toContain(PIN);
   });
 
