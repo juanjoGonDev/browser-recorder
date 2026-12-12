@@ -93,6 +93,7 @@ export interface FakeRun extends ReplayRun {
   finish(view: RunView): void;
   release(): void;
   readonly cancelCount: () => number;
+  readonly answers: Parameters<ReplayRun['answerDialog']>[0][];
 }
 
 export function createFakeRun(
@@ -103,7 +104,12 @@ export function createFakeRun(
   let settle: (view: RunView) => void = () => undefined;
   let releaseNow: () => void = () => undefined;
   let cancels = 0;
+  const answers: FakeRun['answers'] = [];
   return {
+    answers,
+    answerDialog: (answer) => {
+      answers.push(answer);
+    },
     name: options.name ?? 'Demo',
     events,
     warnings: options.warnings ?? [],

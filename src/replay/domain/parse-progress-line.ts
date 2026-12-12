@@ -1,3 +1,4 @@
+import type { DialogType } from '../../shared/domain/recording-event.ts';
 import { decodeRunMarker, type RunMarker } from './run-markers.ts';
 
 export type NotFoundReason = 'none-found' | 'exhausted';
@@ -39,6 +40,13 @@ export type ProgressMessage =
       readonly message: string;
     }
   | { readonly kind: 'warning'; readonly message: string }
+  | {
+      readonly kind: 'dialog';
+      readonly id: number;
+      readonly dialogType: DialogType;
+      readonly message: string;
+      readonly defaultValue: string;
+    }
   /** What the page looked like where an inspection stopped, as JSON text. */
   | { readonly kind: 'inspection'; readonly json: string }
   | { readonly kind: 'log'; readonly text: string };
@@ -51,6 +59,13 @@ const SKIP_MARKER = /^::skip (\d+) (\d+)$/;
 const ITER_MARKER = /^::iter (\d+) (\d+) (\d+) (\d+)$/;
 const PICK_MARKER = /^::pick (\d+) (\d+) (\d+)$/;
 const INSPECT_MARKER = /^::inspect (.+)$/;
+const DIALOG_MARKER = /^::dialog (\d+) (.+)$/;
+const DIALOG_TYPES: readonly unknown[] = [
+  'alert',
+  'confirm',
+  'prompt',
+  'beforeunload',
+];
 const NONE_MARKER = /^::none (\d+) (none-found|exhausted)$/;
 
 function toNumberOrNull(digits: string | undefined): number | null {
@@ -145,6 +160,30 @@ function readInspection(line: string): ProgressMessage | null {
     : { kind: 'inspection', json: match[1] };
 }
 
+function readDialog(line: string): ProgressMessage | null {
+  const match = DIALOG_MARKER.exec(line);
+  if (match?.[1] === undefined || match[2] === undefined) return null;
+  let ask: Record<string, unknown>;
+  try {
+    ask = JSON.parse(match[2]) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const { dialogType, message, defaultValue } = ask;
+  const isAsk =
+    DIALOG_TYPES.includes(dialogType) &&
+    typeof message === 'string' &&
+    typeof defaultValue === 'string';
+  if (!isAsk) return null;
+  return {
+    kind: 'dialog',
+    id: Number(match[1]),
+    dialogType: dialogType as DialogType,
+    message,
+    defaultValue,
+  };
+}
+
 const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readStep,
   readSkip,
@@ -155,6 +194,7 @@ const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readError,
   readWarning,
   readInspection,
+  readDialog,
   decodeRunMarker,
 ];
 

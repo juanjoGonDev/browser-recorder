@@ -108,6 +108,12 @@ const RUNNING_REPLAY_KEYS: KeyTable = {
   escape: { kind: 'cancel-replay' },
 };
 const FINISHED_REPLAY_KEYS: KeyTable = { escape: BACK };
+const REPLAY_DIALOG_KEYS: KeyTable = {
+  a: ACCEPT,
+  d: DISMISS,
+  c: { kind: 'cancel-replay' },
+};
+const REPLAY_PROMPT_KEYS: KeyTable = { return: ACCEPT, escape: DISMISS };
 const MCP_KEYS: KeyTable = {
   ...LIST_KEYS,
   r: { kind: 'toggle-grant', permission: 'read' },
@@ -240,6 +246,12 @@ function forRunInputs(screen: RunInputsScreen, key: KeyInput): Intent | null {
 
 function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
   const isRunning = screen.view.status === 'running';
+  const dialog = screen.view.pendingDialog ?? null;
+  if (isRunning && dialog !== null) {
+    return dialog.dialogType === 'prompt'
+      ? textOr(REPLAY_PROMPT_KEYS, key)
+      : lookup(REPLAY_DIALOG_KEYS, key);
+  }
   return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
 }
 

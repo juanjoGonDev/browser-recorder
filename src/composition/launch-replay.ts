@@ -55,6 +55,7 @@ export interface ReplayLaunchOptions {
   readonly isHeadless: boolean;
   /** Values resolved by the caller; the defaults alone when absent. */
   readonly inputs?: ResolvedInputs;
+  readonly canAskDialogs?: boolean;
 }
 
 export interface LaunchedReplay {
@@ -212,6 +213,7 @@ function replayRequest(
     ...(certificate === null ? {} : { certificate: certificate.handoff }),
     ...(folder === null ? {} : { runDirectory: folder.path }),
     ...(inputs === null ? {} : { inputs }),
+    canAskDialogs: options.canAskDialogs === true,
   };
 }
 

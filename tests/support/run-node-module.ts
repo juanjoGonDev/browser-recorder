@@ -23,6 +23,11 @@ export interface NodeRunOptions {
     readonly name: NodeJS.Signals;
     readonly afterOutput: string;
   };
+  /** Writes `text` to stdin once the child's stdout shows `afterOutput`. */
+  readonly reply?: {
+    readonly afterOutput: string;
+    readonly text: string;
+  };
   /** Directory holding the module, for specs that need real node_modules. */
   readonly directory?: string;
 }
@@ -74,8 +79,14 @@ function execute(
     let stdout = '';
     let stderr = '';
     let wasSignalSent = false;
+    let wasReplySent = false;
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString();
+      const { reply } = options;
+      if (reply && !wasReplySent && stdout.includes(reply.afterOutput)) {
+        wasReplySent = true;
+        child.stdin.write(reply.text);
+      }
       const { signal } = options;
       if (signal && !wasSignalSent && stdout.includes(signal.afterOutput)) {
         wasSignalSent = true;

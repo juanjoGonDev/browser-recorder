@@ -131,6 +131,7 @@ function fakeLaunch(
   const live: LiveReplay = {
     isSpawned: true,
     subscribe: () => () => undefined,
+    answerDialog: () => undefined,
     cancel: () => {
       cancels.push(1);
       finish({ ...createReplayProgress([0, 0, 0, 0]), status: 'cancelled' });

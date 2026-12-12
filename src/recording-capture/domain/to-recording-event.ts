@@ -1,12 +1,14 @@
 import type { Locator, Target } from '../../shared/domain/locator.ts';
 import type {
-  DialogAction,
+  DialogAnswer,
   DialogType,
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { CapturedEvent } from './captured-event.ts';
 import { normalizeKey } from './normalize-key.ts';
+
+export type { DialogAnswer };
 
 /** The part of a browser signal that describes one DOM interaction. */
 export interface DomSignalInput {
@@ -22,11 +24,6 @@ export interface DialogInput {
   readonly message: string;
   readonly defaultValue: string;
   readonly ordinal: number;
-}
-
-export interface DialogAnswer {
-  readonly action: DialogAction;
-  readonly promptText: string | null;
 }
 
 function toTarget(

@@ -192,4 +192,30 @@ describe('parseProgressLine run markers', () => {
       text: '::inspect',
     });
   });
+
+  describe('dialog asks', () => {
+    it('reads the id, type, text and default value of a dialog', () => {
+      const json = JSON.stringify({
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: 'Ana',
+      });
+      expect(parseProgressLine(`::dialog 3 ${json}`)).toEqual({
+        kind: 'dialog',
+        id: 3,
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: 'Ana',
+      });
+    });
+
+    it.each([
+      '::dialog x {}',
+      '::dialog 1 not-json',
+      '::dialog 1 {"dialogType":"toast","message":"m","defaultValue":""}',
+      '::dialog 1 {"dialogType":"alert","message":3,"defaultValue":""}',
+    ])('treats %s as noise', (line) => {
+      expect(parseProgressLine(line)).toEqual({ kind: 'log', text: line });
+    });
+  });
 });
