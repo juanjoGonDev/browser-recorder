@@ -295,3 +295,14 @@ keeps listing top-level steps (see follow-ups), both for the same budget.
 - A `wait-for-url` armed by a step in a skipped branch: the editor keeps them
   together on wrap, but a hand-edited file can separate them.
 - Readiness-based waits for edited workflows instead of recorded offsets.
+
+## Stack integration follow-up
+
+Condition comparison operators are serialized strings in generated code, like
+other recording values. The shared `jsString` serializer emits `\u003C` and
+`\u003E`; JavaScript parses those escapes back to the original operators for
+`probe.compare`. The regression test must assert the escaped source and valid
+module syntax. For numeric condition values, render `Number(<safe string
+literal>)` rather than interpolating the serialized digits as source. This
+keeps finite numbers as data while preserving their value at runtime. The
+shared `jsNumber` serialization remains unchanged.
