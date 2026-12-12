@@ -124,7 +124,14 @@ Every event type MUST map to a Patchright call: reload to `page.reload`, back/fo
 
 ### Requirement: Safe literals
 
-Values and locators MUST be emitted as escaped string literals.
+Values and locators MUST be emitted as escaped string literals. String
+literals MUST encode <, >, and / as the Unicode escapes \u003C, \u003E, and
+\u002F so script-tag delimiters stay inert in generated source.
+
+#### Scenario: Script terminator in a value
+- GIVEN a recorded string contains </script>
+- WHEN it is emitted as a JavaScript literal
+- THEN its source contains no raw <, >, or / and evaluates to the original string
 
 #### Scenario: Injection
 - GIVEN a fill value `"); process.exit(1); ("`
