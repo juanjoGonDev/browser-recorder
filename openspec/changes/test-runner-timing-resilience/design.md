@@ -6,7 +6,7 @@ The relevant tests run generated scripts or real headless browsers on shared Win
 
 ## Decisions
 
-1. **Anchor block detection to the response.** The runtime emits a navigation response marker before reading the bounded response body and deciding whether it is blocked. Compare the block marker timestamp with that response marker, not the step marker emitted before the navigation starts. Keep the existing two-second ceiling.
+1. **Anchor block detection to the response.** The runtime emits a navigation response marker before reading the bounded response body and deciding whether it is blocked. Compare the block marker timestamp with that response marker, not the step marker emitted before the navigation starts. Keep a three-second ceiling, matching the runtime body-scan ceiling for signature pages.
 2. **Bound isolated click-timing outliers.** Preserve ten replays, the 100 ms majority tolerance, the 20% maximum outlier share, and the no-early assertion. Raise only the hard outlier ceiling to two seconds and name it as a runner-stall allowance; prior multi-second timing regressions remain above that ceiling.
 3. **Scope the slow-history timeout.** The scenario intentionally throttles the renderer 30× and performs four navigations. Give only this test a 60-second timeout; do not increase Vitest's global timeout or weaken the history-index assertions.
 
