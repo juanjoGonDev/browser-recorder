@@ -84,6 +84,10 @@ function renderInput(name: string): string {
   return `rt.input(${jsString(name)})`;
 }
 
+function numberExpression(value: number): string {
+  return `Number(${jsString(jsNumber(value))})`;
+}
+
 export function renderTextValue(value: TextValue): string {
   return value.kind === 'input'
     ? renderInput(value.name)
@@ -93,7 +97,7 @@ export function renderTextValue(value: TextValue): string {
 export function renderNumberValue(value: NumberValue): string {
   return value.kind === 'input'
     ? renderInput(value.name)
-    : jsNumber(value.number);
+    : numberExpression(value.number);
 }
 
 /** A resolved date input is an absolute day. */
@@ -103,7 +107,7 @@ export function renderDayValue(value: DateValue): string {
   }
   return value.kind === 'absolute'
     ? `{ kind: "absolute", date: ${jsString(value.date)} }`
-    : `{ kind: "relative", days: ${jsNumber(value.days)} }`;
+    : `{ kind: "relative", days: ${numberExpression(value.days)} }`;
 }
 
 export function renderInputIsTrue(name: string): string {

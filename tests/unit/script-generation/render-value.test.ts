@@ -70,7 +70,9 @@ describe('src/script-generation/domain/render-value.ts', () => {
     expect(renderTextValue({ kind: 'input', name: 'service' })).toBe(
       'rt.input("service")',
     );
-    expect(renderNumberValue({ kind: 'literal', number: 2.5 })).toBe('2.5');
+    expect(renderNumberValue({ kind: 'literal', number: 2.5 })).toBe(
+      'Number("2.5")',
+    );
     expect(renderNumberValue({ kind: 'input', name: 'people' })).toBe(
       'rt.input("people")',
     );
@@ -81,7 +83,7 @@ describe('src/script-generation/domain/render-value.ts', () => {
       '{ kind: "absolute", date: "2027-01-05" }',
     );
     expect(renderDayValue({ kind: 'relative', days: -2 })).toBe(
-      '{ kind: "relative", days: -2 }',
+      '{ kind: "relative", days: Number("-2") }',
     );
     expect(renderDayValue({ kind: 'input', name: 'from' })).toBe(
       '{ kind: "absolute", date: rt.input("from") }',

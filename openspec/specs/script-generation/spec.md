@@ -124,12 +124,27 @@ Every event type MUST map to a Patchright call: reload to `page.reload`, back/fo
 
 ### Requirement: Safe literals
 
-Values and locators MUST be emitted as escaped string literals.
+Values and locators MUST be emitted as escaped string literals. Every recorded
+string interpolated into generated code MUST use the same safe serializer,
+including comparison operators in conditional predicates. Finite numbers used
+in condition expressions MUST be embedded as safe string literals and
+converted with `Number`, not interpolated directly as source. Angle brackets in
+string literals MUST be emitted as `\u003C` and `\u003E`.
 
 #### Scenario: Injection
 - GIVEN a fill value `"); process.exit(1); ("`
 - WHEN generated
 - THEN the script treats it as data and fills it verbatim
+
+#### Scenario: Condition comparison operators
+- GIVEN count and number predicates use `>=` and `<` operators
+- WHEN the condition is generated
+- THEN the source emits `\u003E=` and `\u003C` in string literals and parses as ESM
+
+#### Scenario: Condition numeric values
+- GIVEN a condition compares a count with `2` and a relative date with `-1` days
+- WHEN the condition is generated
+- THEN those finite values are passed as `Number` of safe string literals, preserve their values, and the script parses as ESM
 
 ### Requirement: Atomic generation
 
