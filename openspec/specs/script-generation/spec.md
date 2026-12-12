@@ -128,8 +128,14 @@ Values and locators MUST be emitted as escaped string literals. Every recorded
 string interpolated into generated code MUST use the same safe serializer,
 including comparison operators in conditional predicates. Finite numbers used
 in condition expressions MUST be embedded as safe string literals and
-converted with `Number`, not interpolated directly as source. Angle brackets in
-string literals MUST be emitted as `\u003C` and `\u003E`.
+converted with `Number`, not interpolated directly as source. String literals
+MUST encode `<`, `>`, and `/` as the Unicode escapes `\u003C`, `\u003E`, and
+`\u002F` so script-tag delimiters stay inert in generated source.
+
+#### Scenario: Script terminator in a value
+- GIVEN a recorded string contains `</script>`
+- WHEN it is emitted as a JavaScript literal
+- THEN its source contains no raw `<`, `>`, or `/` and evaluates to the original string
 
 #### Scenario: Injection
 - GIVEN a fill value `"); process.exit(1); ("`
