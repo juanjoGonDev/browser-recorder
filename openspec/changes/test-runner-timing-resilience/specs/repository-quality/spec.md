@@ -18,6 +18,12 @@ Timing-sensitive integration tests MUST measure the behavior under test rather t
 - WHEN marker timing is checked
 - THEN at least two thirds are within 100 ms of their recorded offsets, none is early, and no marker is more than two seconds late
 
+#### Scenario: Compressed wheel windows
+
+- GIVEN a loaded page and six generated-script runs for each compressed scroll window
+- WHEN wheel delivery and final position are checked
+- THEN at least five runs emit a wheel tick and every run reaches the exact target position
+
 #### Scenario: CPU-throttled history indexing
 
 - GIVEN the history-index integration scenario throttles the renderer 30× across four navigations
