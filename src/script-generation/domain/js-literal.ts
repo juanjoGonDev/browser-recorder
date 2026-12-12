@@ -29,7 +29,7 @@ export function jsNumber(value: number): string {
   if (!Number.isFinite(value)) {
     throw new RangeError(`Expected a finite number, received ${value}`);
   }
-  return JSON.stringify(value);
+  return String(value);
 }
 
 /** A recorded flag: anything but a real boolean is refused, never printed. */
