@@ -2807,7 +2807,7 @@ try {
   rt.start();
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
   await rt.at(0, { page: page1 }); rt.mark(1);
-  await page1.goto("https://example.com/");
+  await page1.goto("https:\u002F\u002Fexample.com\u002F");
   const input2 = rt.hover(page1.locator("nav \u003E .menu").nth(2));
   await rt.at(400, { isPassive: true, input: input2 }); rt.mark(2);
   await input2.perform();
@@ -2815,7 +2815,7 @@ try {
   await rt.at(900, { input: input3, page: page1 }); rt.mark(3);
   await input3.perform();
   await rt.at(1500, { isFollowUp: true }); rt.mark(4);
-  await rt.waitForNavigation(page1, "https://example.com/saved");
+  await rt.waitForNavigation(page1, "https:\u002F\u002Fexample.com\u002Fsaved");
   const input5 = rt.fill(page1.getByLabel("Email", { exact: true }), "ana@example.com");
   await rt.at(2100, { input: input5, page: page1 }); rt.mark(5);
   await input5.perform();
