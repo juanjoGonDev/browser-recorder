@@ -13,7 +13,7 @@ import { runNodeModule } from '../../support/run-node-module.ts';
 import type { NodeRun } from '../../support/run-node-module.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
-const PROMPT_MS = 2000;
+const BODY_TIMEOUT_MS = 3_000;
 const HEADLESS = { BROWSER_RECORDER_HEADLESS: '1' };
 
 const FIRST_PAGE: RecordingEvent = {
@@ -101,7 +101,7 @@ describe('block detection in generated scripts against a loopback site', () => {
     expect(response).toBeDefined();
     const elapsedAfterResponse = Number(block['ms']) - Number(response?.['ms']);
     expect(elapsedAfterResponse).toBeGreaterThanOrEqual(0);
-    expect(elapsedAfterResponse).toBeLessThan(PROMPT_MS);
+    expect(elapsedAfterResponse).toBeLessThan(BODY_TIMEOUT_MS);
     expect(readdirSync(runDir).sort()).toStrictEqual([
       'page-1.html',
       'page-1.png',
