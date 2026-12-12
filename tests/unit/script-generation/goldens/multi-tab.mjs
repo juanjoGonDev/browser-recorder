@@ -3476,7 +3476,7 @@ try {
   rt.start();
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
   await rt.at(0, { page: page1 }); rt.mark(1);
-  await page1.goto("https://example.com/upload");
+  await page1.goto("https:\u002F\u002Fexample.com\u002Fupload");
   const input2 = rt.click(page1.frameLocator("iframe#outer").frameLocator("iframe[name=\"inner\"]").getByTestId("inner-button"), { button: "right", modifiers: ["Alt"] });
   await rt.at(500, { input: input2, page: page1 }); rt.mark(2);
   await input2.perform();
@@ -3505,7 +3505,7 @@ try {
   await rt.at(4500, { isPassive: true, input: input12 }); rt.mark(12);
   await input12.perform();
   await rt.at(4600, { page: page3 }); rt.mark(13);
-  await page3.goto("https://example.com/done");
+  await page3.goto("https:\u002F\u002Fexample.com\u002Fdone");
   await rt.settle();
   rt.done();
 } catch (error) { await rt.fail(error); } finally { await close(); }

@@ -43,6 +43,10 @@ type Renderers = {
 
 const FIRST_PAGE = 'page1';
 
+function numberExpression(value: number): string {
+  return `Number(${jsString(jsNumber(value))})`;
+}
+
 function renderSource(source: ValueSource): string {
   return source.kind === 'attribute'
     ? `{ kind: "attribute", name: ${jsString(source.name)} }`
@@ -149,7 +153,7 @@ export function renderCheckFunction(check: CandidateCheck): string {
 function renderRangeOf(first: number, count: number): string {
   return count === 0
     ? 'null'
-    : `[${jsNumber(first)}, ${jsNumber(first + count - 1)}]`;
+    : `[${numberExpression(first)}, ${numberExpression(first + count - 1)}]`;
 }
 
 /**
@@ -162,7 +166,7 @@ export function renderDecision(event: IfStep, index: number): string {
   const elseCount = flattenSteps(event.else).length;
   const spec = [
     `page: ${page}`,
-    `windowMs: ${jsNumber(event.condition.windowMs)}`,
+    `windowMs: ${numberExpression(event.condition.windowMs)}`,
     `then: ${renderRangeOf(index + 1, thenCount)}`,
     `else: ${renderRangeOf(index + 1 + thenCount, elseCount)}`,
   ].join(', ');
