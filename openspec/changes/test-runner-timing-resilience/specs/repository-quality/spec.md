@@ -1,24 +1,31 @@
-## ADDED Requirements
+# Delta for repository-quality
 
-### Requirement: Timing-sensitive integration tests
+## Requirements
 
-Timing-sensitive integration tests MUST measure the behavior under test from its relevant observable event, rather than charging unrelated startup or navigation time to that behavior. They MUST retain finite, meaningful limits that tolerate bounded CI runner scheduling stalls without skipping tests or weakening their behavioral assertions.
+### Requirement: Bounded timing-sensitive integration assertions
 
-#### Scenario: Prompt block detection
+Timing-sensitive integration tests MUST measure the behavior under test rather than unrelated navigation time, and MUST use finite, test-specific bounds that account for shared-runner scheduling jitter without removing assertions that detect the targeted regression.
 
-- GIVEN a generated replay receives a blocked document response
-- WHEN block detection decides the response is blocked
-- THEN the test measures the decision from the navigation response marker
-- AND the decision remains within three seconds of that marker
+#### Scenario: Block detection after navigation response
 
-#### Scenario: Busy-page click scheduling
+- GIVEN a generated replay whose navigation response may contain a block page
+- WHEN block detection latency is asserted
+- THEN latency is measured from the response marker and remains bounded by three seconds
 
-- GIVEN generated clicks are replayed on a page with long main-thread tasks
-- WHEN click-step markers are measured across repeated replays
-- THEN no marker is early, at most 20% exceed the 100 ms tolerance, and no marker is more than two seconds late
+#### Scenario: Busy click markers
 
-#### Scenario: Slow-renderer history tracking
+- GIVEN ten replays of a page with long main-thread tasks and thirty click markers
+- WHEN marker timing is checked
+- THEN at least two thirds are within 100 ms of their recorded offsets, none is early, and no marker is more than two seconds late
 
-- GIVEN the browser renderer is throttled 30×
-- WHEN the back/forward history-index test performs its four navigations
-- THEN the test retains its complete history-index assertion and has a finite 60-second timeout
+#### Scenario: Compressed wheel windows
+
+- GIVEN a loaded page and six generated-script runs for each compressed scroll window
+- WHEN wheel delivery and final position are checked
+- THEN at least three runs start within 150 ms of their recorded press offsets, at least five runs emit a wheel tick, and every run reaches the exact target position
+
+#### Scenario: CPU-throttled history indexing
+
+- GIVEN the history-index integration scenario throttles the renderer 30× across four navigations
+- WHEN it runs
+- THEN it has a test-specific 60-second timeout and retains all navigation and index assertions

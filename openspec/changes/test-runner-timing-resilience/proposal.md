@@ -7,7 +7,8 @@ Windows CI exposed three timing-sensitive integration-test failures on the same 
 ## What changes
 
 - Measure block-detection response time from the navigation response marker, while retaining the three-second response-to-decision bound that matches the runtime body-scan ceiling.
-- Keep the busy-click test's majority-within-100-ms and no-early guarantees; allow only bounded isolated runner stalls up to two seconds, still failing on longer delays.
+- Keep the busy-click test's 100 ms tolerance, no-early guarantee, and two-second hard runner-stall ceiling. Require two thirds of markers within tolerance: Windows CI recorded 7–9 of 30 outliers, while the known timing regression recorded 13 of 30.
+- Allow one missed wheel-tick run out of six in each compressed-window group, while also requiring at least three press starts within 150 ms of their recorded offsets; continue to require exact final positions in every run and at least five runs that emit a wheel tick.
 - Give the deliberately CPU-throttled history-index scenario a finite 60-second timeout without reducing its assertions or skipping it.
 
 No product behavior, global concurrency, browser mode, profile access, or package version changes.
