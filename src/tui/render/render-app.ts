@@ -1,4 +1,5 @@
 import type { AppState, Screen } from '../domain/app-state.ts';
+import type { ScreenOf } from '../domain/screen-update.ts';
 import { MIN_COLUMNS, MIN_ROWS } from '../domain/viewport.ts';
 import { createStyle } from './ansi.ts';
 import { box, center, padEnd } from './layout.ts';
@@ -6,6 +7,7 @@ import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderEditorScreen } from './screens/editor-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
+import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
 import { renderReplayScreen } from './screens/replay-screen.ts';
@@ -28,20 +30,20 @@ export interface FrameSize {
 /** Border (2 columns, 2 rows) and the status bar row. */
 const CHROME_ROWS = 3;
 
-type ScreenRenderers = {
-  readonly [K in Screen['kind']]: (
-    screen: Extract<Screen, { kind: K }>,
-    context: RenderContext,
-  ) => ScreenView;
-};
+type ScreenRenderer<K extends Screen['kind']> = (
+  screen: ScreenOf<K>,
+  context: RenderContext,
+) => ScreenView;
 
-const RENDERERS: ScreenRenderers = {
+/** One renderer per screen kind; a table keeps adding a screen to one line. */
+const RENDERERS: { readonly [K in Screen['kind']]: ScreenRenderer<K> } = {
   setup: renderSetupScreen,
   'main-menu': renderMainMenuScreen,
   'new-recording': renderNewRecordingScreen,
   recording: renderRecordingScreen,
   library: renderLibraryScreen,
   certificates: renderCertificatesScreen,
+  mcp: renderMcpScreen,
   timeline: renderTimelineScreen,
   editor: renderEditorScreen,
   'run-inputs': renderRunInputsScreen,
@@ -49,10 +51,9 @@ const RENDERERS: ScreenRenderers = {
 };
 
 function renderScreen(screen: Screen, context: RenderContext): ScreenView {
-  const render = RENDERERS[screen.kind] as (
-    current: Screen,
-    drawn: RenderContext,
-  ) => ScreenView;
+  // The table pairs each kind with its renderer; TypeScript cannot correlate
+  // the union on its own.
+  const render = RENDERERS[screen.kind] as ScreenRenderer<Screen['kind']>;
   return render(screen, context);
 }
 

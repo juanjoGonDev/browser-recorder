@@ -304,4 +304,47 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     store.failing.removeFolder = new Error('EBUSY');
     await expect(service.discardRun(folder)).resolves.toBeUndefined();
   });
+
+  describe('latestRun', () => {
+    function runJson(outcome: string): string {
+      return JSON.stringify({
+        version: 1,
+        recording: { slug: 'demo', name: 'Demo' },
+        startedAt: '2026-03-05T14:07:09.123Z',
+        durationMs: 10,
+        outcome,
+        error: null,
+        block: null,
+        steps: [],
+        warnings: [],
+      });
+    }
+
+    it('reads the newest run folder that holds a readable log', async () => {
+      const { store, service } = setup();
+      store.folders.set(
+        'demo',
+        new Set([stamp(1), stamp(3), stamp(2), 'notes']),
+      );
+      store.files.set(`demo/${stamp(1)}`, runJson('succeeded'));
+      store.files.set(`demo/${stamp(2)}`, runJson('cancelled'));
+      store.files.set(`demo/${stamp(3)}`, '{"version":1,');
+
+      const latest = await service.latestRun('demo');
+
+      expect(latest).toMatchObject({
+        name: stamp(2),
+        path: `/library/demo/runs/${stamp(2)}`,
+        summary: { slug: 'demo', outcome: 'cancelled' },
+      });
+    });
+
+    it('finds nothing for a recording that never ran or cannot be listed', async () => {
+      const { store, service } = setup();
+      await expect(service.latestRun('demo')).resolves.toBeNull();
+      store.folders.set('demo', new Set([stamp(1)]));
+      store.failing.listFolders = new Error('EACCES');
+      await expect(service.latestRun('demo')).resolves.toBeNull();
+    });
+  });
 });

@@ -18,6 +18,7 @@ import {
   WINDOW_DISPLAY,
 } from '../../support/browser-fixtures.ts';
 import {
+  mcpView,
   newRecordingScreen,
   recordingScreen,
 } from '../../support/tui-fixtures.ts';
@@ -595,6 +596,45 @@ describe('src/tui/domain/keymap.ts library certificate action', () => {
     });
     expect(press(assign('origins'), named('escape'))).toEqual({
       kind: 'cancel',
+    });
+  });
+
+  describe('MCP screen', () => {
+    const mcp = (mode: 'browse' | 'confirm-forget' | 'connect'): AppState =>
+      on({
+        kind: 'mcp',
+        view: mcpView(),
+        selected: 0,
+        mode,
+        error: null,
+        isLoading: false,
+      });
+
+    it('maps the grant, revoke, forget and connect keys while browsing', () => {
+      const cases: [KeyInput, Intent][] = [
+        [char('r'), { kind: 'toggle-grant', permission: 'read' }],
+        [char('p'), { kind: 'toggle-grant', permission: 'replay' }],
+        [char('x'), { kind: 'revoke-client' }],
+        [char('f'), { kind: 'begin-forget' }],
+        [char('c'), { kind: 'show-connect' }],
+        [named('down'), { kind: 'move-selection', delta: 1 }],
+        [named('escape'), { kind: 'open', target: 'main-menu' }],
+      ];
+      for (const [key, intent] of cases) {
+        expect(keymap(mcp('browse'), key)).toEqual(intent);
+      }
+    });
+
+    it('asks yes or no before forgetting and only leaves the instructions', () => {
+      expect(keymap(mcp('confirm-forget'), char('y'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: true,
+      });
+      expect(keymap(mcp('confirm-forget'), char('r'))).toBeNull();
+      expect(keymap(mcp('connect'), named('escape'))).toEqual({
+        kind: 'cancel',
+      });
+      expect(keymap(mcp('connect'), char('x'))).toBeNull();
     });
   });
 });

@@ -2,6 +2,7 @@ import type { AppStore } from './app-store.ts';
 import type { CertificatesFlow } from './certificates-flow.ts';
 import type { EditorFlow } from './editor-flow.ts';
 import type { LibraryFlow } from './library-flow.ts';
+import type { McpFlow } from './mcp-flow.ts';
 import type { RecordingFlow } from './recording-flow.ts';
 import type { ReplayFlow } from './replay-flow.ts';
 
@@ -10,6 +11,8 @@ export interface ScreenFlows {
   readonly editor: EditorFlow;
   readonly library: LibraryFlow;
   readonly recording: RecordingFlow;
+  readonly mcp: McpFlow;
+
   readonly replay: ReplayFlow;
 }
 
@@ -59,6 +62,8 @@ class StoreScreenRouter implements ScreenRouter {
       this.flows.certificates.cancel();
     } else if (kind === 'editor') {
       return this.flows.editor.cancel();
+    } else if (kind === 'mcp') {
+      this.flows.mcp.cancel();
     } else {
       return this.flows.library.show();
     }
@@ -72,7 +77,8 @@ class StoreScreenRouter implements ScreenRouter {
       await this.flows.certificates.answerDelete(isYes);
     } else if (kind === 'editor') {
       await this.flows.editor.answerDiscard(isYes);
-    } else await this.flows.library.answerDelete(isYes);
+    } else if (kind === 'mcp') await this.flows.mcp.answerForget(isYes);
+    else await this.flows.library.answerDelete(isYes);
   }
 
   private answerRecording(isYes: boolean): Promise<void> {
@@ -93,6 +99,8 @@ class StoreScreenRouter implements ScreenRouter {
       this.store.dispatch({ type: 'certificates-error', message });
     } else if (kind === 'editor') {
       this.flows.editor.change({ kind: 'failed', message });
+    } else if (kind === 'mcp') {
+      this.store.dispatch({ type: 'mcp-error', message });
     }
   }
 }

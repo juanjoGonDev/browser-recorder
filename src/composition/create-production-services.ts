@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { nodeProcessProbe } from '../browser-profiles/adapters/node-process-probe.ts';
 import { nodeProfileFileSystem } from '../browser-profiles/adapters/node-profile-file-system.ts';
 import { createProfileStore } from '../browser-profiles/application/profile-store.ts';
@@ -35,6 +36,16 @@ import { createServerTrust, type ServerTrust } from './server-trust-wiring.ts';
 import { legacyProviderArgs } from '../shared/domain/openssl-legacy-provider.ts';
 import { createRelaunchNotice, type RelaunchNotice } from './relaunch-tui.ts';
 import { createAppServices } from './create-app-services.ts';
+import { launchReplay, replayDay } from './launch-replay.ts';
+import {
+  abortableSpawner,
+  createMcpRecorderTools,
+} from './mcp-recorder-tools.ts';
+import {
+  createMcpAppServices,
+  runMcpServer,
+  type McpServerDeps,
+} from './mcp-wiring.ts';
 import { createReplayCommandServices } from './create-replay-command-services.ts';
 import { pathRootsFor } from './path-roots.ts';
 import { createRunningCheck, sleep } from './profile-runtime.ts';
@@ -152,6 +163,18 @@ function createReplayDeps(
   };
 }
 
+function createProductionMcpScreen(paths: AppPaths): AppServicesDeps['mcp'] {
+  return createMcpAppServices({
+    appDataRoot: paths.appDataRoot,
+    connect: {
+      platform: process.platform,
+      nodePath: process.execPath,
+      // The published bin: what a client runs, whatever started the TUI.
+      entryPath: join(paths.packageRoot, 'dist', 'main.js'),
+    },
+  });
+}
+
 /** Real adapters behind every port: the only place they are put together. */
 export function createProductionDeps(
   options: ProductionOptions,
@@ -187,6 +210,7 @@ export function createProductionDeps(
     certificates: createProductionCertificates(options),
     relaunchNotice: options.relaunchNotice ?? createRelaunchNotice(),
     serverTrust: options.serverTrust ?? createServerTrust(),
+    mcp: createProductionMcpScreen(paths),
   };
 }
 
@@ -194,6 +218,16 @@ export function createProductionServices(
   options: ProductionOptions,
 ): ComposedServices {
   return createAppServices(createProductionDeps(options));
+}
+
+/** Neither replay path loads the file in-process: the child has the legacy provider. */
+function replayCertificates(deps: AppServicesDeps) {
+  return createClientCertificateSource({
+    vault: deps.certificates.vault,
+    platform: deps.certificates.platform,
+    vaultFolder: deps.certificates.vaultFolder,
+    completeChains: deps.serverTrust.complete,
+  });
 }
 
 /** The replay command over the same adapters, without the TUI services. */
@@ -206,13 +240,36 @@ export function createProductionReplayCommandServices(
     planner: deps.planner,
     installation: deps.installation,
     replay: deps.replay,
-    // Neither replay path loads the file in-process: the child has the legacy provider.
-    certificates: createClientCertificateSource({
-      vault: deps.certificates.vault,
-      platform: deps.certificates.platform,
-      vaultFolder: deps.certificates.vaultFolder,
-      completeChains: deps.serverTrust.complete,
-    }),
+    certificates: replayCertificates(deps),
     now: () => deps.clock.now(),
   });
+}
+
+/** The stdio MCP server over the same launch path as the TUI and the CLI. */
+export function serveProductionMcp(
+  options: ProductionOptions,
+  io: Omit<McpServerDeps, 'appDataRoot' | 'tools' | 'now'>,
+): Promise<number> {
+  const deps = createProductionDeps(options);
+  const launchDeps = {
+    library: deps.library,
+    planner: deps.planner,
+    installation: deps.installation,
+    replay: deps.replay,
+    certificates: replayCertificates(deps),
+  };
+  const tools = createMcpRecorderTools({
+    library: deps.library,
+    launch: (slug, launchOptions, signal) => {
+      const spawner = abortableSpawner(deps.replay.spawner, signal);
+      const replay = { ...deps.replay, spawner };
+      return launchReplay({ ...launchDeps, replay }, slug, launchOptions);
+    },
+    runLog: deps.replay.runLog,
+    isHeadlessForced: options.isHeadless,
+    now: () => new Date(),
+    today: () => replayDay(deps.replay.parentEnv),
+  });
+  const appDataRoot = options.paths.appDataRoot;
+  return runMcpServer({ ...io, appDataRoot, tools, now: () => new Date() });
 }

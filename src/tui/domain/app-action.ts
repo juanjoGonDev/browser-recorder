@@ -9,9 +9,11 @@ import type {
   EditableRecording,
   LibraryCertificateView,
   LibraryEntryView,
+  McpView,
   RecordingUpdateView,
   ReplayView,
 } from './app-views.ts';
+import type { McpMode } from './app-state.ts';
 import type {
   BranchAction,
   ConditionAction,
@@ -165,4 +167,7 @@ export type AppAction =
       readonly timing: ReplayTiming;
     }
   | { readonly type: 'replay-updated'; readonly view: ReplayView }
+  | { readonly type: 'mcp-loaded'; readonly view: McpView }
+  | { readonly type: 'mcp-error'; readonly message: string | null }
+  | { readonly type: 'mcp-mode'; readonly mode: McpMode }
   | { readonly type: 'quit' };

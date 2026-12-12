@@ -11,6 +11,7 @@ export function usageText(): string {
     'Usage:',
     '  browser-recorder                      open the interactive recorder',
     '  browser-recorder replay <name|slug>   replay one saved recording',
+    '  browser-recorder mcp                  serve MCP clients over stdio',
     '',
     'Options for replay:',
     '  -r, --random              human-like pauses between steps',
