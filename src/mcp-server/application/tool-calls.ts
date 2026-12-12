@@ -120,7 +120,7 @@ class GatedToolCalls implements ToolCalls {
       return logged('error', 'invalid arguments', toolFailure(parsed.message));
     }
     return this.handled(
-      () => this.deps.handlers.run(parsed.args, call.signal),
+      () => this.deps.handlers.run(parsed.args, call.signal, client.name),
       tool,
     );
   }
@@ -145,7 +145,11 @@ class GatedToolCalls implements ToolCalls {
       return logged('ok', handled.summary, toolSuccess(handled.structured));
     } catch (error) {
       if (error instanceof ToolFailure) {
-        return logged('error', error.summary, toolFailure(error.message));
+        return logged(
+          'error',
+          error.summary,
+          toolFailure(error.message, error.details),
+        );
       }
       // An unexpected error may quote a file it failed to parse: say less.
       return logged(

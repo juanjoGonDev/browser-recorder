@@ -13,6 +13,8 @@ import { validateStartUrl } from '../domain/validate-start-url.ts';
 import { withoutInputs } from './without-inputs.ts';
 import { normalizeAssignment } from './normalize-assignment.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
+import { revisionOf, unstamped } from './recording-revision.ts';
+import { writeDocument } from './write-recording.ts';
 import type {
   RecordingListing,
   RecordingRepository,
@@ -81,7 +83,6 @@ const DEFAULT_DISPLAY: Recording['display'] = {
   height: 800,
 };
 
-const JSON_INDENT = 2;
 const CHANGED_ON_DISK =
   'The recording changed on disk since it was opened. Discard and open it again.';
 
@@ -91,21 +92,6 @@ function assertValid(message: string | null): void {
 
 function describeFailure(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** The file's content as read; formatting alone is not a change. */
-function revisionOf(content: unknown): string {
-  return JSON.stringify(content);
-}
-
-/** The content without its save stamp, which every save renews. */
-function unstamped(content: unknown): string {
-  if (typeof content !== 'object' || content === null) return '';
-  return JSON.stringify(
-    Object.fromEntries(
-      Object.entries(content).filter(([key]) => key !== 'updatedAt'),
-    ),
-  );
 }
 
 /**
@@ -140,33 +126,6 @@ function withCertificate(
   ) as unknown as Recording;
 }
 
-/**
- * A save whose `recording.json` landed and whose `script.mjs` did not. The
- * file already holds `committed`, so a caller keeps it as its base until a
- * retry brings the two files back in agreement.
- */
-export class PartialSaveError<Committed> extends Error {
-  readonly committed: Committed;
-
-  constructor(cause: unknown, committed: Committed) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
-    this.name = 'PartialSaveError';
-    this.committed = committed;
-  }
-}
-
-/** Whether the file now reads as the document a failed write meant to leave. */
-export async function didDocumentLand(
-  read: () => Promise<unknown>,
-  revision: string,
-): Promise<boolean> {
-  try {
-    return JSON.stringify(await read()) === revision;
-  } catch {
-    return false;
-  }
-}
-
 export function createLibraryService(deps: LibraryServiceDeps): LibraryService {
   return new RepositoryLibraryService(deps);
 }
@@ -198,7 +157,7 @@ class RepositoryLibraryService implements LibraryService {
       browser: BUNDLED_EPHEMERAL,
       events: [],
     };
-    await this.serializer.run(slug, () => this.writeFiles(draft));
+    await this.locked(slug, () => this.writeFiles(draft));
     return draft;
   }
 
@@ -215,7 +174,7 @@ class RepositoryLibraryService implements LibraryService {
   }
 
   async save(recording: Recording): Promise<void> {
-    await this.serializer.run(recording.slug, () => this.writeFiles(recording));
+    await this.locked(recording.slug, () => this.writeFiles(recording));
   }
 
   async openForEdit(folder: string): Promise<EditableRecording> {
@@ -230,12 +189,12 @@ class RepositoryLibraryService implements LibraryService {
   ): Promise<EditableRecording> {
     const { folder } = opened;
     const next = parseRecording({ ...opened.recording, ...steps });
-    return await this.serializer.run(folder, async () => {
+    return await this.locked(folder, async () => {
       // A hand edit keeps `updatedAt`, so only the content can tell.
       const onDisk = await this.deps.repository.read(folder);
       if (!isSafeToSave(onDisk, opened, next)) throw new Error(CHANGED_ON_DISK);
       // Fields the loader does not read stay in the file, as they were.
-      const { recording, document } = await this.writeDocument(next, {
+      const { recording, document } = await writeDocument(this.deps, next, {
         folder,
         base: withoutInputs(onDisk),
       });
@@ -244,7 +203,7 @@ class RepositoryLibraryService implements LibraryService {
   }
 
   async regenerateScript(slug: string): Promise<Recording> {
-    return await this.serializer.run(slug, async () => {
+    return await this.locked(slug, async () => {
       const recording = await this.load(slug);
       await this.deps.repository.writeScript(
         slug,
@@ -256,11 +215,11 @@ class RepositoryLibraryService implements LibraryService {
 
   async rename(slug: string, name: string): Promise<Recording> {
     assertValid(validateName(name));
-    return await this.serializer.run(slug, () => this.renameLocked(slug, name));
+    return await this.renameLocked(slug, name);
   }
 
   async changeBrowser(slug: string, choice: BrowserChoice): Promise<Recording> {
-    return await this.serializer.run(slug, async () => {
+    return await this.locked(slug, async () => {
       const recording = await this.load(slug);
       const next = parseRecording({ ...recording, browser: choice });
       await this.writeFiles(next);
@@ -274,7 +233,7 @@ class RepositoryLibraryService implements LibraryService {
   ): Promise<Recording> {
     const normalized =
       assignment === null ? null : normalizeAssignment(assignment);
-    return await this.serializer.run(slug, async () => {
+    return await this.locked(slug, async () => {
       const recording = await this.load(slug);
       const next = withCertificate(recording, normalized);
       await this.writeFiles(next);
@@ -286,38 +245,19 @@ class RepositoryLibraryService implements LibraryService {
     return this.serializer.run(slug, () => this.deps.repository.remove(slug));
   }
 
+  /** One writer at a time: in this process by queue, across processes by file. */
+  private locked<T>(slug: string, work: () => Promise<T>): Promise<T> {
+    return this.serializer.run(slug, () =>
+      this.deps.repository.withLock(slug, work),
+    );
+  }
+
   /** Renders before writing, so a step that cannot render writes nothing. */
   private async writeFiles(
     recording: Recording,
     folder = recording.slug,
   ): Promise<Recording> {
-    return (await this.writeDocument(recording, { folder })).recording;
-  }
-
-  private async writeDocument(
-    recording: Recording,
-    where: { readonly folder: string; readonly base?: unknown },
-  ): Promise<{ recording: Recording; document: object }> {
-    const { repository } = this.deps;
-    const { folder, base } = where;
-    const stamped = { ...recording, updatedAt: this.deps.now().toISOString() };
-    const known = typeof base === 'object' && base !== null ? base : {};
-    const document = { ...known, ...stamped };
-    const scriptMjs = this.deps.renderScript(stamped);
-    try {
-      await repository.write(folder, {
-        recordingJson: `${JSON.stringify(document, null, JSON_INDENT)}\n`,
-        scriptMjs,
-      });
-    } catch (error) {
-      const revision = revisionOf(document);
-      if (!(await didDocumentLand(() => repository.read(folder), revision))) {
-        throw error;
-      }
-      const committed = { folder, revision, recording: stamped };
-      throw new PartialSaveError(error, committed);
-    }
-    return { recording: stamped, document };
+    return (await writeDocument(this.deps, recording, { folder })).recording;
   }
 
   private async reserveSlug(name: string): Promise<string> {
@@ -341,20 +281,37 @@ class RepositoryLibraryService implements LibraryService {
   }
 
   private async renameLocked(slug: string, name: string): Promise<Recording> {
-    const { repository } = this.deps;
-    const recording = await this.load(slug);
     const newSlug = slugify(name);
-    if (newSlug === slug) return this.rewrite(recording, name, slug);
+    if (newSlug === slug) {
+      return await this.locked(slug, async () =>
+        this.rewrite(await this.load(slug), name, slug),
+      );
+    }
+    const recording = await this.locked(slug, async () => {
+      const loaded = await this.load(slug);
+      await this.moveTo(slug, newSlug, name);
+      return loaded;
+    });
+    return await this.locked(newSlug, async () => {
+      try {
+        return await this.rewrite(recording, name, newSlug);
+      } catch (error) {
+        await this.deps.repository.move(newSlug, slug).catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  private async moveTo(
+    slug: string,
+    newSlug: string,
+    name: string,
+  ): Promise<void> {
+    const { repository } = this.deps;
     if ((await repository.listSlugs()).includes(newSlug)) {
       throw new Error(`A recording named "${name}" already exists.`);
     }
     await repository.move(slug, newSlug);
-    try {
-      return await this.rewrite(recording, name, newSlug);
-    } catch (error) {
-      await repository.move(newSlug, slug).catch(() => undefined);
-      throw error;
-    }
   }
 
   private async rewrite(

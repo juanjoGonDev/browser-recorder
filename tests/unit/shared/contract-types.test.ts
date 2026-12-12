@@ -242,6 +242,7 @@ describe('frozen contracts', () => {
       | 'library'
       | 'certificates'
       | 'mcp'
+      | 'changes'
       | 'timeline'
       | 'editor'
       | 'run-inputs'

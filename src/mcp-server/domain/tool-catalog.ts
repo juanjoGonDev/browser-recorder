@@ -7,6 +7,7 @@ import {
   type ListedTool,
   type ToolDefinition,
 } from './tool-definition.ts';
+import { EDITING_TOOLS } from './editing-tools.ts';
 import { INSIGHT_TOOLS } from './insight-tools.ts';
 
 const STEP = {
@@ -244,6 +245,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   REPLAY_RECORDING,
   GET_LAST_RUN,
   ...INSIGHT_TOOLS,
+  ...EDITING_TOOLS,
 ];
 
 export function findTool(name: unknown): ToolDefinition | null {

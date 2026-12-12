@@ -130,6 +130,7 @@ describe('src/tui/render/screens/mcp-screen.ts', () => {
     const hints = view.hints.map((hint) => `${hint.key} ${hint.label}`);
     expect(cellWidth(` ${hints.join('  ')}`)).toBeLessThanOrEqual(80);
     expect(hints).toContain('e edit');
+    expect(hints).toContain('h changes');
   });
 
   it('shows the connect command and JSON without cutting them', () => {

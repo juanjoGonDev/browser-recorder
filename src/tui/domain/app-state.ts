@@ -10,6 +10,7 @@ import type { ValuesForm } from './values-form-types.ts';
 import type {
   CertificatePreviewView,
   CertificateView,
+  ChangeView,
   DialogView,
   EditableRecording,
   LibraryEntryView,
@@ -197,6 +198,19 @@ export interface McpScreen {
   readonly isLoading: boolean;
 }
 
+export type ChangesMode = 'list' | 'detail' | 'confirm-restore';
+
+/** The changes MCP clients and the owner made to recordings, newest first. */
+export interface ChangesScreen {
+  readonly kind: 'changes';
+  readonly entries: readonly ChangeView[];
+  readonly selected: number;
+  readonly mode: ChangesMode;
+  readonly error: string | null;
+  readonly notice: string | null;
+  readonly isLoading: boolean;
+}
+
 export interface TimelineScreen {
   readonly kind: 'timeline';
   readonly recording: Recording;
@@ -285,6 +299,7 @@ export type Screen =
   | LibraryScreen
   | CertificatesScreen
   | McpScreen
+  | ChangesScreen
   | TimelineScreen
   | EditorScreen
   | RunInputsScreen

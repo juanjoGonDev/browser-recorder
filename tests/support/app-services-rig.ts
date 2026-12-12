@@ -80,6 +80,8 @@ const NO_MCP: AppServicesDeps['mcp'] = {
   toggleGrant: () => Promise.resolve(),
   revoke: () => Promise.resolve(),
   forget: () => Promise.resolve(),
+  changes: () => Promise.resolve([]),
+  restore: () => Promise.resolve(),
 };
 
 /**

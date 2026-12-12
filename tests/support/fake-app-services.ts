@@ -17,6 +17,7 @@ import type {
   LiveRecordingView,
   LiveReplayView,
   McpView,
+  ChangeView,
   PendingImportView,
   RecordingUpdateView,
   ReplayView,
@@ -213,6 +214,12 @@ export interface FakeServicesHandle {
   /** Makes every MCP call reject. */
   mcpError: Error | null;
   mcpLoadCount: number;
+  /** What the Changes screen lists. */
+  changes: ChangeView[];
+  /** Makes the changes list and restore reject. */
+  changesError: Error | null;
+  /** The `slug/file` of every restore, in order. */
+  restored: string[];
 }
 
 /** Fake `AppServices` using the real validators, with everything observable. */
@@ -271,6 +278,9 @@ export function createFakeServices(): FakeServicesHandle {
     mcp: mcpView(),
     mcpError: null,
     mcpLoadCount: 0,
+    changes: [],
+    changesError: null,
+    restored: [],
     services: {
       mcp: mcpServices(() => handle),
       environment: {
@@ -475,6 +485,19 @@ function mcpServices(current: () => FakeServicesHandle): AppServices['mcp'] {
         status: 'revoked',
         grants: { read: false, replay: false, edit: false },
       })),
+    changes: () => {
+      const handle = current();
+      if (handle.changesError !== null)
+        return Promise.reject(handle.changesError);
+      return Promise.resolve(handle.changes);
+    },
+    restore: (slug, file) => {
+      const handle = current();
+      if (handle.changesError !== null)
+        return Promise.reject(handle.changesError);
+      handle.restored.push(`${slug}/${file}`);
+      return Promise.resolve();
+    },
     forget: (key) => {
       const handle = current();
       if (handle.mcpError !== null) return Promise.reject(handle.mcpError);

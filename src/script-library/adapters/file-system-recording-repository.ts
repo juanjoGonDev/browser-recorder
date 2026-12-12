@@ -1,6 +1,10 @@
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import {
+  withFileLock,
+  type LockTiming,
+} from '../../shared/adapters/file-lock.ts';
 import { BROWSER_DIRECTORY_REMOVAL } from '../../shared/domain/browser-directory-removal.ts';
 import type {
   RecordingFiles,
@@ -17,10 +21,12 @@ import { resolveInsideRoot } from './resolve-inside-root.ts';
 const RECORDING_FILE = 'recording.json';
 const SCRIPT_FILE = 'script.mjs';
 const RUNS_FOLDER = 'runs';
+const LOCK_FILE = 'recording.json.lock';
 
 export interface FileSystemRecordingRepositoryOptions {
   readonly root: string;
   readonly io?: AtomicWriteOptions;
+  readonly lockTiming?: Partial<LockTiming>;
 }
 
 function isCode(error: unknown, code: string): boolean {
@@ -44,10 +50,12 @@ export function createFileSystemRecordingRepository(
 class FileSystemRecordingRepository implements RecordingRepository {
   private readonly root: string;
   private readonly io: AtomicWriteOptions | undefined;
+  private readonly lockTiming: Partial<LockTiming> | undefined;
 
   constructor(options: FileSystemRecordingRepositoryOptions) {
     this.root = resolve(options.root);
     this.io = options.io;
+    this.lockTiming = options.lockTiming;
   }
 
   async listSlugs(): Promise<readonly string[]> {
@@ -75,6 +83,12 @@ class FileSystemRecordingRepository implements RecordingRepository {
     }
   }
 
+  async withLock<T>(slug: string, work: () => Promise<T>): Promise<T> {
+    await mkdir(this.slugDir(slug), { recursive: true });
+    const lock = this.fileOf(slug, LOCK_FILE);
+    return await withFileLock(lock, this.lockTiming, work);
+  }
+
   async read(slug: string): Promise<unknown> {
     const text = await readFile(this.fileOf(slug, RECORDING_FILE), 'utf8');
     return JSON.parse(text) as unknown;
@@ -100,6 +114,8 @@ class FileSystemRecordingRepository implements RecordingRepository {
       throw new Error(`Recording "${to}" already exists.`);
     }
     await renameWithRetry(source, target, this.io);
+    // A holder of the lock moved the lock file along: it is theirs to drop.
+    await unlink(this.fileOf(to, LOCK_FILE)).catch(() => undefined);
   }
 
   async remove(slug: string): Promise<void> {

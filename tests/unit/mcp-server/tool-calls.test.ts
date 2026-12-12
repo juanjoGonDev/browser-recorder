@@ -25,9 +25,9 @@ function rig(
   const activity = memoryActivityLog();
   const seen: ToolArguments[] = [];
   const handlers: ToolHandlers = {
-    run: (args, signal) => {
+    run: (args, signal, caller) => {
       seen.push(args);
-      return handle(args, signal);
+      return handle(args, signal, caller);
     },
   };
   const calls = createToolCalls({
@@ -216,5 +216,91 @@ describe('src/mcp-server/application/tool-calls.ts', () => {
     await expect(
       calls.call(CLIENT, { name: 'list_recordings' }, SIGNAL),
     ).resolves.toMatchObject({ result: { isError: false } });
+  });
+
+  describe('the edit tools', () => {
+    const editGrants = { read: true, replay: false, edit: true };
+    const update = {
+      name: 'update_recording',
+      arguments: {
+        recording: 'book-dentist',
+        revision: 'r1',
+        events: [],
+        inputs: [],
+        note: 'adapt',
+      },
+    };
+
+    it('passes the name of the calling client to the handler', async () => {
+      const callers: string[] = [];
+      const { calls, clients } = rig((_args, _signal, caller) => {
+        callers.push(caller);
+        return Promise.resolve({
+          structured: {},
+          summary: 'book-dentist: undone',
+        });
+      });
+      clients.clients = [allowedClient(editGrants)];
+
+      await calls.call(
+        CLIENT,
+        { name: 'undo_last_change', arguments: { recording: 'book-dentist' } },
+        SIGNAL,
+      );
+
+      expect(callers).toStrictEqual(['Claude-Code']);
+    });
+
+    it('denies an edit to a client without the Edit permission and logs no content', async () => {
+      const { calls, activity, seen } = rig();
+
+      const outcome = await calls.call(CLIENT, update, SIGNAL);
+
+      expect(outcome).toMatchObject({ result: { isError: true } });
+      expect(seen).toStrictEqual([]);
+      expect(activity.entries).toMatchObject([
+        { tool: 'update_recording', outcome: 'denied' },
+      ]);
+    });
+
+    it('answers a refused edit as a tool error carrying its details, logged as a summary only', async () => {
+      const { calls, clients, activity } = rig(() =>
+        Promise.reject(
+          new ToolFailure('stale', 'book-dentist: stale', {
+            isStale: true,
+            revision: 'r9',
+          }),
+        ),
+      );
+      clients.clients = [allowedClient(editGrants)];
+
+      const outcome = await calls.call(CLIENT, update, SIGNAL);
+
+      expect(outcome).toStrictEqual({
+        kind: 'result',
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: '{"message":"stale","isStale":true,"revision":"r9"}',
+            },
+          ],
+          structuredContent: {
+            message: 'stale',
+            isStale: true,
+            revision: 'r9',
+          },
+          isError: true,
+        },
+      });
+      expect(activity.entries).toMatchObject([
+        {
+          tool: 'update_recording',
+          outcome: 'error',
+          summary: 'book-dentist: stale',
+        },
+      ]);
+      expect(JSON.stringify(activity.entries)).not.toContain('adapt');
+    });
   });
 });
