@@ -251,6 +251,7 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
         dialogType: 'prompt',
         message: 'Your name?',
         defaultValue: 'anonymous',
+        ordinal: 1,
         pageId: 'page1',
       });
       await rig.session.respondToDialog({
@@ -305,6 +306,8 @@ describe('src/recording-capture/adapters/patchright-browser-session.ts', () => {
       expect(closed).toMatchObject({
         dialogType: 'prompt',
         message: 'Your name?',
+        defaultValue: 'anonymous',
+        ordinal: 1,
         action: 'accept',
         promptText: 'native',
         pageId: 'page1',

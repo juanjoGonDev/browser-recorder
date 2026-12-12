@@ -123,6 +123,8 @@ describe('src/tui/domain/edit-workflow-steps.ts', () => {
       pageId: 'page1',
       dialogType: 'alert',
       message: 'Hi',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: null,
     } as const;
@@ -151,6 +153,8 @@ describe('src/tui/domain/edit-workflow-steps.ts', () => {
       pageId: 'page1',
       dialogType: 'alert',
       message: 'Hi',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: null,
     } as const;

@@ -73,6 +73,8 @@ export type PageSignal = {
       readonly dialogType: DialogType;
       readonly message: string;
       readonly defaultValue: string;
+      /** The dialog's number on its page, from 1, counted when it opens. */
+      readonly ordinal: number;
     }
   /**
    * The browser handled the dialog itself (a headed window shows its own
@@ -82,6 +84,8 @@ export type PageSignal = {
       readonly kind: 'dialog-closed';
       readonly dialogType: DialogType;
       readonly message: string;
+      readonly defaultValue: string;
+      readonly ordinal: number;
       readonly action: DialogResponse['action'];
       readonly promptText: string | null;
     }

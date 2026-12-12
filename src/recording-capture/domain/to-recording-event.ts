@@ -19,6 +19,8 @@ export interface DialogInput {
   readonly pageId: PageId;
   readonly dialogType: DialogType;
   readonly message: string;
+  readonly defaultValue: string;
+  readonly ordinal: number;
 }
 
 export interface DialogAnswer {
@@ -171,6 +173,8 @@ export function dialogToEvent(
     pageId: dialog.pageId,
     dialogType: dialog.dialogType,
     message: dialog.message,
+    defaultValue: dialog.defaultValue,
+    ordinal: dialog.ordinal,
     action: answer.action,
     promptText: hasText ? answer.promptText : null,
   };

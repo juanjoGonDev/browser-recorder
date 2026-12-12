@@ -57,7 +57,11 @@ export type RecordingEvent =
   | (Base<'dialog'> & {
       readonly dialogType: DialogType;
       readonly message: string;
-      readonly action: 'accept' | 'dismiss';
+      readonly defaultValue: string;
+      /** 1 for the first dialog the page opened; answered or not. */
+      readonly ordinal: number;
+      /** `null`: no answer was recorded. */
+      readonly action: 'accept' | 'dismiss' | null;
       readonly promptText: string | null;
     })
   | (Base<'page-opened'> & {

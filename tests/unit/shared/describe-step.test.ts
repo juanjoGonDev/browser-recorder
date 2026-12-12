@@ -123,6 +123,8 @@ describe('src/shared/domain/describe-step.ts', () => {
       kind: 'dialog',
       dialogType: 'prompt',
       message: 'hunter2?',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: 'hunter2',
     });

@@ -20,6 +20,7 @@ import {
 import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
+import { numberDialogs, readDialog } from './parse-dialogs.ts';
 import { readPickFirst, readRepeat } from './parse-workflow-steps.ts';
 import { parseInputs } from './parse-inputs.ts';
 import {
@@ -214,6 +215,8 @@ function readStep(
       return readRepeat(value, field, { depth, readBody: readSteps });
     case 'pick-first':
       return readPickFirst(value, field);
+    case 'dialog':
+      return readDialog(value, field);
     default:
       return readValues(value, field);
   }
@@ -251,7 +254,8 @@ function hasValueSource(events: readonly RecordingEvent[]): boolean {
   return flattenSteps(events).some(
     (event) =>
       (event.kind === 'fill' && typeof event.value !== 'string') ||
-      (event.kind === 'goto' && typeof event.url !== 'string'),
+      (event.kind === 'goto' && typeof event.url !== 'string') ||
+      (event.kind === 'dialog' && event.action === null),
   );
 }
 
@@ -278,7 +282,7 @@ export function parseRecording(raw: unknown): Recording {
     );
   }
   const inputs = parseInputs(raw['inputs']);
-  const events = readSteps(raw['events'], 'events', 0);
+  const events = numberDialogs(readSteps(raw['events'], 'events', 0));
   checkReferences(events, inputs);
   refuseBranchOnlyTabs(events);
   return {

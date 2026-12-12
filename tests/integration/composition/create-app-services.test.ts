@@ -376,6 +376,7 @@ describe('src/composition/create-app-services.ts', () => {
         pageId: 'page1',
         dialogType: 'prompt',
         message: 'Name?',
+        ordinal: 1,
         defaultValue: 'anon',
       });
       expect(updates.at(-1)).toEqual({

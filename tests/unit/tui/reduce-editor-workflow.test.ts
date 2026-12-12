@@ -209,6 +209,8 @@ describe('src/tui/domain/reduce-editor.ts pick-first and repeat', () => {
       pageId: 'page1',
       dialogType: 'alert',
       message: 'Hi',
+      defaultValue: '',
+      ordinal: 1,
       action: 'accept',
       promptText: null,
     };

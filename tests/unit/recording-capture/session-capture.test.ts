@@ -22,6 +22,7 @@ const confirmOpened: PageSignal = {
   pageId: 'page1',
   dialogType: 'confirm',
   message: 'Sure?',
+  ordinal: 1,
   defaultValue: '',
 };
 
@@ -88,6 +89,8 @@ describe('src/recording-capture/application/session-capture.ts', () => {
         pageId: 'page1',
         dialogType: 'confirm',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       });
@@ -126,6 +129,20 @@ describe('src/recording-capture/application/session-capture.ts', () => {
       expect(session.pendingDialog).toBeNull();
       expect(session.events).toMatchObject([
         { kind: 'dialog', action: 'dismiss', offsetMs: 400 },
+      ]);
+    });
+
+    it('keeps the number and default value of the dialog it answers', () => {
+      const session = capture();
+      session.apply({
+        ...confirmOpened,
+        dialogType: 'prompt',
+        defaultValue: 'Ana',
+        ordinal: 3,
+      });
+      session.answerDialog({ action: 'accept', promptText: 'Bo' }, 1400);
+      expect(session.events).toMatchObject([
+        { kind: 'dialog', ordinal: 3, defaultValue: 'Ana', promptText: 'Bo' },
       ]);
     });
 
@@ -186,6 +203,8 @@ describe('src/recording-capture/application/session-capture.ts', () => {
         pageId: 'page1',
         dialogType: 'confirm',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       });
@@ -225,6 +244,8 @@ describe('src/recording-capture/application/session-capture.ts', () => {
           pageId: 'page1',
           dialogType: 'confirm',
           message: 'Continue?',
+          defaultValue: '',
+          ordinal: 1,
           action: 'accept',
           promptText: null,
         }),

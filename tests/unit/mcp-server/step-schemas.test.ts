@@ -33,6 +33,18 @@ describe('src/mcp-server/domain/step-schemas.ts', () => {
     for (const name of refs) expect(DEFINITIONS, name).toHaveProperty(name);
   });
 
+  it('describes the ordinal, default value and optional answer of a dialog', () => {
+    const dialog = JSON.stringify(
+      Object.values(DEFINITIONS).find((schema) =>
+        JSON.stringify(schema).includes('"const":"dialog"'),
+      ),
+    );
+
+    expect(dialog).toContain('"ordinal"');
+    expect(dialog).toContain('"defaultValue"');
+    expect(dialog).toContain('"accept","dismiss",null');
+  });
+
   it('keeps the masked placeholder with its preview', () => {
     expect(DEFINITIONS['Masked']).toMatchObject({
       properties: { masked: { type: 'string' }, preview: { type: 'string' } },
