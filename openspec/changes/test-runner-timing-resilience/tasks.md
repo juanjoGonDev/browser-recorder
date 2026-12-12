@@ -5,8 +5,8 @@
 
 ## 2. Bound runner timing outliers
 
-- [x] 2.1 Update the busy-click test's hard late-marker ceiling to a named two-second runner-stall bound while preserving the majority, share, and no-early assertions.
-- [x] 2.2 Run the focused busy-click test headlessly.
+- [x] 2.1 Update the busy-click test to require at least two thirds of markers within 100 ms, retain the no-early assertion, and keep the named two-second runner-stall bound.
+- [x] 2.2 Run the focused busy-click test headlessly after the CI-calibrated tolerance update.
 
 ## 3. Bound the throttled browser test
 
@@ -17,3 +17,4 @@
 
 - [x] 4.1 Run the repository quality, coverage, and build checks; retain the documented local path-basename exception.
 - [ ] 4.2 Confirm package version remains 0.3.0 and each descendant PR remains within its 100-file cap after cascading.
+- [x] 4.3 Record the timing bounds and retained regression assertions in the repository-quality spec delta.
