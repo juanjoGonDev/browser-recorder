@@ -56,6 +56,7 @@ describe('src/composition/create-app-services.ts replay', () => {
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
         BROWSER_RECORDER_INPUTS: '{}',
+        BROWSER_RECORDER_ASK_DIALOGS: '1',
         DEBUG: '',
         DEBUG_FILE: '',
       },
@@ -100,6 +101,7 @@ describe('src/composition/create-app-services.ts replay', () => {
       notFound: null,
       warnings: [],
       runDirectory: null,
+      pendingDialog: null,
     });
   });
 
@@ -212,6 +214,7 @@ describe('src/composition/create-app-services.ts replay', () => {
       BROWSER_RECORDER_TIMING: 'recorded',
       BROWSER_RECORDER_HUMAN_DELAY: '',
       BROWSER_RECORDER_INPUTS: '{}',
+      BROWSER_RECORDER_ASK_DIALOGS: '1',
       DEBUG: '',
       DEBUG_FILE: '',
     });

@@ -1,8 +1,6 @@
-export interface DialogQuestion {
-  readonly dialogType: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
-  readonly message: string;
-  readonly defaultValue: string;
-}
+import type { DialogQuestion } from '../../domain/dialog-question.ts';
+
+export type { DialogQuestion };
 
 export interface DialogAnswer {
   readonly action: 'accept' | 'dismiss';

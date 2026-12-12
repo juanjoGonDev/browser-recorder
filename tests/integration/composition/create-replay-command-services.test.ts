@@ -193,6 +193,7 @@ describe('src/composition/create-replay-command-services.ts', () => {
       warnings: [],
       stderrTail: ['boom'],
       runDirectory: null,
+      pendingDialog: null,
     });
     expect(seen.at(-1)).toStrictEqual(final);
   });
