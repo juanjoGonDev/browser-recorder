@@ -45,6 +45,16 @@ describe('src/script-generation/domain/js-literal.ts', () => {
     );
   });
 
+  it('escapes angle brackets so a value cannot close a script tag', () => {
+    const value = '</script><b>';
+    const literal = jsString(value);
+    expect([literal.includes('<'), literal.includes('>')]).toStrictEqual([
+      false,
+      false,
+    ]);
+    expect(runInNewContext(`(${literal})`)).toBe(value);
+  });
+
   it('renders arrays element by element', () => {
     const literal = jsStringArray(['a"b', 'c']);
     expect([...(runInNewContext(literal) as string[])]).toStrictEqual([
