@@ -169,12 +169,18 @@ export interface ReplayView {
   readonly warnings: readonly string[];
   /** The folder holding this run's log and evidence; `null` without one. */
   readonly runDirectory: string | null;
+  /** The dialog the script waits for an answer to; `null` when none waits. */
+  readonly pendingDialog?: DialogView | null;
 }
 
 export interface LiveReplayView {
   readonly warnings: readonly string[];
   subscribe(listener: (view: ReplayView) => void): () => void;
   cancel(): Promise<void>;
+  answerDialog(response: {
+    readonly action: 'accept' | 'dismiss';
+    readonly promptText: string | null;
+  }): void;
   readonly finished: Promise<ReplayView>;
 }
 

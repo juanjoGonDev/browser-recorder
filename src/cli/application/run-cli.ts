@@ -6,6 +6,7 @@ import {
 import { usageText } from '../domain/usage-text.ts';
 import type { ArgumentTokenizer } from './ports/argument-tokenizer.ts';
 import type { CommandOutput } from './ports/command-output.ts';
+import type { DialogAsker } from './ports/dialog-asker.ts';
 import type { InterruptSignals } from './ports/interrupt-signals.ts';
 import type { ReplayCommandServices } from './ports/replay-command-services.ts';
 import { runReplayCommand } from './run-replay-command.ts';
@@ -22,6 +23,8 @@ export interface CliDeps {
    * where only the replay is wired in, as in most tests.
    */
   readonly serveMcp?: () => Promise<number>;
+  /** Present only when a person at a terminal can answer a dialog. */
+  readonly dialogAsker?: DialogAsker;
 }
 
 function mcpUnavailable(): Promise<number> {
@@ -46,6 +49,9 @@ async function execute(command: CliCommand, deps: CliDeps): Promise<number> {
         services: deps.createServices(),
         output: deps.output,
         signals: deps.signals,
+        ...(deps.dialogAsker === undefined
+          ? {}
+          : { dialogAsker: deps.dialogAsker }),
       });
   }
 }

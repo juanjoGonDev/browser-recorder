@@ -22,6 +22,14 @@ export function toReplayView(
     notFound: progress.notFound,
     warnings: progress.warnings,
     runDirectory,
+    pendingDialog:
+      progress.pendingDialog === null
+        ? null
+        : {
+            dialogType: progress.pendingDialog.dialogType,
+            message: progress.pendingDialog.message,
+            defaultValue: progress.pendingDialog.defaultValue,
+          },
   };
 }
 
@@ -37,6 +45,9 @@ export function toLiveReplayView(
         listener(toReplayView(progress, runDirectory));
       }),
     cancel: () => replay.cancel(),
+    answerDialog: (response) => {
+      replay.answerDialog(response);
+    },
     finished: replay.finished.then((progress) =>
       toReplayView(progress, runDirectory),
     ),

@@ -105,6 +105,10 @@ export class FakeLiveRecording implements LiveRecordingView {
 export class FakeLiveReplay implements LiveReplayView {
   warnings: readonly string[] = [];
   cancelCount = 0;
+  readonly answers: {
+    readonly action: 'accept' | 'dismiss';
+    readonly promptText: string | null;
+  }[] = [];
   readonly finished: Promise<ReplayView>;
   private readonly listeners: ((view: ReplayView) => void)[] = [];
   private finish: (view: ReplayView) => void = () => undefined;
@@ -131,6 +135,10 @@ export class FakeLiveReplay implements LiveReplayView {
   cancel(): Promise<void> {
     this.cancelCount += 1;
     return Promise.resolve();
+  }
+
+  answerDialog(response: FakeLiveReplay['answers'][number]): void {
+    this.answers.push(response);
   }
 }
 

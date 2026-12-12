@@ -337,6 +337,22 @@ describe('src/composition/create-app-services.ts', () => {
     });
   });
 
+  describe('replay', () => {
+    it('lets the script ask for a dialog answer, because a person watches', async () => {
+      const { services, spawner } = setup();
+      const live = await services.recording.start({
+        name: 'Quiet',
+        startUrl: null,
+        browser: BUNDLED_CHOICE,
+      });
+      await live.stop();
+      await services.replay.start('quiet', RECORDED_TIMING);
+      expect(
+        spawner.children[0]?.request.env['BROWSER_RECORDER_ASK_DIALOGS'],
+      ).toBe('1');
+    });
+  });
+
   describe('recording', () => {
     it('reserves a library entry and launches the browser at the start URL', async () => {
       const { services, repository, launcher } = setup({ isHeadless: true });

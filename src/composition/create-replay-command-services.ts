@@ -53,6 +53,14 @@ function toRunView(
     warnings: progress.warnings,
     stderrTail: progress.stderrTail,
     runDirectory,
+    pendingDialog:
+      progress.pendingDialog === null
+        ? null
+        : {
+            dialogType: progress.pendingDialog.dialogType,
+            message: progress.pendingDialog.message,
+            defaultValue: progress.pendingDialog.defaultValue,
+          },
   };
 }
 
@@ -67,6 +75,9 @@ function toReplayRun(launched: LaunchedReplay): ReplayRun {
         listener(toRunView(progress, launched.runDirectory));
       }),
     cancel: () => live.cancel(),
+    answerDialog: (answer) => {
+      live.answerDialog(answer);
+    },
     finished: live.finished.then((progress) =>
       toRunView(progress, launched.runDirectory),
     ),

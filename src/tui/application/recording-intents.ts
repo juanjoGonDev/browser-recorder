@@ -10,7 +10,6 @@ export type RecordingHandlers = Pick<
   | 'toggle-pause'
   | 'request-restart'
   | 'answer-confirm'
-  | 'respond-dialog'
 >;
 
 /** The intents that mean something on the recording screen. */
@@ -29,7 +28,5 @@ export function recordingHandlers(
     'toggle-pause': () => flows.recording.togglePause(),
     'request-restart': () => flows.recording.requestRestart(),
     'answer-confirm': (intent) => flows.router.answerConfirm(intent.isYes),
-    'respond-dialog': (intent) =>
-      flows.recording.respondToDialog(intent.action),
   };
 }

@@ -1,5 +1,6 @@
 import { tokenizeArgv } from '../cli/adapters/tokenize-argv.ts';
 import type { CommandOutput } from '../cli/application/ports/command-output.ts';
+import type { DialogAsker } from '../cli/application/ports/dialog-asker.ts';
 import type { InterruptSignals } from '../cli/application/ports/interrupt-signals.ts';
 import type { ReplayCommandServices } from '../cli/application/ports/replay-command-services.ts';
 import { runCli } from '../cli/application/run-cli.ts';
@@ -18,6 +19,8 @@ export interface CliAppDeps {
   readonly createServices: () => ReplayCommandServices;
   /** Absent where only the replay is wired in, as in most tests. */
   readonly serveMcp?: () => Promise<number>;
+  /** Present only when a person at a terminal can answer a dialog. */
+  readonly dialogAsker?: DialogAsker;
 }
 
 async function refuseOldNode(
@@ -50,5 +53,8 @@ export async function runCliApp(
     },
     createServices: deps.createServices,
     ...(deps.serveMcp === undefined ? {} : { serveMcp: deps.serveMcp }),
+    ...(deps.dialogAsker === undefined
+      ? {}
+      : { dialogAsker: deps.dialogAsker }),
   });
 }

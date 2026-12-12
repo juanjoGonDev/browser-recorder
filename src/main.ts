@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createProcessInterruptSignals } from './cli/adapters/process-interrupt-signals.ts';
+import { createReadlineDialogAsker } from './cli/adapters/readline-dialog-asker.ts';
 import { createStreamOutput } from './cli/adapters/stream-output.ts';
 import {
   createProductionReplayCommandServices,
@@ -50,6 +51,10 @@ function packageVersion(): string {
   });
 }
 
+function isInteractive(): boolean {
+  return process.stdin.isTTY && process.stdout.isTTY;
+}
+
 function runCliFromProcess(argv: readonly string[]): Promise<number> {
   const signals = createProcessInterruptSignals({
     source: process,
@@ -63,6 +68,14 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
       env: process.env,
     }),
     signals,
+    ...(isInteractive()
+      ? {
+          dialogAsker: createReadlineDialogAsker({
+            input: process.stdin,
+            output: process.stderr,
+          }),
+        }
+      : {}),
     version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),

@@ -19,6 +19,7 @@ import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { runLogLines } from '../run-log-lines.ts';
 import { warningLines } from '../warning-lines.ts';
 import { failureLines } from '../failure-lines.ts';
+import { replayDialogHints, replayDialogLines } from './replay-dialog-lines.ts';
 
 const STATUS_ROWS = 1;
 const STEPS_RANK = 1;
@@ -181,6 +182,7 @@ function headerBlocks(
   );
   const blocks: BodyBlock[] = [
     { lines: [statusRow(screen, context)], rank: REQUIRED },
+    { lines: replayDialogLines(screen, context), rank: REQUIRED },
     { lines: [browserRow(screen, context)], rank: BROWSER_RANK },
     ...warningLines(allWarnings(screen), context).map((line) => ({
       lines: [line],
@@ -227,8 +229,9 @@ export function renderReplayScreen(
     title: `Replay · ${sanitize(screen.name)}`,
     body: fitBody([...header.blocks, ...stepBlocks], context.height),
     hints:
-      view.status === 'running'
+      replayDialogHints(screen) ??
+      (view.status === 'running'
         ? [{ key: 'c', label: 'cancel' }]
-        : [{ key: 'esc', label: 'back' }],
+        : [{ key: 'esc', label: 'back' }]),
   };
 }

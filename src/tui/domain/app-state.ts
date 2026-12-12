@@ -289,6 +289,8 @@ export interface ReplayScreen {
   /** The pacing this replay runs with. */
   readonly timing: ReplayTiming;
   readonly startedAtMs: number;
+  /** The answer typed for a waiting prompt dialog. */
+  readonly promptText?: TextField;
 }
 
 export type Screen =

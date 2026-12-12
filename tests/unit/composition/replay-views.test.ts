@@ -29,6 +29,40 @@ describe('src/composition/replay-views.ts', () => {
     });
   });
 
+  it('shows the dialog the script waits for, without its id', () => {
+    const asked = applyMessage(createReplayProgress([0]), {
+      kind: 'dialog',
+      id: 5,
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultValue: 'Ana',
+    });
+    expect(toReplayView(asked, null).pendingDialog).toStrictEqual({
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultValue: 'Ana',
+    });
+    expect(
+      toReplayView(createReplayProgress([0]), null).pendingDialog,
+    ).toBeNull();
+  });
+
+  it('answers through the live replay', () => {
+    const answers: unknown[] = [];
+    const live: LiveReplay = {
+      isSpawned: true,
+      subscribe: () => () => undefined,
+      cancel: () => Promise.resolve(),
+      answerDialog: (answer) => answers.push(answer),
+      finished: Promise.resolve(createReplayProgress([0])),
+    };
+    toLiveReplayView(live, [], null).answerDialog({
+      action: 'accept',
+      promptText: 'x',
+    });
+    expect(answers).toStrictEqual([{ action: 'accept', promptText: 'x' }]);
+  });
+
   it('has no folder when the run has none', () => {
     expect(
       toReplayView(createReplayProgress([0]), null).runDirectory,
@@ -47,6 +81,7 @@ describe('src/composition/replay-views.ts', () => {
         return () => undefined;
       },
       cancel: () => Promise.resolve(),
+      answerDialog: () => undefined,
       finished: Promise.resolve(final),
     };
     const view = toLiveReplayView(live, ['note'], FOLDER);

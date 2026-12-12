@@ -11,6 +11,7 @@ import {
 
 import type { CliCommand } from '../domain/interpret-arguments.ts';
 import type { CommandOutput } from './ports/command-output.ts';
+import type { DialogAsker } from './ports/dialog-asker.ts';
 import type { InterruptSignals } from './ports/interrupt-signals.ts';
 import type {
   ReplayCommandServices,
@@ -18,6 +19,7 @@ import type {
   RunView,
   StartOptions,
 } from './ports/replay-command-services.ts';
+import { createDialogResponder } from './replay-dialog-answers.ts';
 import { reportFailure } from './replay-failure-report.ts';
 import { prepareInputs } from './replay-inputs.ts';
 import { createStepPrinter } from './replay-step-printer.ts';
@@ -28,6 +30,8 @@ export interface ReplayCommandDeps {
   readonly services: ReplayCommandServices;
   readonly output: CommandOutput;
   readonly signals: InterruptSignals;
+  /** Present only when a person at a terminal can answer. */
+  readonly dialogAsker?: DialogAsker;
 }
 
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
@@ -156,6 +160,21 @@ async function startOrReport(
   }
 }
 
+function withDialogs(
+  print: (view: RunView) => void,
+  run: ReplayRun,
+  asker: DialogAsker | undefined,
+): (view: RunView) => void {
+  if (asker === undefined) return print;
+  const respond = createDialogResponder(asker, (answer) => {
+    run.answerDialog(answer);
+  });
+  return (view) => {
+    print(view);
+    respond(view);
+  };
+}
+
 async function runResolved(
   slug: string,
   options: StartOptions,
@@ -173,9 +192,10 @@ async function runResolved(
     deps.output.err(`${formatWarning(warning)}\n`);
   });
   const print = createStepPrinter(run, deps.output);
-  const unsubscribe = run.subscribe(print);
+  const unsubscribe = run.subscribe(withDialogs(print, run, deps.dialogAsker));
   const view = await run.finished;
   unsubscribe();
+  deps.dialogAsker?.close();
   print(view);
   await run.released;
   const signal = watch.received();
@@ -224,6 +244,7 @@ export async function runReplayCommand(
     const options = {
       timing,
       isHeadless,
+      canAskDialogs: deps.dialogAsker !== undefined,
       ...(inputs === null ? {} : { inputs }),
     };
     return await runResolved(resolution.slug, options, { deps, watch });

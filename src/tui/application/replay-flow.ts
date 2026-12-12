@@ -16,6 +16,8 @@ export interface ReplayFlow {
   submitInputs(): Promise<void>;
   /** Asks the running script to stop; a no-op when nothing is running. */
   cancel(): Promise<void>;
+  /** Sends the typed answer of the waiting dialog; a no-op when none waits. */
+  respondToDialog(action: 'accept' | 'dismiss'): void;
 }
 
 const STARTING_VIEW: ReplayView = {
@@ -24,6 +26,7 @@ const STARTING_VIEW: ReplayView = {
   errorMessage: null,
   warnings: [],
   runDirectory: null,
+  pendingDialog: null,
 };
 
 interface Run {
@@ -131,6 +134,19 @@ class LiveReplayFlow implements ReplayFlow {
 
   async cancel(): Promise<void> {
     await this.live?.cancel();
+  }
+
+  respondToDialog(action: 'accept' | 'dismiss'): void {
+    const { screen } = this.deps.store.getState();
+    if (this.live === null || screen.kind !== 'replay') return;
+    const dialog = screen.view.pendingDialog ?? null;
+    if (dialog === null) return;
+    const isPromptAnswer =
+      action === 'accept' && dialog.dialogType === 'prompt';
+    this.live.answerDialog({
+      action,
+      promptText: isPromptAnswer ? (screen.promptText?.value ?? '') : null,
+    });
   }
 
   private async watchFinish(live: LiveReplayView): Promise<void> {

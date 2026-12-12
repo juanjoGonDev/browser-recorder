@@ -24,11 +24,18 @@ import type {
   SpawnedProcess,
 } from './ports/process-spawner.ts';
 
+export interface DialogAnswer {
+  readonly action: 'accept' | 'dismiss';
+  readonly promptText: string | null;
+}
+
 export interface LiveReplay {
   /** `false` when the script never started: nothing ran, nothing to log. */
   readonly isSpawned: boolean;
   subscribe(listener: (progress: ReplayProgress) => void): () => void;
   cancel(): Promise<void>;
+  /** Answers the dialog the script waits for; a no-op when none waits. */
+  answerDialog(answer: DialogAnswer): void;
   readonly finished: Promise<ReplayProgress>;
 }
 
@@ -60,8 +67,11 @@ export interface StartReplayRequest {
   readonly runDirectory?: string;
   /** The run's input values, already resolved; none when absent. */
   readonly inputs?: ResolvedInputs;
+  /** Whether someone is there to answer a dialog the recording has no answer for. */
+  readonly canAskDialogs?: boolean;
 }
 
+const ASK_DIALOGS_ENV = 'BROWSER_RECORDER_ASK_DIALOGS';
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
 const RUN_DIR_ENV = 'BROWSER_RECORDER_RUN_DIR';
 const ABORT_LINE = 'abort\n';
@@ -95,6 +105,7 @@ function spawnEnvironment(
   return {
     ...request.launchEnv,
     [RUN_DIR_ENV]: request.runDirectory ?? '',
+    [ASK_DIALOGS_ENV]: request.canAskDialogs === true ? '1' : '',
     ...inputEnvironment(request.inputs, deps.parentEnv ?? {}),
     ...timingEnvironment(
       request.timing ?? RECORDED_TIMING,
@@ -132,6 +143,7 @@ function failedBeforeStart(
     isSpawned: false,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
+    answerDialog: () => undefined,
     finished: Promise.resolve(progress),
   };
 }
@@ -238,6 +250,15 @@ class ReplayObserver implements LiveReplay {
     await this.finished.finally(() => {
       timers.forEach(clearTimeout);
     });
+  };
+
+  answerDialog = (answer: DialogAnswer): void => {
+    const { pendingDialog } = this.progress;
+    if (pendingDialog === null || this.isExited) return;
+    this.child.writeStdin(
+      `dialog ${String(pendingDialog.id)} ${JSON.stringify(answer)}\n`,
+    );
+    this.update({ ...this.progress, pendingDialog: null });
   };
 
   private readonly onStdoutLine = (line: string): void => {

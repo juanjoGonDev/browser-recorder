@@ -28,6 +28,7 @@ import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
 import { recordingHandlers } from './recording-intents.ts';
+import { replayHandlers } from './replay-intents.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
@@ -247,9 +248,8 @@ class IntentController implements TuiController {
     }
     const entry = this.library.selectedEntry();
     const { screen } = this.deps.store.getState();
-    if (entry !== null && screen.kind === 'library') {
-      await this.replay.start(entry.slug, screen.timing);
-    }
+    if (entry === null || screen.kind !== 'library') return;
+    await this.replay.start(entry.slug, screen.timing);
   }
 
   private buildHandlers(editor: EditorFlow): Handlers {
@@ -313,6 +313,7 @@ class IntentController implements TuiController {
         recording: this.recording,
         router: this.router,
       }),
+      ...replayHandlers(store, this.recording, this.replay),
       ...mcpHandlers(this.mcp),
       ...changesHandlers(this.changes),
       'cycle-option': (intent) => {
@@ -329,7 +330,6 @@ class IntentController implements TuiController {
       'begin-browser-change': () => {
         this.library.beginBrowserChange();
       },
-      'cancel-replay': () => this.replay.cancel(),
     };
   }
 }

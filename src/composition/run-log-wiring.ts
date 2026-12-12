@@ -113,6 +113,9 @@ export function withRunLog(
       await live.cancel();
       await finished;
     },
+    answerDialog: (answer) => {
+      live.answerDialog(answer);
+    },
     finished,
   };
 }
