@@ -44,7 +44,7 @@ function clickDetail(event: Of<'click'> | Of<'dblclick'>): string {
 
 function dialogDetail(event: Of<'dialog'>): string {
   const answer = event.promptText === null ? '' : ` "${event.promptText}"`;
-  return `${event.dialogType} "${event.message}" → ${event.action}${answer}`;
+  return `${event.dialogType} "${event.message}" → ${event.action ?? 'no answer'}${answer}`;
 }
 
 // A bound value is shown by its source: it has no value until a replay.

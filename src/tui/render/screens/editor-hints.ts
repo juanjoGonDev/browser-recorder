@@ -73,7 +73,27 @@ export const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
   'input-form': FORM_HINTS,
   'bind-form': FORM_HINTS,
   'pick-form': FORM_HINTS,
+  'dialog-answer': [
+    { key: 'a', label: 'accept' },
+    { key: 'd', label: 'dismiss' },
+    { key: 'esc', label: 'cancel save' },
+  ],
 };
+
+const PROMPT_ANSWER_HINTS: readonly KeyHint[] = [
+  { key: 'enter', label: 'accept' },
+  { key: 'ctrl+d', label: 'dismiss' },
+  { key: 'esc', label: 'cancel save' },
+];
+
+/** A prompt takes typed text, so its answer keys differ from a confirm's. */
+export function modeHints(
+  mode: Exclude<EditorMode, { kind: 'browse' }>,
+): readonly KeyHint[] {
+  const isPrompt =
+    mode.kind === 'dialog-answer' && mode.dialogType === 'prompt';
+  return isPrompt ? PROMPT_ANSWER_HINTS : HINTS[mode.kind];
+}
 
 function widthOf(hints: readonly KeyHint[]): number {
   const words = hints.map((hint) => cellWidth(`${hint.key} ${hint.label}`));

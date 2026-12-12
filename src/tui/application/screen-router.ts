@@ -25,6 +25,8 @@ export interface ScreenRouter {
   cancel(): Promise<void> | undefined;
   /** An answer to the open yes/no prompt. */
   answerConfirm(isYes: boolean): Promise<void>;
+  /** An answer to the dialog the open screen is asking about. */
+  respondToDialog(action: 'accept' | 'dismiss'): Promise<void> | undefined;
   /** Last resort: shows an unexpected failure where the user is looking. */
   report(message: string): void;
 }
@@ -93,6 +95,16 @@ class StoreScreenRouter implements ScreenRouter {
     return isRestart
       ? this.flows.recording.answerRestart(isYes)
       : this.flows.recording.answerDiscard(isYes);
+  }
+
+  respondToDialog(action: 'accept' | 'dismiss'): Promise<void> | undefined {
+    const { kind } = this.store.getState().screen;
+    if (kind === 'replay') {
+      this.flows.replay.respondToDialog(action);
+      return undefined;
+    }
+    if (kind === 'editor') return this.flows.editor.answerDialog(action);
+    return this.flows.recording.respondToDialog(action);
   }
 
   report(message: string): void {

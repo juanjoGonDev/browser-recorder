@@ -122,7 +122,7 @@ describe('src/shared/domain/describe-step.ts', () => {
       ...BASE,
       kind: 'dialog',
       dialogType: 'prompt',
-      message: 'hunter2?',
+      message: 'Name?',
       defaultValue: '',
       ordinal: 1,
       action: 'accept',
@@ -130,8 +130,35 @@ describe('src/shared/domain/describe-step.ts', () => {
     });
     expect(fill).toStrictEqual({ kind: 'fill', target: 'Email' });
     expect(select).toStrictEqual({ kind: 'select-option', target: 'Email' });
-    expect(dialog).toStrictEqual({ kind: 'dialog', target: 'prompt → accept' });
+    expect(dialog).toStrictEqual({
+      kind: 'dialog',
+      target: 'prompt "Name?" → accept',
+    });
     expect(JSON.stringify([fill, select, dialog])).not.toContain('hunter2');
+  });
+
+  it('shows the dialog text, and says when no answer was recorded', () => {
+    const base = {
+      ...BASE,
+      kind: 'dialog' as const,
+      dialogType: 'confirm' as const,
+      defaultValue: '',
+      ordinal: 1,
+      promptText: null,
+    };
+    expect(
+      describeStep({ ...base, message: 'Delete it?', action: null }),
+    ).toStrictEqual({
+      kind: 'dialog',
+      target: 'confirm "Delete it?" → no answer',
+    });
+    const long = describeStep({
+      ...base,
+      message: 'x'.repeat(300),
+      action: 'dismiss',
+    });
+    expect(long.target.length).toBeLessThan(120);
+    expect(long.target).toContain('…');
   });
 
   it('marks a step on another tab and strips control characters', () => {

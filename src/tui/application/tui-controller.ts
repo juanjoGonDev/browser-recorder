@@ -313,7 +313,7 @@ class IntentController implements TuiController {
         recording: this.recording,
         router: this.router,
       }),
-      ...replayHandlers(store, this.recording, this.replay),
+      ...replayHandlers(this.replay, this.router),
       ...mcpHandlers(this.mcp),
       ...changesHandlers(this.changes),
       'cycle-option': (intent) => {

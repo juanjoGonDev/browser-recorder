@@ -21,7 +21,8 @@ import {
   stepRow,
   type StepMarker,
 } from './editor-rows.ts';
-import { HINTS, browseHints } from './editor-hints.ts';
+import { browseHints, modeHints } from './editor-hints.ts';
+import { dialogAnswerBlocks } from './editor-dialog-lines.ts';
 import {
   formStatusBlocks,
   messageBlocks,
@@ -136,6 +137,7 @@ const PLAIN_STATUS: Readonly<
   'confirm-discard': ({ context }) => [
     required(context.style.warning(context.style.bold(DISCARD_QUESTION))),
   ],
+  'dialog-answer': (view) => dialogAnswerBlocks(view),
   'confirm-delete': (view) =>
     view.screen.mode.kind === 'confirm-delete'
       ? [deleteQuestion(view, view.screen.mode.count)]
@@ -178,6 +180,6 @@ export function renderEditorScreen(
     hints:
       screen.mode.kind === 'browse'
         ? browseHints(screen, context.width + BORDER_COLUMNS)
-        : HINTS[screen.mode.kind],
+        : modeHints(screen.mode),
   };
 }

@@ -3,6 +3,7 @@ import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
 import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
+import { firstUnansweredDialog } from '../domain/reduce-editor-dialog.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
@@ -21,7 +22,10 @@ function failureChange(error: unknown): EditorChange {
 export interface EditorFlow {
   /** Opens the highlighted Library recording; a load failure stays there. */
   open(): Promise<void>;
+  /** Asks for a missing dialog answer first, then writes the draft. */
   save(): Promise<void>;
+  /** Records the answer of the dialog being asked, then goes on saving. */
+  answerDialog(action: 'accept' | 'dismiss'): Promise<void>;
   /** Enter: applies the open field. */
   submit(): void;
   /** Esc: closes the open field, or leaves, asking first if unsaved. */
@@ -63,6 +67,11 @@ class StoreEditorFlow implements EditorFlow {
   async save(): Promise<void> {
     const screen = this.screen();
     if (screen === null) return;
+    const unanswered = firstUnansweredDialog(screen.draft);
+    if (unanswered !== null) {
+      this.change({ kind: 'ask-dialog', index: unanswered });
+      return;
+    }
     if (!isDirty(screen)) {
       this.change({ kind: 'notice', message: NO_CHANGES });
       return;
@@ -76,6 +85,12 @@ class StoreEditorFlow implements EditorFlow {
     } catch (error) {
       this.change(failureChange(error));
     }
+  }
+
+  async answerDialog(action: 'accept' | 'dismiss'): Promise<void> {
+    if (this.screen()?.mode.kind !== 'dialog-answer') return;
+    this.change({ kind: 'answer-dialog', action });
+    await this.save();
   }
 
   /** The loader's verdict comes first: a refused form stays open. */
