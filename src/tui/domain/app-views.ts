@@ -147,12 +147,24 @@ export interface ReplayStepView {
   /** `skipped`: in a branch a condition did not take. */
   readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly driftMs: number | null;
+  /** The iteration a repeat is in, `null` for any other step. */
+  readonly iteration?: number | null;
+  /** The candidate a pick-first chose, counted from one. */
+  readonly pick?: {
+    readonly position: number;
+    readonly scanned: number;
+  } | null;
 }
 
 export interface ReplayView {
   readonly status: 'running' | 'succeeded' | 'failed' | 'cancelled';
   readonly steps: readonly ReplayStepView[];
   readonly errorMessage: string | null;
+  /** The step that found nothing and why; `null` for every other ending. */
+  readonly notFound?: {
+    readonly step: number;
+    readonly reason: 'none-found' | 'exhausted';
+  } | null;
   /** Non-fatal notes the script printed, such as a network settle cap. */
   readonly warnings: readonly string[];
   /** The folder holding this run's log and evidence; `null` without one. */
@@ -164,4 +176,45 @@ export interface LiveReplayView {
   subscribe(listener: (view: ReplayView) => void): () => void;
   cancel(): Promise<void>;
   readonly finished: Promise<ReplayView>;
+}
+
+export type McpPermissionView = 'read' | 'replay' | 'edit';
+
+/** An MCP client as the owner decides on it; its name is plain text. */
+export interface McpClientView {
+  readonly key: string;
+  readonly name: string;
+  readonly status: 'pending' | 'allowed' | 'revoked';
+  readonly grants: Readonly<Record<McpPermissionView, boolean>>;
+  readonly lastSeenAt: string;
+}
+
+/** One tool call, with no argument: only a fixed-vocabulary summary. */
+export interface McpActivityView {
+  readonly at: string;
+  readonly client: string;
+  readonly tool: string;
+  readonly outcome: 'ok' | 'denied' | 'error';
+  readonly summary: string | null;
+}
+
+/** One entry of the history of changes made to recordings. */
+export interface ChangeView {
+  readonly slug: string;
+  /** The history file, which names the version a restore puts back. */
+  readonly file: string;
+  readonly at: string;
+  readonly client: string;
+  readonly tool: 'update' | 'undo' | 'restore';
+  readonly changed: number;
+  readonly note: string;
+  readonly diff: readonly string[];
+}
+
+export interface McpView {
+  readonly clients: readonly McpClientView[];
+  /** Oldest first. */
+  readonly activity: readonly McpActivityView[];
+  /** Commands built from this installation's Node and entry paths. */
+  readonly connect: { readonly claudeCode: string; readonly json: string };
 }

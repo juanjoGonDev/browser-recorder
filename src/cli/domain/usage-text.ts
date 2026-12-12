@@ -11,6 +11,7 @@ export function usageText(): string {
     'Usage:',
     '  browser-recorder                      open the interactive recorder',
     '  browser-recorder replay <name|slug>   replay one saved recording',
+    '  browser-recorder mcp                  serve MCP clients over stdio',
     '',
     'Options for replay:',
     '  -r, --random              human-like pauses between steps',
@@ -28,6 +29,7 @@ export function usageText(): string {
     '  0    the replay succeeded',
     '  1    the replay failed or could not start',
     '  2    usage error, recording not found or ambiguous, invalid input',
+    '  3    nothing to act on: no candidate matched or a loop was exhausted',
     '  130  interrupted (Ctrl+C); 143 on SIGTERM',
     '',
   ].join('\n');

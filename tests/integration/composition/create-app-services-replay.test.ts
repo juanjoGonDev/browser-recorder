@@ -62,6 +62,22 @@ describe('src/composition/create-app-services.ts replay', () => {
     });
   });
 
+  it('hands the values the prompt resolved to the script, with their day', async () => {
+    const { services, spawner } = await recorded({ isHeadless: true });
+    await services.replay.start('replayed', RECORDED_TIMING, {
+      values: { from: '2027-01-16' },
+      today: '2027-01-15',
+    });
+    const env = spawner.children[0]?.request.env ?? {};
+    expect(env['BROWSER_RECORDER_INPUTS']).toBe('{"from":"2027-01-16"}');
+    expect(env['BROWSER_RECORDER_TODAY']).toBe('2027-01-15');
+  });
+
+  it('tells the day a replay reads relative dates on', async () => {
+    const { services } = await recorded();
+    expect(services.replay.today()).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+  });
+
   it('reports step drift as the script prints its markers', async () => {
     const { services, spawner } = await recorded();
     const live = await services.replay.start('replayed', RECORDED_TIMING);
@@ -71,10 +87,17 @@ describe('src/composition/create-app-services.ts replay', () => {
     expect(views.at(-1)).toEqual({
       status: 'running',
       steps: [
-        { index: 0, status: 'done', driftMs: 5 },
-        { index: 1, status: 'running', driftMs: 90 },
+        { index: 0, status: 'done', driftMs: 5, iteration: null, pick: null },
+        {
+          index: 1,
+          status: 'running',
+          driftMs: 90,
+          iteration: null,
+          pick: null,
+        },
       ],
       errorMessage: null,
+      notFound: null,
       warnings: [],
       runDirectory: null,
     });
@@ -97,6 +120,8 @@ describe('src/composition/create-app-services.ts replay', () => {
       index: 1,
       status: 'running',
       driftMs: null,
+      iteration: null,
+      pick: null,
     });
   });
 

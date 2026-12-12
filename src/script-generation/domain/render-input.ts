@@ -137,6 +137,24 @@ function renderDrag(
   );
 }
 
+/**
+ * The statements that act on the candidate a pick-first chose: the plan of a
+ * click or a fill, built on the picked locator and performed right after.
+ */
+export function renderPickedPlan(
+  event: EventOf<'pick-first'>,
+  index: number,
+): string[] {
+  const picked = `pick${jsNumber(index)}.locator`;
+  const { action } = event;
+  const call =
+    action.kind === 'click'
+      ? `rt.click(${picked})`
+      : `rt.fill(${picked}, ${renderFillValue(action.value)})`;
+  const plan = inputName(index);
+  return [`const ${plan} = ${call};`, `await ${plan}.perform();`];
+}
+
 const PLAN_RENDERERS: {
   readonly [K in RecordingEventKind]?: PlanRenderer<K>;
 } = {

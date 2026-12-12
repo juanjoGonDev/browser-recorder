@@ -131,5 +131,16 @@ describe('createLibraryService', () => {
       expect(again.browser).toEqual(braveCopy);
       expect((await service.load('other')).browser).toEqual(braveCopy);
     });
+
+    it('writes to the folder the recording was read from when its JSON slug differs', async () => {
+      const { repository, service } = setup();
+      await repository.write('moved', {
+        recordingJson: JSON.stringify({ ...BASIC_RECORDING, browser: chrome }),
+        scriptMjs: '',
+      });
+      await service.changeBrowser('moved', braveCopy);
+      expect([...repository.files.keys()]).toEqual(['moved']);
+      expect((await service.load('moved')).browser).toEqual(braveCopy);
+    });
   });
 });

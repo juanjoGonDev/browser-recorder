@@ -53,12 +53,13 @@ const IMPORT_SOURCE = {
 } as const;
 
 describe('src/tui/domain/reduce-certificates.ts', () => {
-  it('lists Certificates in the main menu between Library and Quit', () => {
+  it('lists Certificates in the main menu between Library and MCP', () => {
     const labels = MAIN_MENU_ITEMS.map((item) => item.label);
     expect(labels).toEqual([
       'New recording',
       'Library',
       'Certificates',
+      'MCP',
       'Quit',
     ]);
   });

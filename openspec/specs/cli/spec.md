@@ -2,13 +2,17 @@
 
 ## Purpose
 
-Run one saved recording from a command (`browser-recorder replay <name|slug>`, alias `pnpm replay`) with clear output and exit codes, optionally with human-like timing. No subcommand opens the TUI.
+Run one saved recording from a command (`browser-recorder replay <name|slug>`, alias `pnpm replay`) with clear output and exit codes, optionally with human-like timing, and serve local MCP clients over stdio (`browser-recorder mcp`). No subcommand opens the TUI.
 
 ## Requirements
 
 ### Requirement: Command dispatch
 
-The system MUST open the TUI when no subcommand is given and MUST run a replay for `replay <name|slug>`. An unknown subcommand MUST exit 2 with usage on stderr. `-h`/`--help` and `-v`/`--version` MUST print to stdout and exit 0 (the version equals `package.json`).
+The system MUST open the TUI when no subcommand is given, MUST run a replay
+for `replay <name|slug>` and MUST start the stdio MCP server for `mcp`. An
+unknown subcommand MUST exit 2 with usage on stderr. `-h`/`--help` and
+`-v`/`--version` MUST print to stdout and exit 0 (the version equals
+`package.json`).
 
 #### Scenario: No subcommand
 - GIVEN no arguments
@@ -22,6 +26,16 @@ The system MUST open the TUI when no subcommand is given and MUST run a replay f
 
 #### Scenario: Unknown subcommand
 - GIVEN `browser-recorder foo`
+- WHEN run
+- THEN usage goes to stderr and the exit code is 2
+
+#### Scenario: MCP server
+- GIVEN `browser-recorder mcp`
+- WHEN run
+- THEN the stdio MCP server starts, nothing but protocol messages reach stdout, and the exit code is 0 once stdin ends
+
+#### Scenario: MCP takes no arguments
+- GIVEN `browser-recorder mcp extra`, or `mcp` with `-r`, `-d` or `--headless`
 - WHEN run
 - THEN usage goes to stderr and the exit code is 2
 
@@ -145,7 +159,7 @@ Output MUST contain no ANSI escapes when `NO_COLOR` is set (non-empty) or stdout
 
 ### Requirement: Exit codes and cancellation
 
-Exit codes MUST be 0 success, 1 replay failure, 2 usage error, 130 cancel by SIGINT, 143 cancel by SIGTERM and, on POSIX, 129 cancel by SIGHUP. SIGINT, SIGTERM and SIGHUP MUST each kill the child, print a cancel notice to stderr and exit with their code.
+Exit codes MUST be 0 success, 1 replay failure, 2 usage error, 3 not found (a `pick-first` matched nothing or a `repeat` was exhausted, with the outcome set to fail), 130 cancel by SIGINT, 143 cancel by SIGTERM and, on POSIX, 129 cancel by SIGHUP. SIGINT, SIGTERM and SIGHUP MUST each kill the child, print a cancel notice to stderr and exit with their code. A technical error at a `pick-first` or `repeat` step MUST still exit 1. The help text MUST list code 3.
 
 #### Scenario: Ctrl+C
 - GIVEN a replay is running
@@ -156,6 +170,16 @@ Exit codes MUST be 0 success, 1 replay failure, 2 usage error, 130 cancel by SIG
 - GIVEN a replay is running
 - WHEN SIGTERM arrives
 - THEN the child is terminated, a cancel notice is printed to stderr and the exit code is 143
+
+#### Scenario: Nothing to book
+- GIVEN the cookbook recording and a `from` beyond every slot
+- WHEN `browser-recorder replay book-dentist --input from=2030-01-01` runs
+- THEN the failure line names the repeat step and says it was exhausted, and the exit code is 3
+
+#### Scenario: Broken locator is not "not found"
+- GIVEN a pick-first whose candidates are all unreadable dates
+- WHEN the replay runs
+- THEN the exit code is 1
 
 ### Requirement: Profile permission error output
 
@@ -313,3 +337,12 @@ Before the step list, a replay with inputs MUST print one line listing every res
 - GIVEN resolved inputs `from=2027-01-17`, `people=2` and a sensitive `pin`
 - WHEN the replay starts
 - THEN the inputs line reads `inputs  from=2027-01-17  people=2  pin=•••`
+
+### Requirement: Loop and pick lines
+
+The step list MUST show a repeat's iteration count (`repeat 3/12`), a pick-first's chosen position (`picked 2 of 31`) and a skipped body or pick as `skipped`, and a not-found failure line MUST say which step found nothing and why (`none of the candidates matched` or `repeated 12 times and the condition never held`).
+
+#### Scenario: Picked line
+- GIVEN a pick-first that chose the third of seven scanned candidates
+- WHEN its line is printed
+- THEN it reads `picked 3 of 7`

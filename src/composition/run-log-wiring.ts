@@ -41,6 +41,7 @@ export function toFinishedRun(
     exitCode: progress.exitCode,
     errorMessage: progress.errorMessage,
     errorStepIndex: progress.errorStepIndex,
+    notFound: progress.notFound,
     steps: progress.steps,
     block: progress.block,
     navigations: progress.navigations,

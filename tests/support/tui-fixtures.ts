@@ -10,6 +10,8 @@ import type {
   CertificateView,
   EditableRecording,
   LibraryEntryView,
+  McpClientView,
+  McpView,
   PendingImportView,
   RecordingUpdateView,
 } from '../../src/tui/domain/app-views.ts';
@@ -64,6 +66,26 @@ export function visibleIf(
     },
     then,
     else: otherwise,
+  };
+}
+
+/** A `repeat` until the "Accept" button is visible, failing when exhausted. */
+export function repeatUntilVisible(
+  offsetMs: number,
+  body: readonly RecordingEvent[],
+  maxIterations = 3,
+): RecordingEvent {
+  return {
+    kind: 'repeat',
+    offsetMs,
+    pageId: 'page1',
+    until: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    maxIterations,
+    ifExhausted: 'fail',
+    body,
   };
 }
 
@@ -282,6 +304,35 @@ export function recordingUpdateView(
     isPaused: false,
     hasCrashedPage: false,
     certificateRequests: [],
+    ...overrides,
+  };
+}
+
+/** A known MCP client; pending with no grant unless a test says otherwise. */
+export function mcpClient(
+  key: string,
+  overrides: Partial<McpClientView> = {},
+): McpClientView {
+  return {
+    key,
+    name: key,
+    status: 'pending',
+    grants: { read: false, replay: false, edit: false },
+    lastSeenAt: '2026-12-09T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** What the MCP screen loads; no client and no activity by default. */
+export function mcpView(overrides: Partial<McpView> = {}): McpView {
+  return {
+    clients: [],
+    activity: [],
+    connect: {
+      claudeCode:
+        "claude mcp add --scope user browser-recorder -- '/usr/bin/node' '/app/dist/main.js' mcp",
+      json: '{\n  "mcpServers": {}\n}',
+    },
     ...overrides,
   };
 }

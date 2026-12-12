@@ -86,6 +86,8 @@ describe('frozen contracts', () => {
       | 'dialog'
       | 'page-opened'
       | 'if'
+      | 'pick-first'
+      | 'repeat'
     >();
   });
 
@@ -98,6 +100,7 @@ describe('frozen contracts', () => {
       | 'number'
       | 'date'
       | 'input-is-true'
+      | 'some'
       | 'not'
       | 'all'
       | 'any'
@@ -191,9 +194,10 @@ describe('frozen contracts', () => {
     expectTypeOf<
       typeof startRecording
     >().returns.resolves.toEqualTypeOf<LiveRecording>();
-    expectTypeOf<typeof generateScript>().toEqualTypeOf<
-      (recording: Recording) => string
-    >();
+    expectTypeOf<typeof generateScript>()
+      .parameter(0)
+      .toEqualTypeOf<Recording>();
+    expectTypeOf<typeof generateScript>().returns.toBeString();
     expectTypeOf<typeof startReplay>().returns.toEqualTypeOf<LiveReplay>();
     expectTypeOf<
       typeof createLibraryService
@@ -237,8 +241,11 @@ describe('frozen contracts', () => {
       | 'recording'
       | 'library'
       | 'certificates'
+      | 'mcp'
+      | 'changes'
       | 'timeline'
       | 'editor'
+      | 'run-inputs'
       | 'replay'
     >();
     expectTypeOf<

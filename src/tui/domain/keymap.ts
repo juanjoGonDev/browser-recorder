@@ -1,17 +1,23 @@
 import type {
   AppState,
+  ChangesScreen,
+  McpScreen,
   NewRecordingScreen,
   RecordingScreen,
   ReplayScreen,
+  RunInputsScreen,
   Screen,
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
+import type { ScreenOf } from './screen-update.ts';
 import { keyId, type KeyInput } from './key-input.ts';
 import {
   forAssignCertificate,
   forCertificates,
 } from './keymap-certificates.ts';
 import { forEditor } from './keymap-editor.ts';
+import { runInputRows } from './reduce-run-inputs.ts';
+import { isTyping } from './values-form.ts';
 import {
   ACCEPT,
   BACK,
@@ -22,6 +28,10 @@ import {
   OPEN_LIBRARY,
   OPEN_MENU,
   PICKER_KEYS,
+  DOWN,
+  SUBMIT,
+  SWITCH_FIELD,
+  UP,
   QUIT,
   RENAME_KEYS,
   lookup,
@@ -98,6 +108,31 @@ const RUNNING_REPLAY_KEYS: KeyTable = {
   escape: { kind: 'cancel-replay' },
 };
 const FINISHED_REPLAY_KEYS: KeyTable = { escape: BACK };
+const MCP_KEYS: KeyTable = {
+  ...LIST_KEYS,
+  r: { kind: 'toggle-grant', permission: 'read' },
+  p: { kind: 'toggle-grant', permission: 'replay' },
+  e: { kind: 'toggle-grant', permission: 'edit' },
+  x: { kind: 'revoke-client' },
+  f: { kind: 'begin-forget' },
+  c: { kind: 'show-connect' },
+  h: { kind: 'show-changes' },
+  escape: OPEN_MENU,
+  q: QUIT,
+};
+const CHANGES_LIST_KEYS: KeyTable = {
+  up: UP,
+  down: DOWN,
+  return: SUBMIT,
+  r: { kind: 'begin-restore' },
+  escape: BACK,
+  q: QUIT,
+};
+const CHANGES_DETAIL_KEYS: KeyTable = {
+  r: { kind: 'begin-restore' },
+  escape: BACK,
+};
+const MCP_CONNECT_KEYS: KeyTable = { escape: BACK, return: BACK, c: BACK };
 
 function forSetup(screen: Screen, key: KeyInput): Intent | null {
   const isRetry = screen.kind === 'setup' && screen.phase === 'failed';
@@ -159,32 +194,81 @@ function forLibrary(screen: Screen, key: KeyInput): Intent | null {
   }
 }
 
+function forMcp(screen: McpScreen, key: KeyInput): Intent | null {
+  switch (screen.mode) {
+    case 'browse':
+      return lookup(MCP_KEYS, key);
+    case 'confirm-forget':
+    case 'confirm-edit':
+      return lookup(CONFIRM_KEYS, key);
+    case 'connect':
+      return lookup(MCP_CONNECT_KEYS, key);
+  }
+}
+
+function forChanges(screen: ChangesScreen, key: KeyInput): Intent | null {
+  switch (screen.mode) {
+    case 'list':
+      return lookup(CHANGES_LIST_KEYS, key);
+    case 'detail':
+      return lookup(CHANGES_DETAIL_KEYS, key);
+    case 'confirm-restore':
+      return lookup(CONFIRM_KEYS, key);
+  }
+}
+
+const RUN_INPUT_KEYS: KeyTable = {
+  up: UP,
+  down: DOWN,
+  tab: SWITCH_FIELD,
+  return: SUBMIT,
+  escape: BACK,
+};
+// Left and right move the caret of a typed field, or cycle a choice.
+const RUN_CHOICE_KEYS: KeyTable = {
+  ...RUN_INPUT_KEYS,
+  left: { kind: 'cycle-option', delta: -1 },
+  right: { kind: 'cycle-option', delta: 1 },
+};
+
+function forRunInputs(screen: RunInputsScreen, key: KeyInput): Intent | null {
+  const rows = runInputRows(screen.inputs, screen.today);
+  return isTyping(screen.form, rows)
+    ? textOr(RUN_INPUT_KEYS, key)
+    : lookup(RUN_CHOICE_KEYS, key);
+}
+
 function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
   const isRunning = screen.view.status === 'running';
   return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
 }
 
+type ScreenKeymap<K extends Screen['kind']> = (
+  screen: ScreenOf<K>,
+  key: KeyInput,
+) => Intent | null;
+
+/** One keymap per screen kind; a table keeps adding a screen to one line. */
+const SCREEN_KEYMAPS: { readonly [K in Screen['kind']]: ScreenKeymap<K> } = {
+  setup: forSetup,
+  'main-menu': (_screen, key) => lookup(MENU_KEYS, key),
+  'new-recording': forForm,
+  recording: forRecording,
+  library: forLibrary,
+  certificates: forCertificates,
+  mcp: forMcp,
+  changes: forChanges,
+  timeline: (_screen, key) => lookup(TIMELINE_KEYS, key),
+  editor: forEditor,
+  'run-inputs': forRunInputs,
+  replay: forReplay,
+};
+
 function forScreen(screen: Screen, key: KeyInput): Intent | null {
-  switch (screen.kind) {
-    case 'setup':
-      return forSetup(screen, key);
-    case 'main-menu':
-      return lookup(MENU_KEYS, key);
-    case 'new-recording':
-      return forForm(screen, key);
-    case 'recording':
-      return forRecording(screen, key);
-    case 'library':
-      return forLibrary(screen, key);
-    case 'certificates':
-      return forCertificates(screen, key);
-    case 'timeline':
-      return lookup(TIMELINE_KEYS, key);
-    case 'editor':
-      return forEditor(screen, key);
-    case 'replay':
-      return forReplay(screen, key);
-  }
+  // The table pairs each kind with its keymap; TypeScript cannot correlate
+  // the union on its own.
+  const forKind = SCREEN_KEYMAPS[screen.kind] as ScreenKeymap<Screen['kind']>;
+  return forKind(screen, key);
 }
 
 /** What a key press means on the current screen; pure, `null` when nothing. */

@@ -1,15 +1,19 @@
 import type { Recording } from '../../../shared/domain/recording.ts';
 import type { BrowserChoice } from '../../../shared/domain/browser-choice.ts';
 import type { CertificateAssignment } from '../../../shared/domain/certificate-assignment.ts';
+import type { ResolvedInputs } from '../../../shared/domain/recording-inputs.ts';
 import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  ChangeView,
   EditableRecording,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  McpPermissionView,
+  McpView,
   PendingImportView,
 } from '../../domain/app-views.ts';
 
@@ -25,7 +29,10 @@ export interface NewRecordingRequest {
  * conflict).
  */
 /** The part of a recording the editor changes. */
-export type RecordingSteps = Pick<Recording, 'events' | 'durationMs'>;
+export type RecordingSteps = Pick<
+  Recording,
+  'events' | 'durationMs' | 'inputs'
+>;
 
 export interface AppServices {
   readonly environment: {
@@ -45,6 +52,11 @@ export interface AppServices {
       opened: EditableRecording,
       steps: RecordingSteps,
     ): Promise<EditableRecording>;
+    /**
+     * Why the loader would refuse this recording, or `null` when it loads:
+     * the editor accepts exactly what loading accepts.
+     */
+    check(recording: Recording): string | null;
     /** An error message, or `null` when the name is acceptable. */
     validateName(name: string): string | null;
     /** An error message, or `null` when the URL is empty or http/https. */
@@ -91,6 +103,25 @@ export interface AppServices {
     ): Promise<LiveRecordingView>;
   };
   readonly replay: {
-    start(slug: string, timing: ReplayTiming): Promise<LiveReplayView>;
+    /** `inputs` are the values the prompt resolved; the defaults when absent. */
+    start(
+      slug: string,
+      timing: ReplayTiming,
+      inputs?: ResolvedInputs,
+    ): Promise<LiveReplayView>;
+    /** The day a replay reads relative dates on, as `yyyy-MM-dd`. */
+    today(): string;
+  };
+  /** The MCP clients and their grants; every change applies to the next call. */
+  readonly mcp: {
+    load(): Promise<McpView>;
+    /** Flips one grant and allows the client. */
+    toggleGrant(key: string, permission: McpPermissionView): Promise<void>;
+    revoke(key: string): Promise<void>;
+    forget(key: string): Promise<void>;
+    /** The changes made to recordings, newest first. */
+    changes(): Promise<readonly ChangeView[]>;
+    /** Puts back the version before the change `file` names, in `slug`. */
+    restore(slug: string, file: string): Promise<void>;
   };
 }

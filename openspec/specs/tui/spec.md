@@ -21,6 +21,7 @@ The TUI MUST use the alternate screen and hidden cursor, and MUST restore the te
 - GIVEN stdin and stdout are not TTYs
 - WHEN `replay <name>` runs
 - THEN no TTY error occurs and the replay proceeds
+
 ### Requirement: Library screen
 
 The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay, edit, rename, delete, quit, and show key hints.
@@ -121,6 +122,7 @@ Frame rendering MUST be a pure function of state and size, enabling snapshot tes
 - GIVEN fixed state and 80x24 size
 - WHEN rendered twice
 - THEN output strings are equal
+
 ### Requirement: Lock and fallback messages
 
 The TUI MUST show the profile-lock error and the fallback warning in a visible message without crashing, and MUST warn when copying from a running browser.
@@ -134,6 +136,7 @@ The TUI MUST show the profile-lock error and the fallback warning in a visible m
 - GIVEN a replay falls back to bundled Chromium
 - WHEN the screen renders
 - THEN the warning is visible with the missing browser name
+
 ### Requirement: Replay timing toggle
 
 Before starting a replay the TUI MUST offer a key that toggles timing between recorded and human. The default MUST be recorded on every replay (the choice is not remembered). The replay view MUST show the active mode, and key hints MUST list the toggle.
@@ -1341,3 +1344,133 @@ The TUI MUST turn on bracketed paste while it holds the terminal and turn it off
 - GIVEN the editor is browsing its steps
 - WHEN `dds` is pasted
 - THEN no step is deleted and nothing is saved
+
+### Requirement: MCP screen
+
+The main menu MUST offer "MCP" before "Quit". The MCP screen MUST list the
+known clients with their status (pending, allowed, revoked) and their read,
+replay and edit grants, the most recent activity entries, and the keys to
+change them. `r` and `p` MUST toggle the read and replay grants of the selected
+client and allow it. `e` MUST turn the edit grant off at once, and MUST turn it
+on only after a y/n question that says the client will read every step,
+typed text included but passwords and sensitive inputs hidden, and, with
+Replay, run recordings up to a step to look at the page. `x` MUST revoke the
+client (status revoked, every grant off); `f` MUST ask y/n before forgetting
+it; `c` MUST show the connect instructions; Esc MUST leave a mode, then return
+to the main menu. The screen MUST reload its data while it is shown, so a
+client that just connected appears as pending. The client rows and key hints
+MUST fit 80 columns.
+(Previously: read and replay grants only.)
+
+#### Scenario: Grant a pending client
+- GIVEN a pending client selected on the MCP screen
+- WHEN the user presses `r`
+- THEN the client shows as allowed with read on, replay off and edit off
+
+#### Scenario: Edit asks first
+- GIVEN an allowed client with edit off
+- WHEN the user presses `e` and then `n`
+- THEN edit stays off
+- AND pressing `e` then `y` turns it on, and pressing `e` again turns it off without a question
+
+#### Scenario: Revoke
+- GIVEN an allowed client with every grant
+- WHEN the user presses `x`
+- THEN it shows as revoked with every grant off
+
+#### Scenario: Forget asks first
+- GIVEN a selected client
+- WHEN the user presses `f` and then `n`
+- THEN the client is still listed
+- AND pressing `f` then `y` removes it
+
+#### Scenario: Connect instructions
+- GIVEN the MCP screen
+- WHEN the user presses `c`
+- THEN the screen shows the `claude mcp add` command and the JSON entry, both built from this installation's Node and entry paths
+
+#### Scenario: No clients yet
+- GIVEN no client ever connected
+- WHEN the MCP screen opens
+- THEN it says so and points to `c` for the connect instructions
+
+### Requirement: Run-inputs prompt
+
+Replaying from the Library a recording that declares inputs MUST first show a form with one row per input in declaration order: its name, type, description, value field and a hint with its default and bounds. Fields MUST be prefilled with the value used last in this TUI session, else the default written in the input grammar (`+1` for a relative date, with the resolved day beside it); a sensitive field MUST start empty and show one bullet per character. Up, Down and Tab MUST move between fields, Left and Right MUST cycle booleans and options, Enter MUST start the replay when every value resolves and otherwise move to the first invalid field with its message, and Esc MUST go back without replaying. Values MUST be remembered per recording for the TUI session only, sensitive values never, and nothing MUST be written to disk. A recording without inputs MUST replay at once as before.
+
+#### Scenario: Prompt with defaults
+- GIVEN a recording with `from` (date, default `+1`) and `people` (number, default 1)
+- WHEN the user presses `p` on it in the Library
+- THEN the prompt shows `+1` with the resolved day and `1`, and Enter starts the replay with them
+
+#### Scenario: Invalid value
+- GIVEN the prompt with `people` max 8
+- WHEN the user types 9 and presses Enter
+- THEN no replay starts and the cursor is on `people` with the bound in the message
+
+#### Scenario: Sensitive input
+- GIVEN a required sensitive input `pin`
+- WHEN the prompt opens again after a replay in the same session
+- THEN the `pin` field is empty and masked
+
+### Requirement: Inputs panel
+
+In the editor, `n` MUST open a panel listing the recording's inputs (name, type, required or default, bounds) with `a` add, `e` or Enter edit, `d` delete and Esc back to the steps. The input form MUST adapt its fields to the type: name, type, required, default, min and max, length bounds and options for strings, integer for numbers, sensitive for strings, description. Deleting or renaming an input that a step references MUST be refused with a message naming those steps. Every applied form MUST pass the library's validation before it changes the draft; a refused one MUST keep the form open with the validation message. Undo MUST revert panel changes.
+
+#### Scenario: Add a date input
+- GIVEN an editor with no inputs
+- WHEN the user presses `n`, `a`, types `from`, picks `date`, sets default `+1` and applies
+- THEN the panel lists `from date default +1` and the draft is unsaved
+
+#### Scenario: Delete a used input
+- GIVEN an input `from` referenced by step 4
+- WHEN the user presses `d` on it
+- THEN it is refused with `Input from is used by step 4.`
+
+### Requirement: Value bindings
+
+`b` on a fill MUST open a binding form that cycles its source between literal text, an input of a compatible type (with format and language for a date input) and a template; `b` on a goto MUST edit its URL as literal or template. Rows MUST show a bound value by its source (`← {from|dd/MM/yyyy}`). The condition form MUST accept `{name}` in a value field for an input of the matching type, and MUST offer the checks `input is true` and `some`, whose target names the candidates and whose clause fields are the candidate check.
+
+#### Scenario: Bind a date field
+- GIVEN a fill of `15/01/2027` into "Date" and an input `from`
+- WHEN the user presses `b`, picks input `from` and format `dd/MM/yyyy`, applies and saves
+- THEN the saved fill's value is `{ kind: 'input', name: 'from', format: 'dd/MM/yyyy' }`
+
+### Requirement: Editing pick-first and repeat
+
+`f` on a click or a fill MUST replace it with a `pick-first` on the same target with `nth` null, the same action, and a check that is "date on or after" the first date input when one exists, else "enabled"; offsets MUST NOT change. `e` on a `pick-first` MUST open a form for its locator (kind and text), read source, check, operator, value, formats, action, window and "if none". `l` MUST wrap the selected step and its follow-ups into a `repeat` whose `until` is "visible" on the target of the next step with a target, with 12 iterations and "fail" when exhausted; `e` on a `repeat` MUST open the condition form with its maximum iterations and "if exhausted" above the clauses; `x` MUST unwrap it; `d` on a non-empty repeat MUST ask first; `m` MUST move steps into and out of its body one slot at a time and MUST refuse a step kind a body cannot hold. Wrap, unwrap and moves MUST NOT change offsets. Rows MUST show `repeat ≤12 until …` with its body indented and `pick-first … → click`. Recordings holding these steps MUST be fully editable, and the key hints MUST fit 80 columns.
+
+#### Scenario: Turn a slot click into pick-first
+- GIVEN a click on the slot "Fri 15 Jan 10:30" and a date input `from`
+- WHEN the user presses `f`
+- THEN the row reads as a pick-first on the slot locator where the date is on or after `{from}`, then click
+
+#### Scenario: Wrap next month in a repeat
+- GIVEN a click on "Next month" followed by a click on a slot
+- WHEN the user presses `l` on the first click
+- THEN a repeat holds the "Next month" click and waits until the slot target is visible, at most 12 times
+
+#### Scenario: Refused move into a body
+- GIVEN a `page-opened` step after a repeat
+- WHEN the user moves it up into the repeat's body
+- THEN the move is refused with the reason
+
+### Requirement: Recording changes view
+
+On the MCP screen, `h` MUST open the Changes view: the history entries of every recording, newest first, each with its time, client, recording, tool (`update`, `undo`, `restore`) and the number of changed steps, at most 200 entries. Enter MUST show the entry's note and diff lines, cut to the screen with the number of lines left out; `r` MUST ask y/n and then restore the version before that entry, saying that the current version stays in the history; Esc MUST go back to the list and then to the MCP screen. Every text MUST be sanitized and rows MUST fit 80 columns. A restore that fails (the lock times out, the entry is damaged) MUST show the reason and change nothing. When the editor has the restored recording open, its next save MUST be refused as changed on disk.
+
+#### Scenario: See who changed what
+- GIVEN `claude-code` updated `book-dentist` five minutes ago
+- WHEN the owner opens the Changes view
+- THEN the first row shows the time, `claude-code`, `book-dentist`, `update` and the number of changed steps
+
+#### Scenario: Restore asks first
+- GIVEN an entry selected in the Changes view
+- WHEN the owner presses `r` and then `n`
+- THEN nothing changes
+- AND pressing `r` then `y` restores the version before that entry and adds a `restore` entry
+
+#### Scenario: No changes yet
+- GIVEN no recording was ever changed over MCP
+- WHEN the Changes view opens
+- THEN it says so

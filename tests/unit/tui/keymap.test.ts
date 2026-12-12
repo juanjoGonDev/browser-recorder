@@ -18,6 +18,7 @@ import {
   WINDOW_DISPLAY,
 } from '../../support/browser-fixtures.ts';
 import {
+  mcpView,
   newRecordingScreen,
   recordingScreen,
 } from '../../support/tui-fixtures.ts';
@@ -595,6 +596,98 @@ describe('src/tui/domain/keymap.ts library certificate action', () => {
     });
     expect(press(assign('origins'), named('escape'))).toEqual({
       kind: 'cancel',
+    });
+  });
+
+  describe('MCP screen', () => {
+    const mcp = (
+      mode: 'browse' | 'confirm-forget' | 'confirm-edit' | 'connect',
+    ): AppState =>
+      on({
+        kind: 'mcp',
+        view: mcpView(),
+        selected: 0,
+        mode,
+        error: null,
+        isLoading: false,
+      });
+
+    it('maps the grant, revoke, forget and connect keys while browsing', () => {
+      const cases: [KeyInput, Intent][] = [
+        [char('r'), { kind: 'toggle-grant', permission: 'read' }],
+        [char('p'), { kind: 'toggle-grant', permission: 'replay' }],
+        [char('e'), { kind: 'toggle-grant', permission: 'edit' }],
+        [char('x'), { kind: 'revoke-client' }],
+        [char('f'), { kind: 'begin-forget' }],
+        [char('c'), { kind: 'show-connect' }],
+        [char('h'), { kind: 'show-changes' }],
+        [named('down'), { kind: 'move-selection', delta: 1 }],
+        [named('escape'), { kind: 'open', target: 'main-menu' }],
+      ];
+      for (const [key, intent] of cases) {
+        expect(keymap(mcp('browse'), key)).toEqual(intent);
+      }
+    });
+
+    it('asks yes or no before forgetting and only leaves the instructions', () => {
+      expect(keymap(mcp('confirm-forget'), char('y'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: true,
+      });
+      expect(keymap(mcp('confirm-forget'), char('r'))).toBeNull();
+      expect(keymap(mcp('confirm-edit'), char('n'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: false,
+      });
+      expect(keymap(mcp('confirm-edit'), char('e'))).toBeNull();
+      expect(keymap(mcp('connect'), named('escape'))).toEqual({
+        kind: 'cancel',
+      });
+      expect(keymap(mcp('connect'), char('x'))).toBeNull();
+    });
+  });
+
+  describe('Changes screen', () => {
+    const changes = (mode: 'list' | 'detail' | 'confirm-restore'): AppState =>
+      on({
+        kind: 'changes',
+        entries: [],
+        selected: 0,
+        mode,
+        error: null,
+        notice: null,
+        isLoading: false,
+      });
+
+    it('lists with move, open, restore and back', () => {
+      const cases: [KeyInput, Intent][] = [
+        [named('down'), { kind: 'move-selection', delta: 1 }],
+        [named('return'), { kind: 'submit' }],
+        [char('r'), { kind: 'begin-restore' }],
+        [named('escape'), { kind: 'cancel' }],
+        [char('q'), { kind: 'quit' }],
+      ];
+      for (const [key, intent] of cases) {
+        expect(keymap(changes('list'), key)).toEqual(intent);
+      }
+    });
+
+    it('shows a detail that only restores or goes back', () => {
+      expect(keymap(changes('detail'), char('r'))).toEqual({
+        kind: 'begin-restore',
+      });
+      expect(keymap(changes('detail'), named('escape'))).toEqual({
+        kind: 'cancel',
+      });
+      expect(keymap(changes('detail'), named('down'))).toBeNull();
+    });
+
+    it('asks yes or no before restoring', () => {
+      expect(keymap(changes('confirm-restore'), char('y'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: true,
+      });
+      expect(keymap(changes('confirm-restore'), char('r'))).toBeNull();
     });
   });
 });

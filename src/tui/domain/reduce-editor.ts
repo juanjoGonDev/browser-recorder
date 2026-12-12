@@ -1,65 +1,57 @@
-import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
 import { flattenSteps } from '../../shared/domain/recording-event.ts';
 import type { EditorChange } from './app-action.ts';
-import type { AppState, EditorMode, EditorScreen } from './app-state.ts';
+import type { AppState, EditorScreen } from './app-state.ts';
 import type { EditableRecording } from './app-views.ts';
-import {
-  beginEdit,
-  defaultCondition,
-  editCondition,
-  editConditionText,
-  editedDraft,
-} from './editor-edits.ts';
-import {
-  deleteStep,
-  moveStep,
-  sendToOtherBranch,
-  stepAt,
-  unwrapStep,
-  wrapStep,
-  type StepDraft,
-  type TreeEdit,
-} from './edit-steps.ts';
-import type { BranchAction, TextEdit } from './intent.ts';
+import { editCondition, editConditionText } from './edit-condition-form.ts';
+import { bodyRefusal } from './edit-workflow-steps.ts';
+import { beginEdit, editedDraft } from './editor-edits.ts';
+import { deleteStep, moveStep, stepAt } from './edit-steps.ts';
+import type { TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
 import {
-  describePageProblem,
-  describeSeparation,
-  pageOrderProblem,
-  separatedFollowUp,
-} from '../../shared/domain/page-order.ts';
-import {
+  declaredInputs,
   draftOf,
   failedScreen,
   partlySavedScreen,
   savedScreen,
 } from './step-navigation.ts';
+import {
+  beginBind,
+  isValuesMode,
+  isValuesScreen,
+  modeAfter,
+  movePanel,
+  openInputs,
+  panelChange,
+  valuesAction,
+  valuesText,
+} from './reduce-editor-forms.ts';
+import {
+  branchStep,
+  orderRefusal,
+  treeRefusal,
+  workflowStep,
+} from './reduce-editor-tree.ts';
 import { updateScreen } from './screen-update.ts';
+import {
+  BROWSE,
+  commitDraft,
+  countOf,
+  remember,
+  withDraft,
+  type Handler,
+} from './editor-commit.ts';
 import { applyEdit } from './text-input.ts';
 
-/** Enough to walk back a long session; older drafts are dropped. */
-const UNDO_LIMIT = 100;
-const BROWSE: EditorMode = { kind: 'browse' };
 const NOTHING_TO_UNDO = 'Nothing to undo.';
-const BRANCH_REFUSALS: Readonly<Record<BranchAction, string>> = {
-  wrap: `An if nests at most ${String(MAX_BRANCH_DEPTH)} deep.`,
-  unwrap: 'Select an if to unwrap it.',
-  other: 'Select a step inside an if to send it to its other branch.',
-};
-
-type Handler<K extends EditorChange['kind']> = (
-  screen: EditorScreen,
-  change: Extract<EditorChange, { kind: K }>,
-  rows: number,
-) => EditorScreen;
-
 /** Undoing every change counts as clean: undo restores the very arrays. */
 export function isDirty(screen: EditorScreen): boolean {
   const { draft } = screen;
   const { recording } = screen.opened;
   return (
     draft.events !== recording.events ||
-    draft.durationMs !== recording.durationMs
+    draft.durationMs !== recording.durationMs ||
+    draft.inputs !== declaredInputs(recording)
   );
 }
 
@@ -89,70 +81,6 @@ function onEditor(
   return updateScreen(state, 'editor', update);
 }
 
-function remember(screen: EditorScreen): readonly StepDraft[] {
-  return [...screen.history, screen.draft].slice(-UNDO_LIMIT);
-}
-
-/** Steps are counted in run order, every branch included. */
-function countOf(draft: StepDraft): number {
-  return flattenSteps(draft.events).length;
-}
-
-function withDraft(
-  screen: EditorScreen,
-  draft: StepDraft,
-  rows: number,
-): EditorScreen {
-  const size = { count: countOf(draft), rows };
-  return {
-    ...screen,
-    draft,
-    cursor: refitCursor(screen.cursor, size),
-    error: null,
-    notice: null,
-  };
-}
-
-/** The draft replaces the current one, which goes on the undo stack. */
-function commitDraft(
-  screen: EditorScreen,
-  draft: StepDraft,
-  rows: number,
-): EditorScreen {
-  return { ...withDraft(screen, draft, rows), history: remember(screen) };
-}
-
-/**
- * A step on a tab before it opens or after it closes breaks the script. Only
- * a draft that was sound when opened is held to it, so an odd hand-edited
- * file stays editable.
- */
-function orderRefusal(screen: EditorScreen, draft: StepDraft): string | null {
-  const problem = pageOrderProblem(draft.events);
-  const wasSound = pageOrderProblem(screen.opened.recording.events) === null;
-  return problem !== null && wasSound ? describePageProblem(problem) : null;
-}
-
-/** The reason an edit is refused: broken tab order or a lost trigger. */
-function treeRefusal(screen: EditorScreen, draft: StepDraft): string | null {
-  const order = orderRefusal(screen, draft);
-  if (order !== null) return order;
-  const index = separatedFollowUp(screen.draft.events, draft.events);
-  return index === null ? null : describeSeparation(index);
-}
-
-/** A tree edit, refused when it would break the order of the tabs. */
-function commitTreeEdit(
-  screen: EditorScreen,
-  edit: TreeEdit,
-  rows: number,
-): EditorScreen {
-  const refusal = treeRefusal(screen, edit.draft);
-  if (refusal !== null) return { ...screen, error: refusal, notice: null };
-  const cursor = { ...screen.cursor, selected: edit.selected };
-  return commitDraft({ ...screen, cursor }, edit.draft, rows);
-}
-
 function deleteAt(screen: EditorScreen, rows: number): EditorScreen {
   const draft = deleteStep(screen.draft, screen.cursor.selected);
   if (draft === screen.draft) return { ...screen, mode: BROWSE };
@@ -177,22 +105,6 @@ const confirmDelete: Handler<'confirm-delete'> = (screen, change, rows) => {
   return change.isYes ? deleteAt(screen, rows) : { ...screen, mode: BROWSE };
 };
 
-const branchStep: Handler<'branch-step'> = (screen, change, rows) => {
-  const { draft, cursor } = screen;
-  const event = stepAt(draft.events, cursor.selected);
-  if (screen.mode.kind !== 'browse' || event === undefined) return screen;
-  const edit = {
-    wrap: () =>
-      wrapStep(draft, cursor.selected, defaultCondition(event, draft.events)),
-    unwrap: () => unwrapStep(draft, cursor.selected),
-    other: () => sendToOtherBranch(draft, cursor.selected),
-  }[change.action]();
-  if (edit === null) {
-    return { ...screen, error: BRANCH_REFUSALS[change.action], notice: null };
-  }
-  return commitTreeEdit(screen, edit, rows);
-};
-
 const toggleMove: Handler<'toggle-move'> = (screen) => {
   if (screen.mode.kind === 'move') return { ...screen, mode: BROWSE };
   if (screen.mode.kind !== 'browse' || countOf(screen.draft) === 0) {
@@ -211,7 +123,10 @@ const moveSelected: Handler<'move-step'> = (screen, change, rows) => {
   const { mode, cursor } = screen;
   if (mode.kind !== 'move') return screen;
   const edit = moveStep(screen.draft, cursor.selected, change.delta);
-  if (edit === null) return screen;
+  if (edit === null) {
+    const reason = bodyRefusal(screen.draft, cursor.selected, change.delta);
+    return reason === null ? screen : { ...screen, error: reason };
+  }
   const refusal = treeRefusal(screen, edit.draft);
   if (refusal !== null) return { ...screen, error: refusal };
   const size = { count: countOf(edit.draft), rows };
@@ -243,7 +158,8 @@ const applyEditField: Handler<'apply-edit'> = (screen, _change, rows) => {
   const edited = editedDraft(screen);
   if (edited === null) return screen;
   if (!edited.isValid) return { ...screen, error: edited.message };
-  const closed: EditorScreen = { ...screen, mode: BROWSE, error: null };
+  const mode = modeAfter(screen, edited.value);
+  const closed: EditorScreen = { ...screen, mode, error: null };
   if (edited.value === screen.draft) return closed;
   return commitDraft(closed, edited.value, rows);
 };
@@ -252,7 +168,14 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
   'delete-step': deleteSelected,
   'confirm-delete': confirmDelete,
   'branch-step': branchStep,
-  'edit-condition': (screen, change) => editCondition(screen, change.action),
+  'workflow-step': workflowStep,
+  'edit-condition': (screen, change) =>
+    isValuesScreen(screen)
+      ? valuesAction(screen, change.action)
+      : editCondition(screen, change.action),
+  'open-inputs': (screen) => openInputs(screen),
+  panel: panelChange,
+  'begin-bind': (screen) => beginBind(screen),
   'toggle-move': toggleMove,
   'move-step': moveSelected,
   'begin-edit': (screen, change) => beginEdit(screen, change.target),
@@ -262,7 +185,11 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
     ...screen,
     mode: { kind: 'confirm-discard' },
   }),
-  'close-mode': (screen) => ({ ...screen, mode: BROWSE, error: null }),
+  'close-mode': (screen) => ({
+    ...screen,
+    mode: modeAfter(screen, screen.draft),
+    error: null,
+  }),
   saved: savedScreen,
   'partly-saved': partlySavedScreen,
   failed: failedScreen,
@@ -286,6 +213,9 @@ export function editEditorText(state: AppState, edit: TextEdit): AppState {
       const form = editConditionText(mode.form, edit);
       return { ...screen, mode: { ...mode, form }, error: null };
     }
+    if (isValuesMode(mode)) {
+      return valuesText(screen, edit);
+    }
     if (mode.kind !== 'edit') return screen;
     const input = applyEdit(mode.input, edit);
     return { ...screen, mode: { ...mode, input }, error: null };
@@ -305,7 +235,8 @@ function browseCursor(
 }
 
 export function moveEditorCursor(state: AppState, delta: number): AppState {
-  return browseCursor(state, (screen) =>
+  const panel = onEditor(state, (screen) => movePanel(screen, delta));
+  return browseCursor(panel, (screen) =>
     moveCursor(screen.cursor, delta, {
       count: countOf(screen.draft),
       rows: state.listRows,

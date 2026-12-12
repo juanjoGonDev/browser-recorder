@@ -130,6 +130,10 @@ const SCRIPTS = [
       }),
     ),
   ],
+  [
+    'a script with the inspection prelude',
+    generateScript(BASIC_RECORDING, { stopBefore: 1 }),
+  ],
 ] as const;
 
 describe('the generated script prelude', () => {
@@ -137,6 +141,8 @@ describe('the generated script prelude', () => {
     expect(SCRIPTS[1][1]).toContain('function parseHandoff(');
     expect(SCRIPTS[0][1]).not.toContain('function parseHandoff(');
     expect(SCRIPTS[2][1]).toContain('function withInputs(');
+    expect(SCRIPTS[3][1]).toContain('function inspectPage(');
+    expect(SCRIPTS[0][1]).not.toContain('function inspectPage(');
   });
 
   it.each(SCRIPTS)(

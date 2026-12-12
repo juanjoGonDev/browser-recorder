@@ -50,7 +50,11 @@ vault](#client-certificates-and-the-vault), below.
   Values are data in the script, never source code. A URL template must write
   out its origin, which is checked again once the values are in, and a
   sensitive input cannot be put in a URL. The run log lists text inputs as
-  `•••` and redacts them wherever the run printed them.
+  `•••` and redacts them wherever the run printed them. The terminal UI asks for
+  inputs in a prompt that masks a sensitive one and never remembers it; the
+  other values are kept in memory for the session and never written to disk.
+  The editor refuses to turn a password fill into a `pick-first`, so a secret
+  never moves into a step that stores its value in the clear.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone
@@ -123,6 +127,13 @@ vault](#client-certificates-and-the-vault), below.
   start, that the run folder is a real directory and not a link; it does not
   check again at capture time, a small local window since the folder sits in
   your own library.
+- **Pick-first and repeat are bounded and run no recorded code.** A `pick-first`
+  reads at most 500 candidates (100 by default) and a `repeat` runs at most 100
+  iterations (12 by default) within 10 minutes of looking, a body of at most 50
+  steps, one level deep. Candidate checks are data like every condition: the
+  script only builds Patchright locators and in-page reads from literals. A
+  value a `pick-first` types is stored in plaintext in `recording.json`, like
+  any other, and is redacted in the run log by the same rules.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's
@@ -139,14 +150,96 @@ vault](#client-certificates-and-the-vault), below.
   rights and never reads around the block. Granting Full Disk Access gives that
   terminal, and everything started from it, read access to protected data of
   other apps, so grant it only to a terminal you trust.
-- **No service of its own and no telemetry.** The app hosts no server and
-  sends no usage data anywhere. Its network access is Patchright downloading
+- **No service of its own and no telemetry.** The app hosts no network
+  server and sends no usage data anywhere. Its network access is Patchright downloading
   Chromium on first use, the pages you visit and, when a client certificate is
   in use, the connections described under "Client certificates and the vault"
   below (including a local proxy port).
 - **No privilege escalation.** The app never runs `sudo` or an installer with
   elevated rights. On Linux it prints the command for missing system libraries
   and leaves running it to you.
+
+## The MCP server
+
+`browser-recorder mcp` is a stdio MCP server that an AI client starts as a
+child process. What it does and does not protect:
+
+- **stdio only.** It opens no port and accepts no remote connection. stdout
+  carries protocol messages only; nothing else in the process writes to it.
+- **The client name is a consent record, not authentication.** A client is
+  known by the name it announces in `initialize`. Any program running as your
+  user can announce any name, just as it can run `browser-recorder replay`
+  itself, so the permissions stop an AI client from doing more than you
+  allowed it, not a hostile local program. A new client starts pending and
+  every call is denied until you turn a permission on in the TUI (**MCP**).
+  Revoking turns every permission off; forgetting deletes the record.
+- **Grants are read at every call** from `mcp/clients.json` in the app data
+  folder. A file that cannot be read denies every call; an unknown status in
+  it counts as pending. A file a newer version wrote is never rewritten, and
+  a damaged one is kept as `clients.json.damaged-<time>` before a new one is
+  written. The server and the TUI take turns through `clients.json.lock`, so
+  neither can write back a grant the other just revoked. At most 50 clients are stored, so a client that keeps
+  changing its name cannot grow the file. The file is plain JSON with no
+  secret in it; anyone who can write it can grant access, which is the same
+  user who can already run the tool.
+- **No typed value reaches a client.** Descriptions and run results are built
+  with the run log's redaction: steps show what they act on, never what they
+  type, passwords included; addresses keep only origin and path, never the
+  query or fragment. A file the server fails to parse is reported without
+  its content. Requests, navigations, script stderr and evidence paths are
+  never returned. The run folder path is returned; its `run.json` holds the
+  same redacted record.
+- **The activity log holds no arguments.** `mcp/activity.jsonl` records the
+  time, the client, the tool, the outcome and a fixed summary (a slug, a
+  count, a run outcome).
+- **The Edit permission reads more, and asks first.** `get_recording` returns
+  the whole step tree, so what you typed into ordinary fields is visible to the
+  client. Passwords, sensitive inputs and URL queries or fragments are replaced
+  by `{ "masked": ... }` placeholders, and so is any echo of a sensitive typed
+  value elsewhere in the tree. Turning Edit on in the TUI asks for a y/n
+  confirmation first; turning it off does not.
+- **Edit tools change files, within limits.** `update_recording` and
+  `undo_last_change` write only `recording.json` and `script.mjs` of an
+  existing recording, after the loader's own check, and never create, rename or
+  delete a recording. A payload is limited to 900 KiB and 2000 steps. A
+  placeholder keeps its stored value only when sent back whole and in a field of
+  the same kind; a password placeholder is accepted only in a sensitive fill on
+  the origin it was recorded on (origin pinning), so a client cannot move the
+  value to a site it controls and replay it there. Anything else that mentions a
+  placeholder is refused, and no stored value appears in a problem, a warning or
+  a diff. A client can still type a value of its own, or add a step that sends
+  what an earlier step typed: grant Edit with Replay only to a client you would
+  let run `browser-recorder replay`.
+- **Writes take turns.** Every write of a recording (TUI, MCP server, another
+  process) holds `recording.json.lock` in its folder; a lock older than 5 seconds
+  is taken over atomically. A revision that no longer matches is refused, so a
+  stale client cannot overwrite a newer save.
+- **History files hold plaintext.** Before a change, the previous steps are
+  written to `recordings/<slug>/history/*.json`, typed values and passwords
+  included, exactly as `recording.json` holds them; the newest 20 per recording
+  are kept, and they are gitignored with the rest of `recordings/`. Treat them
+  like the recording itself: never commit, paste or log them. Only their diff
+  text is shown in the TUI and by the tools, with sensitive values masked.
+- **Inspection runs the steps before it.** `inspect_page` needs Edit and Replay
+  because it replays everything before the chosen step on the real site, which
+  sends what you typed in those steps. It reads the page without acting: the
+  snapshot drops the contents of text fields and the query of every link, a
+  candidate's text and data attributes are cut to 80 characters and omitted for
+  fields, and every text then passes the run log's redaction (the recording's
+  typed values and the string inputs of the call) and loses control characters.
+  The page address is returned as origin and path. The reading is bounded
+  (16 KiB of snapshot, 50 candidates, 20 groups, one 64 KiB line), runs headless
+  with no run folder, and the scope is a locator sent as data and rendered by
+  the script generator, never executed as code. The temporary script sits next
+  to the recording's own `script.mjs` (it must resolve `patchright`) and is
+  deleted when the run ends; a stale one is swept on the next inspection.
+  What a page prints about you, such as a name it echoes without a field,
+  can still reach the client: inspect only sites and steps you would let the
+  client see.
+- **There is no confirmation prompt for a replay**, and a granted Replay
+  permission lets the client replay any recording, which sends what you typed
+  during that recording to its site again. Grant Replay only to a client you
+  would let run `browser-recorder replay`.
 
 ## Client certificates and the vault
 
