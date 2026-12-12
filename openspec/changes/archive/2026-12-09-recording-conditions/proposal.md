@@ -62,3 +62,12 @@ from a replayed prefix, loops, assertions.
   text is truncated.
 - A condition that waits for absence costs its whole window on every run: the
   window is explicit per condition, bounded, and shown in the editor.
+
+## Stack integration follow-up
+
+The generated-condition assertion now inherits the safe string serializer from
+PR #22. Keep comparison operators as data: source escapes `<` and `>` as
+Unicode escapes, while JavaScript literal parsing preserves their values. Do
+not weaken escaping to retain raw operator text. Finite numbers used by a
+condition must also remain data: quote their serialized form with the shared
+string serializer, then convert it with `Number` in the generated script.

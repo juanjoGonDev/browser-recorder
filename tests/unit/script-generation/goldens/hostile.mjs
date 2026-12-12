@@ -3374,14 +3374,14 @@ try {
   const page1 = context.pages()[0] ?? (await context.newPage());
   rt.start();
   await rt.at(0, { page: page1 }); rt.mark(0);
-  await page1.goto("https://example.com/?q=\"); process.exit(1); (\"");
+  await page1.goto("https:\u002F\u002Fexample.com\u002F?q=\"); process.exit(1); (\"");
   const input1 = rt.fill(page1.getByPlaceholder("\"); process.exit(1); (\"", { exact: true }), "\"); process.exit(1); (\"");
   await rt.at(100, { input: input1, page: page1 }); rt.mark(1);
   await input1.perform();
-  const input2 = rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] /* */"), "line\nbreak */ ${x} `tick`");
+  const input2 = rt.fill(page1.frameLocator("iframe[title=\"\\n\"]").locator("input[name=\"a\u2028b\"] \u002F* *\u002F"), "line\nbreak *\u002F ${x} `tick`");
   await rt.at(200, { input: input2, page: page1 }); rt.mark(2);
   await input2.perform();
-  const input3 = rt.select(page1.getByText("\u003C/script\u003E", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
+  const input3 = rt.select(page1.getByText("\u003C\u002Fscript\u003E", { exact: true }), ["\"); process.exit(1); (\"", "it's"]);
   await rt.at(300, { input: input3, page: page1 }); rt.mark(3);
   await input3.perform();
   const input4 = rt.scroll(page1, [page1.locator("iframe[title=\"\\n\"]"), page1.frameLocator("iframe[title=\"\\n\"]").locator("#a\"); process.exit(2); (\"")], [1, 2]);
