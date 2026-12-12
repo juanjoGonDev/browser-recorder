@@ -1,11 +1,14 @@
 const LINE_SEPARATOR = new RegExp(String.raw`\u2028`, 'gu');
 const PARAGRAPH_SEPARATOR = new RegExp(String.raw`\u2029`, 'gu');
+const LESS_THAN = /</gu;
+const GREATER_THAN = />/gu;
 
 /**
  * The only way a recorded string reaches generated code. `JSON.stringify`
  * escapes quotes, backslashes and control characters, but leaves U+2028 and
  * U+2029 raw; both end a line in older engines, so they are escaped too. Lone
  * surrogates come out escaped as well, so the literal is always well formed.
+ * Angle brackets are escaped so no value can close a script tag.
  */
 export function jsString(value: string): string {
   return jsJson(value);
@@ -15,7 +18,9 @@ export function jsString(value: string): string {
 export function jsJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(LINE_SEPARATOR, String.raw`\u2028`)
-    .replace(PARAGRAPH_SEPARATOR, String.raw`\u2029`);
+    .replace(PARAGRAPH_SEPARATOR, String.raw`\u2029`)
+    .replace(LESS_THAN, String.raw`\u003C`)
+    .replace(GREATER_THAN, String.raw`\u003E`);
 }
 
 export function jsStringArray(values: readonly string[]): string {
