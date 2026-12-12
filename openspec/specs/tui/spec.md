@@ -1486,7 +1486,7 @@ While a replay waits for a dialog answer the replay screen MUST show the dialog 
 
 ### Requirement: Editor asks for a missing dialog answer before saving
 
-Saving a draft that holds a dialog step with no answer MUST open an answer mode on the first such step, showing its type and text: `a` accept, `d` dismiss, for a prompt a text field and Enter to accept. Esc MUST cancel the save and change nothing. After an answer the next unanswered dialog MUST be asked, then the draft MUST be saved. The answer MUST be one undo step.
+Saving a draft that holds a dialog step with no answer MUST open an answer mode on the first such step, showing its type and text: `a` accept, `d` dismiss, for a prompt a text field starting at the default value, Enter to accept and Ctrl+D to dismiss without a text. Esc MUST cancel the save and change nothing. After an answer the next unanswered dialog MUST be asked, then the draft MUST be saved. The answer MUST be one undo step.
 
 #### Scenario: Save with an unanswered dialog
 - GIVEN a draft with a dialog step whose action is null

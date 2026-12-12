@@ -86,7 +86,6 @@ const PROMPT_ANSWER_HINTS: readonly KeyHint[] = [
   { key: 'esc', label: 'cancel save' },
 ];
 
-/** A prompt takes typed text, so its answer keys differ from a confirm's. */
 export function modeHints(
   mode: Exclude<EditorMode, { kind: 'browse' }>,
 ): readonly KeyHint[] {

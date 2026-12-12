@@ -16,7 +16,6 @@ export interface ReplayFlow {
   submitInputs(): Promise<void>;
   /** Asks the running script to stop; a no-op when nothing is running. */
   cancel(): Promise<void>;
-  /** Sends the typed answer of the waiting dialog; a no-op when none waits. */
   respondToDialog(action: 'accept' | 'dismiss'): void;
 }
 
@@ -144,6 +143,7 @@ class LiveReplayFlow implements ReplayFlow {
     const isPromptAnswer =
       action === 'accept' && dialog.dialogType === 'prompt';
     this.live.answerDialog({
+      dialogId: dialog.id,
       action,
       promptText: isPromptAnswer ? (screen.promptText?.value ?? '') : null,
     });

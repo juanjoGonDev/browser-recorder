@@ -23,7 +23,6 @@ export interface CliDeps {
    * where only the replay is wired in, as in most tests.
    */
   readonly serveMcp?: () => Promise<number>;
-  /** Present only when a person at a terminal can answer a dialog. */
   readonly dialogAsker?: DialogAsker;
 }
 

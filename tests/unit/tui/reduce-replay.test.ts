@@ -9,19 +9,18 @@ import type {
   AppState,
   ReplayScreen,
 } from '../../../src/tui/domain/app-state.ts';
-import type {
-  DialogView,
-  ReplayView,
-} from '../../../src/tui/domain/app-views.ts';
+import type { ReplayView } from '../../../src/tui/domain/app-views.ts';
+import type { IdentifiedDialog } from '../../../src/shared/domain/recording-event.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 
-const PROMPT: DialogView = {
+const PROMPT: IdentifiedDialog = {
+  id: 1,
   dialogType: 'prompt',
   message: 'Name?',
   defaultValue: 'Ana',
 };
 
-function view(pendingDialog: DialogView | null): ReplayView {
+function view(pendingDialog: IdentifiedDialog | null): ReplayView {
   return {
     status: 'running',
     steps: [],
@@ -32,7 +31,7 @@ function view(pendingDialog: DialogView | null): ReplayView {
   };
 }
 
-function replaying(pendingDialog: DialogView | null = null): AppState {
+function replaying(pendingDialog: IdentifiedDialog | null = null): AppState {
   const screen: ReplayScreen = {
     kind: 'replay',
     browser: BRAVE_CHOICE,
@@ -95,8 +94,20 @@ describe('src/tui/domain/reduce-replay.ts', () => {
     expect(promptOf(next)).toBe('Ana');
   });
 
+  it('starts over for a new dialog that shows the same text', () => {
+    const typedOn = typed(
+      appReducer(replaying(), { type: 'replay-updated', view: view(PROMPT) }),
+      'x',
+    );
+    const next = appReducer(typedOn, {
+      type: 'replay-updated',
+      view: view({ ...PROMPT, id: 2 }),
+    });
+    expect(promptOf(next)).toBe('Ana');
+  });
+
   it('types only into a prompt dialog', () => {
-    const confirm: DialogView = {
+    const confirm: IdentifiedDialog = {
       ...PROMPT,
       dialogType: 'confirm',
       defaultValue: '',

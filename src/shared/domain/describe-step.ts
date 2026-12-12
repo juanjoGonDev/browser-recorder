@@ -237,7 +237,6 @@ export function describeCondition(
 const DIALOG_TEXT_LIMIT = 80;
 const NO_ANSWER = 'no answer';
 
-/** The page's own text and the answer's kind, never the text typed. */
 function describeDialog(event: Of<'dialog'>): string {
   const text =
     event.message.length > DIALOG_TEXT_LIMIT

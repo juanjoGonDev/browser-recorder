@@ -28,7 +28,12 @@ function waiting(dialogType: DialogView['dialogType']): AppState {
         errorMessage: null,
         warnings: [],
         runDirectory: null,
-        pendingDialog: { dialogType, message: 'Sure?', defaultValue: '' },
+        pendingDialog: {
+          id: 1,
+          dialogType,
+          message: 'Sure?',
+          defaultValue: '',
+        },
       },
     },
   };

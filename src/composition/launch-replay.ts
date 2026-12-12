@@ -55,7 +55,6 @@ export interface ReplayLaunchOptions {
   readonly isHeadless: boolean;
   /** Values resolved by the caller; the defaults alone when absent. */
   readonly inputs?: ResolvedInputs;
-  /** Only a caller with someone to answer sets it; MCP never does. */
   readonly canAskDialogs?: boolean;
 }
 

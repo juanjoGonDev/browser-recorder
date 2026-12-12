@@ -40,7 +40,6 @@ export type ProgressMessage =
       readonly message: string;
     }
   | { readonly kind: 'warning'; readonly message: string }
-  /** The script waits for the answer to a dialog nobody recorded. */
   | {
       readonly kind: 'dialog';
       readonly id: number;

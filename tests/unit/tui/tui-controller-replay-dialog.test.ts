@@ -15,7 +15,12 @@ function viewWith(dialogType: 'prompt' | 'confirm'): ReplayView {
     warnings: [],
     runDirectory: null,
     steps: [],
-    pendingDialog: { dialogType, message: 'Name?', defaultValue: 'Ana' },
+    pendingDialog: {
+      id: 3,
+      dialogType,
+      message: 'Name?',
+      defaultValue: 'Ana',
+    },
   };
 }
 
@@ -43,8 +48,8 @@ describe('src/tui/application/tui-controller.ts (replay dialogs)', () => {
     fake.replay.emit(viewWith('confirm'));
     await controller.handleKey(char('d'));
     expect(fake.replay.answers).toEqual([
-      { action: 'accept', promptText: 'Ana!' },
-      { action: 'dismiss', promptText: null },
+      { dialogId: 3, action: 'accept', promptText: 'Ana!' },
+      { dialogId: 3, action: 'dismiss', promptText: null },
     ]);
   });
 });

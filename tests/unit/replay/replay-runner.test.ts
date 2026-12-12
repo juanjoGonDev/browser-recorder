@@ -597,8 +597,8 @@ describe('startReplay', () => {
         id: 4,
         message: 'Name?',
       });
-      run.answerDialog({ action: 'accept', promptText: 'Ana' });
-      run.answerDialog({ action: 'dismiss', promptText: null });
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: 'Ana' });
+      run.answerDialog({ dialogId: 4, action: 'dismiss', promptText: null });
       expect(child.stdinWrites).toEqual([
         'dialog 4 {"action":"accept","promptText":"Ana"}\n',
       ]);
@@ -607,8 +607,17 @@ describe('startReplay', () => {
 
     it('writes nothing when no dialog waits', () => {
       const { child, run } = setupAsking(true);
-      run.answerDialog({ action: 'accept', promptText: null });
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: null });
       expect(child.stdinWrites).toEqual([]);
+    });
+
+    it('ignores an answer meant for another dialog', () => {
+      const { child, run } = setupAsking(true);
+      child.stdout(askLine);
+      run.answerDialog({ dialogId: 3, action: 'accept', promptText: 'Ana' });
+      expect(child.stdinWrites).toEqual([]);
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: 'Ana' });
+      expect(child.stdinWrites).toHaveLength(1);
     });
   });
 });

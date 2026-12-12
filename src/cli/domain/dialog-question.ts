@@ -1,10 +1,5 @@
+import type { DialogQuestion } from '../../shared/domain/recording-event.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
-
-export interface DialogQuestion {
-  readonly dialogType: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
-  readonly message: string;
-  readonly defaultValue: string;
-}
 
 const ACCEPT_WORDS = new Set(['a', 'accept', 'y', 'yes']);
 const DISMISS_WORDS = new Set(['d', 'dismiss', 'n', 'no']);

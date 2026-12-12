@@ -18,24 +18,19 @@ import {
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
 import { isEnvironmentNameIn } from '../../shared/domain/environment-names.ts';
 import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
+import type { DialogReply } from '../../shared/domain/recording-event.ts';
 import type { ResolvedInputs } from '../../shared/domain/recording-inputs.ts';
 import type {
   ProcessSpawner,
   SpawnedProcess,
 } from './ports/process-spawner.ts';
 
-export interface DialogAnswer {
-  readonly action: 'accept' | 'dismiss';
-  readonly promptText: string | null;
-}
-
 export interface LiveReplay {
   /** `false` when the script never started: nothing ran, nothing to log. */
   readonly isSpawned: boolean;
   subscribe(listener: (progress: ReplayProgress) => void): () => void;
   cancel(): Promise<void>;
-  /** Answers the dialog the script waits for; a no-op when none waits. */
-  answerDialog(answer: DialogAnswer): void;
+  answerDialog(reply: DialogReply): void;
   readonly finished: Promise<ReplayProgress>;
 }
 
@@ -67,7 +62,6 @@ export interface StartReplayRequest {
   readonly runDirectory?: string;
   /** The run's input values, already resolved; none when absent. */
   readonly inputs?: ResolvedInputs;
-  /** Whether someone is there to answer a dialog the recording has no answer for. */
   readonly canAskDialogs?: boolean;
 }
 
@@ -252,9 +246,10 @@ class ReplayObserver implements LiveReplay {
     });
   };
 
-  answerDialog = (answer: DialogAnswer): void => {
+  answerDialog = (reply: DialogReply): void => {
     const { pendingDialog } = this.progress;
-    if (pendingDialog === null || this.isExited) return;
+    if (pendingDialog?.id !== reply.dialogId || this.isExited) return;
+    const answer = { action: reply.action, promptText: reply.promptText };
     this.child.writeStdin(
       `dialog ${String(pendingDialog.id)} ${JSON.stringify(answer)}\n`,
     );

@@ -7,7 +7,6 @@ import { emptyField } from '../../domain/text-input.ts';
 
 const ANSWER_LABEL = 'Answer: ';
 
-/** The dialog the script waits on, and the answer field of a prompt. */
 export function replayDialogLines(
   screen: ReplayScreen,
   context: RenderContext,
@@ -29,7 +28,6 @@ export function replayDialogLines(
   return [title, `${ANSWER_LABEL}${field}`];
 }
 
-/** The keys that answer the waiting dialog; `null` when none waits. */
 export function replayDialogHints(screen: ReplayScreen): KeyHint[] | null {
   const dialog = screen.view.pendingDialog ?? null;
   if (dialog === null || screen.view.status !== 'running') return null;

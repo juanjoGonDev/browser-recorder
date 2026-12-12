@@ -7,6 +7,25 @@ export type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
 export type DialogAction = 'accept' | 'dismiss';
 export type DialogType = 'alert' | 'confirm' | 'prompt' | 'beforeunload';
 
+export interface DialogQuestion {
+  readonly dialogType: DialogType;
+  readonly message: string;
+  readonly defaultValue: string;
+}
+
+export interface IdentifiedDialog extends DialogQuestion {
+  readonly id: number;
+}
+
+export interface DialogAnswer {
+  readonly action: DialogAction;
+  readonly promptText: string | null;
+}
+
+export interface DialogReply extends DialogAnswer {
+  readonly dialogId: number;
+}
+
 interface Base<K extends string> {
   readonly kind: K;
   /** Milliseconds from session start, non-decreasing across events. */

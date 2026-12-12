@@ -30,7 +30,6 @@ export interface ReplayCommandDeps {
   readonly services: ReplayCommandServices;
   readonly output: CommandOutput;
   readonly signals: InterruptSignals;
-  /** Present only when a person at a terminal can answer. */
   readonly dialogAsker?: DialogAsker;
 }
 
@@ -160,19 +159,57 @@ async function startOrReport(
   }
 }
 
-function withDialogs(
+interface RunDialogs {
+  readonly onView: (view: RunView) => void;
+  readonly stop: () => void;
+  readonly failure: () => string | null;
+}
+
+function createRunDialogs(
   print: (view: RunView) => void,
   run: ReplayRun,
   asker: DialogAsker | undefined,
-): (view: RunView) => void {
-  if (asker === undefined) return print;
-  const respond = createDialogResponder(asker, (answer) => {
-    run.answerDialog(answer);
+): RunDialogs {
+  let failure: string | null = null;
+  if (asker === undefined) {
+    return { onView: print, stop: () => undefined, failure: () => null };
+  }
+  const responder = createDialogResponder(asker, {
+    send: (reply) => {
+      run.answerDialog(reply);
+    },
+    fail: (message) => {
+      failure = message;
+      cancelQuietly(run);
+    },
   });
-  return (view) => {
-    print(view);
-    respond(view);
+  return {
+    onView: (view) => {
+      print(view);
+      responder.respond(view);
+    },
+    stop: () => {
+      responder.stop();
+    },
+    failure: () => failure,
   };
+}
+
+function reportDialogFailure(
+  run: ReplayRun,
+  message: string,
+  deps: ReplayCommandDeps,
+): number {
+  writeLines(
+    (text) => {
+      deps.output.err(text);
+    },
+    formatFailure(
+      { name: run.name, step: null, message, stderrTail: [] },
+      createPainter(deps.output.hasErrColor),
+    ),
+  );
+  return EXIT_FAILURE;
 }
 
 async function runResolved(
@@ -192,9 +229,11 @@ async function runResolved(
     deps.output.err(`${formatWarning(warning)}\n`);
   });
   const print = createStepPrinter(run, deps.output);
-  const unsubscribe = run.subscribe(withDialogs(print, run, deps.dialogAsker));
+  const dialogs = createRunDialogs(print, run, deps.dialogAsker);
+  const unsubscribe = run.subscribe(dialogs.onView);
   const view = await run.finished;
   unsubscribe();
+  dialogs.stop();
   deps.dialogAsker?.close();
   print(view);
   await run.released;
@@ -204,6 +243,8 @@ async function runResolved(
     deps.output.err(`${formatCancelled(run.name, painter)}\n`);
     return exitCodeFor({ kind: 'interrupted', signal });
   }
+  const failure = dialogs.failure();
+  if (failure !== null) return reportDialogFailure(run, failure, deps);
   const elapsedMs = deps.services.now() - startedAtMs;
   return conclude(run, view, { deps, elapsedMs });
 }

@@ -11,7 +11,6 @@ import {
 
 const ANSWER_LABEL = 'Answer: ';
 
-/** The dialog that has no answer yet, and the field of a prompt. */
 export function dialogAnswerBlocks(view: EditorView): BodyBlock[] {
   const { screen, context } = view;
   const { mode } = screen;

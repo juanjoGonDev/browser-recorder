@@ -1,10 +1,8 @@
 import { createInterface, type Interface } from 'node:readline';
 
-import type {
-  DialogAnswer,
-  DialogAsker,
-  DialogQuestion,
-} from '../application/ports/dialog-asker.ts';
+import type { DialogAsker } from '../application/ports/dialog-asker.ts';
+import type { DialogQuestion } from '../../shared/domain/recording-event.ts';
+import { sanitize } from '../../shared/domain/terminal-text.ts';
 import {
   dialogHeadline,
   parseDialogChoice,
@@ -15,9 +13,6 @@ export interface ReadlineDialogDeps {
   readonly output: NodeJS.WritableStream;
 }
 
-const DISMISSED: DialogAnswer = { action: 'dismiss', promptText: null };
-
-/** One line from the person, or `null` once the input ended. */
 function createLineReader(lines: Interface): () => Promise<string | null> {
   const waiting: ((line: string | null) => void)[] = [];
   const buffered: (string | null)[] = [];
@@ -61,7 +56,7 @@ export function createReadlineDialogAsker(
   }
 
   async function readPrompt(dialog: DialogQuestion): Promise<string | null> {
-    say(`Answer [${dialog.defaultValue}]: `);
+    say(`Answer [${sanitize(dialog.defaultValue)}]: `);
     const line = await readLine();
     return line === null ? null : line === '' ? dialog.defaultValue : line;
   }
@@ -70,10 +65,11 @@ export function createReadlineDialogAsker(
     async ask(dialog) {
       say(`${dialogHeadline(dialog)}\n`);
       const action = await chooseAction();
-      if (action === null || action === 'dismiss') return DISMISSED;
+      if (action === null) return null;
+      if (action === 'dismiss') return { action, promptText: null };
       if (dialog.dialogType !== 'prompt') return { action, promptText: null };
       const text = await readPrompt(dialog);
-      return text === null ? DISMISSED : { action, promptText: text };
+      return text === null ? null : { action, promptText: text };
     },
     close() {
       lines.close();

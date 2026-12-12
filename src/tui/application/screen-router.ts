@@ -25,7 +25,6 @@ export interface ScreenRouter {
   cancel(): Promise<void> | undefined;
   /** An answer to the open yes/no prompt. */
   answerConfirm(isYes: boolean): Promise<void>;
-  /** An answer to the dialog the open screen is asking about. */
   respondToDialog(action: 'accept' | 'dismiss'): Promise<void> | undefined;
   /** Last resort: shows an unexpected failure where the user is looking. */
   report(message: string): void;

@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import type { ReplayScreen } from '../../../src/tui/domain/app-state.ts';
-import type { DialogView } from '../../../src/tui/domain/app-views.ts';
+import type { IdentifiedDialog } from '../../../src/shared/domain/recording-event.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { renderReplayScreen } from '../../../src/tui/render/screens/replay-screen.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 import { plainContext } from '../../support/render-context.ts';
 
 function screen(
-  dialog: DialogView | null,
+  dialog: IdentifiedDialog | null,
   promptText = emptyField(''),
 ): ReplayScreen {
   return {
@@ -32,12 +32,14 @@ function screen(
   };
 }
 
-const CONFIRM: DialogView = {
+const CONFIRM: IdentifiedDialog = {
+  id: 1,
   dialogType: 'confirm',
   message: 'Delete\u001b[2J it?',
   defaultValue: '',
 };
-const PROMPT: DialogView = {
+const PROMPT: IdentifiedDialog = {
+  id: 2,
   dialogType: 'prompt',
   message: 'Name?',
   defaultValue: 'Ana',

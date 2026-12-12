@@ -3035,8 +3035,11 @@ function createDialogs(options) {
       defaultValue: dialog.defaultValue(),
     };
     if (canAsk) return applyDialogAnswer(dialog, await asker.ask(request));
-    await dialog.dismiss().catch(() => {});
-    return fail(noAnswerError(request, number));
+    try {
+      return await fail(noAnswerError(request, number));
+    } finally {
+      await dialog.dismiss().catch(() => {});
+    }
   }
 
   async function answer(state, dialog) {

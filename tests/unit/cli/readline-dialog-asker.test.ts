@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 
 import { createReadlineDialogAsker } from '../../../src/cli/adapters/readline-dialog-asker.ts';
-import type { DialogQuestion } from '../../../src/cli/application/ports/dialog-asker.ts';
+import type { DialogQuestion } from '../../../src/shared/domain/recording-event.ts';
 
 const CONFIRM: DialogQuestion = {
   dialogType: 'confirm',
@@ -78,14 +78,47 @@ describe('src/cli/adapters/readline-dialog-asker.ts', () => {
     asker.close();
   });
 
-  it('dismisses when the input ends', async () => {
+  it('gives no answer when the input ends, never an invented one', async () => {
     const { asker, input, tick } = rig();
     const answer = asker.ask(CONFIRM);
     await tick();
     input.end();
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it('gives no answer when the input ends while a prompt waits for its text', async () => {
+    const { asker, input, tick } = rig();
+    const answer = asker.ask(PROMPT);
+    await tick();
+    input.write('a\n');
+    await tick();
+    input.end();
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it('shows the default of a prompt without terminal escapes', async () => {
+    const { asker, input, written, tick } = rig();
+    const answer = asker.ask({ ...PROMPT, defaultValue: 'x\u001b[2Jy' });
+    await tick();
+    input.write('a\n\n');
+    await answer;
+    expect(written()).not.toContain('\u001b');
+    expect(written()).toContain('Answer [');
+    asker.close();
+  });
+
+  it('asks again when the answer to a prompt is not accept or dismiss', async () => {
+    const { asker, input, written, tick } = rig();
+    const answer = asker.ask(PROMPT);
+    await tick();
+    input.write('what\n');
+    await tick();
+    input.write('d\n');
     await expect(answer).resolves.toStrictEqual({
       action: 'dismiss',
       promptText: null,
     });
+    expect(written()).toContain('Type a to accept or d to dismiss');
+    asker.close();
   });
 });

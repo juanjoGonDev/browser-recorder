@@ -6,7 +6,6 @@ import { BROWSE, commitDraft, type Handler } from './editor-commit.ts';
 import { refitCursor } from './list-window.ts';
 import { emptyField } from './text-input.ts';
 
-/** The first step, in run order, that is a dialog with no recorded answer. */
 export function firstUnansweredDialog(draft: StepDraft): number | null {
   const index = flattenSteps(draft.events).findIndex(
     (event) => event.kind === 'dialog' && event.action === null,

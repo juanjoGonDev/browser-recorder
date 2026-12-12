@@ -25,20 +25,29 @@ const COMMAND = {
   inputs: { pairs: [], file: null },
 };
 
+const WAITING = {
+  id: 3,
+  dialogType: 'confirm' as const,
+  message: 'Sure?',
+  defaultValue: '',
+};
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function rig(dialogAsker?: DialogAsker) {
+  const signals = createFakeSignals();
+  const output = createFakeOutput();
   const run = createFakeRun(EVENTS);
   const services = createFakeServices([{ slug: 'demo', name: 'Demo' }], () =>
     Promise.resolve(run),
   );
   const done = runReplayCommand(COMMAND, {
     services,
-    output: createFakeOutput(),
-    signals: createFakeSignals(),
+    output,
+    signals,
     ...(dialogAsker === undefined ? {} : { dialogAsker }),
   });
-  return { run, services, done };
+  return { run, services, done, signals, output };
 }
 
 async function finish(run: FakeRun): Promise<void> {
@@ -77,6 +86,7 @@ describe('src/cli/application/run-replay-command.ts (dialogs)', () => {
     run.emit(
       stepView(['running'], {
         pendingDialog: {
+          id: 3,
           dialogType: 'prompt',
           message: 'Name?',
           defaultValue: '',
@@ -87,8 +97,43 @@ describe('src/cli/application/run-replay-command.ts (dialogs)', () => {
     await finish(run);
     await done;
     expect(run.answers).toStrictEqual([
-      { action: 'accept', promptText: 'Ana' },
+      { dialogId: 3, action: 'accept', promptText: 'Ana' },
     ]);
     expect(closes).toBe(1);
+  });
+
+  it('cancels the run and fails when the input ends while a dialog waits', async () => {
+    const { run, done, output } = rig({
+      ask: () => Promise.resolve(null),
+      close: () => undefined,
+    });
+    await tick();
+    run.emit(stepView(['running'], { pendingDialog: WAITING }));
+    await tick();
+    expect(run.cancelCount()).toBe(1);
+    run.finish(stepView(['running'], { status: 'cancelled' }));
+    run.release();
+    await expect(done).resolves.toBe(1);
+    expect(output.stderr()).toContain('input ended while a dialog was waiting');
+  });
+
+  it('cancels the run when Ctrl+C arrives while the person is being asked', async () => {
+    let closes = 0;
+    const { run, done, signals, output } = rig({
+      ask: () => new Promise(() => undefined),
+      close: () => {
+        closes += 1;
+      },
+    });
+    await tick();
+    run.emit(stepView(['running'], { pendingDialog: WAITING }));
+    await tick();
+    signals.emit('SIGINT');
+    expect(run.cancelCount()).toBe(1);
+    run.finish(stepView(['running'], { status: 'cancelled' }));
+    run.release();
+    await expect(done).resolves.toBe(130);
+    expect(closes).toBe(1);
+    expect(output.stderr()).not.toContain('input ended');
   });
 });

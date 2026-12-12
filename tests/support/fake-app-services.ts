@@ -1,3 +1,4 @@
+import type { DialogReply } from '../../src/shared/domain/recording-event.ts';
 import type { BrowserChoice } from '../../src/shared/domain/browser-choice.ts';
 import type { CertificateAssignment } from '../../src/shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
@@ -105,10 +106,7 @@ export class FakeLiveRecording implements LiveRecordingView {
 export class FakeLiveReplay implements LiveReplayView {
   warnings: readonly string[] = [];
   cancelCount = 0;
-  readonly answers: {
-    readonly action: 'accept' | 'dismiss';
-    readonly promptText: string | null;
-  }[] = [];
+  readonly answers: DialogReply[] = [];
   readonly finished: Promise<ReplayView>;
   private readonly listeners: ((view: ReplayView) => void)[] = [];
   private finish: (view: ReplayView) => void = () => undefined;
@@ -137,7 +135,7 @@ export class FakeLiveReplay implements LiveReplayView {
     return Promise.resolve();
   }
 
-  answerDialog(response: FakeLiveReplay['answers'][number]): void {
+  answerDialog(response: DialogReply): void {
     this.answers.push(response);
   }
 }

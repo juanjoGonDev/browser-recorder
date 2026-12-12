@@ -22,9 +22,7 @@ function failureChange(error: unknown): EditorChange {
 export interface EditorFlow {
   /** Opens the highlighted Library recording; a load failure stays there. */
   open(): Promise<void>;
-  /** Asks for a missing dialog answer first, then writes the draft. */
   save(): Promise<void>;
-  /** Records the answer of the dialog being asked, then goes on saving. */
   answerDialog(action: 'accept' | 'dismiss'): Promise<void>;
   /** Enter: applies the open field. */
   submit(): void;

@@ -4,7 +4,6 @@ import type { ScreenRouter } from './screen-router.ts';
 
 export type ReplayHandlers = Pick<Handlers, 'cancel-replay' | 'respond-dialog'>;
 
-/** A dialog answer goes to whichever screen is waiting for it. */
 export function replayHandlers(
   replay: ReplayFlow,
   router: ScreenRouter,

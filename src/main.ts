@@ -10,6 +10,7 @@ import {
   resolveProductionPaths,
   serveProductionMcp,
 } from './composition/create-production-services.ts';
+import { dialogAskerOption } from './composition/dialog-asker-option.ts';
 import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
 import { runCliApp } from './composition/run-cli-app.ts';
@@ -51,10 +52,6 @@ function packageVersion(): string {
   });
 }
 
-function isInteractive(): boolean {
-  return process.stdin.isTTY && process.stdout.isTTY;
-}
-
 function runCliFromProcess(argv: readonly string[]): Promise<number> {
   const signals = createProcessInterruptSignals({
     source: process,
@@ -68,14 +65,12 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
       env: process.env,
     }),
     signals,
-    ...(isInteractive()
-      ? {
-          dialogAsker: createReadlineDialogAsker({
-            input: process.stdin,
-            output: process.stderr,
-          }),
-        }
-      : {}),
+    ...dialogAskerOption(process, () =>
+      createReadlineDialogAsker({
+        input: process.stdin,
+        output: process.stderr,
+      }),
+    ),
     version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),

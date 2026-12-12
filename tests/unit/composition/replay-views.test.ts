@@ -29,7 +29,7 @@ describe('src/composition/replay-views.ts', () => {
     });
   });
 
-  it('shows the dialog the script waits for, without its id', () => {
+  it('shows the dialog the script waits for, with its id', () => {
     const asked = applyMessage(createReplayProgress([0]), {
       kind: 'dialog',
       id: 5,
@@ -38,6 +38,7 @@ describe('src/composition/replay-views.ts', () => {
       defaultValue: 'Ana',
     });
     expect(toReplayView(asked, null).pendingDialog).toStrictEqual({
+      id: 5,
       dialogType: 'prompt',
       message: 'Name?',
       defaultValue: 'Ana',
@@ -57,10 +58,13 @@ describe('src/composition/replay-views.ts', () => {
       finished: Promise.resolve(createReplayProgress([0])),
     };
     toLiveReplayView(live, [], null).answerDialog({
+      dialogId: 5,
       action: 'accept',
       promptText: 'x',
     });
-    expect(answers).toStrictEqual([{ action: 'accept', promptText: 'x' }]);
+    expect(answers).toStrictEqual([
+      { dialogId: 5, action: 'accept', promptText: 'x' },
+    ]);
   });
 
   it('has no folder when the run has none', () => {

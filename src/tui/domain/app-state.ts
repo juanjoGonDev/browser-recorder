@@ -249,7 +249,6 @@ export type EditorMode =
   | { readonly kind: 'bind-form'; readonly form: ValuesForm }
   /** The selected pick-first, open in its form. */
   | { readonly kind: 'pick-form'; readonly form: ValuesForm }
-  /** A dialog with no recorded answer, asked before the draft is saved. */
   | {
       readonly kind: 'dialog-answer';
       readonly index: number;
@@ -299,7 +298,6 @@ export interface ReplayScreen {
   /** The pacing this replay runs with. */
   readonly timing: ReplayTiming;
   readonly startedAtMs: number;
-  /** The answer typed for a waiting prompt dialog. */
   readonly promptText?: TextField;
 }
 

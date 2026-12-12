@@ -4,7 +4,9 @@ import type {
 } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type {
-  DialogType,
+  DialogQuestion,
+  DialogReply,
+  IdentifiedDialog,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 
@@ -87,11 +89,7 @@ export type EnvironmentView =
       readonly exitCode: number | null;
     };
 
-export interface DialogView {
-  readonly dialogType: DialogType;
-  readonly message: string;
-  readonly defaultValue: string;
-}
+export type DialogView = DialogQuestion;
 
 export interface RecordingUpdateView {
   readonly events: readonly RecordingEvent[];
@@ -169,18 +167,14 @@ export interface ReplayView {
   readonly warnings: readonly string[];
   /** The folder holding this run's log and evidence; `null` without one. */
   readonly runDirectory: string | null;
-  /** The dialog the script waits for an answer to; `null` when none waits. */
-  readonly pendingDialog?: DialogView | null;
+  readonly pendingDialog?: IdentifiedDialog | null;
 }
 
 export interface LiveReplayView {
   readonly warnings: readonly string[];
   subscribe(listener: (view: ReplayView) => void): () => void;
   cancel(): Promise<void>;
-  answerDialog(response: {
-    readonly action: 'accept' | 'dismiss';
-    readonly promptText: string | null;
-  }): void;
+  answerDialog(reply: DialogReply): void;
   readonly finished: Promise<ReplayView>;
 }
 

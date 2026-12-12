@@ -1,24 +1,14 @@
 import type { AppState, ReplayScreen } from './app-state.ts';
-import type { DialogView, ReplayView } from './app-views.ts';
+import type { ReplayView } from './app-views.ts';
 import type { TextEdit } from './intent.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit, emptyField } from './text-input.ts';
-
-function isSameDialog(a: DialogView | null, b: DialogView | null): boolean {
-  if (a === null || b === null) return a === b;
-  return (
-    a.dialogType === b.dialogType &&
-    a.message === b.message &&
-    a.defaultValue === b.defaultValue
-  );
-}
 
 export function replayUpdated(state: AppState, view: ReplayView): AppState {
   return updateScreen(state, 'replay', (screen) => {
     const dialog = view.pendingDialog ?? null;
     const isNewDialog =
-      dialog !== null &&
-      !isSameDialog(dialog, screen.view.pendingDialog ?? null);
+      dialog !== null && dialog.id !== (screen.view.pendingDialog?.id ?? null);
     return {
       ...screen,
       view,
