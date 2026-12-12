@@ -2053,10 +2053,12 @@ function createInput(settings) {
 
   function fill(locator, value, { isFocused = false, nativeValue = null } = {}) {
     let native = null;
-    const nativeOf = () => (native ??= nativeValue === null ? Promise.resolve(null) : nativeValue());
+    const nativeOf = () => (native ??= nativeValue === null ? Promise.resolve(null) : Promise.resolve().then(nativeValue));
+    const settledNative = () => nativeOf().then((text) => ({ text, isBroken: false }), () => ({ text: null, isBroken: true }));
     return makePlan({
       async lead(helpers, deadline) {
-        if ((await nativeOf()) !== null) return;
+        const { text, isBroken } = await settledNative();
+        if (text !== null || isBroken) return;
         const rhythm = planTyping(value, helpers.random('TYPING'));
         return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
       },

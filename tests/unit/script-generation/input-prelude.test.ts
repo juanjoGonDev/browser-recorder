@@ -210,6 +210,54 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
     });
   });
 
+  describe('a fill whose native check fails', () => {
+    const failure = new Error('no such field');
+
+    function failingRig(onGuard: (promise: Promise<unknown>) => void) {
+      const subject = rig({
+        guard: (promise) => {
+          onGuard(promise);
+          return promise;
+        },
+      });
+      const plan = subject.input.fill(subject.locator('field'), 'text', {
+        nativeValue: () => Promise.reject(failure),
+      });
+      return { subject, plan };
+    }
+
+    it('fails through perform, as a missing element always did', async () => {
+      const { plan } = failingRig(() => undefined);
+      plan.setArming(true);
+      await plan.lead(100);
+      await expect(plan.perform()).rejects.toBe(failure);
+    });
+
+    it('does not fail the lead, so the lead never reports it', async () => {
+      const rejected: unknown[] = [];
+      const { subject, plan } = failingRig((promise) => {
+        promise.catch((error: unknown) => rejected.push(error));
+      });
+      plan.setArming(true);
+      await plan.lead(100);
+      await Promise.resolve();
+      expect(rejected).toStrictEqual([]);
+      expect(subject.log).not.toContain('typing.lead:100:false');
+    });
+
+    it('leaves no unhandled rejection when only the lead runs', async () => {
+      const unhandled: unknown[] = [];
+      const listener = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', listener);
+      const { plan } = failingRig(() => undefined);
+      plan.setArming(true);
+      await plan.lead(100);
+      await new Promise((resolve) => setImmediate(resolve));
+      process.off('unhandledRejection', listener);
+      expect(unhandled).toStrictEqual([]);
+    });
+  });
+
   describe('a scroll', () => {
     it('hands the position to the wheel and always finishes with the exact scrollTo', async () => {
       const subject = rig();

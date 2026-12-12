@@ -5,6 +5,7 @@ import { inputsPrelude } from '../../../src/script-generation/domain/inputs-prel
 import type { InputDeclaration } from '../../../src/shared/domain/recording-inputs.ts';
 import type { InputResolution } from '../../../src/shared/domain/resolve-inputs.ts';
 import { INPUT_CASES, INPUT_CASES_TODAY } from '../../support/input-cases.ts';
+import { rig, run } from '../../support/input-prelude-rig.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 interface Inputs {
@@ -292,6 +293,68 @@ describe('inputsPrelude', () => {
       ).rejects.toThrow(
         'A date cannot be filled into an input of type "checkbox"',
       );
+    });
+  });
+
+  describe('fillDay through the input prelude', () => {
+    function wired(type: string | null) {
+      const subject = rig();
+      const field = {
+        getAttribute: () => Promise.resolve(type),
+        fill: (value: string) => {
+          subject.log.push(`field.fill:${value}`);
+          return Promise.resolve();
+        },
+      };
+      const rt = prelude.withInputs(
+        { fill: subject.input.fill },
+        inputsOf({ from: '2027-01-05' }),
+      );
+      return { subject, plan: rt.fillDay(field, { name: 'from' }) };
+    }
+
+    it('sets a native day after arming, without leading a typing', async () => {
+      const { subject, plan } = wired('date');
+      await run(plan as never);
+      expect(subject.log).toStrictEqual(['arm', 'field.fill:2027-01-05']);
+    });
+
+    it('types the day into a text field after a typing lead', async () => {
+      const { subject, plan } = wired('text');
+      await run(plan as never, 321);
+      expect(subject.log).toContain('typing.lead:321:false');
+      expect(subject.log.at(-1)).toBe('typing.finish:2027-01-05');
+    });
+
+    it('still refuses a checkbox through perform, after a quiet lead', async () => {
+      const { plan } = wired('checkbox');
+      const input = plan as unknown as {
+        lead: (deadline: number) => Promise<void>;
+        perform: () => Promise<void>;
+      };
+      await input.lead(100);
+      await expect(input.perform()).rejects.toThrow(
+        'A date cannot be filled into an input of type "checkbox"',
+      );
+    });
+
+    it('still fails a missing element through perform', async () => {
+      const subject = rig();
+      const missing = new Error('no such element');
+      const field = {
+        getAttribute: () => Promise.reject(missing),
+        fill: () => Promise.resolve(),
+      };
+      const rt = prelude.withInputs(
+        { fill: subject.input.fill },
+        inputsOf({ from: '2027-01-05' }),
+      );
+      const plan = rt.fillDay(field, { name: 'from' }) as unknown as {
+        lead: (deadline: number) => Promise<void>;
+        perform: () => Promise<void>;
+      };
+      await plan.lead(100);
+      await expect(plan.perform()).rejects.toBe(missing);
     });
   });
 });
