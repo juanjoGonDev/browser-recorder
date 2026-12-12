@@ -12,7 +12,9 @@ import {
 describe('src/script-generation/domain/render-value.ts', () => {
   it('keeps recorded text a string literal, braces and quotes included', () => {
     expect(renderFillValue('a {b} "c"')).toBe(String.raw`"a {b} \"c\""`);
-    expect(renderUrlValue('https://x.test/{y}')).toBe('"https://x.test/{y}"');
+    expect(renderUrlValue('https://x.test/{y}')).toBe(
+      String.raw`"https:\u002F\u002Fx.test\u002F{y}"`,
+    );
   });
 
   it('renders a whole input as the runtime text of one part', () => {
@@ -53,7 +55,7 @@ describe('src/script-generation/domain/render-value.ts', () => {
         text: 'https://clinic.example/slots?service={service}',
       }),
     ).toBe(
-      'rt.url("https://clinic.example", ["https://clinic.example/slots?service=", { name: "service" }])',
+      String.raw`rt.url("https:\u002F\u002Fclinic.example", ["https:\u002F\u002Fclinic.example\u002Fslots?service=", { name: "service" }])`,
     );
   });
 
