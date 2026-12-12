@@ -91,6 +91,16 @@ paused are not recorded. If an unrecorded paused action opened a dialog, its
 answer remains unrecorded after resume; otherwise, an answer given after resume
 is recorded.
 
+Each dialog is stored with its number on its tab, its text and its type. A
+replay answers a dialog by that number, never by the order the answers were
+recorded in. A dialog with no recorded answer is asked about while you watch: in
+the TUI the replay screen shows the dialog text (`a` accept, `d` dismiss, or
+type the text of a prompt and press `Enter`), and `browser-recorder replay` asks
+on the terminal when it has one. Without a terminal, or through the MCP server,
+the replay fails and names the dialog instead of waiting. The editor asks for
+the missing answer before it saves, so a recording does not keep a dialog
+without one.
+
 What is captured: clicks (any button, with modifiers), double clicks, checkbox
 and radio changes, typing, selects, key presses and shortcuts, scrolling, drag
 and drop, file inputs (names only), dialogs, new tabs, page closes, hovers that
@@ -274,6 +284,7 @@ Security notes:
 | Import certificate                      | `Tab` / `Up` / `Down` switch between path and password, `Enter` inspect (step 1) or save (step 2), `Esc` cancel                                                                                                                                                                                                                               |
 | Certificate picker (`c` in the library) | `Tab` switch between certificate and origins, `Left` / `Right` change the certificate, `Enter` save, `Esc` cancel                                                                                                                                                                                                                             |
 | Recording                               | `p` pause, `s` stop and save, `x` discard (then `y` / `n`); paused: `p` continue, `r` start over (then `y` / `n`), `s` save, `x` drop; after a failed restart: `r` try again, `x` discard, and `s` save when the old browser did not close and its events were kept                                                                           |
+| Replay dialogs                          | `a` accept, `d` dismiss, `c` cancel; prompt: type the text, `Enter` accept, `Esc` dismiss                                                                                                                                                                                                                                                     |
 | Recording dialogs                       | `a` accept, `d` dismiss; prompt: type the text, `Enter` accept, `Esc` dismiss; while running/paused: `p` pause/continue for non-prompts, `Ctrl+P` for prompts; while paused: `r` restart or `Ctrl+R` for prompts. `s` and `x` are unavailable until answered, except after a failed restart, whose keys stay active                           |
 | Replay inputs                           | `Up` / `Down` field, `Left` / `Right` change a choice, `Enter` run, `Esc` back                                                                                                                                                                                                                                                                |
 | Library                                 | `Enter` / `p` replay, `h` human or recorded timing, `t` timeline, `e` edit steps, `r` rename, `b` change browser, `c` certificate, `d` delete (`y` / `n`), `n` new                                                                                                                                                                            |
