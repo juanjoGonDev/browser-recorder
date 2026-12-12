@@ -17,7 +17,6 @@ export function url(key: string, isBlankAllowed = false): Check {
   return (step, path) => {
     const value = step[key];
     if (typeof value !== 'string') {
-      // A value source is the loader's to read.
       return isFields(value) ? null : problem(`${path}.${key}`, 'must be text');
     }
     const isAllowed =

@@ -126,13 +126,24 @@ export const inputPrelude = String.raw`function createInput(settings) {
     });
   }
 
-  function fill(locator, value, { isFocused = false } = {}) {
+  function fill(locator, value, { isFocused = false, nativeValue = null } = {}) {
+    let native = null;
+    const nativeOf = () => (native ??= nativeValue === null ? Promise.resolve(null) : Promise.resolve().then(nativeValue));
+    const settledNative = () => nativeOf().then((text) => ({ text, isBroken: false }), () => ({ text: null, isBroken: true }));
     return makePlan({
-      lead(helpers, deadline) {
+      async lead(helpers, deadline) {
+        const { text, isBroken } = await settledNative();
+        if (text !== null || isBroken) return;
         const rhythm = planTyping(value, helpers.random('TYPING'));
         return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
       },
       async perform(helpers) {
+        const nativeText = await nativeOf();
+        if (nativeText !== null) {
+          helpers.armOnce();
+          await guard(locator.fill(nativeText));
+          return;
+        }
         // A human fill used to draw one pause per code point from the stream of
         // the inter-step delays, and still does, so those delays do not move.
         if (timing.isHuman) timing.advanceLegacyKeyDraws(Array.from(value).length);

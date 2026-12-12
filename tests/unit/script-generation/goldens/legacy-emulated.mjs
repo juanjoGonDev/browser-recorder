@@ -2051,13 +2051,24 @@ function createInput(settings) {
     });
   }
 
-  function fill(locator, value, { isFocused = false } = {}) {
+  function fill(locator, value, { isFocused = false, nativeValue = null } = {}) {
+    let native = null;
+    const nativeOf = () => (native ??= nativeValue === null ? Promise.resolve(null) : Promise.resolve().then(nativeValue));
+    const settledNative = () => nativeOf().then((text) => ({ text, isBroken: false }), () => ({ text: null, isBroken: true }));
     return makePlan({
-      lead(helpers, deadline) {
+      async lead(helpers, deadline) {
+        const { text, isBroken } = await settledNative();
+        if (text !== null || isBroken) return;
         const rhythm = planTyping(value, helpers.random('TYPING'));
         return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
       },
       async perform(helpers) {
+        const nativeText = await nativeOf();
+        if (nativeText !== null) {
+          helpers.armOnce();
+          await guard(locator.fill(nativeText));
+          return;
+        }
         // A human fill used to draw one pause per code point from the stream of
         // the inter-step delays, and still does, so those delays do not move.
         if (timing.isHuman) timing.advanceLegacyKeyDraws(Array.from(value).length);
@@ -2951,8 +2962,6 @@ const DIALOG_ASK_ENV = 'BROWSER_RECORDER_ASK_DIALOGS';
 const DIALOG_TEXT_LIMIT = 200;
 const DIALOG_LINE = /^dialog (\d+) (.*)$/u;
 
-// The dialog is numbered by what the page received, moved up once for each
-// entry of a skipped step that is not above it.
 function dialogNumber(seen, entries, skipped) {
   const gone = entries
     .filter((entry) => skipped.has(entry.index))
@@ -2970,7 +2979,6 @@ async function applyDialogAnswer(dialog, answer) {
   else await dialog.dismiss();
 }
 
-// Asks the parent one dialog at a time: the next ask waits for the last answer.
 function createAsker(print) {
   const waiting = new Map();
   let nextId = 1;
@@ -2990,7 +2998,6 @@ function createAsker(print) {
       last = last.then(() => send(request));
       return last;
     },
-    // One stdin line from the parent: false when it is not an answer we wait for.
     deliver(line) {
       const match = DIALOG_LINE.exec(line.trim());
       const resolve = match && waiting.get(Number(match[1]));

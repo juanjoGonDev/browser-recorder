@@ -19,7 +19,6 @@ export interface NativeAnswer {
 }
 
 export interface DialogRegistry {
-  /** Returns the number of the dialog on its page, from 1. */
   add(dialog: Dialog): number;
   /** Answers the oldest dialog still open; a no-op when none is. */
   respond(response: DialogResponse): Promise<void>;
@@ -36,7 +35,6 @@ async function answer(dialog: Dialog, response: DialogResponse): Promise<void> {
   else await dialog.accept(response.promptText ?? undefined);
 }
 
-/** A dialog's number on its page, counted when it opens. */
 function createNumbering(): {
   assign(dialog: Dialog): number;
   of(dialog: Dialog): number;

@@ -1,5 +1,6 @@
 import type { Locator, Target } from '../../shared/domain/locator.ts';
 import type {
+  DialogAction,
   DialogType,
   PageId,
   RecordingEvent,
@@ -24,7 +25,7 @@ export interface DialogInput {
 }
 
 export interface DialogAnswer {
-  readonly action: 'accept' | 'dismiss';
+  readonly action: DialogAction;
   readonly promptText: string | null;
 }
 
