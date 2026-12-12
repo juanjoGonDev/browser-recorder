@@ -3134,8 +3134,16 @@ async function stillHolds(session, position) {
   return (await evaluateCandidate(where, probe, locator.nth(position))).isMatch;
 }
 
-async function confirmPick(session, found) {
+async function earliestHolding(session, found) {
+  if (found.position <= 0) return found;
   const { spec, locator, where, check } = session;
+  const earlier = await scanCandidates(locator, where, { page: spec.page, check, max: found.position });
+  return earlier.position >= 0 ? earlier : found;
+}
+
+async function confirmPick(session, scanned) {
+  const { spec, locator, where, check } = session;
+  const found = await earliestHolding(session, scanned);
   if (await stillHolds(session, found.position)) return found;
   const scan = { page: spec.page, check, max: spec.maxCandidates };
   const again = await scanCandidates(locator, where, scan);
