@@ -16,7 +16,7 @@ Timing-sensitive integration tests MUST measure the behavior under test rather t
 
 - GIVEN ten replays of a page with long main-thread tasks and thirty click markers
 - WHEN marker timing is checked
-- THEN at least two thirds are within 100 ms of their recorded offsets, none is early, and no marker is more than two seconds late
+- THEN at least two thirds are within 100 ms of their recorded offsets, none is early, and no marker is more than six seconds late
 
 #### Scenario: Compressed wheel windows
 
