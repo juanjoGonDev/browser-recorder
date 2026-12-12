@@ -34,12 +34,14 @@ describe('src/script-generation/domain/render-step.ts', () => {
     [
       'goto',
       at({ kind: 'goto', url: 'https://example.com/a?b=1' }),
-      ['await page1.goto("https://example.com/a?b=1");'],
+      ['await page1.goto("https:\\u002F\\u002Fexample.com\\u002Fa?b=1");'],
     ],
     [
       'wait-for-url keeps origin and pathname only',
       at({ kind: 'wait-for-url', url: 'https://example.com/a/b?q=1#h' }),
-      ['await rt.waitForNavigation(page1, "https://example.com/a/b");'],
+      [
+        'await rt.waitForNavigation(page1, "https:\\u002F\\u002Fexample.com\\u002Fa\\u002Fb");',
+      ],
     ],
     [
       'wait-for-url drops the path parameters of an old recording',
@@ -47,12 +49,16 @@ describe('src/script-generation/domain/render-step.ts', () => {
         kind: 'wait-for-url',
         url: 'https://idp.test/sso/login;jsessionid=OLD?x=1',
       }),
-      ['await rt.waitForNavigation(page1, "https://idp.test/sso/login");'],
+      [
+        'await rt.waitForNavigation(page1, "https:\\u002F\\u002Fidp.test\\u002Fsso\\u002Flogin");',
+      ],
     ],
     [
       'wait-for-url on another page waits for a navigation of that page',
       at({ kind: 'wait-for-url', url: 'https://other.test/' }, 'page2'),
-      ['await rt.waitForNavigation(page2, "https://other.test/");'],
+      [
+        'await rt.waitForNavigation(page2, "https:\\u002F\\u002Fother.test\\u002F");',
+      ],
     ],
     ['reload', at({ kind: 'reload' }), ['await page1.reload();']],
     ['go-back', at({ kind: 'go-back' }), ['await page1.goBack();']],
