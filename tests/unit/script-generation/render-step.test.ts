@@ -165,6 +165,8 @@ describe('src/script-generation/domain/render-step.ts', () => {
         kind: 'dialog',
         dialogType: 'alert',
         message: 'Hi',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       }),

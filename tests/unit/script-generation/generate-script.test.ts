@@ -230,6 +230,8 @@ describe('src/script-generation/domain/generate-script.ts', () => {
           offsetMs: 200,
           dialogType: 'alert',
           message: 'hi',
+          defaultValue: '',
+          ordinal: 1,
           action: 'accept',
           promptText: null,
         },
@@ -478,13 +480,40 @@ describe('src/script-generation/domain/generate-script.ts', () => {
   it('registers dialog and file queues on the page that owns them', () => {
     const script = generateScript(MULTI_TAB_RECORDING);
     expect(script).toContain(
-      'rt.expectDialogs(page1, [{ index: 3, action: "accept", promptText: "Ana" }]);',
+      'rt.expectDialogs(page1, [{ index: 3, ordinal: 1, action: "accept", promptText: "Ana" }]);',
     );
     expect(script).toContain(
       'rt.expectFiles(page1, [{ index: 5, fileNames: ["report.pdf", "photo.png"] }]);',
     );
     expect(script).toContain(
-      'rt.expectDialogs(page2, [{ index: 8, action: "dismiss", promptText: null }]);',
+      'rt.expectDialogs(page2, [{ index: 8, ordinal: 1, action: "dismiss", promptText: null }]);',
+    );
+  });
+
+  it('registers a dialog handler on a page that has no recorded dialog', () => {
+    expect(generateScript(recordingOf([]))).toContain(
+      'rt.expectDialogs(page1, []);',
+    );
+  });
+
+  it('renders the ordinal and an unanswered dialog as it is', () => {
+    const script = generateScript(
+      recordingOf([
+        {
+          kind: 'dialog',
+          offsetMs: 1,
+          pageId: 'page1',
+          dialogType: 'confirm',
+          message: 'Sure?',
+          defaultValue: '',
+          ordinal: 4,
+          action: null,
+          promptText: null,
+        },
+      ]),
+    );
+    expect(script).toContain(
+      'rt.expectDialogs(page1, [{ index: 0, ordinal: 4, action: null, promptText: null }]);',
     );
   });
 
@@ -706,6 +735,8 @@ describe('src/script-generation/domain/generate-script.ts', () => {
         pageId: 'page2',
         dialogType: 'alert',
         message: 'Hi',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       };
@@ -714,7 +745,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
       ]);
       expect(script).toContain('  let page2;\n  rt.start();');
       expect(script).toContain(
-        '    page2 = await rt.nextPage();\n    rt.expectDialogs(page2, [{ index: 3, action: "accept", promptText: null }]);',
+        '    page2 = await rt.nextPage();\n    rt.expectDialogs(page2, [{ index: 3, ordinal: 1, action: "accept", promptText: null }]);',
       );
       expect(checkModuleSyntax(script).isValid).toBe(true);
     });

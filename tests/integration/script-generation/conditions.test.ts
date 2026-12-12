@@ -85,6 +85,7 @@ function shift(offsetMs: number): RecordingEvent {
 function dialog(
   offsetMs: number,
   action: 'accept' | 'dismiss',
+  ordinal: number,
 ): RecordingEvent {
   return {
     kind: 'dialog',
@@ -92,6 +93,8 @@ function dialog(
     pageId: 'page1',
     dialogType: 'confirm',
     message: 'Sure?',
+    defaultValue: '',
+    ordinal,
     action,
     promptText: null,
   };
@@ -446,11 +449,11 @@ describe('generated script with conditions', () => {
       when(after + 100, visible(ABSENT), {
         then: [
           click(after + 110, button('Ask')),
-          dialog(after + 120, 'accept'),
+          dialog(after + 120, 'accept', 1),
         ],
       }),
       click(after + 200, button('Ask')),
-      dialog(after + 210, 'dismiss'),
+      dialog(after + 210, 'dismiss', 2),
       when(after + 300, visible(css('.twin')), { then: [shift(after + 310)] }),
     ]);
 

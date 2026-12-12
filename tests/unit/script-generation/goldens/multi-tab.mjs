@@ -2947,6 +2947,108 @@ function createConditions(options) {
   };
 }
 
+const DIALOG_ASK_ENV = 'BROWSER_RECORDER_ASK_DIALOGS';
+const DIALOG_TEXT_LIMIT = 200;
+const DIALOG_LINE = /^dialog (\d+) (.*)$/u;
+
+// The dialog is numbered by what the page received, moved up once for each
+// entry of a skipped step that is not above it.
+function dialogNumber(seen, entries, skipped) {
+  const gone = entries
+    .filter((entry) => skipped.has(entry.index))
+    .map((entry) => entry.ordinal)
+    .sort((a, b) => a - b);
+  let number = seen;
+  for (const ordinal of gone) {
+    if (ordinal <= number) number += 1;
+  }
+  return number;
+}
+
+async function applyDialogAnswer(dialog, answer) {
+  if (answer.action === 'accept') await dialog.accept(answer.promptText ?? undefined);
+  else await dialog.dismiss();
+}
+
+// Asks the parent one dialog at a time: the next ask waits for the last answer.
+function createAsker(print) {
+  const waiting = new Map();
+  let nextId = 1;
+  let last = Promise.resolve();
+
+  function send(request) {
+    const id = nextId;
+    nextId += 1;
+    return new Promise((resolve) => {
+      waiting.set(id, resolve);
+      print('::dialog ' + id + ' ' + JSON.stringify(request));
+    });
+  }
+
+  return {
+    ask(request) {
+      last = last.then(() => send(request));
+      return last;
+    },
+    // One stdin line from the parent: false when it is not an answer we wait for.
+    deliver(line) {
+      const match = DIALOG_LINE.exec(line.trim());
+      const resolve = match && waiting.get(Number(match[1]));
+      if (!resolve) return false;
+      let reply;
+      try {
+        reply = JSON.parse(match[2]);
+      } catch {
+        return false;
+      }
+      waiting.delete(Number(match[1]));
+      resolve({
+        action: reply.action === 'accept' ? 'accept' : 'dismiss',
+        promptText: typeof reply.promptText === 'string' ? reply.promptText : null,
+      });
+      return true;
+    },
+  };
+}
+
+function noAnswerError(request, number) {
+  const text = request.message.slice(0, DIALOG_TEXT_LIMIT);
+  return new Error('The ' + request.dialogType + ' dialog "' + text + '" (number ' + number + ' on its tab) has no recorded answer. Replay it from the terminal or the TUI to answer it, or record the answer.');
+}
+
+function createDialogs(options) {
+  const { env, skipped, print, fail } = options;
+  const canAsk = env[DIALOG_ASK_ENV] === '1';
+  const asker = createAsker(print);
+
+  async function unanswered(dialog, number) {
+    const request = {
+      dialogType: dialog.type(),
+      message: dialog.message(),
+      defaultValue: dialog.defaultValue(),
+    };
+    if (canAsk) return applyDialogAnswer(dialog, await asker.ask(request));
+    await dialog.dismiss().catch(() => {});
+    return fail(noAnswerError(request, number));
+  }
+
+  async function answer(state, dialog) {
+    state.seen += 1;
+    const number = dialogNumber(state.seen, state.entries, skipped);
+    const entry = state.entries.find((each) => each.ordinal === number && !skipped.has(each.index));
+    if (entry && entry.action !== null) return applyDialogAnswer(dialog, entry);
+    return unanswered(dialog, number);
+  }
+
+  return {
+    expect(page, entries) {
+      const state = { entries, seen: 0 };
+      page.on('dialog', (dialog) => answer(state, dialog).catch((error) => fail(error)));
+    },
+    deliver: asker.deliver,
+  };
+}
+
 const NOT_FOUND_EXIT_CODE = 3;
 const truncationWarnings = new Set();
 
@@ -3187,6 +3289,7 @@ function createRuntime(context, options = {}) {
     setStep: (index) => { currentStep = index; },
   };
   const conditions = createConditions(observing);
+  const dialogs = createDialogs({ env, skipped, print, fail: failing.fail });
   const picking = createPicking(observing);
   const repeating = createRepeating(observing);
   const hovering = createHovering({
@@ -3229,15 +3332,6 @@ function createRuntime(context, options = {}) {
     const waiter = pageWaiters.shift();
     if (waiter) waiter(page);
     else openedPages.push(page);
-  }
-
-  async function answerDialog(queue, dialog) {
-    const next = nextLive(queue, skipped);
-    if (next && next.action === 'accept') {
-      await dialog.accept(next.promptText ?? undefined);
-    } else {
-      await dialog.dismiss();
-    }
   }
 
   async function chooseFiles(queue, chooser) {
@@ -3323,10 +3417,7 @@ function createRuntime(context, options = {}) {
       const arrival = new Promise((resolve) => pageWaiters.push(resolve));
       return withTimeout(failing.guard(arrival), nextPageTimeoutMs, 'Timed out waiting for the new tab to open');
     },
-    expectDialogs(page, entries) {
-      const queue = [...entries];
-      page.on('dialog', (dialog) => answerDialog(queue, dialog));
-    },
+    expectDialogs: dialogs.expect,
     expectFiles(page, entries) {
       const queue = [...entries];
       page.on('filechooser', (chooser) => chooseFiles(queue, chooser));
@@ -3351,6 +3442,7 @@ function createRuntime(context, options = {}) {
         const lines = buffer.split('\n');
         buffer = lines.pop();
         if (lines.some((line) => line.trim() === 'abort')) abort();
+        else lines.forEach((line) => dialogs.deliver(line));
       });
       process.stdin.on('end', abort);
       // Ctrl+C reaches this process as well as the parent: close the same way.
@@ -3364,7 +3456,7 @@ const rt = createRuntime(context, { close });
 rt.onAbort(close);
 try {
   const page1 = context.pages()[0] ?? (await context.newPage());
-  rt.expectDialogs(page1, [{ index: 3, action: "accept", promptText: "Ana" }]);
+  rt.expectDialogs(page1, [{ index: 3, ordinal: 1, action: "accept", promptText: "Ana" }]);
   rt.expectFiles(page1, [{ index: 5, fileNames: ["report.pdf", "photo.png"] }]);
   rt.start();
   await rt.at(0, { isFollowUp: true }); rt.mark(0);
@@ -3384,7 +3476,7 @@ try {
   await input6.perform();
   await rt.at(2100, { isFollowUp: true }); rt.mark(7);
   const page2 = await rt.nextPage();
-  rt.expectDialogs(page2, [{ index: 8, action: "dismiss", promptText: null }]);
+  rt.expectDialogs(page2, [{ index: 8, ordinal: 1, action: "dismiss", promptText: null }]);
   await rt.at(2600, { isFollowUp: true }); rt.mark(8);
   const input9 = rt.drag(page2.getByPlaceholder("Drag me", { exact: true }), page2.locator("nav \u003E .menu").nth(2), { nextOffsetMs: 3500 });
   await rt.at(3000, { input: input9, page: page2 }); rt.mark(9);
@@ -3393,6 +3485,7 @@ try {
   await page2.close();
   await rt.at(4000, { isPassive: true }); rt.mark(11);
   const page3 = await context.newPage();
+  rt.expectDialogs(page3, []);
   const input12 = rt.scroll(page3, [page3.locator("nav \u003E .menu").nth(2)], [3, 9]);
   await rt.at(4500, { isPassive: true, input: input12 }); rt.mark(12);
   await input12.perform();
