@@ -73,6 +73,13 @@ describe('src/script-generation/domain/js-literal.ts', () => {
     expect(jsNumber(-4.5)).toBe('-4.5');
   });
 
+  it.each([Number.MIN_VALUE, Number.MAX_VALUE, 1e-7, 1e21])(
+    'round-trips finite numeric literal %s',
+    (value) => {
+      expect(runInNewContext(`(${jsNumber(value)})`)).toBe(value);
+    },
+  );
+
   it.each([Number.NaN, Number.POSITIVE_INFINITY])(
     'rejects the non-finite number %s',
     (value) => {
