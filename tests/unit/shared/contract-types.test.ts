@@ -194,9 +194,10 @@ describe('frozen contracts', () => {
     expectTypeOf<
       typeof startRecording
     >().returns.resolves.toEqualTypeOf<LiveRecording>();
-    expectTypeOf<typeof generateScript>().toEqualTypeOf<
-      (recording: Recording) => string
-    >();
+    expectTypeOf<typeof generateScript>()
+      .parameter(0)
+      .toEqualTypeOf<Recording>();
+    expectTypeOf<typeof generateScript>().returns.toBeString();
     expectTypeOf<typeof startReplay>().returns.toEqualTypeOf<LiveReplay>();
     expectTypeOf<
       typeof createLibraryService

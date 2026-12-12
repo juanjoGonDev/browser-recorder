@@ -473,7 +473,7 @@ function mcpServices(current: () => FakeServicesHandle): AppServices['mcp'] {
       change(key, (client) => ({
         ...client,
         status: 'revoked',
-        grants: { read: false, replay: false },
+        grants: { read: false, replay: false, edit: false },
       })),
     forget: (key) => {
       const handle = current();

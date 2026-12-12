@@ -1,6 +1,11 @@
+import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
 import { findRecording } from '../cli/domain/find-recording.ts';
+import type {
+  InspectRequest,
+  PageInspection,
+} from '../mcp-server/application/ports/page-inspection.ts';
 import type {
   RecorderTools,
   RecordingDescription,
@@ -8,6 +13,10 @@ import type {
   ReplayRequest,
   RunSummary,
 } from '../mcp-server/application/ports/recorder-tools.ts';
+import {
+  viewRecording,
+  type RecordingView,
+} from '../mcp-server/domain/recording-view.ts';
 import type { ProcessSpawner } from '../replay/application/ports/process-spawner.ts';
 import type { ReplayProgress } from '../replay/domain/replay-progress.ts';
 import type {
@@ -15,21 +24,24 @@ import type {
   RunLogService,
 } from '../replay-run-log/application/run-log-service.ts';
 import { buildRunLog } from '../replay-run-log/domain/build-run-log.ts';
-import type { RunLogInput } from '../replay-run-log/domain/run-log.ts';
 import {
   summarizeRunLog,
   type RunLogSummary,
 } from '../replay-run-log/domain/summarize-run-log.ts';
+import { generateScript } from '../script-generation/domain/generate-script.ts';
 import type { LibraryService } from '../script-library/application/library-service.ts';
 import type { Recording } from '../shared/domain/recording.ts';
 import { flattenSteps } from '../shared/domain/recording-event.ts';
+import type { ResolvedInputs } from '../shared/domain/recording-inputs.ts';
 import { resolveInputs } from '../shared/domain/resolve-inputs.ts';
-import { reduceUrl } from '../shared/domain/reduce-url.ts';
 import {
   RECORDED_TIMING,
   humanTiming,
 } from '../shared/domain/replay-timing.ts';
+import type { InspectLaunch } from './inspect-launch.ts';
 import type { LaunchedReplay, ReplayLaunchOptions } from './launch-replay.ts';
+import { describeRecording } from './mcp-describe.ts';
+import { inspectionOutcome } from './mcp-inspect.ts';
 import { toFinishedRun } from './run-log-wiring.ts';
 
 export interface McpRecorderToolsDeps {
@@ -43,6 +55,14 @@ export interface McpRecorderToolsDeps {
     options: ReplayLaunchOptions,
     signal: AbortSignal,
   ) => Promise<LaunchedReplay>;
+  /**
+   * Starts a script that stops before a step, headless and without a run
+   * folder. Once `signal` is aborted it must not start a browser.
+   */
+  readonly inspect: (
+    run: InspectLaunch,
+    signal: AbortSignal,
+  ) => Promise<LaunchedReplay>;
   readonly runLog: Pick<RunLogService, 'latestRun'> | undefined;
   /** `BROWSER_RECORDER_HEADLESS=1`: tests never open a window. */
   readonly isHeadlessForced: boolean;
@@ -51,12 +71,21 @@ export interface McpRecorderToolsDeps {
   readonly today: () => string;
 }
 
-/** A model reads the description: past this it is noise, not context. */
-const MAX_DESCRIBED_STEPS = 500;
-const EPOCH = new Date(0);
-const NO_ENTRIES = { entries: [], droppedCount: 0 } as const;
 const CANCELLED_BEFORE_START =
   'The call was cancelled before the replay started.';
+
+const REVISION_LENGTH = 16;
+
+/**
+ * The first 16 hex characters of the SHA-256 of the recording as parsed: the
+ * content an edit made from this view is checked against.
+ */
+function revisionOf(recording: Recording): string {
+  return createHash('sha256')
+    .update(JSON.stringify(recording))
+    .digest('hex')
+    .slice(0, REVISION_LENGTH);
+}
 
 /** A parser error quotes the file it failed on, which holds typed values. */
 function readableError(slug: string, error: unknown): Error {
@@ -83,60 +112,6 @@ function listingOf(
   return { slug, name, isReadable: true, stepCount, createdAt };
 }
 
-/** The steps as a run log would show them, so they are redacted the same way. */
-function describe(recording: Recording): RecordingDescription {
-  const steps = flattenSteps(recording.events);
-  const shown = steps.slice(0, MAX_DESCRIBED_STEPS);
-  const log = buildRunLog(
-    logInput(recording, {
-      steps: shown.map((_, index) => ({
-        index,
-        status: 'pending',
-        elapsedMs: null,
-        driftMs: null,
-      })),
-    }),
-  );
-  const { slug, name, startUrl } = recording;
-  return {
-    slug,
-    name,
-    // Origin and path only: the query of the first page may carry a token.
-    startUrl: startUrl === null ? null : reduceUrl(startUrl),
-    stepCount: steps.length,
-    steps: log.steps.map(({ index, kind, target }) => ({
-      index,
-      kind,
-      target,
-    })),
-    isTruncated: steps.length > shown.length,
-  };
-}
-
-function logInput(
-  recording: Recording,
-  run: Partial<RunLogInput>,
-): RunLogInput {
-  return {
-    recording,
-    timing: 'recorded',
-    startedAt: EPOCH,
-    durationMs: 0,
-    outcome: 'succeeded',
-    exitCode: 0,
-    errorMessage: null,
-    errorStepIndex: null,
-    steps: [],
-    block: null,
-    navigations: NO_ENTRIES,
-    requests: NO_ENTRIES,
-    evidence: [],
-    warnings: [],
-    stderrTail: [],
-    ...run,
-  };
-}
-
 function toRunSummary(
   summary: RunLogSummary,
   folder: {
@@ -157,6 +132,10 @@ function toRunSummary(
     failedStep: summary.failedStep,
     isBlocked: summary.isBlocked,
     runFolder,
+    inputs: summary.inputs ?? {},
+    steps: summary.steps,
+    skippedSteps: summary.skippedSteps,
+    notFound: summary.notFound,
   };
 }
 
@@ -198,12 +177,22 @@ class LibraryRecorderTools implements RecorderTools {
   }
 
   async describeRecording(slug: string): Promise<RecordingDescription> {
-    const recording = await this.deps.library
-      .load(slug)
-      .catch((error: unknown) => {
-        throw readableError(slug, error);
-      });
-    return describe(recording);
+    return describeRecording(await this.loadReadable(slug));
+  }
+
+  async viewRecording(slug: string): Promise<RecordingView> {
+    const recording = await this.loadReadable(slug);
+    const result = viewRecording(recording, revisionOf(recording));
+    if (result.kind === 'too-large') {
+      throw new Error(`The recording "${slug}" is too large to edit over MCP.`);
+    }
+    return result.view;
+  }
+
+  private loadReadable(slug: string): Promise<Recording> {
+    return this.deps.library.load(slug).catch((error: unknown) => {
+      throw readableError(slug, error);
+    });
   }
 
   async replay(slug: string, request: ReplayRequest): Promise<RunSummary> {
@@ -211,35 +200,88 @@ class LibraryRecorderTools implements RecorderTools {
     const startedAt = this.deps.now();
     const isHeadless = request.isHeadless || this.deps.isHeadlessForced;
     if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
-    await this.requireInputs(slug);
+    const recording = await this.loadReadable(slug);
+    const inputs = this.resolveInputs(recording, request.inputs);
     const launched = await this.deps
-      .launch(slug, { timing, isHeadless }, request.signal)
+      .launch(
+        slug,
+        { timing, isHeadless, ...(inputs === null ? {} : { inputs }) },
+        request.signal,
+      )
       .catch((error: unknown) => {
         throw readableError(slug, error);
       });
     const progress = await settled(launched, request.signal);
     const log = buildRunLog({
-      ...toFinishedRun(progress, { recording: launched.recording, timing }),
+      ...toFinishedRun(progress, {
+        recording: launched.recording,
+        timing,
+        ...(inputs === null ? {} : { inputs: inputs.values }),
+      }),
       startedAt,
       durationMs: this.deps.now().getTime() - startedAt.getTime(),
     });
-    return this.summaryOf(log, launched, progress.notFound != null);
+    return this.summaryOf(log, launched);
   }
 
-  /** A tool call cannot prompt: a required input nobody gave stops here. */
-  private async requireInputs(slug: string): Promise<void> {
-    const recording = await this.deps.library
-      .load(slug)
+  /**
+   * A tool call cannot prompt: what the client sent, its defaults and today
+   * must make every input valid, or no browser starts. `null` when the
+   * recording declares none and none was sent.
+   */
+  private resolveInputs(
+    recording: Recording,
+    supplied: Readonly<Record<string, unknown>>,
+  ): ResolvedInputs | null {
+    const declarations = recording.inputs ?? [];
+    if (declarations.length === 0 && Object.keys(supplied).length === 0) {
+      return null;
+    }
+    const today = this.deps.today();
+    const resolution = resolveInputs(declarations, supplied, today);
+    if (resolution.kind === 'resolved') {
+      return { values: resolution.values, today };
+    }
+    throw new Error(resolution.issues.map((issue) => issue.message).join('\n'));
+  }
+
+  async inspectPage(
+    slug: string,
+    request: InspectRequest,
+  ): Promise<PageInspection> {
+    if (request.signal.aborted) throw new Error(CANCELLED_BEFORE_START);
+    const recording = await this.loadReadable(slug);
+    const { stopBefore, scope, signal } = request;
+    const steps = flattenSteps(recording.events).length;
+    if (stopBefore >= steps) {
+      throw new Error(
+        `The recording "${slug}" has ${String(steps)} steps, counted from 0: step ${String(stopBefore)} does not exist.`,
+      );
+    }
+    const inputs = this.resolveInputs(recording, request.inputs);
+    const target =
+      scope === null
+        ? null
+        : { locator: scope, nth: null, framePath: [], description: '' };
+    const script = generateScript(recording, { stopBefore, scope: target });
+    const timing = request.timing === 'human' ? humanTiming() : RECORDED_TIMING;
+    const options = {
+      timing,
+      isHeadless: true,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    const launched = await this.deps
+      .inspect({ slug, recording, script, options }, signal)
       .catch((error: unknown) => {
         throw readableError(slug, error);
       });
-    const resolution = resolveInputs(
-      recording.inputs ?? [],
-      {},
-      this.deps.today(),
-    );
-    if (resolution.kind === 'resolved') return;
-    throw new Error(resolution.issues.map((issue) => issue.message).join(' '));
+    const progress = await settled(launched, signal);
+    const values = inputs?.values ?? {};
+    return inspectionOutcome(progress, {
+      recording,
+      inputs: values,
+      stopBefore,
+    });
   }
 
   async lastRun(slug: string): Promise<RunSummary | null> {
@@ -252,17 +294,11 @@ class LibraryRecorderTools implements RecorderTools {
     });
   }
 
-  private summaryOf(
-    log: unknown,
-    launched: LaunchedReplay,
-    isNotFound: boolean,
-  ): RunSummary {
+  private summaryOf(log: unknown, launched: LaunchedReplay): RunSummary {
     const summary = summarizeRunLog(log);
     // A log just built always reads back; this guards the type, not a case.
     if (summary === null) throw new Error('The run could not be summarized.');
-    // Nothing matched a pick-first or a repeat: a replay failure, not a step.
-    const shown = isNotFound ? { ...summary, failedStep: null } : summary;
-    return toRunSummary(shown, {
+    return toRunSummary(summary, {
       runFolder: launched.runDirectory,
       warnings: launched.warnings,
     });

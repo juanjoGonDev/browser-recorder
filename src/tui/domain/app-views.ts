@@ -178,7 +178,7 @@ export interface LiveReplayView {
   readonly finished: Promise<ReplayView>;
 }
 
-export type McpPermissionView = 'read' | 'replay';
+export type McpPermissionView = 'read' | 'replay' | 'edit';
 
 /** An MCP client as the owner decides on it; its name is plain text. */
 export interface McpClientView {

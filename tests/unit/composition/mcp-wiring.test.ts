@@ -21,7 +21,9 @@ const TOOLS: RecorderTools = {
   listRecordings: () => Promise.resolve([]),
   findRecording: () => Promise.resolve({ kind: 'not-found' }),
   describeRecording: () => Promise.reject(new Error('unused')),
+  viewRecording: () => Promise.reject(new Error('unused')),
   replay: () => Promise.reject(new Error('unused')),
+  inspectPage: () => Promise.reject(new Error('unused')),
   lastRun: () => Promise.resolve(null),
 };
 
@@ -132,7 +134,7 @@ describe('src/composition/mcp-wiring.ts', () => {
         key: 'claude-code',
         name: 'Claude-Code',
         status: 'allowed',
-        grants: { read: true, replay: false },
+        grants: { read: true, replay: false, edit: false },
       },
     ]);
     expect(view.activity.map((entry) => entry.outcome)).toEqual(['ok']);

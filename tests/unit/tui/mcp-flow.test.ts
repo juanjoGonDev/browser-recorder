@@ -16,7 +16,7 @@ function setup() {
       mcpClient('claude-code'),
       mcpClient('cursor', {
         status: 'allowed',
-        grants: { read: true, replay: true },
+        grants: { read: true, replay: true, edit: false },
       }),
     ],
   });
@@ -72,7 +72,7 @@ describe('src/tui/application/mcp-flow.ts', () => {
 
     expect(client(harness, 'claude-code')).toMatchObject({
       status: 'allowed',
-      grants: { read: true, replay: false },
+      grants: { read: true, replay: false, edit: false },
     });
   });
 
@@ -84,8 +84,29 @@ describe('src/tui/application/mcp-flow.ts', () => {
 
     expect(client(harness, 'cursor')).toMatchObject({
       status: 'revoked',
-      grants: { read: false, replay: false },
+      grants: { read: false, replay: false, edit: false },
     });
+  });
+
+  it('turns edit on only after a yes, and off at once', async () => {
+    const harness = setup();
+    await openMcp(harness);
+
+    await harness.press(char('e'));
+    expect(screen(harness).mode).toBe('confirm-edit');
+    expect(client(harness, 'claude-code')?.grants.edit).toBe(false);
+    await harness.press(char('n'));
+    expect(screen(harness).mode).toBe('browse');
+    expect(client(harness, 'claude-code')?.grants.edit).toBe(false);
+    await harness.press(char('e'), char('y'));
+    expect(client(harness, 'claude-code')).toMatchObject({
+      status: 'allowed',
+      grants: { edit: true },
+    });
+    await harness.press(char('e'));
+
+    expect(screen(harness).mode).toBe('browse');
+    expect(client(harness, 'claude-code')?.grants.edit).toBe(false);
   });
 
   it('forgets a client only after a yes', async () => {

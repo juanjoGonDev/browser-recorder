@@ -63,7 +63,10 @@ export type Intent =
   | { readonly kind: 'edit-step'; readonly target: 'value' | 'pause' }
   | { readonly kind: 'undo' }
   | { readonly kind: 'save-edits' }
-  | { readonly kind: 'toggle-grant'; readonly permission: 'read' | 'replay' }
+  | {
+      readonly kind: 'toggle-grant';
+      readonly permission: 'read' | 'replay' | 'edit';
+    }
   | { readonly kind: 'revoke-client' }
   | { readonly kind: 'begin-forget' }
   | { readonly kind: 'show-connect' }

@@ -54,7 +54,7 @@ export function memoryActivityLog(): MemoryActivityLog {
 
 /** A client the owner allowed, with the given grants. */
 export function allowedClient(
-  grants: McpClient['grants'] = { read: true, replay: true },
+  grants: McpClient['grants'] = { read: true, replay: true, edit: false },
   key = 'claude-code',
 ): McpClient {
   return {

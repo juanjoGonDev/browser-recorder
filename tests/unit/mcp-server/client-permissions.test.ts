@@ -24,7 +24,7 @@ function client(overrides: Partial<McpClient> = {}): McpClient {
     key: 'claude-code',
     name: 'claude-code',
     status: 'allowed',
-    grants: { read: true, replay: false },
+    grants: { read: true, replay: false, edit: false },
     firstSeenAt: FIRST,
     lastSeenAt: FIRST,
     ...overrides,
@@ -56,7 +56,7 @@ describe('src/mcp-server/domain/client-permissions.ts', () => {
           key: 'claude-code',
           name: 'Claude-Code',
           status: 'pending',
-          grants: { read: false, replay: false },
+          grants: { read: false, replay: false, edit: false },
           firstSeenAt: FIRST,
           lastSeenAt: FIRST,
         },
@@ -93,28 +93,42 @@ describe('src/mcp-server/domain/client-permissions.ts', () => {
     it('allows a pending client when one of its grants is turned on', () => {
       const pending = client({
         status: 'pending',
-        grants: { read: false, replay: false },
+        grants: { read: false, replay: false, edit: false },
       });
 
       const [changed] = toggleGrant([pending], 'claude-code', 'replay');
 
       expect(changed.status).toBe('allowed');
-      expect(changed.grants).toStrictEqual({ read: false, replay: true });
+      expect(changed.grants).toStrictEqual({
+        read: false,
+        replay: true,
+        edit: false,
+      });
     });
 
     it('turns a granted permission off again', () => {
       const [changed] = toggleGrant([client()], 'claude-code', 'read');
 
-      expect(changed.grants).toStrictEqual({ read: false, replay: false });
+      expect(changed.grants).toStrictEqual({
+        read: false,
+        replay: false,
+        edit: false,
+      });
     });
 
     it('revokes a client and turns every grant off', () => {
-      const allowed = client({ grants: { read: true, replay: true } });
+      const allowed = client({
+        grants: { read: true, replay: true, edit: true },
+      });
 
       const [changed] = revokeClient([allowed], 'claude-code');
 
       expect(changed.status).toBe('revoked');
-      expect(changed.grants).toStrictEqual({ read: false, replay: false });
+      expect(changed.grants).toStrictEqual({
+        read: false,
+        replay: false,
+        edit: false,
+      });
     });
 
     it('forgets a client so it is unknown again', () => {
@@ -134,45 +148,117 @@ describe('src/mcp-server/domain/client-permissions.ts', () => {
     });
   });
 
+  describe('the edit grant', () => {
+    it('is off for a new client and toggles on and off', () => {
+      const [pending] = identifyClient([], 'cursor', FIRST);
+      expect(pending.grants.edit).toBe(false);
+
+      const [on] = toggleGrant([pending], 'cursor', 'edit');
+      expect(on.grants).toStrictEqual({
+        read: false,
+        replay: false,
+        edit: true,
+      });
+      const [off] = toggleGrant([on], 'cursor', 'edit');
+      expect(off.grants.edit).toBe(false);
+    });
+
+    it('is revoked with the other grants', () => {
+      const [revoked] = revokeClient(
+        [client({ grants: { read: true, replay: true, edit: true } })],
+        'claude-code',
+      );
+
+      expect(revoked.grants.edit).toBe(false);
+    });
+
+    it('reads a file written before it existed as off, and keeps it when stored', () => {
+      const old = {
+        version: 1,
+        clients: [{ ...client(), grants: { read: true, replay: true } }],
+      };
+      const stored = {
+        version: 1,
+        clients: [
+          client({ grants: { read: true, replay: false, edit: true } }),
+        ],
+      };
+
+      expect(parseClients(old)[0].grants).toStrictEqual({
+        read: true,
+        replay: true,
+        edit: false,
+      });
+      expect(parseClients(stored)[0].grants.edit).toBe(true);
+    });
+  });
+
   describe('accessOf', () => {
-    it('grants an allowed client what it holds and nothing else', () => {
-      expect(accessOf(client(), 'read')).toStrictEqual({ kind: 'granted' });
-      expect(accessOf(client(), 'replay')).toStrictEqual({
+    it('needs every permission and names the missing ones', () => {
+      const holder = client({
+        grants: { read: true, replay: false, edit: true },
+      });
+
+      expect(accessOf(holder, ['edit', 'replay'])).toStrictEqual({
         kind: 'denied',
         reason: 'not-granted',
+        missing: ['replay'],
+      });
+      expect(accessOf(holder, ['read', 'edit'])).toStrictEqual({
+        kind: 'granted',
+      });
+    });
+
+    it('grants an allowed client what it holds and nothing else', () => {
+      expect(accessOf(client(), ['read'])).toStrictEqual({ kind: 'granted' });
+      expect(accessOf(client(), ['replay'])).toStrictEqual({
+        kind: 'denied',
+        reason: 'not-granted',
+        missing: ['replay'],
       });
     });
 
     it('denies an unknown, pending or revoked client', () => {
-      const granted = { read: true, replay: true };
+      const granted = { read: true, replay: true, edit: true };
 
-      expect(accessOf(undefined, 'read')).toStrictEqual({
+      expect(accessOf(undefined, ['read'])).toStrictEqual({
         kind: 'denied',
         reason: 'pending',
+        missing: ['read'],
       });
       expect(
-        accessOf(client({ status: 'pending', grants: granted }), 'read'),
-      ).toStrictEqual({ kind: 'denied', reason: 'pending' });
+        accessOf(client({ status: 'pending', grants: granted }), ['read']),
+      ).toStrictEqual({ kind: 'denied', reason: 'pending', missing: ['read'] });
       expect(
-        accessOf(client({ status: 'revoked', grants: granted }), 'read'),
-      ).toStrictEqual({ kind: 'denied', reason: 'revoked' });
+        accessOf(client({ status: 'revoked', grants: granted }), ['read']),
+      ).toStrictEqual({ kind: 'denied', reason: 'revoked', missing: ['read'] });
     });
   });
 
   describe('denialMessage', () => {
     it('tells a pending client where the user grants it', () => {
-      const message = denialMessage('Claude Code', 'replay', 'pending');
+      const message = denialMessage('Claude Code', ['replay'], 'pending');
 
       expect(message).toContain('"Claude Code"');
       expect(message).toContain('open "MCP"');
       expect(message).toContain('"Replay"');
     });
 
+    it('names every missing permission', () => {
+      const message = denialMessage(
+        'Cursor',
+        ['edit', 'replay'],
+        'not-granted',
+      );
+
+      expect(message).toContain('"Edit" and "Replay"');
+    });
+
     it('names the missing permission and says a revocation is the user’s call', () => {
-      expect(denialMessage('Cursor', 'read', 'not-granted')).toContain(
+      expect(denialMessage('Cursor', ['read'], 'not-granted')).toContain(
         '"Read"',
       );
-      expect(denialMessage('Cursor', 'read', 'revoked')).toContain('revoked');
+      expect(denialMessage('Cursor', ['read'], 'revoked')).toContain('revoked');
     });
   });
 
@@ -227,7 +313,7 @@ describe('src/mcp-server/domain/client-permissions.ts', () => {
         {
           ...client(),
           status: 'pending',
-          grants: { read: false, replay: false },
+          grants: { read: false, replay: false, edit: false },
         },
       ]);
     });
