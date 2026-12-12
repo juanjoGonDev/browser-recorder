@@ -98,7 +98,12 @@ describe('src/script-generation/domain/scan-prelude.ts', () => {
       expect(picked).toMatchObject({ position: 1, scanned: 2 });
       expect(picked?.locator).toBe(items[1]);
       expect(lines).toContain('::pick 3 2 2');
-      expect(reads).toEqual(['2027-01-12', '2027-01-15', '2027-01-15']);
+      expect(reads).toEqual([
+        '2027-01-12',
+        '2027-01-15',
+        '2027-01-12',
+        '2027-01-15',
+      ]);
     });
 
     it('waits for candidates that render late, inside its window', async () => {
@@ -212,6 +217,38 @@ describe('src/script-generation/domain/scan-prelude.ts', () => {
         .pick(spec(), slots(replaced), where);
       expect(picked).toMatchObject({ position: 1 });
       expect(lines).toContain('::pick 3 2 2');
+    });
+
+    it('keeps the first candidate when a rebuild made its first read miss', async () => {
+      const { options, lines } = rig();
+      const rebuilt = [slot('2027-01-15'), slot('2027-01-16')];
+      let firstReads = 0;
+      const where: CandidateCheck = (probe, item) => {
+        if (item !== rebuilt[0]) return onOrAfter(probe, item);
+        firstReads += 1;
+        return firstReads === 1
+          ? Promise.resolve('pending')
+          : onOrAfter(probe, item);
+      };
+      const picked = await runtime
+        .createPicking(options)
+        .pick(spec(), slots(rebuilt), where);
+      expect(picked).toMatchObject({ position: 0 });
+      expect(picked?.locator).toBe(rebuilt[0]);
+      expect(lines).toContain('::pick 3 1 1');
+    });
+
+    it('still picks a later candidate when the earlier ones keep failing', async () => {
+      const { options } = rig();
+      const items = [
+        slot('2027-01-12'),
+        slot('2027-01-13'),
+        slot('2027-01-15'),
+      ];
+      const picked = await runtime
+        .createPicking(options)
+        .pick(spec(), slots(items), onOrAfter);
+      expect(picked).toMatchObject({ position: 2 });
     });
 
     it('fails when the candidates changed twice while picking', async () => {
