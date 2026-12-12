@@ -158,5 +158,19 @@ describe('createLibraryService', () => {
       });
       expect((await service.load('other-name')).browser).toEqual(BRAVE);
     });
+
+    it('writes to the folder the recording was read from when its JSON slug differs', async () => {
+      const { repository, service } = setup();
+      await repository.write('moved', {
+        recordingJson: JSON.stringify(BASIC_RECORDING),
+        scriptMjs: '',
+      });
+      await service.assignCertificate('moved', {
+        id: 'c1',
+        origins: ['https://a.test'],
+      });
+      expect([...repository.files.keys()]).toEqual(['moved']);
+      expect((await service.load('moved')).certificate?.id).toBe('c1');
+    });
   });
 });
