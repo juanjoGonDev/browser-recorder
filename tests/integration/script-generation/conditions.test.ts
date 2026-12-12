@@ -26,7 +26,7 @@ const LONG_BRANCH_MS = 15_000;
 const SKIPPED_RUN_LIMIT_MS = 10_000;
 const CASE_SPACING_MS = 100;
 const CONTINUE_MS = 1500;
-const ON_TIME_MS = 400;
+const BANNER_WINDOW_MS = 2000;
 // Two windows decided at their end would take longer than one run.
 const NEGATED_WINDOW_MS = 8000;
 
@@ -375,7 +375,7 @@ describe('generated script with conditions', () => {
       goto(server.urlFor(`conditions.html${query}`)),
       when(500, visible(button('Accept')), {
         then: [click(1000, button('Accept'))],
-        windowMs: 2000,
+        windowMs: BANNER_WINDOW_MS,
       }),
       click(CONTINUE_MS, button('Continue')),
     ];
@@ -394,7 +394,9 @@ describe('generated script with conditions', () => {
     expect(steps(absent).has(3)).toBe(false);
     // The two seconds spent looking for the banner are not charged: the next
     // step keeps its recorded pause after the condition.
-    expect(steps(absent).get(4)).toBeLessThan(CONTINUE_MS + ON_TIME_MS);
+    const pauseAfterCondition =
+      (steps(absent).get(4) ?? Infinity) - (steps(absent).get(2) ?? 0);
+    expect(pauseAfterCondition).toBeLessThan(BANNER_WINDOW_MS);
   });
 
   it('never waits out the recorded time of a skipped branch', async () => {

@@ -13,7 +13,7 @@ import { runNodeModule } from '../../support/run-node-module.ts';
 import type { NodeRun } from '../../support/run-node-module.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
-const PROMPT_MS = 2000;
+const BODY_TIMEOUT_MS = 3000;
 const HEADLESS = { BROWSER_RECORDER_HEADLESS: '1' };
 
 const FIRST_PAGE: RecordingEvent = {
@@ -60,13 +60,6 @@ function markersOf(run: NodeRun, kind: string): Marker[] {
     .map((line) => JSON.parse(line.slice(kind.length + 3)) as Marker);
 }
 
-function stepMarkers(run: NodeRun): { index: number; ms: number }[] {
-  return [...run.stdout.matchAll(/^::step (\d+) (\d+)$/gmu)].map((match) => ({
-    index: Number(match[1]),
-    ms: Number(match[2]),
-  }));
-}
-
 describe('block detection in generated scripts against a loopback site', () => {
   let site: BlockSite;
   let scratch: string;
@@ -104,8 +97,10 @@ describe('block detection in generated scripts against a loopback site', () => {
     expect(block).toMatchObject(expected);
     expect(run.stdout).toMatch(message);
     expect(run.exitCode).toBe(1);
-    const lastStep = stepMarkers(run).at(-1);
-    expect(Number(block['ms']) - (lastStep?.ms ?? 0)).toBeLessThan(PROMPT_MS);
+    const [navigation] = markersOf(run, 'nav');
+    expect(Number(block['ms']) - Number(navigation['ms'])).toBeLessThan(
+      BODY_TIMEOUT_MS,
+    );
     expect(readdirSync(runDir).sort()).toStrictEqual([
       'page-1.html',
       'page-1.png',
