@@ -158,6 +158,11 @@ describe('src/mcp-server/application/mcp-session.ts', () => {
       'validate_recording',
       'update_recording',
       'undo_last_change',
+      'clone_recording',
+      'start_managed_replay',
+      'get_managed_replay_status',
+      'continue_managed_replay',
+      'cancel_managed_replay',
     ]);
   });
 

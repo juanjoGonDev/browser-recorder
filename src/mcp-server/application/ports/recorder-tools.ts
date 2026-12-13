@@ -50,6 +50,31 @@ export interface StepCounts {
   readonly notRun: number;
 }
 
+export interface RecordingCloneSummary {
+  readonly slug: string;
+  readonly name: string;
+  readonly stepCount: number;
+}
+
+export type ManagedReplayState =
+  'running' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
+
+/** Safe status only: no progress details, page output, or stored values. */
+export interface ManagedReplayStatus {
+  readonly sessionId: string;
+  readonly recordingSlug: string;
+  readonly status: ManagedReplayState;
+  readonly pausedStep: number | null;
+  readonly steps: StepCounts;
+}
+
+export interface ManagedReplayRequest {
+  readonly maxRepeatBodies: number;
+  readonly minimumIntervalMs: number;
+  readonly inputs: Readonly<Record<string, unknown>>;
+  readonly signal: AbortSignal;
+}
+
 /** A finished run, every text already redacted like the run log. */
 export interface RunSummary {
   /** The run folder's name; `null` when the run kept no folder. */
@@ -109,4 +134,14 @@ export interface RecorderTools {
   inspectPage(slug: string, request: InspectRequest): Promise<PageInspection>;
   /** The newest saved run of the recording, `null` when none can be read. */
   lastRun(slug: string): Promise<RunSummary | null>;
+  cloneRecording(slug: string, name: string): Promise<RecordingCloneSummary>;
+  startManagedReplay(
+    slug: string,
+    request: ManagedReplayRequest,
+  ): Promise<ManagedReplayStatus>;
+  getManagedReplayStatus(sessionId: string): Promise<ManagedReplayStatus>;
+  continueManagedReplay(sessionId: string): Promise<ManagedReplayStatus>;
+  cancelManagedReplay(sessionId: string): Promise<ManagedReplayStatus>;
+  /** Cancels managed sessions and waits until their profile copies are released. */
+  dispose(): Promise<void>;
 }

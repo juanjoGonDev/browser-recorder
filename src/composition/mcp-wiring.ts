@@ -88,7 +88,11 @@ export async function runMcpServer(deps: McpServerDeps): Promise<number> {
   try {
     await serveMcp(transport, session);
   } finally {
-    stopListening();
+    try {
+      stopListening();
+    } finally {
+      await deps.tools.dispose();
+    }
   }
   return EXIT_SUCCESS;
 }

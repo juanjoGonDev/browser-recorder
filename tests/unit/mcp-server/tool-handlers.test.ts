@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
+  ManagedReplayStatus,
   RecorderTools,
   ReplayRequest,
   RunSummary,
@@ -11,6 +12,13 @@ import { createToolHandlers } from '../../../src/mcp-server/application/tool-han
 
 const SIGNAL = new AbortController().signal;
 const CALLER = 'Test Client';
+const MANAGED_STATUS: ManagedReplayStatus = {
+  sessionId: 'session-123',
+  recordingSlug: 'login',
+  status: 'paused',
+  pausedStep: 2,
+  steps: { total: 4, done: 1, skipped: 1, notRun: 2 },
+};
 
 function summary(overrides: Partial<RunSummary> = {}): RunSummary {
   return {
@@ -114,6 +122,18 @@ function fakeTools(overrides: Partial<RecorderTools> = {}): FakeTools {
     },
     inspectPage: () => Promise.reject(new Error('unused')),
     lastRun: () => Promise.resolve(null),
+    cloneRecording: (slug, name) =>
+      Promise.resolve({ slug: `${slug}-copy`, name, stepCount: 4 }),
+    startManagedReplay: () => Promise.resolve(MANAGED_STATUS),
+    getManagedReplayStatus: () => Promise.resolve(MANAGED_STATUS),
+    continueManagedReplay: () => Promise.resolve(MANAGED_STATUS),
+    cancelManagedReplay: () =>
+      Promise.resolve({
+        ...MANAGED_STATUS,
+        status: 'cancelled' as const,
+        pausedStep: null,
+      }),
+    dispose: () => Promise.resolve(),
     ...overrides,
   };
 }

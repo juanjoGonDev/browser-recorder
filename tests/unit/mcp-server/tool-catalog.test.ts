@@ -19,6 +19,11 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
       ['validate_recording', ['edit']],
       ['update_recording', ['edit']],
       ['undo_last_change', ['edit']],
+      ['clone_recording', ['edit']],
+      ['start_managed_replay', ['replay']],
+      ['get_managed_replay_status', ['replay']],
+      ['continue_managed_replay', ['replay']],
+      ['cancel_managed_replay', ['replay']],
     ]);
   });
 

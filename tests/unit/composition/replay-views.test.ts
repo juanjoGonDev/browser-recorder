@@ -52,8 +52,10 @@ describe('src/composition/replay-views.ts', () => {
     const answers: unknown[] = [];
     const live: LiveReplay = {
       isSpawned: true,
+      snapshot: () => createReplayProgress([0]),
       subscribe: () => () => undefined,
       cancel: () => Promise.resolve(),
+      resume: () => false,
       answerDialog: (answer) => answers.push(answer),
       finished: Promise.resolve(createReplayProgress([0])),
     };
@@ -80,11 +82,13 @@ describe('src/composition/replay-views.ts', () => {
     const final = applyExit(createReplayProgress([0]), 0, false);
     const live: LiveReplay = {
       isSpawned: true,
+      snapshot: () => final,
       subscribe: (listener) => {
         listeners.push(listener);
         return () => undefined;
       },
       cancel: () => Promise.resolve(),
+      resume: () => false,
       answerDialog: () => undefined,
       finished: Promise.resolve(final),
     };

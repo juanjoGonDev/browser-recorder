@@ -9,6 +9,7 @@ import {
 } from './tool-definition.ts';
 import { EDITING_TOOLS } from './editing-tools.ts';
 import { INSIGHT_TOOLS } from './insight-tools.ts';
+import { MANAGED_TOOLS } from './managed-tools.ts';
 
 const STEP = {
   type: 'object',
@@ -246,6 +247,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   GET_LAST_RUN,
   ...INSIGHT_TOOLS,
   ...EDITING_TOOLS,
+  ...MANAGED_TOOLS,
 ];
 
 export function findTool(name: unknown): ToolDefinition | null {
