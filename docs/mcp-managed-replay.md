@@ -19,8 +19,9 @@ alive. A portal can still expire or reject a session unexpectedly.
    condition should recognize an eligible result. Every repeat in a managed
    recording must also have a `retryWhen` condition that recognizes the
    expected no-result page, and `ifExhausted` must be `fail`. An expired-session
-   page, CAPTCHA, or unfamiliar page must not satisfy `retryWhen`; the replay
-   then fails closed instead of clicking again.
+   page, CAPTCHA, or unfamiliar page must not satisfy `retryWhen`. Managed
+   replay pauses at the repeat step for human review instead of clicking again;
+   ordinary replay still fails closed.
 4. Do not put an appointment click, confirmation or submission after the
    matching repeat. A successful `until` pauses before later steps, but
    `continue_managed_replay` runs those remaining recorded steps. Review the
@@ -61,12 +62,13 @@ Example, when the clone declares `from`:
 ```
 
 The start result includes a `sessionId`. Call `get_managed_replay_status` to
-check it. When a repeat's `until` condition matches, status becomes `paused`
-and the browser stays visible with its temporary profile alive. Verify the
-date, time and other details yourself; then perform any booking manually in
-that window. Leave the session paused while you work. Cancel it when finished
-to stop the replay and release the profile. Continuing is optional and runs the
-remaining recorded steps; cancel instead if you do not want them executed.
+check it. When a repeat's `until` condition matches, or its `retryWhen`
+condition does not match, status becomes `paused` and the browser stays visible
+with its temporary profile alive. The second case means the page was unexpected;
+it does not mean an appointment was found. Review the page yourself. If
+continuing, remember that `continue_managed_replay` runs the remaining recorded
+steps; cancel instead if you do not want them executed. Cancel when finished to
+stop the replay and release the profile.
 
 The MCP server also cancels and awaits active managed sessions when its
 connection shuts down. This releases the profile; it does not preserve a paused
