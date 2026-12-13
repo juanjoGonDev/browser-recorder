@@ -479,25 +479,33 @@ the client starts it, stdout carries protocol messages and nothing else, and
 it exits with code 0 once the client closes stdin. There is no network
 listener. The Edit permission also opens the tools that change a recording.
 
-| Tool                 | Permission    | What it returns                                                                                                                                     |
-| -------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_recordings`    | Read          | Slug, name, step count and creation time of every recording                                                                                         |
-| `describe_recording` | Read          | Start address (origin and path), up to 500 steps with kind, target, place in an if or a repeat and condition, and the inputs with a JSON Schema     |
-| `get_last_run`       | Read          | The outcome of the newest saved run: status, failed step, error message and run folder                                                              |
-| `get_editing_guide`  | Read          | A guide to the recording model: every step kind with an example, inputs, pick-first, repeat, masked placeholders and locator practice               |
-| `replay_recording`   | Replay        | Runs one replay and waits for it: status, inputs used (text masked), step counts, skipped steps and the error code for a failure                    |
-| `get_recording`      | Edit          | The whole step tree of a recording with a `revision`; passwords, sensitive inputs and URL queries become `{ "masked": ... }` placeholders           |
-| `inspect_page`       | Edit + Replay | Runs headless up to, not including, one step and reads the page there: accessibility snapshot, candidate elements with locators, groups of siblings |
-| `validate_recording` | Edit          | Checks a proposed step tree and inputs against a `revision`, writing nothing: `isValid`, problems with their field path, warnings and a diff        |
-| `update_recording`   | Edit          | Writes a proposed step tree and inputs (after the same check), keeps the previous version in the history and returns the new `revision`             |
-| `undo_last_change`   | Edit          | Puts back the version before this client's newest change, when nobody changed the recording since                                                   |
+| Tool                        | Permission    | What it returns                                                                                                                                     |
+| --------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_recordings`           | Read          | Slug, name, step count and creation time of every recording                                                                                         |
+| `describe_recording`        | Read          | Start address (origin and path), up to 500 steps with kind, target, place in an if or a repeat and condition, and the inputs with a JSON Schema     |
+| `get_last_run`              | Read          | The outcome of the newest saved run: status, failed step, error message and run folder                                                              |
+| `get_editing_guide`         | Read          | A guide to the recording model: every step kind with an example, inputs, pick-first, repeat, masked placeholders and locator practice               |
+| `replay_recording`          | Replay        | Runs one replay and waits for it: status, inputs used (text masked), step counts, skipped steps and the error code for a failure                    |
+| `clone_recording`           | Edit          | Creates a separate copy and returns only its slug, name and step count                                                                              |
+| `start_managed_replay`      | Replay        | Starts a visible, human-paced replay with guarded retries; pauses on a match for human review                                                       |
+| `get_managed_replay_status` | Replay        | Returns the managed session state, paused step and step counts                                                                                      |
+| `continue_managed_replay`   | Replay        | Continues the remaining recorded steps of a paused session                                                                                          |
+| `cancel_managed_replay`     | Replay        | Stops the session and waits for its temporary browser profile to be released                                                                        |
+| `get_recording`             | Edit          | The whole step tree of a recording with a `revision`; passwords, sensitive inputs and URL queries become `{ "masked": ... }` placeholders           |
+| `inspect_page`              | Edit + Replay | Runs headless up to, not including, one step and reads the page there: accessibility snapshot, candidate elements with locators, groups of siblings |
+| `validate_recording`        | Edit          | Checks a proposed step tree and inputs against a `revision`, writing nothing: `isValid`, problems with their field path, warnings and a diff        |
+| `update_recording`          | Edit          | Writes a proposed step tree and inputs (after the same check), keeps the previous version in the history and returns the new `revision`             |
+| `undo_last_change`          | Edit          | Puts back the version before this client's newest change, when nobody changed the recording since                                                   |
 
 `replay_recording` takes `recording` (name or slug, matched as the command line
 does), `headless` (default `false`), `timing` (`recorded`, the default, or
 `human`) and `inputs`. One replay or inspection runs at a time per server
 process, and each client starts its own server, so two clients can run at once;
 a client that cancels the call cancels the run, and the profile copy is deleted
-before the answer.
+before the answer. A managed replay keeps its visible browser and profile while
+paused; no other replay or inspection starts in that process until the profile
+is released. See [Managed replay and human handoff](docs/mcp-managed-replay.md)
+for a guarded-loop recipe and its safety limits.
 
 **Inputs.** A recording can declare inputs (see the editor). `describe_recording`
 lists them and a JSON Schema of the `inputs` object; the client passes values by
