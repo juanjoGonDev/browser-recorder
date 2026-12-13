@@ -7,4 +7,4 @@
 - [x] 5. MCP tools: add clone, managed-session start/status/continue/cancel tools, bounded argument parsing, permissions, redacted results, and server-shutdown cleanup; add handler/wiring tests first.
 - [x] 6. MCP guide: document a safe guarded-loop recipe, 15-attempt ceiling, one-minute default interval and the fact that an unpublished rate limit cannot be certified; explain human date/time verification.
 - [x] 7. Run focused tests after each task, then `pnpm quality`, `pnpm test:coverage`, and `pnpm build`; fix formatting with `pnpm format`.
-- [ ] 8. Review release-impact policy, commit in one-line Conventional Commit(s), push the feature branch, and open one draft PR based on `fix/timing-tests`.
+- [x] 8. Release-impact check reported `publish: true`; keep version `0.3.0` per the stack constraint, commit in one-line Conventional Commit(s), push the feature branch, and open one draft PR based on `fix/timing-tests`.
