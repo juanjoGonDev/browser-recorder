@@ -62,6 +62,7 @@ export type Intent =
   | { readonly kind: 'begin-certificate-assign' }
   | { readonly kind: 'cancel-replay' }
   | { readonly kind: 'open-editor' }
+  | { readonly kind: 'begin-insert-step' }
   | { readonly kind: 'delete-step' }
   | { readonly kind: 'toggle-move' }
   | { readonly kind: 'move-step'; readonly delta: -1 | 1 }

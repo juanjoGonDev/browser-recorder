@@ -6,6 +6,7 @@ import { editCondition, editConditionText } from './edit-condition-form.ts';
 import { bodyRefusal } from './edit-workflow-steps.ts';
 import { beginEdit, editedDraft } from './editor-edits.ts';
 import { deleteStep, moveStep, stepAt } from './edit-steps.ts';
+import { insertStep } from './insert-step.ts';
 import type { TextEdit } from './intent.ts';
 import { moveCursor, pageCursor, refitCursor } from './list-window.ts';
 import {
@@ -28,6 +29,7 @@ import {
 } from './reduce-editor-forms.ts';
 import {
   branchStep,
+  commitInsertedTreeEdit,
   orderRefusal,
   treeRefusal,
   workflowStep,
@@ -42,7 +44,7 @@ import {
   withDraft,
   type Handler,
 } from './editor-commit.ts';
-import { applyEdit } from './text-input.ts';
+import { applyEdit, emptyField } from './text-input.ts';
 
 const NOTHING_TO_UNDO = 'Nothing to undo.';
 /** Undoing every change counts as clean: undo restores the very arrays. */
@@ -165,7 +167,31 @@ const applyEditField: Handler<'apply-edit'> = (screen, _change, rows) => {
   return commitDraft(closed, edited.value, rows);
 };
 
+const beginInsertStep: Handler<'begin-insert-step'> = (screen) =>
+  screen.mode.kind !== 'browse'
+    ? screen
+    : {
+        ...screen,
+        mode: { kind: 'insert-step', input: emptyField() },
+        error: null,
+        notice: null,
+      };
+
+const insertSelectedStep: Handler<'insert-step'> = (screen, change, rows) => {
+  if (screen.mode.kind !== 'insert-step') return screen;
+  const edit = insertStep(screen.draft, screen.cursor.selected, change.event);
+  if (edit === null)
+    return { ...screen, error: 'Select a step to insert after.' };
+  return commitInsertedTreeEdit(screen, edit, rows);
+};
+
 const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
+  'begin-insert-step': beginInsertStep,
+  'insert-step': insertSelectedStep,
+  'insert-error': (screen, change) =>
+    screen.mode.kind === 'insert-step'
+      ? { ...screen, error: change.message, notice: null }
+      : screen,
   'delete-step': deleteSelected,
   'confirm-delete': confirmDelete,
   'branch-step': branchStep,
@@ -224,6 +250,13 @@ export function editEditorText(state: AppState, edit: TextEdit): AppState {
       return {
         ...screen,
         mode: { ...mode, input: applyEdit(mode.input, edit) },
+      };
+    }
+    if (mode.kind === 'insert-step') {
+      return {
+        ...screen,
+        mode: { ...mode, input: applyEdit(mode.input, edit) },
+        error: null,
       };
     }
     if (mode.kind !== 'edit') return screen;

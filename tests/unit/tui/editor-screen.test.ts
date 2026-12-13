@@ -107,7 +107,9 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
 
   it('shows the hints of each mode, undo only once there is something to undo', () => {
     const browse = [
+      'a add',
       'e edit',
+      'p pause',
       'm move',
       'b bind',
       'i if',
@@ -117,11 +119,13 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
     ];
     expect(hints(editorState())).toEqual([...browse, 's save', 'esc back']);
     expect(hints(editorState({ kind: 'delete-step' }))).toEqual([
+      'a add',
       'e edit',
       'm move',
       'f first',
       'i if',
       'l repeat',
+      'n inputs',
       'd del',
       'u undo',
       's save',
@@ -134,6 +138,10 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
     expect(hints(editorState({ kind: 'begin-edit', target: 'pause' }))).toEqual(
       ['enter apply', 'esc cancel'],
     );
+    expect(hints(editorState({ kind: 'begin-insert-step' }))).toEqual([
+      'enter insert',
+      'esc cancel',
+    ]);
     expect(hints(editorState({ kind: 'request-discard' }))).toEqual([
       'y discard',
       'n keep',
@@ -173,6 +181,22 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
     );
     expect(text).toContain('Password: •••');
     expect(text).not.toContain('abc');
+  });
+
+  it('masks value-bearing text in an event JSON composer', () => {
+    const state = editorState(
+      { kind: 'begin-insert-step' },
+      {
+        type: 'edit-text',
+        edit: {
+          kind: 'insert',
+          text: '{"kind":"fill","value":"hunter2',
+        },
+      },
+    );
+
+    expect(body(state)).toContain('Event JSON:');
+    expect(body(state)).not.toContain('hunter2');
   });
 
   it('asks before discarding and shows notices and failures', () => {
@@ -294,7 +318,9 @@ describe('src/tui/render/screens/editor-screen.ts', () => {
 
     it('offers wrap always, unwrap on an if and the other branch inside one', () => {
       const browse = [
+        'a add',
         'e edit',
+        'p pause',
         'm move',
         'b bind',
         'i if',

@@ -26,6 +26,9 @@ import type {
 
 /** A change to the editor screen; see `reduce-editor`. */
 export type EditorChange =
+  | { readonly kind: 'begin-insert-step' }
+  | { readonly kind: 'insert-step'; readonly event: RecordingEvent }
+  | { readonly kind: 'insert-error'; readonly message: string }
   | { readonly kind: 'delete-step' }
   | { readonly kind: 'toggle-move' }
   | { readonly kind: 'move-step'; readonly delta: -1 | 1 }
@@ -181,3 +184,4 @@ export type AppAction =
   | { readonly type: 'changes-error'; readonly message: string | null }
   | { readonly type: 'changes-mode'; readonly mode: ChangesMode }
   | { readonly type: 'quit' };
+import type { RecordingEvent } from '../../shared/domain/recording-event.ts';

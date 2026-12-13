@@ -140,6 +140,7 @@ line under the list describes the selected step in words.
 
 | Key                   | What it does                                                                                                                       |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `a`                   | Add any event by pasting its JSON and pressing `Enter`; `Esc` cancels. Sensitive values stay masked.                               |
 | `d`                   | Delete the step. Every other step keeps its time, so the next one waits out the deleted pause.                                     |
 | `m`, then `Up`/`Down` | Move the step; `Enter`, `Esc` or `m` drops it. Both swapped steps keep the pause before them.                                      |
 | `e`                   | Edit the text a fill types, or the URL of a `goto` or `wait-for-url`. A password starts empty and masked; an empty one is refused. |
@@ -155,13 +156,17 @@ line under the list describes the selected step in words.
 | `s`                   | Save: writes `recording.json` and regenerates `script.mjs`, only if the file did not change on disk since the editor opened it.    |
 | `Esc`                 | Back to the library; with unsaved changes it asks `Discard unsaved changes? [y/N]` first.                                          |
 
+An event goes after the selected step at that tree level. Selecting an `if` or
+`repeat` inserts after its whole block; an empty recording gets a new root step.
+
 Nothing is written before `s`, and it writes to the folder the editor opened,
 even when a hand-copied folder still names another slug inside. A change that
 would run a step on a tab before the step that opens it, or after the one that
 closes it, or that would leave a tab a click opens without that click before
-it, is refused with the reason. A paste only types: its newlines never apply a
-field and its letters never run a command. `q` does nothing in the editor, and
-`Ctrl+C` quits without saving.
+it, is refused with the reason. Follow-ups such as file uploads, dialogs and
+URL waits must keep their triggering action. A paste only types: its newlines
+never apply a field and its letters never run a command. `q` does nothing in
+the editor, and `Ctrl+C` quits without saving.
 
 #### Conditions
 
