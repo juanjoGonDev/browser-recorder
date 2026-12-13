@@ -67,6 +67,7 @@ function rig(): Rig {
     guard: (work) => work,
     rewind: () => undefined,
     setStep: () => undefined,
+    pauseForHuman: () => Promise.resolve(),
   };
   return { lines, pauses, skipped, options };
 }

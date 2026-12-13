@@ -146,6 +146,17 @@ describe('parseProgressLine run markers', () => {
     });
   });
 
+  it('parses pause and resume handoff markers', () => {
+    expect(parseProgressLine('::pause 4')).toEqual({
+      kind: 'pause',
+      step: 4,
+    });
+    expect(parseProgressLine('::resume 4')).toEqual({
+      kind: 'resume',
+      step: 4,
+    });
+  });
+
   it('parses the candidate a pick chose, counted from one', () => {
     expect(parseProgressLine('::pick 7 3 12')).toEqual({
       kind: 'pick',

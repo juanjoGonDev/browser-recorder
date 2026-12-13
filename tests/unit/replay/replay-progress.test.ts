@@ -29,6 +29,17 @@ describe('replay-progress', () => {
     });
   });
 
+  it('tracks a human handoff and clears it when the replay resumes', () => {
+    const paused = applyMessage(
+      createReplayProgress(OFFSETS),
+      parseProgressLine('::pause 1'),
+    );
+    const resumed = applyMessage(paused, parseProgressLine('::resume 1'));
+
+    expect(paused).toMatchObject({ status: 'running', pausedStep: 1 });
+    expect(resumed).toMatchObject({ status: 'running', pausedStep: null });
+  });
+
   it('starts without warnings and keeps them in the order they arrive', () => {
     let progress = createReplayProgress(OFFSETS);
     expect(progress.warnings).toEqual([]);

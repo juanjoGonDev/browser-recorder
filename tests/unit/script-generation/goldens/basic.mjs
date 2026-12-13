@@ -3199,6 +3199,12 @@ function createPicking(options) {
 
 // Checking pauses the schedule clock, as a decision does: the time it takes is
 // never charged to the steps after it.
+const MAX_MANAGED_REPEAT_BODIES = 15;
+const MIN_MANAGED_REPEAT_INTERVAL_MS = 60000;
+const MANAGED_MAX_BODIES_ENV = 'BROWSER_RECORDER_MCP_MAX_REPEAT_BODIES';
+const MANAGED_INTERVAL_ENV = 'BROWSER_RECORDER_MCP_MIN_REPEAT_INTERVAL_MS';
+const MANAGED_PAUSE_ENV = 'BROWSER_RECORDER_MCP_PAUSE_ON_MATCH';
+
 async function holdsUntil(spec, evaluate, options) {
   const startedAt = performance.now();
   try {
@@ -3208,9 +3214,9 @@ async function holdsUntil(spec, evaluate, options) {
   }
 }
 
-function exhausted(spec, options) {
+function exhausted(spec, options, maxIterations = spec.maxIterations) {
   options.setStep(spec.step);
-  const times = spec.maxIterations + ' times and the condition never held';
+  const times = maxIterations + ' times and the condition never held';
   if (spec.ifExhausted === 'continue') {
     options.print('::warn ' + JSON.stringify('Step ' + spec.step + ' repeated ' + times));
     return;
@@ -3219,22 +3225,122 @@ function exhausted(spec, options) {
   throw new NotFoundError('Repeated ' + times);
 }
 
+function repeatLimit({ env, name, minimum, maximum, fallback }) {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < minimum || value > maximum) {
+    throw new ConditionError('Invalid managed replay repeat settings.');
+  }
+  return value;
+}
+
+function managedSettings(env) {
+  return {
+    maxBodies: repeatLimit({
+      env,
+      name: MANAGED_MAX_BODIES_ENV,
+      minimum: 1,
+      maximum: MAX_MANAGED_REPEAT_BODIES,
+      fallback: null,
+    }),
+    minimumIntervalMs: repeatLimit({
+      env,
+      name: MANAGED_INTERVAL_ENV,
+      minimum: MIN_MANAGED_REPEAT_INTERVAL_MS,
+      maximum: 86400000,
+      fallback: 0,
+    }),
+  };
+}
+
+async function waitForRepeatInterval(options, intervalMs, lastBodyEndedAt) {
+  if (intervalMs === 0 || lastBodyEndedAt === null) return;
+  const waitMs = intervalMs - (performance.now() - lastBodyEndedAt);
+  if (waitMs <= 0) return;
+  const startedAt = performance.now();
+  await options.sleep(waitMs);
+  options.pause(performance.now() - startedAt);
+}
+
+async function pauseOnMatch({ spec, iteration, options }) {
+  if (iteration === 1) skipSteps(spec.body, options);
+  if (options.env[MANAGED_PAUSE_ENV] !== '1') return;
+  if (typeof options.pauseForHuman !== 'function') {
+    throw new ConditionError('The managed replay cannot hand off control.');
+  }
+  options.setStep(spec.step);
+  await options.pauseForHuman(spec.step);
+}
+
+function retryConditionFailed(spec, options) {
+  options.setStep(spec.step);
+  throw new ConditionError('The retry condition did not hold; stopped to avoid retrying an unexpected page.');
+}
+
 function createRepeating(options) {
+  const settings = managedSettings(options.env);
+  let repeatBodies = 0;
+  let lastBodyEndedAt = null;
   return {
     // Each iteration starts at the repeat's own recorded offset, so the body
     // waits its recorded pauses again instead of running at once.
-    async repeat(spec, evaluate, body) {
+    async repeat({ spec, evaluate, body, evaluateRetry }) {
       const [first, last] = spec.body;
       for (let iteration = 1; ; iteration += 1) {
         if (await holdsUntil(spec, evaluate, options)) {
-          if (iteration === 1) skipSteps([first, last], options);
+          await pauseOnMatch({ spec, iteration, options });
           return;
         }
         if (iteration > spec.maxIterations) return exhausted(spec, options);
+        if (settings.maxBodies !== null && repeatBodies >= settings.maxBodies) {
+          return exhausted(spec, options, settings.maxBodies);
+        }
+        if (evaluateRetry !== undefined && evaluateRetry !== null) {
+          const retrySpec = { ...spec, windowMs: spec.retryWindowMs ?? 0 };
+          if (!(await holdsUntil(retrySpec, evaluateRetry, options))) {
+            return retryConditionFailed(spec, options);
+          }
+        }
+        await waitForRepeatInterval(
+          options,
+          settings.minimumIntervalMs,
+          lastBodyEndedAt,
+        );
+        repeatBodies += 1;
         options.print('::iter ' + spec.step + ' ' + iteration + ' ' + first + ' ' + last);
         options.rewind(spec.startMs);
         await body();
+        lastBodyEndedAt = performance.now();
       }
+    },
+  };
+}
+
+const CONTINUE_CONTROL_LINE = /^continue (\d+)$/u;
+
+function createManagedControl(options) {
+  let pausedStep = null;
+  let resumePaused = null;
+  return {
+    pauseForHuman(step) {
+      return new Promise((resolve) => {
+        pausedStep = step;
+        resumePaused = resolve;
+        options.print('::pause ' + step);
+      });
+    },
+    deliver(line) {
+      const match = CONTINUE_CONTROL_LINE.exec(line.trim());
+      if (match === null) return options.deliverDialog(line);
+      const step = Number(match[1]);
+      if (pausedStep !== step || resumePaused === null) return false;
+      const resume = resumePaused;
+      pausedStep = null;
+      resumePaused = null;
+      options.print('::resume ' + step);
+      resume();
+      return true;
     },
   };
 }
@@ -3305,9 +3411,14 @@ function createRuntime(context, options = {}) {
     // Each iteration of a loop starts again at the offset the repeat was recorded at.
     rewind: (offsetMs) => { startedAt = performance.now() - offsetMs; },
     setStep: (index) => { currentStep = index; },
+    pauseForHuman: (step) => managedControl.pauseForHuman(step),
   };
   const conditions = createConditions(observing);
   const dialogs = createDialogs({ env, skipped, print, fail: failing.fail });
+  const managedControl = createManagedControl({
+    print,
+    deliverDialog: (line) => dialogs.deliver(line),
+  });
   const picking = createPicking(observing);
   const repeating = createRepeating(observing);
   const hovering = createHovering({
@@ -3460,7 +3571,7 @@ function createRuntime(context, options = {}) {
         const lines = buffer.split('\n');
         buffer = lines.pop();
         if (lines.some((line) => line.trim() === 'abort')) abort();
-        else lines.forEach((line) => dialogs.deliver(line));
+        else lines.forEach(managedControl.deliver);
       });
       process.stdin.on('end', abort);
       // Ctrl+C reaches this process as well as the parent: close the same way.

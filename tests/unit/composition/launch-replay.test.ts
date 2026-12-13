@@ -116,6 +116,32 @@ describe('src/composition/launch-replay.ts', () => {
     });
   });
 
+  it('passes managed retry controls only to an opted-in replay', async () => {
+    const managed = setup();
+    await launchReplay(managed.deps, 'demo', {
+      timing: humanTiming(),
+      isHeadless: false,
+      managedRepeat: {
+        maxRepeatBodies: 15,
+        minimumRepeatIntervalMs: 60_000,
+      },
+    });
+    expect(managed.spawner.children[0]?.request.env).toMatchObject({
+      BROWSER_RECORDER_MCP_MAX_REPEAT_BODIES: '15',
+      BROWSER_RECORDER_MCP_MIN_REPEAT_INTERVAL_MS: '60000',
+      BROWSER_RECORDER_MCP_PAUSE_ON_MATCH: '1',
+    });
+
+    const ordinary = setup();
+    await launchReplay(ordinary.deps, 'demo', {
+      timing: RECORDED_TIMING,
+      isHeadless: false,
+    });
+    expect(ordinary.spawner.children[0]?.request.env).not.toHaveProperty(
+      'BROWSER_RECORDER_MCP_MAX_REPEAT_BODIES',
+    );
+  });
+
   it('lets the script ask for a dialog answer only when the caller says so', async () => {
     const asking = setup();
     await launchReplay(asking.deps, 'demo', {

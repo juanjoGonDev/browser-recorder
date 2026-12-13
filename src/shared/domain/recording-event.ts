@@ -108,6 +108,8 @@ export type RecordingEvent =
   /** Runs `body` until the condition holds, at most `maxIterations` times. */
   | (Base<'repeat'> & {
       readonly until: Condition;
+      /** Expected page state required before another body is attempted. */
+      readonly retryWhen?: Condition;
       readonly maxIterations: number;
       readonly ifExhausted: 'fail' | 'continue';
       readonly body: readonly RecordingEvent[];

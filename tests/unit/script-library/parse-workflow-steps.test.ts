@@ -59,6 +59,15 @@ describe('src/script-library/domain/parse-workflow-steps.ts', () => {
     expect(recording.schemaVersion).toBe(3);
   });
 
+  it('refuses a repeat whose optional retry condition is invalid', () => {
+    const step = {
+      ...raw(repeatUntil(1, [clickAt(2)])),
+      retryWhen: { windowMs: 0, predicate: { kind: 'unknown' } },
+    };
+
+    expect(() => parseSteps(step)).toThrow(/events\[1\]\.retryWhen/u);
+  });
+
   it('writes a pick-first without inputs as version 3 too', () => {
     const where = { kind: 'element', state: 'visible' } as const;
     const file = fileWith([GOTO, pickFirst(1, { where })], []);

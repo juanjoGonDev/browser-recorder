@@ -25,6 +25,7 @@ import { urlPrelude } from './url-prelude.ts';
 import { wheelPlanPrelude } from './wheel-plan-prelude.ts';
 import { wheelPrelude } from './wheel-prelude.ts';
 import { wheelProbePrelude } from './wheel-probe-prelude.ts';
+import { managedControlPrelude } from './managed-control-prelude.ts';
 
 const imports = String.raw`import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -105,9 +106,14 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     // Each iteration of a loop starts again at the offset the repeat was recorded at.
     rewind: (offsetMs) => { startedAt = performance.now() - offsetMs; },
     setStep: (index) => { currentStep = index; },
+    pauseForHuman: (step) => managedControl.pauseForHuman(step),
   };
   const conditions = createConditions(observing);
   const dialogs = createDialogs({ env, skipped, print, fail: failing.fail });
+  const managedControl = createManagedControl({
+    print,
+    deliverDialog: (line) => dialogs.deliver(line),
+  });
   const picking = createPicking(observing);
   const repeating = createRepeating(observing);
   const hovering = createHovering({
@@ -260,7 +266,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
         const lines = buffer.split('\n');
         buffer = lines.pop();
         if (lines.some((line) => line.trim() === 'abort')) abort();
-        else lines.forEach((line) => dialogs.deliver(line));
+        else lines.forEach(managedControl.deliver);
       });
       process.stdin.on('end', abort);
       // Ctrl+C reaches this process as well as the parent: close the same way.
@@ -294,4 +300,5 @@ ${conditionPrelude}
 ${dialogPrelude}
 ${scanPrelude}
 ${repeatPrelude}
+${managedControlPrelude}
 ${runtime}`;
