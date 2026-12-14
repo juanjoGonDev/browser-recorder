@@ -7,6 +7,7 @@ A guarded repeat currently stops with an error when the expected retry-state con
 ## What changes
 
 - In a managed replay only, a false `until` and false `retryWhen` condition pauses for human review, without running another retry body.
+- Keep the strict recording-edit validator aligned with the repeat schema so it accepts the optional `retryWhen` guard.
 - Keep the session and visible browser alive while paused; continue and cancel remain explicit MCP operations.
 - Preserve fail-closed behavior for ordinary non-managed replay and preserve the no-retry behavior for unexpected states.
 

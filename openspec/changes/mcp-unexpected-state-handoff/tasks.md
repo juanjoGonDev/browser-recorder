@@ -5,3 +5,4 @@
 - [x] 3. Implement the managed handoff through the existing pause protocol without exposing page content or retrying.
 - [x] 4. Update the managed replay guide and apply-progress reconciliation note.
 - [x] 5. Run focused replay/MCP tests, then `pnpm quality`, `pnpm test:coverage`, and `pnpm build`.
+- [x] 6. Add a failing strict edit-validation test for a repeat with `retryWhen`, then allow the optional guard and verify the full condition parses and saves.

@@ -6,6 +6,8 @@ A managed repeat MUST check `until` and `retryWhen` before running its body. If 
 
 An ordinary non-managed replay MUST keep its existing fail-closed behavior when both conditions are false. A repeat without `retryWhen` remains invalid for managed replay.
 
+MCP recording-edit validation MUST accept `retryWhen` as an optional field on a repeat step and validate its condition before saving. It MUST preserve the field when regenerating the recording script.
+
 #### Scenario: Unexpected managed page pauses
 - GIVEN a managed repeat whose success and expected retry-state conditions are both false
 - WHEN the repeat checks the current page
@@ -21,3 +23,9 @@ An ordinary non-managed replay MUST keep its existing fail-closed behavior when 
 - GIVEN an ordinary replay whose success and expected retry-state conditions are both false
 - WHEN the repeat checks the current page
 - THEN it fails without running the retry body
+
+#### Scenario: An edited repeat guard validates and persists
+- GIVEN an edited repeat with a valid `retryWhen` condition
+- WHEN MCP validates and saves the recording
+- THEN validation accepts the guard
+- AND the saved repeat retains the guard for managed replay
