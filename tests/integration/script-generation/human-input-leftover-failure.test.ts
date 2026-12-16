@@ -3,12 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { InputRig } from '../../support/input-scenario.ts';
 import { startInputRig } from '../../support/input-scenario.ts';
 
-// A busy page makes every pointer move slow, so the approach of a click does
+// A busy page makes the first measure of a click wait, so the approach does
 // not fit its window: the step stops waiting for it at its offset, and the
-// rest of the approach runs on after the marker. The replay fails from that
-// rest (as a block page would), and the strict click must then never happen.
-const MOVE_COST_MS = 150;
-const WINDOW_MS = 400;
+// rest of the approach runs on after the marker. The measure is held until the
+// marker is passed, so the rest exists whatever the speed of the runner. The
+// replay fails from that rest (as a block page would), and the strict click
+// must then never happen.
+const WINDOW_MS = 1500;
 const LANDING_WAIT_MS = 500;
 const RUNS = 3;
 const RECORDED = { BROWSER_RECORDER_TIMING: 'recorded' };
@@ -35,10 +36,11 @@ describe('human input when the replay fails during the rest of a cut lead', () =
       console.log('failure raised in the leftover');
       rt.fail(new Error('blocked during the leftover'));
     };
+    let openMarker;
+    const markerPassed = new Promise((resolve) => { openMarker = resolve; });
     const move = page.mouse.move.bind(page.mouse);
-    page.mouse.move = async (...args) => {
+    page.mouse.move = (...args) => {
       failInLeftover();
-      await new Promise((resolve) => setTimeout(resolve, ${String(MOVE_COST_MS)}));
       return move(...args);
     };
     const target = page.locator('#target');
@@ -49,7 +51,8 @@ describe('human input when the replay fails during the rest of a cut lead', () =
       return click(options);
     };
     const measure = target.boundingBox.bind(target);
-    target.boundingBox = (options) => {
+    target.boundingBox = async (options) => {
+      await markerPassed;
       failInLeftover();
       return measure(options);
     };
@@ -57,6 +60,7 @@ describe('human input when the replay fails during the rest of a cut lead', () =
     await rt.at(Math.round(performance.now() - startedAt) + ${String(WINDOW_MS)}, { input: plan });
     isAfterMarker = true;
     rt.mark(0);
+    openMarker();
     try {
       await plan.perform();
       console.log('performed');
