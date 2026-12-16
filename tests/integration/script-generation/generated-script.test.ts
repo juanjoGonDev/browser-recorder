@@ -318,10 +318,11 @@ describe('generated script against the fixture site', () => {
       ]);
 
       const done = /^::done (\d+)$/mu.exec(run.stdout);
-      const elapsedMs = Number(done?.[1]);
+      const lastStepMs = markers(run).at(-1)?.elapsedMs ?? Number.NaN;
+      const settleMs = Number(done?.[1]) - lastStepMs;
       expect(run.exitCode).toBe(0);
-      expect(elapsedMs).toBeGreaterThanOrEqual(SETTLE_CAP_MS);
-      expect(elapsedMs).toBeLessThan(SETTLE_CAP_MS + CAP_MARGIN_MS);
+      expect(settleMs).toBeGreaterThanOrEqual(SETTLE_CAP_MS);
+      expect(settleMs).toBeLessThan(SETTLE_CAP_MS + CAP_MARGIN_MS);
       expect(run.stdout).toMatch(
         /^::warn "Stopped waiting for the network after 5 s; \d+ requests? w(?:as|ere) still in flight"$/mu,
       );
