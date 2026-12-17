@@ -17,6 +17,11 @@ const RECORDED = { BROWSER_RECORDER_TIMING: 'recorded' };
 const TARGET_BOX = { left: 520, top: 360, right: 680, bottom: 420 };
 const DROP_BOX = { left: 700, top: 560, right: 800, bottom: 620 };
 const BORDER_SLACK_PX = 3;
+const PAINTED_FRAMES = 2;
+const PAINTED = `await page.evaluate((frames) => new Promise((resolve) => {
+  const wait = (left) => requestAnimationFrame(() => (left > 1 ? wait(left - 1) : resolve()));
+  wait(frames);
+}), ${String(PAINTED_FRAMES)});`;
 // A straight path measures about 2 px here (integer rounding and the click's
 // own move); the seeded curve bends tens of pixels.
 const MIN_CURVE_PX = 10;
@@ -60,7 +65,7 @@ describe('human pointer input against a logging page', () => {
 
   function scenario(body: string): string {
     const base = JSON.stringify(rig.server.urlFor('input-log.html'));
-    return `await page.goto(${base});\n${body}`;
+    return `await page.goto(${base});\n${PAINTED}\n${body}`;
   }
 
   it('moves along a curve to the target before the click lands', async () => {
