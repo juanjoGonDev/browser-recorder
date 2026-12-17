@@ -79,6 +79,21 @@ describe('tests/support/fixture-server.ts', () => {
     expect(performance.now() - reportedAt).toBeLessThan(delayMs / 2);
   });
 
+  it('applies a page delay changed after start only to later pages', async () => {
+    const delayMs = 200;
+    const server = await start();
+    server.setPageDelayMs(delayMs);
+    const delayedAt = performance.now();
+    await fetch(server.urlFor('button.html'));
+    const delayedMs = performance.now() - delayedAt;
+    server.setPageDelayMs(0);
+    const quickAt = performance.now();
+    await fetch(server.urlFor('button.html'));
+
+    expect(delayedMs).toBeGreaterThanOrEqual(delayMs - 5);
+    expect(performance.now() - quickAt).toBeLessThan(delayMs / 2);
+  });
+
   it('answers a page at once without a page delay', async () => {
     const server = await start();
     const startedAt = performance.now();
