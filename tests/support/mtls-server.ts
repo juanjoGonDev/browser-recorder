@@ -71,14 +71,13 @@ const LINGER_MS = 2000;
 /**
  * The TLS server's end of one client connection, kept in memory: what the
  * server writes goes to the client, and once the server closes, the client
- * gets a clean FIN while its late bytes are read and dropped.
+ * gets the alert while its late bytes are read and dropped.
  */
 function lingeringEnd(client: Socket): Duplex {
   let isServerDone = false;
   const linger = (): void => {
     if (isServerDone) return;
     isServerDone = true;
-    client.end();
     setTimeout(() => client.destroy(), LINGER_MS).unref();
   };
   const end = new Duplex({
@@ -121,7 +120,11 @@ function closeFront(front: net.Server, clients: Set<Socket>): Promise<void> {
  * that already refused the missing client certificate and closed. Its kernel
  * then answers with a reset, Chromium's write fails, and it reports a socket
  * error (seen on Linux CI) instead of reading the client-auth alert. Through
- * the front the alert arrives with a clean FIN and the late bytes are dropped.
+ * the front the alert arrives and the late bytes are dropped. The front sends
+ * no FIN of its own: one that overtakes Chromium's request write made it
+ * report net::ERR_SOCKET_NOT_CONNECTED in 6 of 32 loaded Linux runs, and none
+ * of 32 without it. The connection ends when Chromium closes it or after the
+ * linger.
  *
  * The TLS server runs on an in-memory end of each connection, never on a TCP
  * connection of its own: its abortive close would reset that hop too, and

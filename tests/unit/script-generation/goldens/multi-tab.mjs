@@ -603,6 +603,7 @@ function createHovering({ timeoutMs, print, describeStep }) {
 }
 
 const LEAD_END_MARGIN_MS = 25;
+const LEAD_LEFTOVER_MAX_MS = 400;
 const MOVE_FLOOR_MS = 60;
 const STEP_FLOOR_MS = 8;
 const BOX_TIMEOUT_MS = 1000;
@@ -644,7 +645,14 @@ async function waitUntilTime(due, { sleep, now, guard }) {
 // A failure of the replay ends the work at once; every other error is the
 // work's own and the caller decides what it means.
 function rethrowIfFailed(error, isFailed) {
-  if (isFailed()) throw error;
+  if (isFailed() || error instanceof LeadStopped) throw error;
+}
+
+// A lead whose step moved on sends nothing more: this ends it wherever it is.
+class LeadStopped extends Error {}
+
+function ensureLeadRuns(signal) {
+  if (signal !== undefined && signal.isStopped) throw new LeadStopped('the lead was stopped');
 }
 
 const PATH_PX_PER_STEP = 12;
@@ -1317,11 +1325,12 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   // stretch the whole path. Inside a window, a call that outlasts its slice
   // skips the moves it is already late for, and the last move, the target, is
   // always sent; without one, every move is sent, so a seed gives one path.
-  async function runMoves(page, plan, isWindowed) {
+  async function runMoves(page, plan, { isWindowed, signal }) {
     const startedAt = now();
     const last = plan.moves.length - 1;
     let index = 0;
     while (index <= last) {
+      ensureLeadRuns(signal);
       await guard(page.mouse.move(plan.moves[index].x, plan.moves[index].y));
       const wait = startedAt + (index + 1) * plan.stepMs - now();
       if (wait > 0) await guard(sleep(wait));
@@ -1332,8 +1341,9 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
 
   // One direct move to the target: for a window that cannot hold the floor of a
   // motion, when the pointer still has to be over the spot.
-  async function jump(page, target) {
+  async function jump(page, target, signal) {
     try {
+      ensureLeadRuns(signal);
       await guard(page.mouse.move(target.x, target.y));
     } catch (error) {
       rethrowFailure(error);
@@ -1344,9 +1354,9 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
     return target;
   }
 
-  async function travel(page, fitted, isWindowed) {
+  async function travel(page, fitted, flow) {
     try {
-      await runMoves(page, fitted, isWindowed);
+      await runMoves(page, fitted, flow);
     } catch (error) {
       rethrowFailure(error);
       positions.delete(page);
@@ -1363,13 +1373,13 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   // the motion shrink to one direct move (canJump) once the window is below
   // the floor of any path.
   async function glide(page, box, options) {
-    const { random, deadline, canOvershoot, slowdown } = options;
+    const { random, deadline, canOvershoot, slowdown, signal } = options;
     const visible = options.visible ?? (await readVisible(page));
     if (visible === null) return null;
     const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
     const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
-    if (fitted !== null) return travel(page, fitted, deadline !== null);
-    return plan !== null && options.canJump === true ? jump(page, plan.target) : null;
+    if (fitted !== null) return travel(page, fitted, { isWindowed: deadline !== null, signal });
+    return plan !== null && options.canJump === true ? jump(page, plan.target, signal) : null;
   }
 
   // The point is kept only while it is still inside the box, because a box
@@ -1402,7 +1412,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
   // action ends at the centre of the box, or somewhere unknown when the box
   // was never measured. A window below the floor of any motion measures
   // nothing and opens no session.
-  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true }) {
+  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true, signal }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) {
       if (isPointerMoved) positions.delete(locator.page());
       return { position: null };
@@ -1410,7 +1420,7 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
     const box = await measure(locator, deadline);
     if (box === null) return { position: null };
     const page = locator.page();
-    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1 });
+    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1, signal });
     if (target === null) {
       if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
@@ -1461,10 +1471,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
   // the click acts, so the navigation wait is armed right before it.
-  async function clickIn(locator, { random, approachDeadline, deadline, arm }) {
+  async function clickIn(locator, { random, approachDeadline, deadline, arm, signal }) {
     const trial = (options) => locator.click({ ...options, trial: true });
-    const { position } = await pointing.lead(locator, { random, deadline: approachDeadline, canOvershoot: true, trial });
+    const { position } = await pointing.lead(locator, { random, deadline: approachDeadline, canOvershoot: true, trial, signal });
     const options = { timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) };
+    ensureLeadRuns(signal);
     arm();
     await guard(locator.click(position === null ? options : { ...options, position }));
   }
@@ -1474,10 +1485,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // Each call is bounded by what is left of the window when it starts: a field
   // that is not there makes the read wait for all of it, and the fill that
   // follows then has no time to spend.
-  async function clearField(locator, deadline) {
+  async function clearField(locator, deadline, signal) {
     const readTimeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
     const text = await guard(locator.inputValue({ timeout: readTimeout }).catch(() => null));
     if (text === '') return;
+    ensureLeadRuns(signal);
     await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
@@ -1533,7 +1545,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
   // the rest is left to the closing fill. Answers whether every key went in.
-  async function typeKeys(locator, plan, deadline) {
+  async function typeKeys(locator, plan, { deadline, signal }) {
     let due = now();
     let canBreakLines = null;
     for (const item of plan.keys) {
@@ -1545,6 +1557,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
         if (!canBreakLines) return false;
       }
       const isLast = item === plan.keys.at(-1);
+      ensureLeadRuns(signal);
       await pressOne(locator, item, isLast);
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
@@ -1553,11 +1566,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
   // The click-in, when the field has no focus yet, and the rhythm that fits
   // what is left of the window; null when nothing fits.
-  async function approach(locator, { rhythm, deadline, isFocused, random, arm }) {
+  async function approach(locator, { rhythm, deadline, isFocused, random, arm, signal }) {
     if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return null;
     if (!isFocused) {
       const approachDeadline = deadline === null ? null : deadline - rhythm.totalMs;
-      await clickIn(locator, { random, approachDeadline, deadline, arm });
+      await clickIn(locator, { random, approachDeadline, deadline, arm, signal });
     }
     return fitTyping(rhythm, deadline === null ? null : deadline - now());
   }
@@ -1568,7 +1581,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // focused field arms its wait right before the clear that precedes the first
   // key: the clear is the first event that acts on it.
   async function lead(locator, options) {
-    const { rhythm, deadline, isFocused, arm } = options;
+    const { rhythm, deadline, isFocused, arm, signal } = options;
     const own = freshOutcome();
     outcome = own;
     if (rhythm.keys.length === 0) return;
@@ -1577,8 +1590,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
       if (isFocused) arm();
-      await clearField(locator, deadline);
-      own.hasTypedAll = await typeKeys(locator, fitted, deadline);
+      await clearField(locator, deadline, signal);
+      own.hasTypedAll = await typeKeys(locator, fitted, { deadline, signal });
     } catch (error) {
       rethrowIfFailed(error, isFailed);
     }
@@ -1672,7 +1685,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // The position the plan starts from is the one the lead read when it began:
   // reading it again would make a busy page spend the time the first tick is
   // due in, and the single tick of a short scroll would be dropped.
-  async function sendTicks({ page, session, probe }, { plan, deadline, own, start }) {
+  async function sendTicks({ page, session, probe }, { plan, deadline, own, start, signal }) {
     let due = now();
     let seen = start;
     let sent = [0, 0];
@@ -1685,6 +1698,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
       // Set before the call returns: a tick in flight may land after the exact
       // scrollTo, and then the read-back has to run. Costs one read-back when
       // the call fails before it sends anything.
+      ensureLeadRuns(signal);
       own.hasTicked = true;
       await guard(page.mouse.wheel(tick.dx, tick.dy));
       sent = [sent[0] + tick.dx, sent[1] + tick.dy];
@@ -1792,7 +1806,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // a move that ended later than its share keeps the fit it had when not even
   // one tick fits any more, and sendTicks drops the ticks that would start past
   // the end of the window. Null when nothing fits.
-  async function approach(page, { around, plan, ticksEnd, random, visible, callMs }) {
+  async function approach(page, { around, plan, ticksEnd, random, visible, callMs, signal }) {
     const roomMs = ticksEnd === null ? null : ticksEnd - now();
     const roomed = fitWithApproach(plan, { roomMs, callMs });
     const jumpMs = Math.max(callMs, WHEEL_CALL_COST_MS) + WHEEL_APPROACH_LATE_MS;
@@ -1800,7 +1814,7 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
     if (first === null) return null;
     const lateMs = WHEEL_APPROACH_LATE_MS + callMs;
     const approachDeadline = ticksEnd === null ? null : roomed === null ? now() : ticksEnd - wheelSpanMs(first) - lateMs;
-    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1, visible, canJump: true });
+    const landed = await pointing.glide(page, around, { random, deadline: approachDeadline, canOvershoot: false, slowdown: 1, visible, canJump: true, signal });
     if (landed === null) return null;
     return ticksEnd === null ? first : (fitWheel(first, ticksEnd - now()) ?? first);
   }
@@ -1821,14 +1835,14 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // time to land inside the window. A tick still on its way after the settle
   // may land until the bound a settle without a window has, from the same
   // moment; the finish waits for it until then.
-  async function wheelOn(target, { goal, random, approachRandom, deadline, own }) {
+  async function wheelOn(target, { goal, random, approachRandom, deadline, own, signal }) {
     const found = await prepare(target, { goal, random, deadline });
     if (found === null) return;
     const ticksEnd = deadline === null ? null : deadline - WHEEL_SETTLE_RESERVE_MS;
-    const fitted = await approach(target.page, { ...found, ticksEnd, random: approachRandom });
+    const fitted = await approach(target.page, { ...found, ticksEnd, random: approachRandom, signal });
     if (fitted === null) return;
     if (ticksEnd !== null) await waitUntil(ticksEnd - wheelSpanMs(fitted));
-    const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here });
+    const expected = await sendTicks(target, { plan: fitted, deadline: ticksEnd, own, start: found.here, signal });
     const landingDue = now() + WHEEL_SETTLE_MAX_MS;
     own.settledAt = await settle(target.session, target.probe, { deadline, expected });
     if (!(await isLanding(target, { expected, settledAt: own.settledAt }))) return;
@@ -1854,12 +1868,12 @@ function createWheeling({ scrolling, pointing, sleep, now, guard, isFailed }) {
   // no room for a wheel at all, the plain scrollTo of the step is all there is.
   // The plan stops waiting for the lead at the step's offset; what is left runs
   // on, and its late findings are written to its own outcome record.
-  async function lead(page, chain, { goal, random, approachRandom, deadline }) {
+  async function lead(page, chain, { goal, random, approachRandom, deadline, signal }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS + WHEEL_SETTLE_RESERVE_MS) return;
     const own = freshOutcome();
     outcome = own;
     const lookupMs = () => boundedMs(PROBE_TIMEOUT_MS, deadline, now);
-    const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own });
+    const run = (session) => inSession({ page, chain }, session, { goal, random, approachRandom, deadline, lookupMs, own, signal });
     try {
       await guard(scrolling.withSession({ page, chain, lookupMs }, run));
     } catch (error) {
@@ -1949,10 +1963,34 @@ function createInput(settings) {
 
   // The lead rethrows only the failure of the replay, and nothing may act once
   // the replay failed: a failure that the rest of a cut lead met ends the step
-  // here, before it arms or sends anything.
+  // here, before it arms or sends anything. The rest is waited for only so long:
+  // a call stuck on a busy page would otherwise hold every later marker, and
+  // every call the step makes afterwards is guarded against the failure anyway.
   async function rethrowLeftover(leftover) {
-    const failure = await leftover;
+    const failure = await Promise.race([leftover, timeout(LEAD_LEFTOVER_MAX_MS).then(() => null)]);
     if (failure !== null) throw failure;
+  }
+
+  // Whatever the lead still has to send is abandoned once the step acts, or
+  // fails: the pointer and the keyboard are shared with the next step.
+  async function untilStopped(signal, wait) {
+    try {
+      await wait();
+    } finally {
+      signal.isStopped = true;
+    }
+  }
+
+  function helpersOf(ordinal, state) {
+    return {
+      signal: { isStopped: false },
+      random: (purpose) => timing.inputRandom(ordinal, purpose),
+      armOnce() {
+        if (!state.shouldArm || state.isArmed) return;
+        state.isArmed = true;
+        settling.arm(state.page);
+      },
+    };
   }
 
   // Plans are numbered in the order they are made, and every plan draws from
@@ -1961,14 +1999,8 @@ function createInput(settings) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
     const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
-    const helpers = {
-      random: (purpose) => timing.inputRandom(ordinal, purpose),
-      armOnce() {
-        if (!state.shouldArm || state.isArmed) return;
-        state.isArmed = true;
-        settling.arm(state.page);
-      },
-    };
+    const helpers = helpersOf(ordinal, state);
+    const { signal } = helpers;
     // What the lead still does after the step stopped waiting for it: it ends
     // with the failure it met, or with null.
     let leftover = Promise.resolve(null);
@@ -1989,8 +2021,10 @@ function createInput(settings) {
       lead,
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
-        if (timing.isHuman) await lead(null);
-        await rethrowLeftover(leftover);
+        await untilStopped(signal, async () => {
+          if (timing.isHuman) await lead(null);
+          await rethrowLeftover(leftover);
+        });
         await steps.perform(helpers);
       },
     };
@@ -2003,7 +2037,7 @@ function createInput(settings) {
     return makePlan({
       async lead(helpers, deadline) {
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved, signal: helpers.signal })).position;
       },
       async perform(helpers) {
         helpers.armOnce();
@@ -2035,7 +2069,7 @@ function createInput(settings) {
       async lead(helpers, deadline) {
         const trial = (options) => source.hover({ ...options, trial: true });
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial })).position;
+        position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial, signal: helpers.signal })).position;
       },
       async perform(helpers) {
         // The carry, or the bookkeeping after a plain drag, ends before the next
@@ -2057,7 +2091,7 @@ function createInput(settings) {
     return makePlan({
       lead(helpers, deadline) {
         const rhythm = planTyping(value, helpers.random('TYPING'));
-        return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
+        return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce, signal: helpers.signal });
       },
       async perform(helpers) {
         // A human fill used to draw one pause per code point from the stream of
@@ -2072,7 +2106,7 @@ function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline, signal: helpers.signal }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);

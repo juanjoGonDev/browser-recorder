@@ -280,6 +280,7 @@ export interface LeadOptions {
   readonly trial: ((options: TrialOptions) => Promise<void>) | null;
   /** False for an action that sends no mouse event, such as a select. */
   readonly isPointerMoved?: boolean;
+  readonly signal?: { isStopped: boolean };
 }
 
 export interface Pointing {
@@ -399,6 +400,7 @@ export interface Typing {
       readonly isFocused: boolean;
       readonly random: Random;
       readonly arm: () => void;
+      readonly signal?: { isStopped: boolean };
     },
   ) => Promise<void>;
   readonly finish: (locator: TypingLocator, value: string) => Promise<void>;
