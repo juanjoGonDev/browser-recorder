@@ -20,6 +20,7 @@ const { createPointing } = loadPointerPrelude();
 const BUTTON: Box = { x: 900, y: 400, width: 120, height: 40 };
 const VIEWPORT = { clientWidth: 1280, clientHeight: 720 };
 const TRIAL_TIMEOUT_MS = 250;
+const UNWINDOWED_TRIAL_TIMEOUT_MS = 2000;
 const BOX_TIMEOUT_MS = 1000;
 const AFTER_ACTION_LOOKUP_MS = 50;
 
@@ -150,7 +151,20 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
       });
     });
 
-    it('does a trial at the position inside the fresh box with the trial timeout', async () => {
+    it('does a trial inside a window with the short trial timeout', async () => {
+      const subject = rig();
+
+      const { position } = await subject.pointing.lead(
+        subject.locator([BUTTON]),
+        subject.options({ deadline: 5000 }),
+      );
+
+      expect(subject.trials).toStrictEqual([
+        { position, timeout: TRIAL_TIMEOUT_MS },
+      ]);
+    });
+
+    it('gives the trial a long timeout when no window is waiting, so a slow machine keeps the human motion', async () => {
       const subject = rig();
 
       const { position } = await subject.pointing.lead(
@@ -159,7 +173,7 @@ describe('src/script-generation/domain/pointer-prelude.ts', () => {
       );
 
       expect(subject.trials).toStrictEqual([
-        { position, timeout: TRIAL_TIMEOUT_MS },
+        { position, timeout: UNWINDOWED_TRIAL_TIMEOUT_MS },
       ]);
     });
 
