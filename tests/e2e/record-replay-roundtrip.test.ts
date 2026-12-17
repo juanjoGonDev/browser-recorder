@@ -32,6 +32,12 @@ const DRIFT_TOLERANCE_MS = 100;
  * 600 ms let the next step start late; the drift tolerance itself is unchanged.
  */
 const THINK_TIME_MS = 1500;
+/**
+ * The recorded page load is slow on purpose and the replay's is not: the load
+ * counts against the first step's offset, so a cold replay launch can never
+ * make that step late, while the drift tolerance stays unchanged.
+ */
+const RECORDED_LOAD_DELAY_MS = 3000;
 const FINAL_STATE = 'Ada Lovelace|agreed|sent';
 
 // The user and the replay both type the name key by key, so the page reports
@@ -144,6 +150,7 @@ describe('record, generate and replay round trip', () => {
       services.environment.ensureBrowser(() => undefined),
     ).resolves.toMatchObject({ kind: 'ready' });
 
+    server.setPageDelayMs(RECORDED_LOAD_DELAY_MS);
     const live = await services.recording.start({
       name: 'Round trip',
       startUrl: server.urlFor('roundtrip.html'),
@@ -151,6 +158,7 @@ describe('record, generate and replay round trip', () => {
     });
     await userSession(live);
     await live.stop();
+    server.setPageDelayMs(0);
     const recordedStates = settledStates(server.reports());
     expect(recordedStates).toEqual([
       'Ada Lovelace||',
