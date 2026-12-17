@@ -4,6 +4,7 @@ import { failureSignal } from '../../support/failure-signal.ts';
 import {
   FAR_MS,
   LEAD_END_MARGIN_MS,
+  LEAD_LEFTOVER_MAX_MS,
   rig,
 } from '../../support/input-prelude-rig.ts';
 import type { Subject } from '../../support/input-prelude-rig.ts';
@@ -44,15 +45,32 @@ describe('src/script-generation/domain/input-prelude.ts', () => {
       },
     );
 
-    it('lets perform wait for what is left of the lead before it acts', async () => {
+    it.each([windowEndMs + 150, windowEndMs + LEAD_LEFTOVER_MAX_MS])(
+      'lets perform wait for what is left of a lead that ends at %i ms before it acts',
+      async (leadCostMs) => {
+        const subject = rig({ leadCostMs });
+        const plan = subject.input.click(subject.locator('button'));
+        plan.setArming(true);
+        await subject.clock.run(plan.lead(windowEndMs));
+
+        await subject.clock.run(plan.perform());
+
+        expect(subject.stamps.get('button.click')).toBe(leadCostMs);
+      },
+    );
+
+    it('acts once the leftover bound passed, so a stuck lead never holds the next marker', async () => {
       const subject = rig({ leadCostMs: FAR_MS });
       const plan = subject.input.click(subject.locator('button'));
       plan.setArming(true);
       await subject.clock.run(plan.lead(windowEndMs));
+      const performStartMs = subject.clock.now();
 
       await subject.clock.run(plan.perform());
 
-      expect(subject.stamps.get('button.click')).toBe(FAR_MS);
+      expect(subject.stamps.get('button.click')).toBe(
+        performStartMs + LEAD_LEFTOVER_MAX_MS,
+      );
     });
 
     it('swallows the failure of a lead that nobody waits for any more', async () => {
