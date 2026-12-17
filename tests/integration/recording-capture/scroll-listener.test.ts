@@ -28,6 +28,36 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
     });
   });
 
+  it('keeps one scroll when a frame gap outlasts the debounce while wheel input continues', async () => {
+    const harness = await site.open('scroll.html');
+    await harness.page.evaluate(() => {
+      window.addEventListener(
+        'wheel',
+        (event) => {
+          if (document.body.dataset.swallow === 'yes') event.preventDefault();
+        },
+        { passive: false },
+      );
+    });
+    await harness.page.mouse.move(600, 400);
+    await harness.page.mouse.wheel(0, 100);
+    await harness.page.evaluate(() => {
+      document.body.dataset.swallow = 'yes';
+    });
+    await harness.page.waitForTimeout(60);
+    await harness.page.mouse.wheel(0, 100);
+    await harness.page.waitForTimeout(60);
+    await harness.page.mouse.wheel(0, 100);
+    await harness.page.evaluate(() => {
+      document.body.dataset.swallow = 'no';
+    });
+    await harness.page.waitForTimeout(30);
+    await harness.page.mouse.wheel(0, 100);
+    await harness.waitForDom('scroll');
+    await harness.page.waitForTimeout(400);
+    expect(harness.payloads('scroll')).toMatchObject([{ y: 200 }]);
+  });
+
   it('dates the scroll to the last scroll event, not to the report', async () => {
     const harness = await site.open('scroll.html');
     await harness.page.mouse.move(600, 400);
