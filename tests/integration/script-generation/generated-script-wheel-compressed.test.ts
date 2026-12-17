@@ -21,10 +21,11 @@ const WINDOWS_MS = [700, 900] as const;
 const READ_AFTER_MS = 800;
 const RUNS_PER_WINDOW = 6;
 // The window opens at a key press that comes after the page has loaded on any
-// runner. Opened at the start, a slow first navigation ate the 700 ms window:
-// no run ticked on Windows CI, nor locally with every page arriving 200 ms late.
+// runner. Offsets count from the start of the script, so a navigation that
+// outlasts the press offset starts the press late and eats the window. The press
+// is therefore placed after the load this runner measured for the same page.
 const PAGE_DELAY_MS = 200;
-const PRESS_AT_MS = 1000;
+const PRESS_AFTER_LOAD_MS = 1000;
 const RUN_TIMEOUT_MS = 240_000;
 const PRESS_STEP = 2;
 // A press that starts later than this ate part of the window before it opened.
@@ -54,19 +55,48 @@ interface Replay {
   readonly isOnTime: boolean;
 }
 
-function startedOnTime(stdout: string): boolean {
+const PAGE_OPENED: RecordingEvent = {
+  kind: 'page-opened',
+  offsetMs: 0,
+  pageId: 'page1',
+  openerPageId: null,
+  cause: 'user',
+  url: 'about:blank',
+};
+
+function startedOnTime(stdout: string, pressAtMs: number): boolean {
   const marker = new RegExp(`^::step ${String(PRESS_STEP)} (\\d+)$`, 'mu');
   const startedAt = Number(marker.exec(stdout)?.[1] ?? Infinity);
-  return startedAt <= PRESS_AT_MS + PRESS_LATE_TOLERANCE_MS;
+  return startedAt <= pressAtMs + PRESS_LATE_TOLERANCE_MS;
 }
 
 describe('a recorded wheel scroll whose window needs the ticks compressed', () => {
   let server: FixtureServer;
   let scratch: string;
+  let pressAtMs: number;
+
+  async function measureLoadMs(): Promise<number> {
+    const events: RecordingEvent[] = [
+      PAGE_OPENED,
+      { kind: 'goto', offsetMs: 0, pageId: 'page1', url: loadUrl() },
+    ];
+    const run = await runNodeModule(generateScript(recordingOf(events)), {
+      directory: scratch,
+      env: {
+        BROWSER_RECORDER_HEADLESS: '1',
+        BROWSER_RECORDER_TIMING: 'recorded',
+      },
+      shouldCloseStdin: false,
+    });
+    return Number(/^::done (\d+)$/mu.exec(run.stdout)?.[1] ?? Infinity);
+  }
+
+  const loadUrl = (): string => server.urlFor('scroll-shadow.html');
 
   beforeAll(async () => {
     server = await startFixtureServer({ pageDelayMs: PAGE_DELAY_MS });
     scratch = createScratchDir('wheel-compressed-');
+    pressAtMs = PRESS_AFTER_LOAD_MS + (await measureLoadMs());
   });
   afterAll(async () => {
     await server.close();
@@ -74,26 +104,14 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
   });
 
   async function replayWithin(windowMs: number): Promise<Replay> {
-    const scrollAtMs = PRESS_AT_MS + windowMs;
+    const scrollAtMs = pressAtMs + windowMs;
     server.clearReports();
     const events: RecordingEvent[] = [
-      {
-        kind: 'page-opened',
-        offsetMs: 0,
-        pageId: 'page1',
-        openerPageId: null,
-        cause: 'user',
-        url: 'about:blank',
-      },
-      {
-        kind: 'goto',
-        offsetMs: 0,
-        pageId: 'page1',
-        url: server.urlFor('scroll-shadow.html'),
-      },
+      PAGE_OPENED,
+      { kind: 'goto', offsetMs: 0, pageId: 'page1', url: loadUrl() },
       {
         kind: 'press',
-        offsetMs: PRESS_AT_MS,
+        offsetMs: pressAtMs,
         pageId: 'page1',
         target: null,
         key: 'Shift',
@@ -127,7 +145,7 @@ describe('a recorded wheel scroll whose window needs the ticks compressed', () =
     const [text] = server.reports();
     return {
       report: JSON.parse(text) as Report,
-      isOnTime: startedOnTime(run.stdout),
+      isOnTime: startedOnTime(run.stdout, pressAtMs),
     };
   }
 
