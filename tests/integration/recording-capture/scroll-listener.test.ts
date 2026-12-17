@@ -30,7 +30,16 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
 
   it('keeps one scroll when a frame gap outlasts the debounce while wheel input continues', async () => {
     const harness = await site.open('scroll.html');
-    await harness.page.evaluate(() => {
+    const { page } = harness;
+    const { frameTree } = await harness.cdp.send('Page.getFrameTree');
+    const contextId = await harness.world.contextOf(frameTree.frame.id);
+    const setClock = async (value: number): Promise<void> => {
+      await harness.cdp.send('Runtime.evaluate', {
+        contextId,
+        expression: `performance.now = () => ${value}`,
+      });
+    };
+    await page.evaluate(() => {
       window.addEventListener(
         'wheel',
         (event) => {
@@ -39,22 +48,25 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
         { passive: false },
       );
     });
-    await harness.page.mouse.move(600, 400);
-    await harness.page.mouse.wheel(0, 100);
-    await harness.page.evaluate(() => {
+    await page.mouse.move(600, 400);
+    await setClock(1000);
+    await page.mouse.wheel(0, 100);
+    await page.evaluate(() => {
       document.body.dataset.swallow = 'yes';
     });
-    await harness.page.waitForTimeout(60);
-    await harness.page.mouse.wheel(0, 100);
-    await harness.page.waitForTimeout(60);
-    await harness.page.mouse.wheel(0, 100);
-    await harness.page.evaluate(() => {
+    await setClock(1100);
+    await page.mouse.wheel(0, 100);
+    await setClock(1240);
+    await page.waitForTimeout(400);
+    expect(harness.payloads('scroll')).toHaveLength(0);
+    await page.evaluate(() => {
       document.body.dataset.swallow = 'no';
     });
-    await harness.page.waitForTimeout(30);
-    await harness.page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => window.scrollY === 200);
+    await setClock(2000);
     await harness.waitForDom('scroll');
-    await harness.page.waitForTimeout(400);
+    await page.waitForTimeout(400);
     expect(harness.payloads('scroll')).toMatchObject([{ y: 200 }]);
   });
 
