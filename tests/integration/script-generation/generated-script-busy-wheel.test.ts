@@ -29,9 +29,11 @@ const FIRST_SCROLL_STEP = 2;
 const BUSY_PAGE = 'scroll-shadow.html?busyOnWheelMs=150';
 const RUN_TIMEOUT_MS = 120_000;
 
-const offsetOf = (index: number): number =>
-  FIRST_SCROLL_MS + index * SCROLL_GAP_MS;
-const REPORT_AT_MS = offsetOf(SCROLL_GOALS.length);
+// Offsets count from the start of the script, so a goto that outlasts the first
+// scroll offset starts the scroll late and eats its window. The schedule is
+// placed after the load this runner just measured for the same page.
+const offsetOf = (index: number, loadMs: number): number =>
+  loadMs + FIRST_SCROLL_MS + index * SCROLL_GAP_MS;
 
 const css = (selector: string): Target => ({
   locator: { kind: 'css', selector },
@@ -53,25 +55,46 @@ describe('recorded wheel scrolls on a page with long main-thread tasks', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  function script(): string {
+  const opening = (): RecordingEvent[] => [
+    {
+      kind: 'page-opened',
+      offsetMs: 0,
+      pageId: 'page1',
+      openerPageId: null,
+      cause: 'user',
+      url: 'about:blank',
+    },
+    {
+      kind: 'goto',
+      offsetMs: 0,
+      pageId: 'page1',
+      url: server.urlFor(BUSY_PAGE),
+    },
+  ];
+
+  async function run(source: string): Promise<string> {
+    const result = await runNodeModule(source, {
+      directory: scratch,
+      env: {
+        BROWSER_RECORDER_HEADLESS: '1',
+        BROWSER_RECORDER_TIMING: 'recorded',
+      },
+      shouldCloseStdin: false,
+    });
+    return result.stdout;
+  }
+
+  async function measureLoadMs(): Promise<number> {
+    const stdout = await run(generateScript(recordingOf(opening())));
+    return Number(/^::done (\d+)$/mu.exec(stdout)?.[1] ?? Number.NaN);
+  }
+
+  function script(loadMs: number): string {
     const events: RecordingEvent[] = [
-      {
-        kind: 'page-opened',
-        offsetMs: 0,
-        pageId: 'page1',
-        openerPageId: null,
-        cause: 'user',
-        url: 'about:blank',
-      },
-      {
-        kind: 'goto',
-        offsetMs: 0,
-        pageId: 'page1',
-        url: server.urlFor(BUSY_PAGE),
-      },
+      ...opening(),
       ...SCROLL_GOALS.map((y, index): RecordingEvent => ({
         kind: 'scroll',
-        offsetMs: offsetOf(index),
+        offsetMs: offsetOf(index, loadMs),
         pageId: 'page1',
         target: css('#deep'),
         x: 0,
@@ -79,7 +102,7 @@ describe('recorded wheel scrolls on a page with long main-thread tasks', () => {
       })),
       {
         kind: 'click',
-        offsetMs: REPORT_AT_MS,
+        offsetMs: offsetOf(SCROLL_GOALS.length, loadMs),
         pageId: 'page1',
         target: css('#report'),
         button: 'left',
@@ -90,19 +113,14 @@ describe('recorded wheel scrolls on a page with long main-thread tasks', () => {
   }
 
   async function lateMarkers(): Promise<number[]> {
-    const run = await runNodeModule(script(), {
-      directory: scratch,
-      env: {
-        BROWSER_RECORDER_HEADLESS: '1',
-        BROWSER_RECORDER_TIMING: 'recorded',
-      },
-      shouldCloseStdin: false,
-    });
-    const lines = run.stdout.split('\n');
+    const loadMs = await measureLoadMs();
+    const lines = (await run(script(loadMs))).split('\n');
     return SCROLL_GOALS.map((_goal, index) => {
       const prefix = `::step ${String(FIRST_SCROLL_STEP + index)} `;
       const marker = lines.find((line) => line.startsWith(prefix));
-      return Number(marker?.split(' ')[2] ?? Number.NaN) - offsetOf(index);
+      return (
+        Number(marker?.split(' ')[2] ?? Number.NaN) - offsetOf(index, loadMs)
+      );
     });
   }
 
