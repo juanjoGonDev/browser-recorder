@@ -42,11 +42,12 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   // stretch the whole path. Inside a window, a call that outlasts its slice
   // skips the moves it is already late for, and the last move, the target, is
   // always sent; without one, every move is sent, so a seed gives one path.
-  async function runMoves(page, plan, isWindowed) {
+  async function runMoves(page, plan, { isWindowed, signal }) {
     const startedAt = now();
     const last = plan.moves.length - 1;
     let index = 0;
     while (index <= last) {
+      ensureLeadRuns(signal);
       await guard(page.mouse.move(plan.moves[index].x, plan.moves[index].y));
       const wait = startedAt + (index + 1) * plan.stepMs - now();
       if (wait > 0) await guard(sleep(wait));
@@ -57,8 +58,9 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
 
   // One direct move to the target: for a window that cannot hold the floor of a
   // motion, when the pointer still has to be over the spot.
-  async function jump(page, target) {
+  async function jump(page, target, signal) {
     try {
+      ensureLeadRuns(signal);
       await guard(page.mouse.move(target.x, target.y));
     } catch (error) {
       rethrowFailure(error);
@@ -69,9 +71,9 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
     return target;
   }
 
-  async function travel(page, fitted, isWindowed) {
+  async function travel(page, fitted, flow) {
     try {
-      await runMoves(page, fitted, isWindowed);
+      await runMoves(page, fitted, flow);
     } catch (error) {
       rethrowFailure(error);
       positions.delete(page);
@@ -88,13 +90,13 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   // the motion shrink to one direct move (canJump) once the window is below
   // the floor of any path.
   async function glide(page, box, options) {
-    const { random, deadline, canOvershoot, slowdown } = options;
+    const { random, deadline, canOvershoot, slowdown, signal } = options;
     const visible = options.visible ?? (await readVisible(page));
     if (visible === null) return null;
     const plan = planPath({ start: positions.get(page) ?? null, box, visible, canOvershoot, slowdown }, random);
     const fitted = plan === null ? null : fitPath(plan, deadline === null ? null : deadline - now());
-    if (fitted !== null) return travel(page, fitted, deadline !== null);
-    return plan !== null && options.canJump === true ? jump(page, plan.target) : null;
+    if (fitted !== null) return travel(page, fitted, { isWindowed: deadline !== null, signal });
+    return plan !== null && options.canJump === true ? jump(page, plan.target, signal) : null;
   }
 
   // The point is kept only while it is still inside the box, because a box
@@ -127,7 +129,7 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
   // action ends at the centre of the box, or somewhere unknown when the box
   // was never measured. A window below the floor of any motion measures
   // nothing and opens no session.
-  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true }) {
+  async function lead(locator, { random, deadline, canOvershoot, trial, isPointerMoved = true, signal }) {
     if (deadline !== null && deadline - now() < MOVE_FLOOR_MS) {
       if (isPointerMoved) positions.delete(locator.page());
       return { position: null };
@@ -135,7 +137,7 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
     const box = await measure(locator, deadline);
     if (box === null) return { position: null };
     const page = locator.page();
-    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1 });
+    const target = await glide(page, box, { random, deadline, canOvershoot, slowdown: 1, signal });
     if (target === null) {
       if (isPointerMoved) positions.set(page, centreOf(box));
       return { position: null };
