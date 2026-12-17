@@ -9,6 +9,7 @@ export const CARRY_END_MARGIN_MS = 50;
 export const POSITION: Point = { x: 11, y: 6 };
 export const DROP_POSITION: Point = { x: 21, y: 9 };
 export const LEAD_END_MARGIN_MS = 25;
+export const LEAD_LEFTOVER_MAX_MS = 400;
 export const FAR_MS = 5000;
 
 interface RigOptions {
@@ -38,6 +39,7 @@ export interface Subject {
   readonly restDeadlines: (number | null)[];
   readonly leadFlags: (boolean | undefined)[];
   readonly calls: object[];
+  readonly signals: { isStopped: boolean }[];
   readonly locator: (label: string) => object;
   readonly page: object;
 }
@@ -60,6 +62,7 @@ export function rig(options: RigOptions = {}): Subject {
   const restDeadlines: (number | null)[] = [];
   const leadFlags: (boolean | undefined)[] = [];
   const calls: object[] = [];
+  const signals: { isStopped: boolean }[] = [];
   const failIf = (name: string): Promise<void> =>
     options.failsOn === name
       ? Promise.reject(new Error(`${name} failed`))
@@ -102,9 +105,11 @@ export function rig(options: RigOptions = {}): Subject {
         canOvershoot: boolean;
         trial: ((o: object) => Promise<void>) | null;
         isPointerMoved?: boolean;
+        signal: { isStopped: boolean };
       },
     ) => {
       log.push('approach');
+      signals.push(leadOptions.signal);
       leadFlags.push(leadOptions.isPointerMoved);
       const cost = leadCost();
       if (options.isApproachHanging === true) {
@@ -209,6 +214,7 @@ export function rig(options: RigOptions = {}): Subject {
     restDeadlines,
     leadFlags,
     calls,
+    signals,
     locator,
     page,
   };
