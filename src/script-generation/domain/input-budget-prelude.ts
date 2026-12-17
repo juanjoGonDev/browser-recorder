@@ -46,6 +46,13 @@ async function waitUntilTime(due, { sleep, now, guard }) {
 // A failure of the replay ends the work at once; every other error is the
 // work's own and the caller decides what it means.
 function rethrowIfFailed(error, isFailed) {
-  if (isFailed()) throw error;
+  if (isFailed() || error instanceof LeadStopped) throw error;
+}
+
+// A lead whose step moved on sends nothing more: this ends it wherever it is.
+class LeadStopped extends Error {}
+
+function ensureLeadRuns(signal) {
+  if (signal !== undefined && signal.isStopped) throw new LeadStopped('the lead was stopped');
 }
 `;
