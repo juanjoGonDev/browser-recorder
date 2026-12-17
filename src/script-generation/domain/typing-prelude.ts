@@ -19,10 +19,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // The click that gives the field focus, with the approach of any click. The
   // plain call stands in when the approach has no time or no position. Only
   // the click acts, so the navigation wait is armed right before it.
-  async function clickIn(locator, { random, approachDeadline, deadline, arm }) {
+  async function clickIn(locator, { random, approachDeadline, deadline, arm, signal }) {
     const trial = (options) => locator.click({ ...options, trial: true });
-    const { position } = await pointing.lead(locator, { random, deadline: approachDeadline, canOvershoot: true, trial });
+    const { position } = await pointing.lead(locator, { random, deadline: approachDeadline, canOvershoot: true, trial, signal });
     const options = { timeout: boundedMs(BOX_TIMEOUT_MS, deadline, now) };
+    ensureLeadRuns(signal);
     arm();
     await guard(locator.click(position === null ? options : { ...options, position }));
   }
@@ -32,10 +33,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // Each call is bounded by what is left of the window when it starts: a field
   // that is not there makes the read wait for all of it, and the fill that
   // follows then has no time to spend.
-  async function clearField(locator, deadline) {
+  async function clearField(locator, deadline, signal) {
     const readTimeout = boundedMs(KEY_TIMEOUT_MS, deadline, now);
     const text = await guard(locator.inputValue({ timeout: readTimeout }).catch(() => null));
     if (text === '') return;
+    ensureLeadRuns(signal);
     await guard(locator.fill('', { timeout: boundedMs(KEY_TIMEOUT_MS, deadline, now) }));
   }
 
@@ -91,7 +93,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // Each key is due at its planned time, so a slow call does not stretch the
   // rhythm. Late past the deadline, or at a line break the field cannot take,
   // the rest is left to the closing fill. Answers whether every key went in.
-  async function typeKeys(locator, plan, deadline) {
+  async function typeKeys(locator, plan, { deadline, signal }) {
     let due = now();
     let canBreakLines = null;
     for (const item of plan.keys) {
@@ -103,6 +105,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
         if (!canBreakLines) return false;
       }
       const isLast = item === plan.keys.at(-1);
+      ensureLeadRuns(signal);
       await pressOne(locator, item, isLast);
       due += item.holdMs + KEY_OVERHEAD_MS;
     }
@@ -111,11 +114,11 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
 
   // The click-in, when the field has no focus yet, and the rhythm that fits
   // what is left of the window; null when nothing fits.
-  async function approach(locator, { rhythm, deadline, isFocused, random, arm }) {
+  async function approach(locator, { rhythm, deadline, isFocused, random, arm, signal }) {
     if (deadline !== null && fitTyping(rhythm, deadline - now()) === null) return null;
     if (!isFocused) {
       const approachDeadline = deadline === null ? null : deadline - rhythm.totalMs;
-      await clickIn(locator, { random, approachDeadline, deadline, arm });
+      await clickIn(locator, { random, approachDeadline, deadline, arm, signal });
     }
     return fitTyping(rhythm, deadline === null ? null : deadline - now());
   }
@@ -126,7 +129,7 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
   // focused field arms its wait right before the clear that precedes the first
   // key: the clear is the first event that acts on it.
   async function lead(locator, options) {
-    const { rhythm, deadline, isFocused, arm } = options;
+    const { rhythm, deadline, isFocused, arm, signal } = options;
     const own = freshOutcome();
     outcome = own;
     if (rhythm.keys.length === 0) return;
@@ -135,8 +138,8 @@ function createTyping({ pointing, sleep, now, guard, isFailed }) {
       if (fitted === null) return;
       if (deadline !== null) await waitUntil(deadline - fitted.totalMs);
       if (isFocused) arm();
-      await clearField(locator, deadline);
-      own.hasTypedAll = await typeKeys(locator, fitted, deadline);
+      await clearField(locator, deadline, signal);
+      own.hasTypedAll = await typeKeys(locator, fitted, { deadline, signal });
     } catch (error) {
       rethrowIfFailed(error, isFailed);
     }
