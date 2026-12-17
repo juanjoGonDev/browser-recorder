@@ -4,6 +4,7 @@
 // Plain JavaScript inside a string, like the rest of the prelude: no backticks
 // and no dollar-brace.
 export const inputBudgetPrelude = String.raw`const LEAD_END_MARGIN_MS = 25;
+const LEAD_LEFTOVER_MAX_MS = 400;
 const MOVE_FLOOR_MS = 60;
 const STEP_FLOOR_MS = 8;
 const BOX_TIMEOUT_MS = 1000;

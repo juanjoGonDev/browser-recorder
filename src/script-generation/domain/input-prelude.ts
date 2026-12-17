@@ -22,9 +22,11 @@ export const inputPrelude = String.raw`function createInput(settings) {
 
   // The lead rethrows only the failure of the replay, and nothing may act once
   // the replay failed: a failure that the rest of a cut lead met ends the step
-  // here, before it arms or sends anything.
+  // here, before it arms or sends anything. The rest is waited for only so long:
+  // a call stuck on a busy page would otherwise hold every later marker, and
+  // every call the step makes afterwards is guarded against the failure anyway.
   async function rethrowLeftover(leftover) {
-    const failure = await leftover;
+    const failure = await Promise.race([leftover, timeout(LEAD_LEFTOVER_MAX_MS).then(() => null)]);
     if (failure !== null) throw failure;
   }
 

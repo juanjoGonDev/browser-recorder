@@ -9,6 +9,7 @@ export const CARRY_END_MARGIN_MS = 50;
 export const POSITION: Point = { x: 11, y: 6 };
 export const DROP_POSITION: Point = { x: 21, y: 9 };
 export const LEAD_END_MARGIN_MS = 25;
+export const LEAD_LEFTOVER_MAX_MS = 400;
 export const FAR_MS = 5000;
 
 interface RigOptions {
