@@ -76,21 +76,31 @@ function fireScroll(target: EventTarget, lastScrollAt: number): void {
   );
 }
 
+function armSettle(target: EventTarget, lastScrollAt: number): void {
+  const fire = (): void => {
+    fireScroll(target, lastScrollAt);
+  };
+  const settle = (): void => {
+    if (performance.now() - lastIntentAt < DEBOUNCE_MS) {
+      armSettle(target, lastScrollAt);
+      return;
+    }
+    fire();
+  };
+  pending.set(target, {
+    timer: setTimeout(settle, DEBOUNCE_MS),
+    lastScrollAt,
+    fire,
+  });
+}
+
 function onScroll(event: Event): void {
   if (performance.now() - lastIntentAt > INTENT_WINDOW_MS) return;
   const { target } = event;
   if (target === null) return;
   const previous = pending.get(target);
   if (previous !== undefined) clearTimeout(previous.timer);
-  const lastScrollAt = performance.now();
-  const fire = (): void => {
-    fireScroll(target, lastScrollAt);
-  };
-  pending.set(target, {
-    timer: setTimeout(fire, DEBOUNCE_MS),
-    lastScrollAt,
-    fire,
-  });
+  armSettle(target, performance.now());
 }
 
 function onKeyDown(event: KeyboardEvent): void {
