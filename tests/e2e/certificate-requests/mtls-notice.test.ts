@@ -26,13 +26,6 @@ import { removeDirSync } from '../../support/remove-dir.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 
 const WAIT = { timeout: 10_000, interval: 50 };
-/**
- * Under load Chromium sometimes ends the client-certificate handshake with a
- * socket error instead of the client-auth error, which is not a certificate
- * request by design; the start page is then loaded again. A broken detector
- * reports on no attempt, so this cannot hide a regression.
- */
-const MAX_ATTEMPTS = 3;
 
 describe('client certificate request notice against a mutual-TLS server (headless)', () => {
   let mtls: TestTlsServer;
@@ -61,19 +54,10 @@ describe('client certificate request notice against a mutual-TLS server (headles
   const fileOf = (slug: string): string =>
     readFileSync(path.join(scratch, slug, 'recording.json'), 'utf8');
 
-  async function waitForSavedRequest(slug: string, url: string): Promise<void> {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        await vi.waitFor(() => {
-          expect(fileOf(slug)).toContain('certificateRequests');
-        }, WAIT);
-        return;
-      } catch (error) {
-        if (attempt >= MAX_ATTEMPTS) throw error;
-        const page = browsers.at(-1)?.context.pages().at(0);
-        await page?.goto(url).catch(() => undefined);
-      }
-    }
+  async function waitForSavedRequest(slug: string): Promise<void> {
+    await vi.waitFor(() => {
+      expect(fileOf(slug)).toContain('certificateRequests');
+    }, WAIT);
   }
 
   beforeAll(async () => {
@@ -113,7 +97,7 @@ describe('client certificate request notice against a mutual-TLS server (headles
       startUrl,
       browser: BUNDLED_CHOICE,
     });
-    await waitForSavedRequest('needs-certificate', startUrl);
+    await waitForSavedRequest('needs-certificate');
     await expect(live.stop()).resolves.toEqual({
       certificateRequests: [mtls.origin],
     });

@@ -22,10 +22,34 @@ export const inputPrelude = String.raw`function createInput(settings) {
 
   // The lead rethrows only the failure of the replay, and nothing may act once
   // the replay failed: a failure that the rest of a cut lead met ends the step
-  // here, before it arms or sends anything.
+  // here, before it arms or sends anything. The rest is waited for only so long:
+  // a call stuck on a busy page would otherwise hold every later marker, and
+  // every call the step makes afterwards is guarded against the failure anyway.
   async function rethrowLeftover(leftover) {
-    const failure = await leftover;
+    const failure = await Promise.race([leftover, timeout(LEAD_LEFTOVER_MAX_MS).then(() => null)]);
     if (failure !== null) throw failure;
+  }
+
+  // Whatever the lead still has to send is abandoned once the step acts, or
+  // fails: the pointer and the keyboard are shared with the next step.
+  async function untilStopped(signal, wait) {
+    try {
+      await wait();
+    } finally {
+      signal.isStopped = true;
+    }
+  }
+
+  function helpersOf(ordinal, state) {
+    return {
+      signal: { isStopped: false },
+      random: (purpose) => timing.inputRandom(ordinal, purpose),
+      armOnce() {
+        if (!state.shouldArm || state.isArmed) return;
+        state.isArmed = true;
+        settling.arm(state.page);
+      },
+    };
   }
 
   // Plans are numbered in the order they are made, and every plan draws from
@@ -34,14 +58,8 @@ export const inputPrelude = String.raw`function createInput(settings) {
     const ordinal = nextOrdinal;
     nextOrdinal += 1;
     const state = { shouldArm: false, isArmed: false, isLed: false, page: null };
-    const helpers = {
-      random: (purpose) => timing.inputRandom(ordinal, purpose),
-      armOnce() {
-        if (!state.shouldArm || state.isArmed) return;
-        state.isArmed = true;
-        settling.arm(state.page);
-      },
-    };
+    const helpers = helpersOf(ordinal, state);
+    const { signal } = helpers;
     // What the lead still does after the step stopped waiting for it: it ends
     // with the failure it met, or with null.
     let leftover = Promise.resolve(null);
@@ -62,8 +80,10 @@ export const inputPrelude = String.raw`function createInput(settings) {
       lead,
       async perform() {
         // Human pacing has no offsets to fit: the motion is part of the step.
-        if (timing.isHuman) await lead(null);
-        await rethrowLeftover(leftover);
+        await untilStopped(signal, async () => {
+          if (timing.isHuman) await lead(null);
+          await rethrowLeftover(leftover);
+        });
         await steps.perform(helpers);
       },
     };
@@ -76,7 +96,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
     return makePlan({
       async lead(helpers, deadline) {
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved })).position;
+        position = (await pointing.lead(locator, { random, deadline, canOvershoot: true, trial, isPointerMoved, signal: helpers.signal })).position;
       },
       async perform(helpers) {
         helpers.armOnce();
@@ -108,7 +128,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
       async lead(helpers, deadline) {
         const trial = (options) => source.hover({ ...options, trial: true });
         const random = helpers.random('APPROACH');
-        position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial })).position;
+        position = (await pointing.lead(source, { random, deadline, canOvershoot: true, trial, signal: helpers.signal })).position;
       },
       async perform(helpers) {
         // The carry, or the bookkeeping after a plain drag, ends before the next
@@ -130,7 +150,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
     return makePlan({
       lead(helpers, deadline) {
         const rhythm = planTyping(value, helpers.random('TYPING'));
-        return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce });
+        return typing.lead(locator, { rhythm, deadline, isFocused, random: helpers.random('APPROACH'), arm: helpers.armOnce, signal: helpers.signal });
       },
       async perform(helpers) {
         // A human fill used to draw one pause per code point from the stream of
@@ -145,7 +165,7 @@ export const inputPrelude = String.raw`function createInput(settings) {
   function scroll(page, chain, position) {
     return makePlan({
       lead: (helpers, deadline) =>
-        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline }),
+        wheeling.lead(page, chain, { goal: position, random: helpers.random('WHEEL'), approachRandom: helpers.random('APPROACH'), deadline, signal: helpers.signal }),
       async perform(helpers) {
         helpers.armOnce();
         await wheeling.finish(page, chain, position);
