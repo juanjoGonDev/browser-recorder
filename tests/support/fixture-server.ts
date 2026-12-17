@@ -23,6 +23,8 @@ export interface FixtureServer {
   /** The `state` query of every `/__report` call, oldest first. */
   reports(): readonly string[];
   clearReports(): void;
+  /** Changes the delay of every page requested from now on. */
+  setPageDelayMs(delayMs: number): void;
   close(): Promise<void>;
 }
 
@@ -103,6 +105,7 @@ export async function startFixtureServer(
   options: FixtureServerOptions = {},
 ): Promise<FixtureServer> {
   const reports: string[] = [];
+  let pageDelayMs = options.pageDelayMs ?? 0;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
     if (url.pathname === REPORT_PATH) {
@@ -117,7 +120,6 @@ export async function startFixtureServer(
       else record();
       return;
     }
-    const pageDelayMs = options.pageDelayMs ?? 0;
     const answer = (): void => void serve(request.url ?? '/', response);
     if (pageDelayMs > 0) setTimeout(answer, pageDelayMs);
     else answer();
@@ -131,6 +133,9 @@ export async function startFixtureServer(
     reports: () => [...reports],
     clearReports() {
       reports.length = 0;
+    },
+    setPageDelayMs(delayMs) {
+      pageDelayMs = delayMs;
     },
     close() {
       closing ??= new Promise((resolve, reject) => {
