@@ -67,7 +67,7 @@ function typingEvents(
   ];
 }
 
-const PIN = '4321';
+const PIN = 'pin-q7zx';
 
 function bookingEvents(url: string): RecordingEvent[] {
   const [opened, goto, , click] = typingEvents(url, '');
