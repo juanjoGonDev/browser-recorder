@@ -606,6 +606,7 @@ const MOVE_FLOOR_MS = 60;
 const STEP_FLOOR_MS = 8;
 const BOX_TIMEOUT_MS = 1000;
 const TRIAL_TIMEOUT_MS = 250;
+const UNWINDOWED_TRIAL_TIMEOUT_MS = 2000;
 const PROBE_TIMEOUT_MS = 500;
 const CARRY_END_MARGIN_MS = 50;
 const AFTER_ACTION_LOOKUP_MS = 50;
@@ -1383,8 +1384,9 @@ function createPointing({ context, sleep, now, guard, isFailed }) {
     }
     const position = { x: target.x - box.x, y: target.y - box.y };
     if (trial === null) return { position };
+    const trialCapMs = deadline === null ? UNWINDOWED_TRIAL_TIMEOUT_MS : TRIAL_TIMEOUT_MS;
     try {
-      await guard(trial({ position, timeout: boundedMs(TRIAL_TIMEOUT_MS, deadline, now) }));
+      await guard(trial({ position, timeout: boundedMs(trialCapMs, deadline, now) }));
       return { position };
     } catch (error) {
       rethrowFailure(error);
