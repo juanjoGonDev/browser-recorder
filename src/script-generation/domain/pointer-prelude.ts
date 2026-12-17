@@ -110,8 +110,9 @@ export const pointerPrelude = String.raw`function createPointing({ context, slee
     }
     const position = { x: target.x - box.x, y: target.y - box.y };
     if (trial === null) return { position };
+    const trialCapMs = deadline === null ? UNWINDOWED_TRIAL_TIMEOUT_MS : TRIAL_TIMEOUT_MS;
     try {
-      await guard(trial({ position, timeout: boundedMs(TRIAL_TIMEOUT_MS, deadline, now) }));
+      await guard(trial({ position, timeout: boundedMs(trialCapMs, deadline, now) }));
       return { position };
     } catch (error) {
       rethrowFailure(error);
