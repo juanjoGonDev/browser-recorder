@@ -4,6 +4,7 @@
 // Plain JavaScript inside a string, like the rest of the prelude: no backticks
 // and no dollar-brace.
 export const inputBudgetPrelude = String.raw`const LEAD_END_MARGIN_MS = 25;
+const LEAD_LEFTOVER_MAX_MS = 400;
 const MOVE_FLOOR_MS = 60;
 const STEP_FLOOR_MS = 8;
 const BOX_TIMEOUT_MS = 1000;
@@ -45,6 +46,13 @@ async function waitUntilTime(due, { sleep, now, guard }) {
 // A failure of the replay ends the work at once; every other error is the
 // work's own and the caller decides what it means.
 function rethrowIfFailed(error, isFailed) {
-  if (isFailed()) throw error;
+  if (isFailed() || error instanceof LeadStopped) throw error;
+}
+
+// A lead whose step moved on sends nothing more: this ends it wherever it is.
+class LeadStopped extends Error {}
+
+function ensureLeadRuns(signal) {
+  if (signal !== undefined && signal.isStopped) throw new LeadStopped('the lead was stopped');
 }
 `;
