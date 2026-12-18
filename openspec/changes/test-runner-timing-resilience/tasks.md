@@ -7,8 +7,8 @@
 
 - [x] 2.1 Update the busy-click test to require at least two thirds of markers within 100 ms, retain the no-early assertion, and keep the named six-second runner-stall bound.
 - [x] 2.2 Run the focused busy-click test headlessly after the six-second ceiling update.
-- [x] 2.3 Allow no more than one skipped wheel-tick run in each six-run compressed-window group while preserving exact final positions.
-- [x] 2.4 Run the focused wheel-compression test headlessly.
+- [x] 2.3 Allow no more than one skipped wheel-tick run in each six-run group; keep the press-start bound and exact final positions for all runs.
+- [x] 2.4 Run the focused wheel-compression test headlessly with the combined timing assertions.
 
 ## 3. Bound the throttled browser test
 

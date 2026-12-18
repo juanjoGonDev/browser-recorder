@@ -22,7 +22,7 @@ Timing-sensitive integration tests MUST measure the behavior under test rather t
 
 - GIVEN a loaded page and six generated-script runs for each compressed scroll window
 - WHEN wheel delivery and final position are checked
-- THEN at least five runs emit a wheel tick and every run reaches the exact target position
+- THEN at least three runs start within 150 ms of their recorded press offsets, at least five runs emit a wheel tick, and every run reaches the exact target position
 
 #### Scenario: CPU-throttled history indexing
 
