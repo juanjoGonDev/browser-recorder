@@ -1,6 +1,9 @@
 import type { Style } from './ansi.ts';
 import type { KeyHint } from './status-bar.ts';
 
+/** The columns the frame's border takes from the terminal's width. */
+export const BORDER_COLUMNS = 4;
+
 /** What a screen renderer may know about the terminal besides its own state. */
 export interface RenderContext {
   /** Cells available inside the frame border. */

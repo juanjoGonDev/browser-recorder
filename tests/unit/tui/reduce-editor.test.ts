@@ -755,7 +755,7 @@ describe('src/tui/domain/reduce-editor.ts', () => {
       const forward = keys('next', 'cycle-forward');
       expect(formOf(forward).clauses[0]?.check).toBe('text');
       const back = keys('next', 'cycle-back');
-      expect(formOf(back).clauses[0]?.check).toBe('date');
+      expect(formOf(back).clauses[0]?.check).toBe('input-is-true');
     });
 
     it('does not cycle a typed row and ignores typing on a choice row', () => {

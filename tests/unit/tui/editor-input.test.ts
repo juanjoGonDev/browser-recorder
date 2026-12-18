@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { Condition } from '../../../src/shared/domain/condition.ts';
 import type { Target } from '../../../src/shared/domain/locator.ts';
 import {
-  conditionForm,
   cycleClause,
-  formRows,
   newClause,
+} from '../../../src/tui/domain/condition-clauses.ts';
+import {
+  conditionForm,
+  formRows,
   type ConditionForm,
 } from '../../../src/tui/domain/condition-form.ts';
 import {
@@ -119,8 +121,10 @@ describe('src/tui/domain/condition-form.ts', () => {
   };
   const targets = [ACCEPT_TARGET, slot];
 
+  const scope = { targetCount: targets.length, booleans: [] };
+
   function formOf(condition: Condition): ConditionForm {
-    const form = conditionForm(condition, targets);
+    const form = conditionForm(condition, { targets, inputs: [] });
     if (form === null) throw new Error('The form refused the condition.');
     return form;
   }
@@ -223,58 +227,7 @@ describe('src/tui/domain/condition-form.ts', () => {
       predicate: { kind: 'not', predicate: mixed.predicate },
       windowMs: 0,
     };
-    expect(conditionForm(nested, targets)).toBeNull();
-  });
-
-  it('leaves a condition that uses an input to the file', () => {
-    const people = { kind: 'input', name: 'people' } as const;
-    const onInputs: Condition[] = [
-      { predicate: { kind: 'input-is-true', name: 'book' }, windowMs: 0 },
-      {
-        predicate: {
-          kind: 'url',
-          operator: 'contains',
-          value: people,
-          isCaseSensitive: true,
-        },
-        windowMs: 0,
-      },
-      {
-        predicate: {
-          kind: 'all',
-          predicates: [
-            banner.predicate,
-            {
-              kind: 'count',
-              target: ACCEPT_TARGET,
-              comparison: '=',
-              value: people,
-            },
-          ],
-        },
-        windowMs: 0,
-      },
-      {
-        predicate: {
-          kind: 'not',
-          predicate: {
-            kind: 'date',
-            target: ACCEPT_TARGET,
-            source: { kind: 'text' },
-            formats: ['iso'],
-            range: {
-              kind: 'between',
-              from: { kind: 'relative', days: 0 },
-              to: people,
-            },
-          },
-        },
-        windowMs: 0,
-      },
-    ];
-    for (const condition of onInputs) {
-      expect(conditionForm(condition, targets)).toBeNull();
-    }
+    expect(conditionForm(nested, { targets, inputs: [] })).toBeNull();
   });
 
   it('lists the window, the join when there are clauses to join, then the fields of each clause', () => {
@@ -303,26 +256,22 @@ describe('src/tui/domain/condition-form.ts', () => {
 
   it('cycles a choice and resets an operator the new check does not have', () => {
     const clause = newClause(targets.length);
-    const text = cycleClause(
-      clause,
-      { field: 'check', delta: 1 },
-      targets.length,
-    );
+    const text = cycleClause(clause, { field: 'check', delta: 1 }, scope);
     expect(text).toMatchObject({ check: 'text', operator: 'contains' });
     const count = cycleClause(
-      cycleClause(text, { field: 'check', delta: 1 }, targets.length),
+      cycleClause(text, { field: 'check', delta: 1 }, scope),
       { field: 'check', delta: 1 },
-      targets.length,
+      scope,
     );
     expect(count).toMatchObject({ check: 'count', operator: '<' });
     expect(
-      cycleClause(clause, { field: 'target', delta: -1 }, targets.length),
+      cycleClause(clause, { field: 'target', delta: -1 }, scope),
     ).toMatchObject({
       target: '1',
     });
-    expect(
-      cycleClause(clause, { field: 'value', delta: 1 }, targets.length),
-    ).toBe(clause);
+    expect(cycleClause(clause, { field: 'value', delta: 1 }, scope)).toBe(
+      clause,
+    );
   });
 
   it('reads relative and absolute days and names the clause that is wrong', () => {

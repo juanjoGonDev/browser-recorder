@@ -1,46 +1,33 @@
 import { flattenSteps } from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
-import {
-  formRows,
-  type ConditionForm,
-  type FormField,
-  type FormRow,
-} from '../../domain/condition-form.ts';
-import { stepAt } from '../../domain/edit-steps.ts';
-import { isSensitiveAt, isTypingCondition } from '../../domain/editor-edits.ts';
+import { isSensitiveAt } from '../../domain/editor-edits.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { isDirty } from '../../domain/reduce-editor.ts';
-import {
-  navigationEffects,
-  type NavigationEffect,
-} from '../../domain/step-navigation.ts';
+import { navigationEffects } from '../../domain/step-navigation.ts';
 import { renderField } from '../field-view.ts';
-import {
-  REQUIRED,
-  cuttableBlock,
-  fitBody,
-  type BodyBlock,
-} from '../fit-body.ts';
+import { REQUIRED, fitBody, type BodyBlock } from '../fit-body.ts';
 import { formatDuration, pluralize } from '../format.ts';
 import { cellWidth, clip, spread } from '../layout.ts';
-import { rule, type RenderContext, type ScreenView } from '../screen-view.ts';
-import type { KeyHint } from '../status-bar.ts';
+import {
+  BORDER_COLUMNS,
+  rule,
+  type RenderContext,
+  type ScreenView,
+} from '../screen-view.ts';
 import {
   planStepColumns,
   stepDetail,
   stepRow,
-  stepRows,
   type StepMarker,
-  BROWSE_HINTS,
-  HINTS,
-  OTHER,
-  SELECT,
-  UNDO,
-  UNWRAP,
-  WRAP_AT,
 } from './editor-rows.ts';
-import { wrappedErrorLines } from './wrapped-error.ts';
+import { HINTS, browseHints } from './editor-hints.ts';
+import {
+  formStatusBlocks,
+  messageBlocks,
+  required,
+  type EditorView,
+} from './editor-form-lines.ts';
 
 /**
  * The selected step and the status of the open mode are required; the rest
@@ -51,8 +38,6 @@ const ROWS_RANK = 1;
 const RULE_RANK = 2;
 const DETAIL_RANK = 3;
 const SUMMARY_RANK = 4;
-/** The open form outlasts everything but its focused row, which never goes. */
-const FORM_RANK = 5;
 const NO_STEPS_LEFT = 'No steps left: press u to undo or esc to leave.';
 const NO_STEPS = 'No steps: press esc to leave.';
 const DISCARD_QUESTION = 'Discard unsaved changes? [y/N]';
@@ -62,31 +47,6 @@ const FIELD_LABELS: Readonly<Record<EditorField, string>> = {
   url: 'URL: ',
   pause: 'Pause (s): ',
 };
-const FORM_LABELS: Readonly<Record<FormField, string>> = {
-  window: 'Window (s)',
-  join: 'Join',
-  check: 'Check',
-  negate: 'Negate',
-  target: 'Target',
-  state: 'State',
-  source: 'Read',
-  attribute: 'Attribute',
-  operator: 'Operator',
-  value: 'Value',
-  case: 'Case',
-  formats: 'Formats',
-};
-const JOIN_TEXTS = { all: 'all of these', any: 'any of these' } as const;
-interface EditorView {
-  readonly screen: EditorScreen;
-  readonly context: RenderContext;
-  readonly effects: readonly NavigationEffect[];
-}
-
-function required(line: string): BodyBlock {
-  return { lines: [line], rank: REQUIRED };
-}
-
 function summaryLine({ screen, context }: EditorView): string {
   const { durationMs } = screen.draft;
   const count = flattenSteps(screen.draft.events).length;
@@ -151,70 +111,10 @@ function fieldRow(view: EditorView): string {
   return clip(`${context.style.bold(label)}${value}`, context.width);
 }
 
-function messageBlocks({ screen, context }: EditorView): BodyBlock[] {
-  if (screen.error !== null) {
-    const lines = wrappedErrorLines(screen.error, 0, context);
-    return [cuttableBlock(lines, context.width)];
-  }
-  if (screen.notice === null) return [];
-  const notice = context.style.success(sanitize(screen.notice));
-  return [required(clip(notice, context.width))];
-}
-
 function moveHelp({ screen, context }: EditorView): string {
   const step = String(screen.cursor.selected + 1);
   const help = `Moving step ${step}: ↑↓ to move it, enter to drop it.`;
   return context.style.accent(clip(help, context.width));
-}
-
-function formValue(form: ConditionForm, row: FormRow): string {
-  if (row.field === 'window') return form.window;
-  if (row.field === 'join') return JOIN_TEXTS[form.join];
-  const clause = form.clauses[row.clause ?? 0];
-  if (row.field !== 'target') return clause?.[row.field] ?? '';
-  return form.targets[Number(clause?.target)]?.description ?? 'none';
-}
-
-/** What the marker and the label take of a row before its value starts. */
-const MARKER_WIDTH = 2;
-
-function focusedValue(
-  form: ConditionForm,
-  row: FormRow,
-  view: { readonly context: RenderContext; readonly prefixWidth: number },
-) {
-  const { style } = view.context;
-  const width = Math.max(1, view.context.width - view.prefixWidth);
-  const value = sanitize(formValue(form, row));
-  if (!isTypingCondition(form)) return `‹ ${value} ›`;
-  const field = { value, cursor: form.caret };
-  const spec = { field, width, isFocused: true, placeholder: '' };
-  return renderField(spec, style);
-}
-
-/** One line per field; a field of a group of checks names its check. */
-function formBlocks(form: ConditionForm, view: EditorView): BodyBlock[] {
-  const { style, width } = view.context;
-  const rows = formRows(form);
-  const isGroup = form.clauses.length > 1;
-  return rows.map((row, at) => {
-    const isFocused = at === form.focus;
-    const number =
-      isGroup && row.clause !== null ? `${String(row.clause + 1)}. ` : '';
-    const label = `${number}${FORM_LABELS[row.field]}: `;
-    const marker = isFocused ? style.accent('❯') : ' ';
-    const value = isFocused
-      ? focusedValue(form, row, {
-          context: view.context,
-          prefixWidth: MARKER_WIDTH + cellWidth(label),
-        })
-      : sanitize(formValue(form, row));
-    const line = `${marker} ${style.bold(label)}${value}`;
-    return {
-      lines: [clip(line, width)],
-      rank: isFocused ? REQUIRED : FORM_RANK,
-    };
-  });
 }
 
 function deleteQuestion({ screen, context }: EditorView, count: number) {
@@ -225,45 +125,29 @@ function deleteQuestion({ screen, context }: EditorView, count: number) {
   return required(clip(style.warning(style.bold(question)), context.width));
 }
 
-function statusBlocks(view: EditorView): BodyBlock[] {
-  const { style } = view.context;
-  const { mode } = view.screen;
-  switch (mode.kind) {
-    case 'browse':
-      return messageBlocks(view);
-    case 'move':
-      return [required(moveHelp(view)), ...messageBlocks(view)];
-    case 'edit':
-      return [required(fieldRow(view)), ...messageBlocks(view)];
-    case 'confirm-discard':
-      return [required(style.warning(style.bold(DISCARD_QUESTION)))];
-    case 'condition':
-      return [...formBlocks(mode.form, view), ...messageBlocks(view)];
-    case 'confirm-delete':
-      return [deleteQuestion(view, mode.count)];
-  }
+type StatusBuilder = (view: EditorView) => BodyBlock[];
+
+const PLAIN_STATUS: Readonly<
+  Partial<Record<EditorScreen['mode']['kind'], StatusBuilder>>
+> = {
+  browse: (view) => messageBlocks(view),
+  move: (view) => [required(moveHelp(view)), ...messageBlocks(view)],
+  edit: (view) => [required(fieldRow(view)), ...messageBlocks(view)],
+  'confirm-discard': ({ context }) => [
+    required(context.style.warning(context.style.bold(DISCARD_QUESTION))),
+  ],
+  'confirm-delete': (view) =>
+    view.screen.mode.kind === 'confirm-delete'
+      ? [deleteQuestion(view, view.screen.mode.count)]
+      : [],
+};
+
+function plainStatusBlocks(view: EditorView): BodyBlock[] {
+  return PLAIN_STATUS[view.screen.mode.kind]?.(view) ?? [];
 }
 
-/** Unwrap shows on an `if`, the other branch inside one; then the arrows go. */
-function browseHints({
-  draft,
-  cursor,
-  history,
-}: EditorScreen): readonly KeyHint[] {
-  const step = stepAt(draft.events, cursor.selected);
-  const depth = stepRows(draft.events)[cursor.selected]?.depth ?? 0;
-  const extras = [
-    ...(step?.kind === 'if' ? [UNWRAP] : []),
-    ...(depth > 0 ? [OTHER] : []),
-  ];
-  const hints = [
-    ...BROWSE_HINTS.slice(0, WRAP_AT),
-    ...extras,
-    ...BROWSE_HINTS.slice(WRAP_AT),
-  ];
-  const shown =
-    history.length === 0 ? hints.filter((hint) => hint !== UNDO) : hints;
-  return extras.length > 1 ? shown.filter((hint) => hint !== SELECT) : shown;
+function statusBlocks(view: EditorView): BodyBlock[] {
+  return formStatusBlocks(view) ?? plainStatusBlocks(view);
 }
 
 /**
@@ -293,7 +177,7 @@ export function renderEditorScreen(
     body: fitBody(editorBlocks({ screen, context, effects }), context.height),
     hints:
       screen.mode.kind === 'browse'
-        ? browseHints(screen)
+        ? browseHints(screen, context.width + BORDER_COLUMNS)
         : HINTS[screen.mode.kind],
   };
 }

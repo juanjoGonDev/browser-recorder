@@ -4,9 +4,10 @@ Goal: open a booking calendar, page forward until a day on or after a given
 date has a free slot, click the first such slot and fail with a clear exit code
 when there is none.
 
-This needs two steps that `recording.json` can hold and the recorder can show
-and replay (the editor shows them but does not edit them yet): a `repeat` that
-pages forward, and a `pick-first` that books the slot.
+This needs two steps that the recorder can show, edit and replay: a `repeat`
+that pages forward, and a `pick-first` that books the slot. You can write them
+in `recording.json` (below) or build them in the terminal editor (see
+[In the TUI](#in-the-tui)).
 
 ## The recording
 
@@ -125,6 +126,25 @@ The input `from` is the earliest day you accept; it defaults to today.
   ]
 }
 ```
+
+## In the TUI
+
+Record the booking once the plain way: open the calendar, click "Next month",
+click a free slot. Then open it in the editor (`e` in the library) and:
+
+1. Press `n`, then `a`: name the input `from`, set its type to `date`, make it
+   not required and type `today` as its default. `Enter` applies, `Esc` goes back.
+2. Select the slot click and press `f`: it becomes a `pick-first` on every
+   match of the slot locator, checking for a date on or after `{from}`. Press
+   `e` to read the date from an attribute (`Read: attribute`, `data-date`).
+3. Select the "Next month" click and press `l`: it is wrapped in a `repeat`
+   that waits until the slot target shows. Press `e` and set the check to
+   `some` of the slot buttons whose date is on or after `{from}`, and the
+   window to something short such as 0.5 s.
+4. Press `s` to save. Replaying from the library asks for `from` first.
+
+The same keys bind a fill to an input (`b`), unwrap a repeat (`x`) and move a
+step into or out of its body (`m`).
 
 ## Why it is written this way
 

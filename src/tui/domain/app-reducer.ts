@@ -89,6 +89,14 @@ import {
   reduceEditor,
   resizeEditor,
 } from './reduce-editor.ts';
+import {
+  cycleRunInputs,
+  editRunInputs,
+  moveRunInputs,
+  rememberRunInputs,
+  runInputsInvalid,
+  runInputsOpened,
+} from './reduce-run-inputs.ts';
 import type { ReducerHandlers } from './reducer-handlers.ts';
 import { updateScreen } from './screen-update.ts';
 import { applyEdit } from './text-input.ts';
@@ -147,7 +155,7 @@ function moveSelection(state: AppState, delta: number): AppState {
     selected: Math.min(Math.max(screen.selected + delta, 0), LAST_MENU_INDEX),
   }));
   const lists = moveCertificates(moveListSelection(menu, delta), delta);
-  return moveEditorCursor(lists, delta);
+  return moveRunInputs(moveEditorCursor(lists, delta), delta);
 }
 
 function editLibrary(screen: LibraryScreen, edit: TextEdit): LibraryScreen {
@@ -169,7 +177,8 @@ function editText(state: AppState, edit: TextEdit): AppState {
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
   const editor = editEditorText(prompt, edit);
-  return editAssignOrigins(editCertificates(editor, edit), edit);
+  const assigned = editAssignOrigins(editCertificates(editor, edit), edit);
+  return editRunInputs(assigned, edit);
 }
 
 const handlers: ReducerHandlers = {
@@ -198,12 +207,18 @@ const handlers: ReducerHandlers = {
       action.direction,
     ),
   'switch-field': (state) =>
-    switchAssignField(
-      switchImportField(switchChangeField(switchFormField(state))),
+    moveRunInputs(
+      switchAssignField(
+        switchImportField(switchChangeField(switchFormField(state))),
+      ),
+      1,
     ),
   'cycle-option': (state, action) =>
-    cycleAssignCertificate(
-      cycleChange(cycleOption(state, action.delta), action.delta),
+    cycleRunInputs(
+      cycleAssignCertificate(
+        cycleChange(cycleOption(state, action.delta), action.delta),
+        action.delta,
+      ),
       action.delta,
     ),
   'certificate-assign-opened': (state, action) =>
@@ -255,6 +270,10 @@ const handlers: ReducerHandlers = {
   'timeline-opened': (state, action) => timelineOpened(state, action.recording),
   'editor-opened': (state, action) => editorOpened(state, action.opened),
   editor: (state, action) => reduceEditor(state, action.change),
+  'run-inputs-opened': runInputsOpened,
+  'run-inputs-invalid': (state, action) =>
+    runInputsInvalid(state, action.name, action.message),
+  'run-inputs-remembered': rememberRunInputs,
   'replay-started': (state, action) => ({
     ...state,
     screen: {

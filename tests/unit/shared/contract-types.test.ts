@@ -242,6 +242,7 @@ describe('frozen contracts', () => {
       | 'certificates'
       | 'timeline'
       | 'editor'
+      | 'run-inputs'
       | 'replay'
     >();
     expectTypeOf<

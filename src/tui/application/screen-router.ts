@@ -3,12 +3,14 @@ import type { CertificatesFlow } from './certificates-flow.ts';
 import type { EditorFlow } from './editor-flow.ts';
 import type { LibraryFlow } from './library-flow.ts';
 import type { RecordingFlow } from './recording-flow.ts';
+import type { ReplayFlow } from './replay-flow.ts';
 
 export interface ScreenFlows {
   readonly certificates: CertificatesFlow;
   readonly editor: EditorFlow;
   readonly library: LibraryFlow;
   readonly recording: RecordingFlow;
+  readonly replay: ReplayFlow;
 }
 
 export interface ScreenRouter {
@@ -44,6 +46,7 @@ class StoreScreenRouter implements ScreenRouter {
     else if (kind === 'library') await this.flows.library.submit();
     else if (kind === 'certificates') await this.flows.certificates.submit();
     else if (kind === 'editor') this.flows.editor.submit();
+    else if (kind === 'run-inputs') await this.flows.replay.submitInputs();
   }
 
   cancel(): Promise<void> | undefined {

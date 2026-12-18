@@ -71,6 +71,7 @@ class IntentController implements TuiController {
       library: this.library,
       certificates: this.certificates,
       recording: this.recording,
+      replay: this.replay,
       editor,
     });
     this.handlers = this.buildHandlers(editor);

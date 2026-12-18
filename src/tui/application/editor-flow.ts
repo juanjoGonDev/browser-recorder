@@ -1,6 +1,7 @@
 import type { EditorChange } from '../domain/app-action.ts';
 import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
+import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
@@ -77,8 +78,11 @@ class StoreEditorFlow implements EditorFlow {
     }
   }
 
+  /** The loader's verdict comes first: a refused form stays open. */
   submit(): void {
-    this.change({ kind: 'apply-edit' });
+    const message = this.refusal();
+    if (message === null) this.change({ kind: 'apply-edit' });
+    else this.change({ kind: 'failed', message });
   }
 
   cancel(): Promise<void> | undefined {
@@ -103,6 +107,15 @@ class StoreEditorFlow implements EditorFlow {
 
   change(change: EditorChange): void {
     this.deps.store.dispatch({ type: 'editor', change });
+  }
+
+  private refusal(): string | null {
+    const screen = this.screen();
+    const edited = screen === null ? null : editedDraft(screen);
+    if (screen === null || edited === null) return null;
+    if (!edited.isValid || edited.value === screen.draft) return null;
+    const recording = { ...screen.opened.recording, ...edited.value };
+    return this.deps.services.library.check(recording);
   }
 
   private screen(): EditorScreen | null {

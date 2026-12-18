@@ -22,6 +22,20 @@ export function isFollowUp(event: RecordingEvent): boolean {
   return FOLLOW_UP_KINDS.has(event.kind);
 }
 
+/** Steps that change the set of tabs or wait for the page's own prompts. */
+const BODY_FORBIDDEN_KINDS: ReadonlySet<RecordingEventKind> = new Set([
+  'page-opened',
+  'page-closed',
+  'dialog',
+  'set-input-files',
+  'repeat',
+]);
+
+/** Whether a repeat body may hold a step of this kind: the parser's rule. */
+export function canRepeat(kind: RecordingEventKind): boolean {
+  return !BODY_FORBIDDEN_KINDS.has(kind);
+}
+
 const PASSIVE_KINDS: ReadonlySet<RecordingEventKind> = new Set([
   'scroll',
   'hover',

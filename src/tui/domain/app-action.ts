@@ -1,5 +1,6 @@
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { ReplayTiming } from '../../shared/domain/replay-timing.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserOptionView,
@@ -15,7 +16,9 @@ import type {
   BranchAction,
   ConditionAction,
   MenuTarget,
+  PanelAction,
   TextEdit,
+  WorkflowAction,
 } from './intent.ts';
 
 /** A change to the editor screen; see `reduce-editor`. */
@@ -39,7 +42,11 @@ export type EditorChange =
   | { readonly kind: 'notice'; readonly message: string }
   | { readonly kind: 'branch-step'; readonly action: BranchAction }
   | { readonly kind: 'edit-condition'; readonly action: ConditionAction }
-  | { readonly kind: 'confirm-delete'; readonly isYes: boolean };
+  | { readonly kind: 'confirm-delete'; readonly isYes: boolean }
+  | { readonly kind: 'open-inputs' }
+  | { readonly kind: 'panel'; readonly action: PanelAction }
+  | { readonly kind: 'begin-bind' }
+  | { readonly kind: 'workflow-step'; readonly action: WorkflowAction };
 
 /** Every state change goes through one of these; the reducer is pure. */
 export type AppAction =
@@ -134,6 +141,22 @@ export type AppAction =
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
   | { readonly type: 'editor-opened'; readonly opened: EditableRecording }
   | { readonly type: 'editor'; readonly change: EditorChange }
+  | {
+      readonly type: 'run-inputs-opened';
+      readonly name: string;
+      readonly slug: string;
+      readonly timing: ReplayTiming;
+      readonly today: string;
+      readonly inputs: readonly InputDeclaration[];
+    }
+  /** The value of input `name` was refused; `null` when no field is to blame. */
+  | {
+      readonly type: 'run-inputs-invalid';
+      readonly name: string | null;
+      readonly message: string;
+    }
+  /** Every value resolved: the typed texts are kept for this session. */
+  | { readonly type: 'run-inputs-remembered' }
   | {
       readonly type: 'replay-started';
       readonly recording: Recording;

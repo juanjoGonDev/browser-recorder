@@ -12,6 +12,10 @@ export type EditorHandlers = Pick<
   | 'save-edits'
   | 'branch-step'
   | 'edit-condition'
+  | 'open-inputs'
+  | 'input-panel'
+  | 'bind-step'
+  | 'workflow-step'
 >;
 
 /** The intents that mean something on the editor screen. */
@@ -39,6 +43,18 @@ export function editorHandlers(editor: EditorFlow): EditorHandlers {
     },
     'edit-condition': (intent) => {
       editor.change({ kind: 'edit-condition', action: intent.action });
+    },
+    'open-inputs': () => {
+      editor.change({ kind: 'open-inputs' });
+    },
+    'input-panel': (intent) => {
+      editor.change({ kind: 'panel', action: intent.action });
+    },
+    'workflow-step': (intent) => {
+      editor.change({ kind: 'workflow-step', action: intent.action });
+    },
+    'bind-step': () => {
+      editor.change({ kind: 'begin-bind' });
     },
   };
 }

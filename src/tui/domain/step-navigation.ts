@@ -5,6 +5,7 @@ import type {
   RecordingEvent,
   RecordingEventKind,
 } from '../../shared/domain/recording-event.ts';
+import type { InputDeclaration } from '../../shared/domain/recording-inputs.ts';
 import { armsNavigation } from '../../shared/domain/step-kinds.ts';
 import {
   hasOpener,
@@ -86,11 +87,24 @@ export function navigationEffects(
 
 const SAVED = 'Saved.';
 
-/** The steps of a recording as a draft of its own. */
+const NO_INPUTS: readonly InputDeclaration[] = [];
+
+/** The inputs a recording declares; one shared array stands for none. */
+export function declaredInputs(
+  recording: EditableRecording['recording'],
+): readonly InputDeclaration[] {
+  return recording.inputs ?? NO_INPUTS;
+}
+
+/** The steps and inputs of a recording as a draft of its own. */
 export function draftOf({
   recording,
 }: EditableRecording): EditorScreen['draft'] {
-  return { events: recording.events, durationMs: recording.durationMs };
+  return {
+    events: recording.events,
+    durationMs: recording.durationMs,
+    inputs: declaredInputs(recording),
+  };
 }
 
 type Outcome<K extends EditorChange['kind']> = (

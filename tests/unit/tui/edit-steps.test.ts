@@ -31,6 +31,7 @@ function draftAt(offsets: readonly number[], durationMs = 9000): StepDraft {
       clickAt(offset, String.fromCodePoint(65 + index)),
     ),
     durationMs,
+    inputs: [],
   };
 }
 
@@ -78,6 +79,7 @@ function branchy(): StepDraft {
       clickAt(4000, 'E'),
     ],
     durationMs: 5000,
+    inputs: [],
   };
 }
 
@@ -228,11 +230,13 @@ describe('src/tui/domain/edit-steps.ts', () => {
       const tooDeep: StepDraft = {
         events: [nested(4), nested(1)],
         durationMs: 0,
+        inputs: [],
       };
       expect(moveStep(tooDeep, 0, 1)).toBeNull();
       const deepest: StepDraft = {
         events: [nested(3), nested(1)],
         durationMs: 0,
+        inputs: [],
       };
       expect(shapeOf(moved(deepest, 0, 1).events)).toBe(
         'if(if(if(if(Deep | ) | ) | ) Deep | )',
@@ -252,6 +256,7 @@ describe('src/tui/domain/edit-steps.ts', () => {
       const draft: StepDraft = {
         events: [clickAt(1000, 'A'), dialog, clickAt(2000, 'B')],
         durationMs: 3000,
+        inputs: [],
       };
       const edit = done(wrapStep(draft, 0, URL_CONDITION));
       expect(names(edit.draft)).toEqual(['if', 'A', 'dialog', 'B']);
@@ -262,7 +267,11 @@ describe('src/tui/domain/edit-steps.ts', () => {
       });
       expect(edit.selected).toBe(0);
       expect(
-        wrapStep({ events: [nested(4)], durationMs: 0 }, 4, URL_CONDITION),
+        wrapStep(
+          { events: [nested(4)], durationMs: 0, inputs: [] },
+          4,
+          URL_CONDITION,
+        ),
       ).toBeNull();
     });
 
@@ -293,6 +302,7 @@ describe('src/tui/domain/edit-steps.ts', () => {
       const draft: StepDraft = {
         events: [visibleIf(0, [passwordFill(800, 'old')])],
         durationMs: 1000,
+        inputs: [],
       };
       expect(flattenSteps(setFillText(draft, 1, 'new').events)[1]).toEqual(
         passwordFill(800, 'new'),
@@ -332,6 +342,7 @@ describe('src/tui/domain/edit-steps.ts', () => {
       const draft: StepDraft = {
         events: [clickAt(0), passwordFill(800, 'old')],
         durationMs: 1000,
+        inputs: [],
       };
       const changed = setFillText(draft, 1, 'new');
       expect(changed.events[1]).toEqual(passwordFill(800, 'new'));
@@ -342,6 +353,7 @@ describe('src/tui/domain/edit-steps.ts', () => {
       const draft: StepDraft = {
         events: [clickAt(0), passwordFill(800, 'same')],
         durationMs: 1000,
+        inputs: [],
       };
       expect(setFillText(draft, 0, 'text')).toBe(draft);
       expect(setFillText(draft, 1, 'same')).toBe(draft);
@@ -355,7 +367,11 @@ describe('src/tui/domain/edit-steps.ts', () => {
         kind: 'wait-for-url',
         url: GOTO_URL,
       };
-      const draft: StepDraft = { events: [GOTO, wait], durationMs: 600 };
+      const draft: StepDraft = {
+        events: [GOTO, wait],
+        durationMs: 600,
+        inputs: [],
+      };
       expect(setStepUrl(draft, 0, 'https://shop.test/a').events[0]).toEqual({
         ...GOTO,
         url: 'https://shop.test/a',
@@ -367,7 +383,11 @@ describe('src/tui/domain/edit-steps.ts', () => {
     });
 
     it('ignores any other step and an unchanged URL', () => {
-      const draft: StepDraft = { events: [clickAt(0), GOTO], durationMs: 600 };
+      const draft: StepDraft = {
+        events: [clickAt(0), GOTO],
+        durationMs: 600,
+        inputs: [],
+      };
       expect(setStepUrl(draft, 0, 'https://shop.test/')).toBe(draft);
       expect(setStepUrl(draft, 1, GOTO_URL)).toBe(draft);
     });
