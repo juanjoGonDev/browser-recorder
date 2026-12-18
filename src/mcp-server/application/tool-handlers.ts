@@ -1,4 +1,5 @@
 import type { ToolArguments } from '../domain/tool-arguments.ts';
+import { undoCall, updateCall, validateCall } from './editing-handlers.ts';
 import {
   editingGuideCall,
   inspectionCall,
@@ -10,11 +11,19 @@ import type {
   ReplayRequest,
   RunSummary,
 } from './ports/recorder-tools.ts';
+import type { RecordingEditor } from './ports/recording-editor.ts';
 import type { StepView } from './ports/step-view.ts';
 
 export interface ToolHandlers {
-  /** Rejects with a `ToolFailure` the caller shows as a tool error. */
-  run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall>;
+  /**
+   * Rejects with a `ToolFailure` the caller shows as a tool error. `caller` is
+   * the name of the client, which an edit puts in the recording's history.
+   */
+  run(
+    args: ToolArguments,
+    signal: AbortSignal,
+    caller: string,
+  ): Promise<HandledCall>;
 }
 
 type RunErrorCode =
@@ -90,24 +99,45 @@ function inputsNote(request: ReplayRequest): string {
   return count === 0 ? '' : `, ${plural(count, 'input')}`;
 }
 
-export function createToolHandlers(tools: RecorderTools): ToolHandlers {
-  return new RecorderToolHandlers(tools);
+export function createToolHandlers(
+  tools: RecorderTools,
+  editor: RecordingEditor,
+): ToolHandlers {
+  return new RecorderToolHandlers(tools, editor);
 }
 
 class RecorderToolHandlers implements ToolHandlers {
   private readonly tools: RecorderTools;
+  private readonly editor: RecordingEditor;
   private isReplaying = false;
 
-  constructor(tools: RecorderTools) {
+  constructor(tools: RecorderTools, editor: RecordingEditor) {
     this.tools = tools;
+    this.editor = editor;
   }
 
-  async run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall> {
+  async run(
+    args: ToolArguments,
+    signal: AbortSignal,
+    caller: string,
+  ): Promise<HandledCall> {
     if (args.tool === 'list_recordings') return this.list();
     if (args.tool === 'get_editing_guide') return editingGuideCall();
     const slug = await this.resolve(args.recording);
     if (args.tool === 'describe_recording') return this.describe(slug);
     if (args.tool === 'get_last_run') return this.lastRun(slug);
+    if (args.tool === 'undo_last_change') {
+      return undoCall(this.editor, slug, caller);
+    }
+    if (args.tool === 'validate_recording') {
+      const { revision, events, inputs } = args;
+      return validateCall(this.editor, slug, { revision, events, inputs });
+    }
+    if (args.tool === 'update_recording') {
+      const { revision, events, inputs, note } = args;
+      const proposal = { revision, events, inputs, client: caller, note };
+      return updateCall(this.editor, slug, proposal);
+    }
     if (args.tool === 'get_recording')
       return recordingViewCall(this.tools, slug);
     if (args.tool === 'inspect_page') {

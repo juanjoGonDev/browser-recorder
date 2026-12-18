@@ -31,9 +31,40 @@ export type RecordingViewResult =
   | { readonly kind: 'view'; readonly view: RecordingView }
   | { readonly kind: 'too-large' };
 
+/** What a placeholder stands for: the kind of field that held it. */
+export type MaskedKind = 'fill-value' | 'url' | 'text';
+
+export interface MaskedValue {
+  readonly key: string;
+  readonly kind: MaskedKind;
+  /** Run-order number of the step that held it. */
+  readonly step: number;
+  /** The hidden value itself: it never leaves the process. */
+  readonly value: unknown;
+}
+
 interface Masking {
   /** Literal text typed into sensitive fields, which may echo elsewhere. */
   readonly sensitive: readonly string[];
+  /** Receives every value a placeholder hides, when a caller needs them. */
+  readonly found?: MaskedValue[];
+}
+
+type Place = { readonly index: number; readonly path: readonly string[] };
+
+/** The placeholder for `value`, which `masking` remembers when asked to. */
+function hide(
+  masking: Masking,
+  at: Place,
+  hidden: { readonly kind: MaskedKind; readonly value: unknown },
+): { masked: string } {
+  const placeholder = masked(at.index, at.path);
+  masking.found?.push({
+    key: placeholder.masked,
+    step: at.index,
+    ...hidden,
+  });
+  return placeholder;
 }
 
 const URL_KINDS: ReadonlySet<string> = new Set([
@@ -71,7 +102,8 @@ function masked(index: number, path: readonly string[]): { masked: string } {
   return { masked: [String(index), ...path].join('/') };
 }
 
-function sensitiveValuesOf(recording: Recording): readonly string[] {
+/** Literal text typed into sensitive fields, which may echo elsewhere. */
+export function sensitiveValuesOf(recording: Recording): readonly string[] {
   const typed = flattenSteps(recording.events).flatMap((event) =>
     event.kind === 'fill' &&
     event.isSensitive &&
@@ -82,14 +114,10 @@ function sensitiveValuesOf(recording: Recording): readonly string[] {
   return [...new Set(typed.filter((value) => value !== ''))];
 }
 
-function maskNode(
-  node: unknown,
-  at: { readonly index: number; readonly path: readonly string[] },
-  masking: Masking,
-): unknown {
+function maskNode(node: unknown, at: Place, masking: Masking): unknown {
   if (typeof node === 'string') {
     const isEcho = masking.sensitive.some((value) => node.includes(value));
-    return isEcho ? masked(at.index, at.path) : node;
+    return isEcho ? hide(masking, at, { kind: 'text', value: node }) : node;
   }
   if (Array.isArray(node)) {
     return node.map((item: unknown, position) =>
@@ -121,12 +149,16 @@ function maskField(
   at: { readonly index: number; readonly masking: Masking },
 ): unknown {
   const { key, value } = field;
-  if (isHiddenValue(event, key)) return masked(at.index, [key]);
+  const place = { index: at.index, path: [key] };
+  if (isHiddenValue(event, key)) {
+    return hide(at.masking, place, { kind: 'fill-value', value });
+  }
   if (key === 'url' && URL_KINDS.has(event.kind)) {
     if (typeof value !== 'string' || !QUERY_OR_FRAGMENT.test(value)) {
       return value;
     }
-    return { ...masked(at.index, [key]), preview: reduceUrl(value) };
+    const hidden = hide(at.masking, place, { kind: 'url', value });
+    return { ...hidden, preview: reduceUrl(value) };
   }
   if (typeof value === 'string' && STRUCTURAL_KEYS.has(key)) return value;
   return maskNode(value, { index: at.index, path: [key] }, at.masking);
@@ -161,6 +193,14 @@ function viewEvents(
     );
     return { index, ...Object.fromEntries([...own, ...children]) };
   });
+}
+
+/** Every value `viewRecording` hides, with the placeholder key that stands for it. */
+export function collectMasked(recording: Recording): readonly MaskedValue[] {
+  const found: MaskedValue[] = [];
+  const masking = { sensitive: sensitiveValuesOf(recording), found };
+  viewEvents(recording.events, masking, { next: 0 });
+  return found;
 }
 
 function byteLength(text: string): number {

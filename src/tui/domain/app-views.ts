@@ -198,6 +198,19 @@ export interface McpActivityView {
   readonly summary: string | null;
 }
 
+/** One entry of the history of changes made to recordings. */
+export interface ChangeView {
+  readonly slug: string;
+  /** The history file, which names the version a restore puts back. */
+  readonly file: string;
+  readonly at: string;
+  readonly client: string;
+  readonly tool: 'update' | 'undo' | 'restore';
+  readonly changed: number;
+  readonly note: string;
+  readonly diff: readonly string[];
+}
+
 export interface McpView {
   readonly clients: readonly McpClientView[];
   /** Oldest first. */

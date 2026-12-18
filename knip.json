@@ -7,7 +7,8 @@
     "tests/**/*.test.ts",
     "tests/support/hangup-tui-child.ts",
     "tests/support/hangup-cli-child.ts",
-    "tests/support/long-paste-signal-child.ts"
+    "tests/support/long-paste-signal-child.ts",
+    "tests/support/cross-process-save-worker.ts"
   ],
   "project": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
   "ignore": ["tests/fixtures/**"],

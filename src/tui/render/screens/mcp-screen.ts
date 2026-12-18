@@ -30,13 +30,13 @@ const EMPTY_MESSAGE =
   'No MCP client has connected yet: press c for the connect instructions.';
 
 const BROWSE_HINTS: readonly KeyHint[] = [
-  { key: '↑↓', label: 'move' },
   { key: 'r', label: 'read' },
   { key: 'p', label: 'replay' },
   { key: 'e', label: 'edit' },
   { key: 'x', label: 'revoke' },
   { key: 'f', label: 'forget' },
   { key: 'c', label: 'connect' },
+  { key: 'h', label: 'changes' },
   { key: 'esc', label: 'back' },
 ];
 const CONFIRM_HINTS: readonly KeyHint[] = [

@@ -5,6 +5,7 @@ import { MAIN_MENU_ITEMS } from '../domain/main-menu-items.ts';
 import type { AppStore } from './app-store.ts';
 import {
   messageOf,
+  otherBrowsers,
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
@@ -17,6 +18,11 @@ import {
 import { createEditorFlow, type EditorFlow } from './editor-flow.ts';
 import { editorHandlers, type EditorHandlers } from './editor-intents.ts';
 import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
+import {
+  changesHandlers,
+  createChangesFlow,
+  type ChangesFlow,
+} from './changes-flow.ts';
 import { createMcpFlow, mcpHandlers, type McpFlow } from './mcp-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
@@ -59,6 +65,7 @@ class IntentController implements TuiController {
   private readonly replay: ReplayFlow;
   private readonly certificates: CertificatesFlow;
   private readonly mcp: McpFlow;
+  private readonly changes: ChangesFlow;
   private readonly router: ScreenRouter;
   private readonly handlers: Handlers;
 
@@ -70,6 +77,7 @@ class IntentController implements TuiController {
     this.certificates = createCertificatesFlow(deps);
     const editor = createEditorFlow(deps, this.library);
     this.mcp = createMcpFlow(deps);
+    this.changes = createChangesFlow(deps, this.mcp);
     this.router = createScreenRouter(deps.store, {
       library: this.library,
       certificates: this.certificates,
@@ -77,6 +85,7 @@ class IntentController implements TuiController {
       replay: this.replay,
       editor,
       mcp: this.mcp,
+      changes: this.changes,
     });
     this.handlers = this.buildHandlers(editor);
   }
@@ -102,7 +111,7 @@ class IntentController implements TuiController {
               type: 'setup-failed',
               manualCommand: result.manualCommand,
               exitCode: result.exitCode,
-              browsers: await this.otherBrowsers(),
+              browsers: await otherBrowsers(this.deps),
             },
       );
     } catch (error) {
@@ -111,20 +120,8 @@ class IntentController implements TuiController {
         type: 'setup-failed',
         manualCommand: MANUAL_INSTALL_COMMAND,
         exitCode: null,
-        browsers: await this.otherBrowsers(),
+        browsers: await otherBrowsers(this.deps),
       });
-    }
-  }
-
-  /** Labels of the detected browsers that do not need the bundled install. */
-  private async otherBrowsers(): Promise<readonly string[]> {
-    try {
-      const views = await this.deps.services.browsers.list();
-      return views
-        .filter((view) => view.browserId !== 'bundled')
-        .map((view) => view.label);
-    } catch {
-      return [];
     }
   }
 
@@ -207,6 +204,7 @@ class IntentController implements TuiController {
     if (target === 'library') return this.library.show();
     if (target === 'certificates') return this.certificates.show();
     if (target === 'mcp') return this.mcp.show();
+    if (target === 'changes') return this.changes.show();
     const { isBrowserAvailable } = this.deps.store.getState();
     if (target === 'new-recording' && !isBrowserAvailable) {
       this.explainBrowserRequired();
@@ -316,6 +314,7 @@ class IntentController implements TuiController {
         router: this.router,
       }),
       ...mcpHandlers(this.mcp),
+      ...changesHandlers(this.changes),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },

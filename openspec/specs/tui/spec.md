@@ -21,6 +21,7 @@ The TUI MUST use the alternate screen and hidden cursor, and MUST restore the te
 - GIVEN stdin and stdout are not TTYs
 - WHEN `replay <name>` runs
 - THEN no TTY error occurs and the replay proceeds
+
 ### Requirement: Library screen
 
 The TUI MUST list recordings, navigable by arrow keys, with actions: new, replay, edit, rename, delete, quit, and show key hints.
@@ -121,6 +122,7 @@ Frame rendering MUST be a pure function of state and size, enabling snapshot tes
 - GIVEN fixed state and 80x24 size
 - WHEN rendered twice
 - THEN output strings are equal
+
 ### Requirement: Lock and fallback messages
 
 The TUI MUST show the profile-lock error and the fallback warning in a visible message without crashing, and MUST warn when copying from a running browser.
@@ -134,6 +136,7 @@ The TUI MUST show the profile-lock error and the fallback warning in a visible m
 - GIVEN a replay falls back to bundled Chromium
 - WHEN the screen renders
 - THEN the warning is visible with the missing browser name
+
 ### Requirement: Replay timing toggle
 
 Before starting a replay the TUI MUST offer a key that toggles timing between recorded and human. The default MUST be recorded on every replay (the choice is not remembered). The replay view MUST show the active mode, and key hints MUST list the toggle.
@@ -1451,3 +1454,23 @@ In the editor, `n` MUST open a panel listing the recording's inputs (name, type,
 - GIVEN a `page-opened` step after a repeat
 - WHEN the user moves it up into the repeat's body
 - THEN the move is refused with the reason
+
+### Requirement: Recording changes view
+
+On the MCP screen, `h` MUST open the Changes view: the history entries of every recording, newest first, each with its time, client, recording, tool (`update`, `undo`, `restore`) and the number of changed steps, at most 200 entries. Enter MUST show the entry's note and diff lines, cut to the screen with the number of lines left out; `r` MUST ask y/n and then restore the version before that entry, saying that the current version stays in the history; Esc MUST go back to the list and then to the MCP screen. Every text MUST be sanitized and rows MUST fit 80 columns. A restore that fails (the lock times out, the entry is damaged) MUST show the reason and change nothing. When the editor has the restored recording open, its next save MUST be refused as changed on disk.
+
+#### Scenario: See who changed what
+- GIVEN `claude-code` updated `book-dentist` five minutes ago
+- WHEN the owner opens the Changes view
+- THEN the first row shows the time, `claude-code`, `book-dentist`, `update` and the number of changed steps
+
+#### Scenario: Restore asks first
+- GIVEN an entry selected in the Changes view
+- WHEN the owner presses `r` and then `n`
+- THEN nothing changes
+- AND pressing `r` then `y` restores the version before that entry and adds a `restore` entry
+
+#### Scenario: No changes yet
+- GIVEN no recording was ever changed over MCP
+- WHEN the Changes view opens
+- THEN it says so

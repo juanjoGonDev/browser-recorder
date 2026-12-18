@@ -43,6 +43,22 @@ describe('src/mcp-server/domain/editing-guide.ts', () => {
     }
   });
 
+  it('teaches the edit loop and its rules', () => {
+    for (const word of [
+      'validate_recording',
+      'update_recording',
+      'undo_last_change',
+      'stale',
+      'no longer used',
+      'same site',
+      'offsetMs',
+      'warning',
+    ]) {
+      expect(EDITING_GUIDE, word).toContain(word);
+    }
+    expect(EDITING_GUIDE).not.toContain('not available yet');
+  });
+
   it('teaches the locator practice for lists and calendars', () => {
     expect(EDITING_GUIDE).toMatch(/test id/iu);
     expect(EDITING_GUIDE).toMatch(/never rely on `nth`/iu);

@@ -7,6 +7,7 @@ import { renderCertificatesScreen } from './screens/certificates-screen.ts';
 import { renderEditorScreen } from './screens/editor-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
+import { renderChangesScreen } from './screens/changes-screen.ts';
 import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
@@ -44,6 +45,7 @@ const RENDERERS: { readonly [K in Screen['kind']]: ScreenRenderer<K> } = {
   library: renderLibraryScreen,
   certificates: renderCertificatesScreen,
   mcp: renderMcpScreen,
+  changes: renderChangesScreen,
   timeline: renderTimelineScreen,
   editor: renderEditorScreen,
   'run-inputs': renderRunInputsScreen,

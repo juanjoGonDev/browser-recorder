@@ -465,8 +465,7 @@ read, inspect and replay your recordings through the [Model Context
 Protocol](https://modelcontextprotocol.io). It speaks MCP over stdio only:
 the client starts it, stdout carries protocol messages and nothing else, and
 it exits with code 0 once the client closes stdin. There is no network
-listener and no tool that changes a recording yet: the Edit permission only
-opens the reading tools below.
+listener. The Edit permission also opens the tools that change a recording.
 
 | Tool                 | Permission    | What it returns                                                                                                                                     |
 | -------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -477,6 +476,9 @@ opens the reading tools below.
 | `replay_recording`   | Replay        | Runs one replay and waits for it: status, inputs used (text masked), step counts, skipped steps and the error code for a failure                    |
 | `get_recording`      | Edit          | The whole step tree of a recording with a `revision`; passwords, sensitive inputs and URL queries become `{ "masked": ... }` placeholders           |
 | `inspect_page`       | Edit + Replay | Runs headless up to, not including, one step and reads the page there: accessibility snapshot, candidate elements with locators, groups of siblings |
+| `validate_recording` | Edit          | Checks a proposed step tree and inputs against a `revision`, writing nothing: `isValid`, problems with their field path, warnings and a diff        |
+| `update_recording`   | Edit          | Writes a proposed step tree and inputs (after the same check), keeps the previous version in the history and returns the new `revision`             |
+| `undo_last_change`   | Edit          | Puts back the version before this client's newest change, when nobody changed the recording since                                                   |
 
 `replay_recording` takes `recording` (name or slug, matched as the command line
 does), `headless` (default `false`), `timing` (`recorded`, the default, or
@@ -502,6 +504,32 @@ it was not it says why (`skipped`, `failed`, `cancelled` or `never-ran`).
 What the page shows is cut: a 16 KiB snapshot of at most 400 lines, 50 candidates
 and 20 groups.
 
+**Editing.** A client reads a recording with `get_recording`, then sends the
+whole tree back: `events` and `inputs`, plus the `revision` it read. Nothing
+else changes (name, start address, browser, certificate). `validate_recording`
+and `update_recording` check it strictly: only the fields of each step kind,
+`http` and `https` addresses, a page that exists, text in every locator, and the
+same limits the loader enforces. At most 20 problems are listed, one per step.
+A `revision` that no longer matches the file is refused as stale and the answer
+carries the current one: read the recording again and redo the change. Writes
+from the TUI, a client and another process take turns through a lock file in the
+recording's folder, so none overwrites another's save.
+
+A `{ "masked": ... }` placeholder sent back whole, where it stood, keeps the
+stored value; the client never receives it. A placeholder moved to a step on
+another site, put inside a template or a condition, or invented is refused; one
+that is no longer used is a warning. Every update writes the previous version to
+`history/` in the recording's folder (the newest 20 are kept) with the client,
+a short note and a diff in which sensitive values are masked. `undo_last_change`
+undoes only that client's newest change and only if the recording was not
+changed since.
+
+**Changes view.** In the MCP screen press `h` to list the changes to every
+recording, newest first: time, client, recording, `update`, `undo` or `restore`
+and how many steps changed. `Enter` shows the diff of one change and `r` (after a
+y/n prompt) puts back the version before it: the owner can restore any version,
+whatever the client did since. The restore is itself a change in the list.
+
 **Permissions.** A client is known by the name it announces when it connects.
 The first time, it is added as _pending_ and every call is denied with a
 message that tells you what to do. Open `browser-recorder`, choose **MCP** in
@@ -515,6 +543,7 @@ the main menu and pick the client:
 | `x`   | Revoke: every permission off, every call denied               |
 | `f`   | Forget the client after a y/n prompt; it is pending next time |
 | `c`   | Show the connect instructions                                 |
+| `h`   | List the changes made to recordings, and restore one          |
 | `Esc` | Back to the main menu                                         |
 
 Any switch also allows a pending or revoked client. A change applies to the

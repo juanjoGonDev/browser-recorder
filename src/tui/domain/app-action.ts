@@ -6,6 +6,7 @@ import type {
   BrowserOptionView,
   CertificatePreviewView,
   CertificateView,
+  ChangeView,
   EditableRecording,
   LibraryCertificateView,
   LibraryEntryView,
@@ -13,7 +14,7 @@ import type {
   RecordingUpdateView,
   ReplayView,
 } from './app-views.ts';
-import type { McpMode } from './app-state.ts';
+import type { ChangesMode, McpMode } from './app-state.ts';
 import type {
   BranchAction,
   ConditionAction,
@@ -170,4 +171,11 @@ export type AppAction =
   | { readonly type: 'mcp-loaded'; readonly view: McpView }
   | { readonly type: 'mcp-error'; readonly message: string | null }
   | { readonly type: 'mcp-mode'; readonly mode: McpMode }
+  | {
+      readonly type: 'changes-loaded';
+      readonly entries: readonly ChangeView[];
+      readonly notice: string | null;
+    }
+  | { readonly type: 'changes-error'; readonly message: string | null }
+  | { readonly type: 'changes-mode'; readonly mode: ChangesMode }
   | { readonly type: 'quit' };

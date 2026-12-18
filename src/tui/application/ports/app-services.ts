@@ -6,6 +6,7 @@ import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type {
   BrowserOptionView,
   CertificateView,
+  ChangeView,
   EditableRecording,
   EnvironmentView,
   LibraryEntryView,
@@ -118,5 +119,9 @@ export interface AppServices {
     toggleGrant(key: string, permission: McpPermissionView): Promise<void>;
     revoke(key: string): Promise<void>;
     forget(key: string): Promise<void>;
+    /** The changes made to recordings, newest first. */
+    changes(): Promise<readonly ChangeView[]>;
+    /** Puts back the version before the change `file` names, in `slug`. */
+    restore(slug: string, file: string): Promise<void>;
   };
 }

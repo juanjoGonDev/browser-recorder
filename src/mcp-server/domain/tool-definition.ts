@@ -7,7 +7,10 @@ export type ToolName =
   | 'get_last_run'
   | 'get_recording'
   | 'inspect_page'
-  | 'get_editing_guide';
+  | 'get_editing_guide'
+  | 'validate_recording'
+  | 'update_recording'
+  | 'undo_last_change';
 
 /** A JSON Schema whose root is an object, as MCP requires for tools. */
 export interface ObjectSchema {

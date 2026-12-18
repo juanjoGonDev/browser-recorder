@@ -1,5 +1,6 @@
 import type {
   AppState,
+  ChangesScreen,
   McpScreen,
   NewRecordingScreen,
   RecordingScreen,
@@ -115,8 +116,21 @@ const MCP_KEYS: KeyTable = {
   x: { kind: 'revoke-client' },
   f: { kind: 'begin-forget' },
   c: { kind: 'show-connect' },
+  h: { kind: 'show-changes' },
   escape: OPEN_MENU,
   q: QUIT,
+};
+const CHANGES_LIST_KEYS: KeyTable = {
+  up: UP,
+  down: DOWN,
+  return: SUBMIT,
+  r: { kind: 'begin-restore' },
+  escape: BACK,
+  q: QUIT,
+};
+const CHANGES_DETAIL_KEYS: KeyTable = {
+  r: { kind: 'begin-restore' },
+  escape: BACK,
 };
 const MCP_CONNECT_KEYS: KeyTable = { escape: BACK, return: BACK, c: BACK };
 
@@ -192,6 +206,17 @@ function forMcp(screen: McpScreen, key: KeyInput): Intent | null {
   }
 }
 
+function forChanges(screen: ChangesScreen, key: KeyInput): Intent | null {
+  switch (screen.mode) {
+    case 'list':
+      return lookup(CHANGES_LIST_KEYS, key);
+    case 'detail':
+      return lookup(CHANGES_DETAIL_KEYS, key);
+    case 'confirm-restore':
+      return lookup(CONFIRM_KEYS, key);
+  }
+}
+
 const RUN_INPUT_KEYS: KeyTable = {
   up: UP,
   down: DOWN,
@@ -232,6 +257,7 @@ const SCREEN_KEYMAPS: { readonly [K in Screen['kind']]: ScreenKeymap<K> } = {
   library: forLibrary,
   certificates: forCertificates,
   mcp: forMcp,
+  changes: forChanges,
   timeline: (_screen, key) => lookup(TIMELINE_KEYS, key),
   editor: forEditor,
   'run-inputs': forRunInputs,

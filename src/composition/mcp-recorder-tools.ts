@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
 import { findRecording } from '../cli/domain/find-recording.ts';
@@ -42,6 +41,7 @@ import type { InspectLaunch } from './inspect-launch.ts';
 import type { LaunchedReplay, ReplayLaunchOptions } from './launch-replay.ts';
 import { describeRecording } from './mcp-describe.ts';
 import { inspectionOutcome } from './mcp-inspect.ts';
+import { revisionOf } from './mcp-editing.ts';
 import { toFinishedRun } from './run-log-wiring.ts';
 
 export interface McpRecorderToolsDeps {
@@ -73,19 +73,6 @@ export interface McpRecorderToolsDeps {
 
 const CANCELLED_BEFORE_START =
   'The call was cancelled before the replay started.';
-
-const REVISION_LENGTH = 16;
-
-/**
- * The first 16 hex characters of the SHA-256 of the recording as parsed: the
- * content an edit made from this view is checked against.
- */
-function revisionOf(recording: Recording): string {
-  return createHash('sha256')
-    .update(JSON.stringify(recording))
-    .digest('hex')
-    .slice(0, REVISION_LENGTH);
-}
 
 /** A parser error quotes the file it failed on, which holds typed values. */
 function readableError(slug: string, error: unknown): Error {

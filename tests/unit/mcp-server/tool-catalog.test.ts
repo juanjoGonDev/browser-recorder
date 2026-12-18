@@ -16,6 +16,9 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
       ['get_recording', ['edit']],
       ['inspect_page', ['edit', 'replay']],
       ['get_editing_guide', ['read']],
+      ['validate_recording', ['edit']],
+      ['update_recording', ['edit']],
+      ['undo_last_change', ['edit']],
     ]);
   });
 
@@ -141,5 +144,77 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
     expect(findTool('get_last_run')?.permissions).toStrictEqual(['read']);
     expect(findTool('delete_everything')).toBeNull();
     expect(findTool(42)).toBeNull();
+  });
+
+  it('describes the three edit tools: schemas, annotations and the permission they need', () => {
+    const edit = Object.fromEntries(
+      listedTools()
+        .filter((tool) =>
+          [
+            'validate_recording',
+            'update_recording',
+            'undo_last_change',
+          ].includes(tool.name),
+        )
+        .map((tool) => [tool.name, tool]),
+    );
+
+    expect(edit['validate_recording'].annotations).toMatchObject({
+      readOnlyHint: true,
+    });
+    expect(edit['update_recording'].annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    });
+    expect(edit['undo_last_change'].annotations).toMatchObject({
+      destructiveHint: true,
+    });
+    for (const tool of Object.values(edit)) {
+      expect(tool.description).toContain('"Edit" permission');
+    }
+    const input = edit['update_recording'].inputSchema as unknown as {
+      properties: Record<string, unknown>;
+      required: string[];
+      $defs: Record<string, unknown>;
+    };
+    expect(Object.keys(input.properties)).toStrictEqual([
+      'recording',
+      'revision',
+      'events',
+      'inputs',
+      'note',
+    ]);
+    expect(input.required).toStrictEqual([
+      'recording',
+      'revision',
+      'events',
+      'inputs',
+    ]);
+    expect(input.$defs).toHaveProperty('Masked');
+    expect(input.$defs).toHaveProperty('Step');
+  });
+
+  it('declares the result of a validation and of an update', () => {
+    const outputs = Object.fromEntries(
+      listedTools().map((tool) => [tool.name, tool.outputSchema]),
+    ) as unknown as Record<string, { required: string[] }>;
+
+    expect(outputs['validate_recording'].required).toStrictEqual([
+      'isValid',
+      'revision',
+      'problems',
+      'warnings',
+      'diff',
+    ]);
+    expect(outputs['update_recording'].required).toStrictEqual([
+      'revision',
+      'warnings',
+      'diff',
+    ]);
+    expect(outputs['undo_last_change'].required).toStrictEqual([
+      'revision',
+      'diff',
+    ]);
   });
 });

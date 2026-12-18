@@ -7,6 +7,9 @@ import type {
 export class MemoryRepository implements RecordingRepository {
   readonly files = new Map<string, RecordingFiles>();
   readonly writeLog: string[] = [];
+  /** `lock`, `unlock` and the reads and writes between them, in order. */
+  readonly lockLog: string[] = [];
+  lockFailure: Error | null = null;
   writeDelayMs = 0;
   shouldFailNextWrite = false;
 
@@ -20,7 +23,18 @@ export class MemoryRepository implements RecordingRepository {
     return Promise.resolve(true);
   }
 
+  async withLock<T>(slug: string, work: () => Promise<T>): Promise<T> {
+    if (this.lockFailure !== null) throw this.lockFailure;
+    this.lockLog.push(`lock ${slug}`);
+    try {
+      return await work();
+    } finally {
+      this.lockLog.push(`unlock ${slug}`);
+    }
+  }
+
   read(slug: string): Promise<unknown> {
+    this.lockLog.push(`read ${slug}`);
     const files = this.files.get(slug);
     if (files === undefined) return Promise.reject(new Error('ENOENT'));
     return Promise.resolve(JSON.parse(files.recordingJson));
@@ -31,11 +45,13 @@ export class MemoryRepository implements RecordingRepository {
     if (files === undefined) return Promise.reject(new Error('ENOENT'));
     this.files.set(slug, { ...files, scriptMjs });
     this.writeLog.push(`script ${slug}`);
+    this.lockLog.push(`script ${slug}`);
     return Promise.resolve();
   }
 
   async write(slug: string, files: RecordingFiles): Promise<void> {
     this.writeLog.push(`start ${slug}`);
+    this.lockLog.push(`write ${slug}`);
     await new Promise((resolve) => setTimeout(resolve, this.writeDelayMs));
     if (this.shouldFailNextWrite) {
       this.shouldFailNextWrite = false;
