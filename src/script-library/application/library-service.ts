@@ -157,7 +157,7 @@ class RepositoryLibraryService implements LibraryService {
       browser: BUNDLED_EPHEMERAL,
       events: [],
     };
-    await this.locked(slug, () => this.writeFiles(draft));
+    await this.locked(slug, () => this.writeFiles(draft, draft.slug));
     return draft;
   }
 
@@ -174,7 +174,9 @@ class RepositoryLibraryService implements LibraryService {
   }
 
   async save(recording: Recording): Promise<void> {
-    await this.locked(recording.slug, () => this.writeFiles(recording));
+    await this.locked(recording.slug, () =>
+      this.writeFiles(recording, recording.slug),
+    );
   }
 
   async openForEdit(folder: string): Promise<EditableRecording> {
@@ -222,7 +224,7 @@ class RepositoryLibraryService implements LibraryService {
     return await this.locked(slug, async () => {
       const recording = await this.load(slug);
       const next = parseRecording({ ...recording, browser: choice });
-      await this.writeFiles(next);
+      await this.writeFiles(next, slug);
       return next;
     });
   }
@@ -236,7 +238,7 @@ class RepositoryLibraryService implements LibraryService {
     return await this.locked(slug, async () => {
       const recording = await this.load(slug);
       const next = withCertificate(recording, normalized);
-      await this.writeFiles(next);
+      await this.writeFiles(next, slug);
       return next;
     });
   }
@@ -255,7 +257,7 @@ class RepositoryLibraryService implements LibraryService {
   /** Renders before writing, so a step that cannot render writes nothing. */
   private async writeFiles(
     recording: Recording,
-    folder = recording.slug,
+    folder: string,
   ): Promise<Recording> {
     return (await writeDocument(this.deps, recording, { folder })).recording;
   }
@@ -320,7 +322,7 @@ class RepositoryLibraryService implements LibraryService {
     slug: string,
   ): Promise<Recording> {
     const next = { ...recording, name, slug };
-    await this.writeFiles(next);
+    await this.writeFiles(next, next.slug);
     return next;
   }
 }
