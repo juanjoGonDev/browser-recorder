@@ -1,36 +1,29 @@
 import type { ToolArguments } from '../domain/tool-arguments.ts';
+import {
+  editingGuideCall,
+  inspectionCall,
+  recordingViewCall,
+} from './insight-handlers.ts';
+import { ToolFailure, messageOf, type HandledCall } from './tool-failure.ts';
 import type {
   RecorderTools,
   ReplayRequest,
   RunSummary,
-  StepView,
 } from './ports/recorder-tools.ts';
-
-/**
- * A call that could not do its job. The message goes to the client; the
- * summary, from a fixed vocabulary, goes to the activity log.
- */
-export class ToolFailure extends Error {
-  readonly summary: string;
-
-  constructor(message: string, summary: string) {
-    super(message);
-    this.summary = summary;
-  }
-}
-
-export interface HandledCall {
-  readonly structured: Readonly<Record<string, unknown>>;
-  /** A known slug, a count or a run status: never an argument. */
-  readonly summary: string;
-}
+import type { StepView } from './ports/step-view.ts';
 
 export interface ToolHandlers {
   /** Rejects with a `ToolFailure` the caller shows as a tool error. */
   run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall>;
 }
 
-type RunErrorCode = 'step-failed' | 'blocked' | 'replay-failed' | 'cancelled';
+type RunErrorCode =
+  | 'step-failed'
+  | 'blocked'
+  | 'replay-failed'
+  | 'cancelled'
+  | 'none-found'
+  | 'exhausted';
 
 const RUN_RESULT_VERSION = 1;
 const CANCELLED_MESSAGE = 'The replay was cancelled.';
@@ -38,13 +31,10 @@ const FAILED_MESSAGE = 'The replay failed.';
 const BUSY_MESSAGE =
   'A replay is already running in this server process; wait for it to finish.';
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function errorCode(summary: RunSummary): RunErrorCode {
   if (summary.outcome === 'cancelled') return 'cancelled';
   if (summary.isBlocked) return 'blocked';
+  if (summary.notFound !== null) return summary.notFound;
   return summary.failedStep === null ? 'replay-failed' : 'step-failed';
 }
 
@@ -74,6 +64,9 @@ function runResult(summary: RunSummary): Readonly<Record<string, unknown>> {
     warnings: summary.warnings,
     error: runError(summary),
     runFolder: summary.runFolder,
+    inputs: summary.inputs,
+    steps: summary.steps,
+    skippedSteps: summary.skippedSteps,
   };
 }
 
@@ -91,6 +84,12 @@ function plural(count: number, word: string): string {
   return `${String(count)} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** How many inputs a call carried; never their names or values. */
+function inputsNote(request: ReplayRequest): string {
+  const count = Object.keys(request.inputs).length;
+  return count === 0 ? '' : `, ${plural(count, 'input')}`;
+}
+
 export function createToolHandlers(tools: RecorderTools): ToolHandlers {
   return new RecorderToolHandlers(tools);
 }
@@ -105,11 +104,26 @@ class RecorderToolHandlers implements ToolHandlers {
 
   async run(args: ToolArguments, signal: AbortSignal): Promise<HandledCall> {
     if (args.tool === 'list_recordings') return this.list();
+    if (args.tool === 'get_editing_guide') return editingGuideCall();
     const slug = await this.resolve(args.recording);
     if (args.tool === 'describe_recording') return this.describe(slug);
     if (args.tool === 'get_last_run') return this.lastRun(slug);
-    const { isHeadless, timing } = args;
-    return this.replay(slug, { isHeadless, timing, signal });
+    if (args.tool === 'get_recording')
+      return recordingViewCall(this.tools, slug);
+    if (args.tool === 'inspect_page') {
+      const { stopBefore, timing, inputs, scope } = args;
+      return this.exclusive(() =>
+        inspectionCall(this.tools, slug, {
+          stopBefore,
+          timing,
+          inputs,
+          scope,
+          signal,
+        }),
+      );
+    }
+    const { isHeadless, timing, inputs } = args;
+    return this.replay(slug, { isHeadless, timing, inputs, signal });
   }
 
   private async list(): Promise<HandledCall> {
@@ -156,26 +170,35 @@ class RecorderToolHandlers implements ToolHandlers {
     };
   }
 
-  private async replay(
-    slug: string,
-    request: ReplayRequest,
+  /** One replay or inspection at a time: they share the browser and the site. */
+  private async exclusive(
+    run: () => Promise<HandledCall>,
   ): Promise<HandledCall> {
     if (this.isReplaying) {
       throw new ToolFailure(BUSY_MESSAGE, 'replay already running');
     }
     this.isReplaying = true;
     try {
-      const summary = await this.tools
-        .replay(slug, request)
-        .catch((error: unknown) => {
-          throw new ToolFailure(messageOf(error), `${slug}: could not start`);
-        });
-      return {
-        structured: runResult(summary),
-        summary: `${slug}: ${runWords(summary)}`,
-      };
+      return await run();
     } finally {
       this.isReplaying = false;
     }
+  }
+
+  private replay(slug: string, request: ReplayRequest): Promise<HandledCall> {
+    return this.exclusive(async () => {
+      const summary = await this.tools
+        .replay(slug, request)
+        .catch((error: unknown) => {
+          throw new ToolFailure(
+            messageOf(error),
+            `${slug}: could not start${inputsNote(request)}`,
+          );
+        });
+      return {
+        structured: runResult(summary),
+        summary: `${slug}: ${runWords(summary)}${inputsNote(request)}`,
+      };
+    });
   }
 }

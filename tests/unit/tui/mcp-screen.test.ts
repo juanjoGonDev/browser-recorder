@@ -24,7 +24,7 @@ function mcp(overrides: Partial<McpScreen> = {}): McpScreen {
       clients: [
         mcpClient('claude-code', {
           status: 'allowed',
-          grants: { read: true, replay: false },
+          grants: { read: true, replay: false, edit: false },
         }),
         mcpClient('cursor'),
       ],
@@ -47,7 +47,9 @@ describe('src/tui/render/screens/mcp-screen.ts', () => {
     const lines = body(mcp()).split('\n');
 
     const selected = lines.find((line) => line.includes('claude-code ')) ?? '';
-    expect(selected).toMatch(/❯ claude-code\s+allowed\s+read on\s+replay off/u);
+    expect(selected).toMatch(
+      /❯ claude-code\s+allowed\s+read on\s+replay off\s+edit off/u,
+    );
     expect(lines.some((line) => /^ {4}cursor\s+pending/u.test(line))).toBe(
       true,
     );
@@ -96,6 +98,40 @@ describe('src/tui/render/screens/mcp-screen.ts', () => {
     expect(view.hints.map((hint) => hint.key)).toEqual(['y', 'n']);
   });
 
+  it('warns what edit reveals before turning it on', () => {
+    const text = body(mcp({ mode: 'confirm-edit' })).replace(/\s+/gu, ' ');
+
+    expect(text).toContain('Turn on Edit for "claude-code"?');
+    expect(text).toContain('typed text');
+    expect(text).toContain('passwords and sensitive inputs stay hidden');
+    expect(text).toContain('y/n');
+    const view = renderMcpScreen(mcp({ mode: 'confirm-edit' }), plainContext());
+    expect(view.hints.map((hint) => hint.key)).toEqual(['y', 'n']);
+  });
+
+  it('fits a client row and the key hints in an 80 column terminal', () => {
+    const full = mcp({
+      view: mcpView({
+        clients: [
+          mcpClient('a-client-with-a-very-long-name', {
+            status: 'allowed',
+            grants: { read: true, replay: true, edit: true },
+            lastSeenAt: '2026-12-09T10:00:00.000Z',
+          }),
+        ],
+      }),
+    });
+
+    const view = renderMcpScreen(full, plainContext());
+
+    expect(view.body.every((line) => cellWidth(line) <= 76)).toBe(true);
+    expect(body(full)).toContain('edit on');
+    expect(body(full)).toContain('seen 12-09 10:00');
+    const hints = view.hints.map((hint) => `${hint.key} ${hint.label}`);
+    expect(cellWidth(` ${hints.join('  ')}`)).toBeLessThanOrEqual(80);
+    expect(hints).toContain('e edit');
+  });
+
   it('shows the connect command and JSON without cutting them', () => {
     const long = mcpView({
       connect: {
@@ -115,7 +151,12 @@ describe('src/tui/render/screens/mcp-screen.ts', () => {
   });
 
   it('shows an error and keeps every line inside the frame', () => {
-    const modes: McpMode[] = ['browse', 'confirm-forget', 'connect'];
+    const modes: McpMode[] = [
+      'browse',
+      'confirm-forget',
+      'confirm-edit',
+      'connect',
+    ];
     for (const mode of modes) {
       const view = renderMcpScreen(
         mcp({ mode, error: 'The grants file could not be written.' }),

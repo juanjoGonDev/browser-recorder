@@ -111,6 +111,7 @@ const MCP_KEYS: KeyTable = {
   ...LIST_KEYS,
   r: { kind: 'toggle-grant', permission: 'read' },
   p: { kind: 'toggle-grant', permission: 'replay' },
+  e: { kind: 'toggle-grant', permission: 'edit' },
   x: { kind: 'revoke-client' },
   f: { kind: 'begin-forget' },
   c: { kind: 'show-connect' },
@@ -184,6 +185,7 @@ function forMcp(screen: McpScreen, key: KeyInput): Intent | null {
     case 'browse':
       return lookup(MCP_KEYS, key);
     case 'confirm-forget':
+    case 'confirm-edit':
       return lookup(CONFIRM_KEYS, key);
     case 'connect':
       return lookup(MCP_CONNECT_KEYS, key);

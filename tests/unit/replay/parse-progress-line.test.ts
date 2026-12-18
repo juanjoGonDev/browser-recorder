@@ -176,4 +176,20 @@ describe('parseProgressLine run markers', () => {
   ])('treats %s as noise', (line) => {
     expect(parseProgressLine(line)).toEqual({ kind: 'log', text: line });
   });
+
+  it('keeps the JSON of an inspection verbatim, spaces included', () => {
+    const json = '{"url":"https://x.test/a b","groups":[]}';
+
+    expect(parseProgressLine(`::inspect ${json}`)).toEqual({
+      kind: 'inspection',
+      json,
+    });
+  });
+
+  it('does not take a bare ::inspect for an inspection', () => {
+    expect(parseProgressLine('::inspect')).toEqual({
+      kind: 'log',
+      text: '::inspect',
+    });
+  });
 });

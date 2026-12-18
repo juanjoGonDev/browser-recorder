@@ -192,10 +192,32 @@ child process. What it does and does not protect:
 - **The activity log holds no arguments.** `mcp/activity.jsonl` records the
   time, the client, the tool, the outcome and a fixed summary (a slug, a
   count, a run outcome).
-- **No tool changes a recording**, and there is no confirmation prompt: a
-  granted Replay permission lets the client replay any recording, which
-  sends what you typed during that recording to its site again. Grant Replay
-  only to a client you would let run `browser-recorder replay`.
+- **The Edit permission reads more, and asks first.** `get_recording` returns
+  the whole step tree, so what you typed into ordinary fields is visible to the
+  client. Passwords, sensitive inputs and URL queries or fragments are replaced
+  by `{ "masked": ... }` placeholders, and so is any echo of a sensitive typed
+  value elsewhere in the tree. Turning Edit on in the TUI asks for a y/n
+  confirmation first; turning it off does not. No tool changes a recording yet.
+- **Inspection runs the steps before it.** `inspect_page` needs Edit and Replay
+  because it replays everything before the chosen step on the real site, which
+  sends what you typed in those steps. It reads the page without acting: the
+  snapshot drops the contents of text fields and the query of every link, a
+  candidate's text and data attributes are cut to 80 characters and omitted for
+  fields, and every text then passes the run log's redaction (the recording's
+  typed values and the string inputs of the call) and loses control characters.
+  The page address is returned as origin and path. The reading is bounded
+  (16 KiB of snapshot, 50 candidates, 20 groups, one 64 KiB line), runs headless
+  with no run folder, and the scope is a locator sent as data and rendered by
+  the script generator, never executed as code. The temporary script sits next
+  to the recording's own `script.mjs` (it must resolve `patchright`) and is
+  deleted when the run ends; a stale one is swept on the next inspection.
+  What a page prints about you, such as a name it echoes without a field,
+  can still reach the client: inspect only sites and steps you would let the
+  client see.
+- **There is no confirmation prompt for a replay**, and a granted Replay
+  permission lets the client replay any recording, which sends what you typed
+  during that recording to its site again. Grant Replay only to a client you
+  would let run `browser-recorder replay`.
 
 ## Client certificates and the vault
 

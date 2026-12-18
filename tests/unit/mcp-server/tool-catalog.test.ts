@@ -7,12 +7,15 @@ import {
 } from '../../../src/mcp-server/domain/tool-catalog.ts';
 
 describe('src/mcp-server/domain/tool-catalog.ts', () => {
-  it('offers the four tools, each behind one permission', () => {
-    expect(TOOLS.map((tool) => [tool.name, tool.permission])).toStrictEqual([
-      ['list_recordings', 'read'],
-      ['describe_recording', 'read'],
-      ['replay_recording', 'replay'],
-      ['get_last_run', 'read'],
+  it('offers the tools, each behind its permissions', () => {
+    expect(TOOLS.map((tool) => [tool.name, tool.permissions])).toStrictEqual([
+      ['list_recordings', ['read']],
+      ['describe_recording', ['read']],
+      ['replay_recording', ['replay']],
+      ['get_last_run', ['read']],
+      ['get_recording', ['edit']],
+      ['inspect_page', ['edit', 'replay']],
+      ['get_editing_guide', ['read']],
     ]);
   });
 
@@ -53,8 +56,89 @@ describe('src/mcp-server/domain/tool-catalog.ts', () => {
     });
   });
 
+  it('takes the inputs of a replay and reports them with the steps and the not-found codes', () => {
+    const replay = listedTools().find(
+      (tool) => tool.name === 'replay_recording',
+    );
+    const result = replay?.outputSchema as unknown as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+
+    expect(replay?.inputSchema.properties).toHaveProperty('inputs');
+    expect(replay?.description).toContain('inputs');
+    expect(Object.keys(result.properties)).toEqual(
+      expect.arrayContaining(['inputs', 'steps', 'skippedSteps']),
+    );
+    expect(result.required).toEqual(
+      expect.arrayContaining(['inputs', 'steps', 'skippedSteps']),
+    );
+    expect(JSON.stringify(result)).toContain('"none-found","exhausted"');
+  });
+
+  it('declares the workflow fields of a description', () => {
+    const describe = listedTools().find(
+      (tool) => tool.name === 'describe_recording',
+    );
+
+    expect(describe?.outputSchema.properties).toMatchObject({
+      schemaVersion: expect.anything() as unknown,
+      inputs: expect.anything() as unknown,
+      inputSchema: expect.anything() as unknown,
+    });
+    expect(describe?.description).toContain('Step numbers count from 0');
+  });
+
+  it('declares the full step tree of a recording view, with shared definitions', () => {
+    const view = listedTools().find((tool) => tool.name === 'get_recording');
+    const schema = view?.outputSchema as unknown as {
+      properties: { events: { items: unknown }; revision: unknown };
+      $defs: Record<string, unknown>;
+    };
+
+    expect(schema.properties.events.items).toStrictEqual({
+      $ref: '#/$defs/Step',
+    });
+    expect(Object.keys(schema.$defs)).toEqual(
+      expect.arrayContaining(['Step', 'Predicate', 'Target', 'Masked']),
+    );
+    expect(view?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(view?.description).toContain('"Edit" permission');
+  });
+
+  it('marks the inspection as a run that changes things and asks for both grants', () => {
+    const inspection = listedTools().find(
+      (tool) => tool.name === 'inspect_page',
+    );
+
+    expect(inspection?.annotations).toStrictEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    });
+    expect(inspection?.inputSchema).toMatchObject({
+      required: ['recording', 'stopBefore'],
+      additionalProperties: false,
+    });
+    expect(Object.keys(inspection?.inputSchema.properties ?? {})).toStrictEqual(
+      ['recording', 'stopBefore', 'inputs', 'timing', 'scope'],
+    );
+    expect(inspection?.description).toContain('"Edit" and "Replay"');
+  });
+
+  it('marks the guide as reading only and tells where it applies', () => {
+    const guide = listedTools().find(
+      (tool) => tool.name === 'get_editing_guide',
+    );
+
+    expect(guide?.annotations).toMatchObject({ readOnlyHint: true });
+    expect(guide?.inputSchema.properties).toStrictEqual({});
+    expect(guide?.description).toContain('"Read" permission');
+  });
+
   it('finds a tool by name only', () => {
-    expect(findTool('get_last_run')?.permission).toBe('read');
+    expect(findTool('get_last_run')?.permissions).toStrictEqual(['read']);
     expect(findTool('delete_everything')).toBeNull();
     expect(findTool(42)).toBeNull();
   });

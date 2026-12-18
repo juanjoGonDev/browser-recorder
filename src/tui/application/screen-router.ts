@@ -77,7 +77,7 @@ class StoreScreenRouter implements ScreenRouter {
       await this.flows.certificates.answerDelete(isYes);
     } else if (kind === 'editor') {
       await this.flows.editor.answerDiscard(isYes);
-    } else if (kind === 'mcp') await this.flows.mcp.answerForget(isYes);
+    } else if (kind === 'mcp') await this.flows.mcp.answer(isYes);
     else await this.flows.library.answerDelete(isYes);
   }
 

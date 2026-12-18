@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import type { LaunchedReplay } from '../../../src/composition/launch-replay.ts';
@@ -187,6 +189,7 @@ function tools(
       launches.push({ slug, ...launchOptions, signal });
       return options.launch?.() ?? Promise.reject(new Error('no launch'));
     },
+    inspect: () => Promise.reject(new Error('no inspection')),
     runLog: { latestRun: () => Promise.resolve(options.latest ?? null) },
     isHeadlessForced: false,
     now: () => NOW,
@@ -271,6 +274,129 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
     expect(JSON.stringify(description)).not.toContain(TEMPLATE_SECRET);
   });
 
+  it('places each step in its branch and details the workflow steps', async () => {
+    const description = await tools({
+      load: () => Promise.resolve(recordingWith(WORKFLOW_EVENTS)),
+    }).tools.describeRecording('checkout-flow');
+
+    expect(
+      description.steps.map((step) => [
+        step.index,
+        step.depth,
+        step.parent,
+        step.branch,
+      ]),
+    ).toStrictEqual([
+      [0, 0, null, null],
+      [1, 0, null, null],
+      [2, 1, 1, 'then'],
+      [3, 1, 1, 'else'],
+      [4, 0, null, null],
+      [5, 1, 4, 'body'],
+      [6, 0, null, null],
+    ]);
+    const details = description.steps.map((step) => step.detail);
+    expect(details[0]).toBeNull();
+    expect(details[1]).toContain('within 5 s');
+    expect(details[3]).toBe('Password ← {pin}');
+    expect(details[4]).toContain('at most 3 times');
+    expect(details[6]).toContain('first of button "Accept" where');
+    expect(JSON.stringify(details)).not.toContain(TEMPLATE_SECRET);
+  });
+
+  it('describes the schema version, the inputs and their schema', async () => {
+    const withInputs: Recording = {
+      ...recordingWith([clickAt(0, 'Send')]),
+      schemaVersion: 3,
+      inputs: [
+        {
+          name: 'from',
+          type: 'date',
+          isRequired: false,
+          default: { kind: 'relative', days: 1 },
+        },
+        { name: 'pin', type: 'string', isRequired: true, isSensitive: true },
+      ],
+    };
+
+    const description = await tools({
+      load: () => Promise.resolve(withInputs),
+    }).tools.describeRecording('checkout-flow');
+
+    expect(description.schemaVersion).toBe(3);
+    expect(description.inputs).toStrictEqual(withInputs.inputs);
+    expect(description.inputSchema).toMatchObject({
+      required: ['pin'],
+      properties: { from: { default: '+1' }, pin: { writeOnly: true } },
+    });
+  });
+
+  it('describes a recording without inputs as taking none', async () => {
+    const description = await tools().tools.describeRecording('checkout-flow');
+
+    expect(description).toMatchObject({
+      schemaVersion: 2,
+      inputs: [],
+      inputSchema: { properties: {} },
+    });
+  });
+
+  describe('viewRecording', () => {
+    it('returns the masked tree with a revision of the content as read', async () => {
+      const view = await tools().tools.viewRecording('checkout-flow');
+
+      expect(view.revision).toMatch(/^[0-9a-f]{16}$/u);
+      expect(view.revision).toBe(
+        createHash('sha256')
+          .update(JSON.stringify(RECORDING))
+          .digest('hex')
+          .slice(0, 16),
+      );
+      expect(view.slug).toBe('checkout-flow');
+      const text = JSON.stringify(view);
+      expect(text).not.toContain('p4ssw0rd-value');
+      expect(text).not.toContain(UNTYPED_TOKEN);
+      expect(text).not.toContain(FRAGMENT_TOKEN);
+      expect(text).toContain(SECRET);
+    });
+
+    it('changes the revision when the recording changes', async () => {
+      const other = recordingWith([clickAt(0, 'Other')]);
+
+      const first = await tools().tools.viewRecording('checkout-flow');
+      const second = await tools({
+        load: () => Promise.resolve(other),
+      }).tools.viewRecording('checkout-flow');
+
+      expect(second.revision).not.toBe(first.revision);
+    });
+
+    it('says a recording is too large to edit over MCP', async () => {
+      const long = recordingWith(
+        Array.from({ length: 2001 }, (_, index) => clickAt(index, 'x')),
+      );
+
+      await expect(
+        tools({ load: () => Promise.resolve(long) }).tools.viewRecording(
+          'checkout-flow',
+        ),
+      ).rejects.toThrow('too large to edit over MCP');
+    });
+
+    it('never repeats the parser error of a damaged recording', async () => {
+      const damaged = tools({
+        load: () => Promise.reject(new SyntaxError(`token ${SECRET}`)),
+      });
+
+      const error: unknown = await damaged.tools
+        .viewRecording('checkout-flow')
+        .catch((caught: unknown) => caught);
+
+      expect(String(error)).toContain('could not be read');
+      expect(String(error)).not.toContain(SECRET);
+    });
+  });
+
   it('cuts a long recording short and says so', async () => {
     const long = recordingWith(
       Array.from({ length: 600 }, (_, index) =>
@@ -299,6 +425,136 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
     expect(String(error)).not.toContain(SECRET);
   });
 
+  describe('replay with inputs', () => {
+    const declaresInputs: Recording = {
+      ...recordingWith([
+        clickAt(0, 'Open'),
+        clickAt(1, 'Pick'),
+        clickAt(2, 'Skipped'),
+        clickAt(3, 'Send'),
+      ]),
+      schemaVersion: 3,
+      inputs: [
+        {
+          name: 'from',
+          type: 'date',
+          isRequired: false,
+          default: { kind: 'relative', days: 1 },
+        },
+        {
+          name: 'people',
+          type: 'number',
+          isRequired: false,
+          default: 1,
+          min: 1,
+          max: 8,
+        },
+        { name: 'pin', type: 'string', isRequired: true, isSensitive: true },
+      ],
+    };
+
+    function request(inputs: Readonly<Record<string, unknown>>) {
+      return {
+        isHeadless: false,
+        timing: 'recorded',
+        inputs,
+        signal: SIGNAL,
+      } as const;
+    }
+
+    function rig() {
+      const live = fakeLaunch();
+      const launched = { ...live.launched, recording: declaresInputs };
+      return {
+        live,
+        ...tools({
+          load: () => Promise.resolve(declaresInputs),
+          launch: () => Promise.resolve(launched),
+        }),
+      };
+    }
+
+    it('resolves the inputs and launches the replay with them', async () => {
+      const { live, tools: created, launches } = rig();
+
+      const pending = created.replay(
+        'checkout-flow',
+        request({ from: '2027-02-01', people: '2', pin: '1234' }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      live.finish({ status: 'succeeded' });
+      await pending;
+
+      expect(launches).toMatchObject([
+        {
+          inputs: {
+            values: { from: '2027-02-01', people: 2, pin: '1234' },
+            today: '2026-12-09',
+          },
+        },
+      ]);
+    });
+
+    it('names every invalid input, one line each, before any browser starts', async () => {
+      const { tools: created, launches } = rig();
+
+      const error: unknown = await created
+        .replay('checkout-flow', request({ people: 9, pin: 'secret-pin-77' }))
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(Error);
+      const lines = (error as Error).message.split('\n');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('"people"');
+      const many: unknown = await created
+        .replay('checkout-flow', request({ people: 9, extra: 1 }))
+        .catch((caught: unknown) => caught);
+      expect((many as Error).message.split('\n')).toHaveLength(3);
+      expect(String(many)).not.toContain('secret-pin-77');
+      expect(launches).toStrictEqual([]);
+    });
+
+    it('passes no inputs to a recording that declares none', async () => {
+      const live = fakeLaunch();
+      const { tools: created, launches } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', request({}));
+      await Promise.resolve();
+      await Promise.resolve();
+      live.finish({ status: 'succeeded' });
+      await pending;
+
+      expect(launches[0]).not.toHaveProperty('inputs');
+    });
+
+    it('reports the inputs masked, the step counts and the skipped steps', async () => {
+      const { live, tools: created } = rig();
+      const steps = createReplayProgress([0, 0, 0, 0]).steps.map((step) => ({
+        ...step,
+        status: step.index === 2 ? ('skipped' as const) : ('done' as const),
+      }));
+
+      const pending = created.replay(
+        'checkout-flow',
+        request({ from: '2027-02-01', pin: 'secret-pin-77' }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      live.finish({ status: 'succeeded', steps });
+      const summary = await pending;
+
+      expect(summary).toMatchObject({
+        inputs: { from: '2027-02-01', people: 1, pin: '•••' },
+        steps: { total: 4, done: 3, skipped: 1, notRun: 0 },
+        skippedSteps: [2],
+      });
+      expect(JSON.stringify(summary)).not.toContain('secret-pin-77');
+    });
+  });
+
   describe('replay', () => {
     it('launches with the asked options and summarizes the run without secrets', async () => {
       const live = fakeLaunch();
@@ -309,6 +565,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const pending = created.replay('checkout-flow', {
         isHeadless: true,
         timing: 'human',
+        inputs: {},
         signal: SIGNAL,
       });
       live.finish({
@@ -349,6 +606,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
         created.replay('checkout-flow', {
           isHeadless: false,
           timing: 'recorded',
+          inputs: {},
           signal: SIGNAL,
         }),
       ).rejects.toThrow('Input "pin" is required.');
@@ -371,6 +629,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const pending = created.replay('checkout-flow', {
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
         signal: SIGNAL,
       });
       await Promise.resolve();
@@ -381,7 +640,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       expect(launches).toHaveLength(1);
     });
 
-    it('reports a pick-first that found nothing as a failure with no step', async () => {
+    it('reports a pick-first that found nothing as a failure at its step', async () => {
       const live = fakeLaunch();
       const { tools: created } = tools({
         launch: () => Promise.resolve(live.launched),
@@ -390,6 +649,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const pending = created.replay('checkout-flow', {
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
         signal: SIGNAL,
       });
       live.finish({
@@ -402,8 +662,26 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
 
       await expect(pending).resolves.toMatchObject({
         outcome: 'failed',
-        failedStep: null,
+        notFound: 'none-found',
+        failedStep: { index: 3, kind: 'click', target: 'Send' },
       });
+    });
+
+    it('keeps an ordinary failure apart from a not-found one', async () => {
+      const live = fakeLaunch();
+      const { tools: created } = tools({
+        launch: () => Promise.resolve(live.launched),
+      });
+
+      const pending = created.replay('checkout-flow', {
+        isHeadless: false,
+        timing: 'recorded',
+        inputs: {},
+        signal: SIGNAL,
+      });
+      live.finish({ status: 'failed', errorStepIndex: 3 });
+
+      await expect(pending).resolves.toMatchObject({ notFound: null });
     });
 
     it('cancels the replay when the call is aborted', async () => {
@@ -416,6 +694,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const pending = created.replay('checkout-flow', {
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
         signal: controller.signal,
       });
       await Promise.resolve();
@@ -443,6 +722,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const pending = created.replay('checkout-flow', {
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
         signal: controller.signal,
       });
       await new Promise((resolve) => {
@@ -469,6 +749,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
         created.replay('checkout-flow', {
           isHeadless: false,
           timing: 'recorded',
+          inputs: {},
           signal: controller.signal,
         }),
       ).rejects.toThrow(/cancelled before the replay started/u);
@@ -486,6 +767,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
         .replay('checkout-flow', {
           isHeadless: false,
           timing: 'recorded',
+          inputs: {},
           signal: SIGNAL,
         })
         .then((summary) => {
@@ -512,6 +794,7 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       const request = {
         isHeadless: false,
         timing: 'recorded',
+        inputs: {},
         signal: SIGNAL,
       } as const;
 
@@ -539,6 +822,10 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
         failedStep: null,
         isBlocked: false,
         warnings: [],
+        inputs: { from: '2027-02-01' },
+        steps: { total: 4, done: 3, skipped: 1, notRun: 0 },
+        skippedSteps: [2],
+        notFound: 'exhausted',
       },
     };
 
@@ -548,6 +835,10 @@ describe('src/composition/mcp-recorder-tools.ts', () => {
       runId: 'R9',
       outcome: 'succeeded',
       runFolder: latest.path,
+      inputs: { from: '2027-02-01' },
+      steps: { total: 4, done: 3, skipped: 1, notRun: 0 },
+      skippedSteps: [2],
+      notFound: 'exhausted',
     });
     await expect(tools().tools.lastRun('checkout-flow')).resolves.toBeNull();
   });

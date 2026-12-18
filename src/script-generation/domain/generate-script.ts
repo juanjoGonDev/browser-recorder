@@ -13,12 +13,18 @@ import type {
   InputSource,
 } from '../../shared/domain/recording-inputs.ts';
 import { certificatePrelude } from './certificate-prelude.ts';
+import { inspectPrelude } from './inspect-prelude.ts';
 import { inputsPrelude } from './inputs-prelude.ts';
 import { jsJson, jsNumber, jsString } from './js-literal.ts';
 import { renderPageHooks } from './render-page-hooks.ts';
 import { assertPageVariable } from './render-target.ts';
 import { pagesOpenedInBranches, renderDecision } from './render-condition.ts';
 import { inputName, renderDayFill, renderInputPlan } from './render-input.ts';
+import {
+  inspectionOf,
+  withInspection,
+  type Inspection,
+} from './render-inspection.ts';
 import { renderStep } from './render-step.ts';
 import {
   renderPickBlock,
@@ -44,6 +50,8 @@ interface Walk {
   readonly declaredPages: ReadonlySet<string>;
   /** The names of the date inputs, whose whole-value fills pick a field kind. */
   readonly dayInputs: ReadonlySet<string>;
+  /** Set when the script reads the page before a step instead of finishing. */
+  readonly inspection: Inspection | undefined;
 }
 
 const UNKNOWN_BROWSER = 'unknown browser';
@@ -110,7 +118,10 @@ function renderReadInputs(inputs: readonly InputDeclaration[]): string[] {
   ];
 }
 
-function renderHeader(recording: Recording): string[] {
+function renderHeader(
+  recording: Recording,
+  inspection: Inspection | undefined,
+): string[] {
   const hasCertificate = recording.certificate !== undefined;
   const inputs = recording.inputs ?? [];
   const runtime = 'createRuntime(context, { close })';
@@ -122,6 +133,7 @@ function renderHeader(recording: Recording): string[] {
     ...renderCertificateHeader(recording),
     scriptPrelude,
     ...(hasCertificate ? [certificatePrelude] : []),
+    ...(inspection === undefined ? [] : [inspectPrelude]),
     ...renderReadInputs(inputs),
     ...renderOpenContext(recording),
     `const rt = ${inputs.length === 0 ? runtime : `withInputs(${runtime}, inputs)`};`,
@@ -251,7 +263,7 @@ function renderIfBlock(event: IfStep, index: number, walk: Walk): string[] {
   ];
 }
 
-function renderBlock(
+function renderBlockLines(
   event: RecordingEvent,
   index: number,
   context: {
@@ -269,6 +281,18 @@ function renderBlock(
   return renderStepBlock(event, index, context);
 }
 
+function renderBlock(
+  event: RecordingEvent,
+  index: number,
+  context: {
+    readonly siblings: readonly RecordingEvent[];
+    readonly walk: Walk;
+  },
+): string[] {
+  const lines = renderBlockLines(event, index, context);
+  return withInspection(lines, { event, index }, context.walk.inspection);
+}
+
 /** Steps of one list, numbered in run order from `firstIndex`. */
 function renderSteps(
   events: readonly RecordingEvent[],
@@ -283,7 +307,10 @@ function renderSteps(
   });
 }
 
-function renderBody(recording: Recording): string[] {
+function renderBody(
+  recording: Recording,
+  inspection: Inspection | undefined,
+): string[] {
   const { events } = recording;
   const flat = flattenSteps(events);
   const declaredPages = pagesOpenedInBranches(events);
@@ -297,7 +324,7 @@ function renderBody(recording: Recording): string[] {
     ...renderPageHooks(FIRST_PAGE, flat),
     ...[...declaredPages].map((page) => `let ${page};`),
     'rt.start();',
-    ...renderSteps(events, 0, { flat, declaredPages, dayInputs }),
+    ...renderSteps(events, 0, { flat, declaredPages, dayInputs, inspection }),
     // Only on success: a failure or an abort never reaches this line.
     'await rt.settle();',
     'rt.done();',
@@ -309,9 +336,13 @@ function renderBody(recording: Recording): string[] {
  * randomness and no IO, so an unsupported event throws before anything could
  * be written.
  */
-export function generateScript(recording: Recording): string {
-  const header = renderHeader(recording);
-  const body = renderBody(recording).map((line) => `${INDENT}${line}`);
+export function generateScript(
+  recording: Recording,
+  inspection?: Partial<Inspection>,
+): string {
+  const stop = inspectionOf(inspection, flattenSteps(recording.events).length);
+  const header = renderHeader(recording, stop);
+  const body = renderBody(recording, stop).map((line) => `${INDENT}${line}`);
   return [
     ...header,
     'try {',

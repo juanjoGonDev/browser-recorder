@@ -37,7 +37,7 @@ export interface McpSession {
 type Request = Extract<IncomingMessage, { kind: 'request' }>;
 
 const INSTRUCTIONS =
-  'browser-recorder replays browser sessions the user recorded. Each tool needs a permission the user grants to this client in browser-recorder: run `browser-recorder` in a terminal and open "MCP". A denied call says which permission is missing. Refer to a recording by the name or the slug list_recordings shows. Results never contain typed values, passwords or URL queries.';
+  'browser-recorder replays browser sessions the user recorded. Each tool needs a permission the user grants to this client in browser-recorder: run `browser-recorder` in a terminal and open "MCP". A denied call says which permission is missing. Refer to a recording by the name or the slug list_recordings shows. Before reasoning about a change to a recording, call get_editing_guide. Without the Edit permission, results never contain typed values, passwords or URL queries; get_recording (Edit) shows typed text but never passwords, sensitive inputs or URL queries.';
 const NOT_INITIALIZED = 'Send initialize first.';
 const ALREADY_INITIALIZED = 'The session is already initialized.';
 const ID_IN_USE =

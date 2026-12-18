@@ -38,7 +38,7 @@ export interface ReplayDeps {
   /** Node options of a certificate replay; the legacy provider flag when absent. */
   readonly legacyProviderArgs?: readonly string[];
   /** Absent in tests that do not care: a replay then leaves no run folder. */
-  readonly runLog?: RunLogService;
+  readonly runLog?: RunLogService | undefined;
 }
 
 export interface ReplayLaunchDeps {

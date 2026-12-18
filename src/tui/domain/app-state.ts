@@ -184,7 +184,7 @@ export interface CertificatesScreen {
   readonly error: string | null;
 }
 
-export type McpMode = 'browse' | 'confirm-forget' | 'connect';
+export type McpMode = 'browse' | 'confirm-forget' | 'confirm-edit' | 'connect';
 
 export interface McpScreen {
   readonly kind: 'mcp';

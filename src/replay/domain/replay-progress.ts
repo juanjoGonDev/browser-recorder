@@ -45,6 +45,8 @@ export interface ReplayProgress extends RunObservations {
   } | null;
   /** Non-fatal notes the script reported, such as a network settle cap. */
   readonly warnings: readonly string[];
+  /** The JSON an inspection run printed, `null` for every other run. */
+  readonly inspection: string | null;
   readonly stderrTail: readonly string[];
 }
 
@@ -78,6 +80,7 @@ export function createReplayProgress(
     errorStepIndex: null,
     notFound: null,
     warnings: [],
+    inspection: null,
     stderrTail: [],
     ...createObservations(),
   };
@@ -205,6 +208,10 @@ const FOLDERS: Folders = {
   warning: (progress, message) => ({
     ...progress,
     warnings: [...progress.warnings, message.message],
+  }),
+  inspection: (progress, message) => ({
+    ...progress,
+    inspection: message.json,
   }),
   log: (progress) => progress,
   navigation: observe,

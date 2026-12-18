@@ -460,25 +460,47 @@ motion ends).
 
 ## MCP server
 
-`browser-recorder mcp` lets an AI client such as Claude Code list, inspect and
-replay your recordings through the [Model Context
+`browser-recorder mcp` lets an AI client such as Claude Code list, describe,
+read, inspect and replay your recordings through the [Model Context
 Protocol](https://modelcontextprotocol.io). It speaks MCP over stdio only:
 the client starts it, stdout carries protocol messages and nothing else, and
 it exits with code 0 once the client closes stdin. There is no network
-listener and no tool that changes a recording.
+listener and no tool that changes a recording yet: the Edit permission only
+opens the reading tools below.
 
-| Tool                 | Permission | What it returns                                                                              |
-| -------------------- | ---------- | -------------------------------------------------------------------------------------------- |
-| `list_recordings`    | Read       | Slug, name, step count and creation time of every recording                                  |
-| `describe_recording` | Read       | The start address (origin and path) and up to 500 steps: kind and target, never typed values |
-| `get_last_run`       | Read       | The outcome of the newest saved run: status, failed step, error message and run folder       |
-| `replay_recording`   | Replay     | Runs one replay and waits for it: the same result as `get_last_run`, for this run            |
+| Tool                 | Permission    | What it returns                                                                                                                                     |
+| -------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_recordings`    | Read          | Slug, name, step count and creation time of every recording                                                                                         |
+| `describe_recording` | Read          | Start address (origin and path), up to 500 steps with kind, target, place in an if or a repeat and condition, and the inputs with a JSON Schema     |
+| `get_last_run`       | Read          | The outcome of the newest saved run: status, failed step, error message and run folder                                                              |
+| `get_editing_guide`  | Read          | A guide to the recording model: every step kind with an example, inputs, pick-first, repeat, masked placeholders and locator practice               |
+| `replay_recording`   | Replay        | Runs one replay and waits for it: status, inputs used (text masked), step counts, skipped steps and the error code for a failure                    |
+| `get_recording`      | Edit          | The whole step tree of a recording with a `revision`; passwords, sensitive inputs and URL queries become `{ "masked": ... }` placeholders           |
+| `inspect_page`       | Edit + Replay | Runs headless up to, not including, one step and reads the page there: accessibility snapshot, candidate elements with locators, groups of siblings |
 
 `replay_recording` takes `recording` (name or slug, matched as the command line
-does), `headless` (default `false`) and `timing` (`recorded`, the default, or
-`human`). One replay runs at a time per server process, and each client starts
-its own server, so two clients can replay at once; a client that cancels the call
-cancels the replay, and the profile copy is deleted before the answer.
+does), `headless` (default `false`), `timing` (`recorded`, the default, or
+`human`) and `inputs`. One replay or inspection runs at a time per server
+process, and each client starts its own server, so two clients can run at once;
+a client that cancels the call cancels the run, and the profile copy is deleted
+before the answer.
+
+**Inputs.** A recording can declare inputs (see the editor). `describe_recording`
+lists them and a JSON Schema of the `inputs` object; the client passes values by
+name, `replay_recording` resolves them like the command line does (defaults,
+`today`, `+N` and `-N` days) and an invalid value is a tool error before any
+browser starts. A sensitive input never shows its default, its options or its
+value in a result, and text inputs come back masked.
+
+**Inspection.** `inspect_page` takes `recording`, `stopBefore` (a step number,
+counted from 0 as `describe_recording` shows it), `inputs`, `timing` and an
+optional `scope` locator (data, never code). The steps before `stopBefore`
+really run on the site, so grant it like Replay; the step itself never runs,
+the browser is always headless, and the call leaves no run folder, so
+`get_last_run` is unchanged. The result says whether the page was reached; when
+it was not it says why (`skipped`, `failed`, `cancelled` or `never-ran`).
+What the page shows is cut: a 16 KiB snapshot of at most 400 lines, 50 candidates
+and 20 groups.
 
 **Permissions.** A client is known by the name it announces when it connects.
 The first time, it is added as _pending_ and every call is denied with a
@@ -489,12 +511,13 @@ the main menu and pick the client:
 | ----- | ------------------------------------------------------------- |
 | `r`   | Turn the Read permission on or off                            |
 | `p`   | Turn the Replay permission on or off                          |
+| `e`   | Turn the Edit permission on (after a y/n prompt) or off       |
 | `x`   | Revoke: every permission off, every call denied               |
 | `f`   | Forget the client after a y/n prompt; it is pending next time |
 | `c`   | Show the connect instructions                                 |
 | `Esc` | Back to the main menu                                         |
 
-Either switch also allows a pending or revoked client. A change applies to the
+Any switch also allows a pending or revoked client. A change applies to the
 client's next call, without restarting it. The screen also lists the recent
 calls: time, client, tool, outcome (`ok`, `denied`, `error`) and a fixed
 summary such as a recording's slug or a run outcome, never the arguments a

@@ -1,5 +1,5 @@
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
-import type { McpScreen } from '../../domain/app-state.ts';
+import type { McpMode, McpScreen } from '../../domain/app-state.ts';
 import type { McpActivityView, McpClientView } from '../../domain/app-views.ts';
 import { cellWidth, clip, padEnd } from '../layout.ts';
 import type { RenderContext, ScreenView } from '../screen-view.ts';
@@ -10,17 +10,19 @@ import { indentedErrorLines } from './wrapped-error.ts';
 const TITLE = 'MCP clients';
 const INDENT = '  ';
 const INDENT_CELLS = 2;
-const NAME_WIDTH = 24;
+const NAME_WIDTH = 17;
 const STATUS_WIDTH = 8;
 const READ_WIDTH = 8;
 const REPLAY_WIDTH = 10;
+const EDIT_WIDTH = 8;
 const CLIENT_WIDTH = 16;
 const TOOL_WIDTH = 18;
 const OUTCOME_WIDTH = 6;
 /** `HH:MM:SS` of an ISO instant; the log is read in UTC. */
 const TIME_START = 11;
 const TIME_END = 19;
-/** `YYYY-MM-DD HH:MM` of an ISO instant. */
+/** `MM-DD HH:MM` of an ISO instant: the year does not fit beside three grants. */
+const SEEN_START = 5;
 const SEEN_END = 16;
 /** Blank line plus header, before each of the two lists. */
 const SECTION_ROWS = 2;
@@ -31,14 +33,15 @@ const BROWSE_HINTS: readonly KeyHint[] = [
   { key: '↑↓', label: 'move' },
   { key: 'r', label: 'read' },
   { key: 'p', label: 'replay' },
+  { key: 'e', label: 'edit' },
   { key: 'x', label: 'revoke' },
   { key: 'f', label: 'forget' },
   { key: 'c', label: 'connect' },
   { key: 'esc', label: 'back' },
 ];
 const CONFIRM_HINTS: readonly KeyHint[] = [
-  { key: 'y', label: 'forget' },
-  { key: 'n', label: 'keep' },
+  { key: 'y', label: 'yes' },
+  { key: 'n', label: 'no' },
 ];
 const CONNECT_HINTS: readonly KeyHint[] = [{ key: 'esc', label: 'back' }];
 
@@ -58,8 +61,9 @@ function clientLine(
     padEnd(client.status, STATUS_WIDTH),
     padEnd(onOff('read', client.grants.read), READ_WIDTH),
     padEnd(onOff('replay', client.grants.replay), REPLAY_WIDTH),
+    padEnd(onOff('edit', client.grants.edit), EDIT_WIDTH),
     style.muted(
-      `seen ${client.lastSeenAt.slice(0, SEEN_END).replace('T', ' ')}`,
+      `seen ${client.lastSeenAt.slice(SEEN_START, SEEN_END).replace('T', ' ')}`,
     ),
   ].join(' ');
   const marker = isSelected ? `${style.accent('❯')} ` : '  ';
@@ -104,12 +108,19 @@ function emptyLines(screen: McpScreen, context: RenderContext): string[] {
   return wrapped(message, context).map((line) => context.style.muted(line));
 }
 
+function question(mode: McpMode, name: string): string | null {
+  if (mode === 'confirm-forget') {
+    return `Forget "${name}"? Its next connection is pending again. y/n`;
+  }
+  if (mode !== 'confirm-edit') return null;
+  return `Turn on Edit for "${name}"? It will read every step of every recording, typed text included; passwords and sensitive inputs stay hidden. With Replay it also runs recordings up to a step to look at the page. y/n`;
+}
+
 function promptLines(screen: McpScreen, context: RenderContext): string[] {
-  if (screen.mode !== 'confirm-forget') return [];
   const client = screen.view.clients[screen.selected];
-  if (client === undefined) return [];
-  const question = `Forget "${sanitize(client.name)}"? Its next connection is pending again. y/n`;
-  return ['', ...wrapped(question, context)];
+  const asked =
+    client === undefined ? null : question(screen.mode, sanitize(client.name));
+  return asked === null ? [] : ['', ...wrapped(asked, context)];
 }
 
 function header(text: string, context: RenderContext): string[] {
@@ -179,7 +190,7 @@ function connectBody(screen: McpScreen, context: RenderContext): string[] {
 
 function hintsOf(screen: McpScreen): readonly KeyHint[] {
   if (screen.mode === 'connect') return CONNECT_HINTS;
-  return screen.mode === 'confirm-forget' ? CONFIRM_HINTS : BROWSE_HINTS;
+  return screen.mode === 'browse' ? BROWSE_HINTS : CONFIRM_HINTS;
 }
 
 export function renderMcpScreen(
