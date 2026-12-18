@@ -7,6 +7,7 @@ import { inputName } from './render-input.ts';
 import { jsNumber, jsString } from './js-literal.ts';
 import { originAndPath } from './origin-and-path.ts';
 import { assertPageVariable, renderTarget } from './render-target.ts';
+import { renderUrlValue } from './render-value.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
@@ -60,7 +61,9 @@ function performPlan(_event: RecordingEvent, context: StepContext): string[] {
 const RENDERERS: {
   readonly [K in Exclude<RecordingEventKind, 'if'>]: Renderer<K>;
 } = {
-  goto: (event, { page }) => [`await ${page}.goto(${jsString(event.url)});`],
+  goto: (event, { page }) => [
+    `await ${page}.goto(${renderUrlValue(event.url)});`,
+  ],
   // Waits for a NEW navigation armed before the triggering action: waitForURL
   // would resolve at once when the page already shows that URL.
   'wait-for-url': (event, { page }) => [

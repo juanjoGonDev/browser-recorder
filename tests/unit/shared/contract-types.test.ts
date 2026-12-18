@@ -97,13 +97,16 @@ describe('frozen contracts', () => {
       | 'count'
       | 'number'
       | 'date'
+      | 'input-is-true'
       | 'not'
       | 'all'
       | 'any'
     >();
-    expectTypeOf<TextValue['kind']>().toEqualTypeOf<'literal'>();
-    expectTypeOf<NumberValue['kind']>().toEqualTypeOf<'literal'>();
-    expectTypeOf<DateValue['kind']>().toEqualTypeOf<'absolute' | 'relative'>();
+    expectTypeOf<TextValue['kind']>().toEqualTypeOf<'literal' | 'input'>();
+    expectTypeOf<NumberValue['kind']>().toEqualTypeOf<'literal' | 'input'>();
+    expectTypeOf<DateValue['kind']>().toEqualTypeOf<
+      'absolute' | 'relative' | 'input'
+    >();
     expectTypeOf<ValueSource['kind']>().toEqualTypeOf<
       'text' | 'value' | 'attribute'
     >();

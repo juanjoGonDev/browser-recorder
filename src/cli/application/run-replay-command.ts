@@ -22,7 +22,9 @@ import type {
   ReplayCommandServices,
   ReplayRun,
   RunView,
+  StartOptions,
 } from './ports/replay-command-services.ts';
+import { prepareInputs } from './replay-inputs.ts';
 
 export type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -40,6 +42,8 @@ const FALLBACK_STEP_KIND = 'step';
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
 interface InterruptWatch {
   received(): InterruptSignal | null;
+  /** Settles with the first signal, so a pending read can be abandoned. */
+  whenInterrupted(): Promise<InterruptSignal>;
   /** Cancels at once when a signal already arrived. */
   attach(run: ReplayRun): void;
   dispose(): void;
@@ -52,13 +56,19 @@ function cancelQuietly(run: ReplayRun): void {
 function watchInterrupts(signals: InterruptSignals): InterruptWatch {
   let signal: InterruptSignal | null = null;
   let attached: ReplayRun | null = null;
+  let notify: (received: InterruptSignal) => void = () => undefined;
+  const interrupted = new Promise<InterruptSignal>((resolve) => {
+    notify = resolve;
+  });
   const stop = signals.listen((received) => {
     if (signal !== null) return;
     signal = received;
+    notify(received);
     if (attached !== null) cancelQuietly(attached);
   });
   return {
     received: () => signal,
+    whenInterrupted: () => interrupted,
     attach(run) {
       attached = run;
       if (signal !== null) cancelQuietly(run);
@@ -226,15 +236,12 @@ function conclude(
 }
 
 async function startOrReport(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   deps: ReplayCommandDeps,
 ): Promise<ReplayRun | null> {
   try {
-    return await deps.services.startReplay(slug, {
-      timing: command.timing,
-      isHeadless: command.isHeadless,
-    });
+    return await deps.services.startReplay(slug, options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const [, ...rest] = message.split('\n');
@@ -252,8 +259,8 @@ async function startOrReport(
 }
 
 async function runResolved(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   context: {
     readonly deps: ReplayCommandDeps;
     readonly watch: InterruptWatch;
@@ -261,7 +268,7 @@ async function runResolved(
 ): Promise<number> {
   const { deps, watch } = context;
   const startedAtMs = deps.services.now();
-  const run = await startOrReport(command, slug, deps);
+  const run = await startOrReport(slug, options, deps);
   if (run === null) return interruptedOr(watch, EXIT_FAILURE);
   watch.attach(run);
   run.warnings.forEach((warning) => {
@@ -303,8 +310,25 @@ export async function runReplayCommand(
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
+    // An open stdin pipe can hold the read forever: a signal abandons it, and
+    // the process exit closes the stream.
+    const prepared = await Promise.race([
+      prepareInputs(command.inputs, resolution.slug, deps),
+      watch.whenInterrupted(),
+    ]);
+    if (typeof prepared === 'string') return interruptedOr(watch, EXIT_FAILURE);
+    if (prepared.kind === 'exit') {
+      return interruptedOr(watch, prepared.exitCode);
+    }
     if (watch.received() !== null) return interruptedOr(watch, EXIT_FAILURE);
-    return await runResolved(command, resolution.slug, { deps, watch });
+    const { timing, isHeadless } = command;
+    const { inputs } = prepared;
+    const options = {
+      timing,
+      isHeadless,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    return await runResolved(resolution.slug, options, { deps, watch });
   } finally {
     watch.dispose();
   }

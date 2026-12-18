@@ -1,5 +1,6 @@
 import type { Condition } from './condition.ts';
 import type { Target } from './locator.ts';
+import type { FillValue, UrlValue } from './recording-inputs.ts';
 
 export type PageId = `page${number}`;
 export type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
@@ -14,7 +15,7 @@ interface Base<K extends string> {
 
 /** One recorded user action. The order of the array is the replay order. */
 export type RecordingEvent =
-  | (Base<'goto'> & { readonly url: string })
+  | (Base<'goto'> & { readonly url: UrlValue })
   // Matched on origin and pathname only.
   | (Base<'wait-for-url'> & { readonly url: string })
   | Base<'reload'>
@@ -34,7 +35,7 @@ export type RecordingEvent =
   | (Base<'check'> & { readonly target: Target; readonly checked: boolean })
   | (Base<'fill'> & {
       readonly target: Target;
-      readonly value: string;
+      readonly value: FillValue;
       readonly isSensitive: boolean;
     })
   | (Base<'select-option'> & {

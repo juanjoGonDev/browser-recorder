@@ -96,11 +96,12 @@ function nested(levels: number): RecordingEvent {
   return levels === 0 ? clickAt(0, 'Deep') : visibleIf(0, [nested(levels - 1)]);
 }
 
+const GOTO_URL = 'https://shop.test/';
 const GOTO: RecordingEvent = {
   kind: 'goto',
   offsetMs: 500,
   pageId: 'page1',
-  url: 'https://shop.test/',
+  url: GOTO_URL,
 };
 
 describe('src/tui/domain/edit-steps.ts', () => {
@@ -349,7 +350,11 @@ describe('src/tui/domain/edit-steps.ts', () => {
 
   describe('setStepUrl', () => {
     it('replaces the URL of a goto or a wait-for-url', () => {
-      const wait: RecordingEvent = { ...GOTO, kind: 'wait-for-url' };
+      const wait: RecordingEvent = {
+        ...GOTO,
+        kind: 'wait-for-url',
+        url: GOTO_URL,
+      };
       const draft: StepDraft = { events: [GOTO, wait], durationMs: 600 };
       expect(setStepUrl(draft, 0, 'https://shop.test/a').events[0]).toEqual({
         ...GOTO,
@@ -364,7 +369,7 @@ describe('src/tui/domain/edit-steps.ts', () => {
     it('ignores any other step and an unchanged URL', () => {
       const draft: StepDraft = { events: [clickAt(0), GOTO], durationMs: 600 };
       expect(setStepUrl(draft, 0, 'https://shop.test/')).toBe(draft);
-      expect(setStepUrl(draft, 1, GOTO.url)).toBe(draft);
+      expect(setStepUrl(draft, 1, GOTO_URL)).toBe(draft);
     });
   });
 });

@@ -12,6 +12,11 @@ const SLASH = /\//gu;
  * Angle brackets and slashes are escaped so no value can close a script tag.
  */
 export function jsString(value: string): string {
+  return jsJson(value);
+}
+
+/** Recorded data as a JSON literal, with the same escaping as `jsString`. */
+export function jsJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(LINE_SEPARATOR, String.raw`\u2028`)
     .replace(PARAGRAPH_SEPARATOR, String.raw`\u2029`)

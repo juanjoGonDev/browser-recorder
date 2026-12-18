@@ -8,6 +8,7 @@ import {
   type ReplayProgress,
   type ReplayProgressOptions,
 } from '../domain/replay-progress.ts';
+import { inputEnvironment } from '../domain/input-environment.ts';
 import { createLineSplitter } from '../domain/split-lines.ts';
 import { timingEnvironment } from '../domain/timing-environment.ts';
 import {
@@ -17,6 +18,7 @@ import {
 import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
 import { isEnvironmentNameIn } from '../../shared/domain/environment-names.ts';
 import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
+import type { ResolvedInputs } from '../../shared/domain/recording-inputs.ts';
 import type {
   ProcessSpawner,
   SpawnedProcess,
@@ -56,6 +58,8 @@ export interface StartReplayRequest {
   readonly certificate?: ClientCertificateHandoff;
   /** The folder this run owns for its evidence; absent when it has none. */
   readonly runDirectory?: string;
+  /** The run's input values, already resolved; none when absent. */
+  readonly inputs?: ResolvedInputs;
 }
 
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
@@ -80,7 +84,7 @@ function debugOffEnvironment(
 }
 
 /**
- * The run folder, timing and the headless flag come after the launch
+ * The run folder, inputs, timing and the headless flag come after the launch
  * environment so it cannot undo them. The folder variable is always set, empty
  * without a folder, so a value in the user's shell never reaches the script.
  */
@@ -91,6 +95,7 @@ function spawnEnvironment(
   return {
     ...request.launchEnv,
     [RUN_DIR_ENV]: request.runDirectory ?? '',
+    ...inputEnvironment(request.inputs, deps.parentEnv ?? {}),
     ...timingEnvironment(
       request.timing ?? RECORDED_TIMING,
       deps.parentEnv ?? {},

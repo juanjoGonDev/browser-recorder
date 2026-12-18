@@ -82,6 +82,115 @@ function input(overrides: Partial<RunLogInput> = {}): RunLogInput {
 }
 
 describe('src/replay-run-log/domain/build-run-log.ts', () => {
+  describe('inputs', () => {
+    const inputs = {
+      pin: 'pin-4321',
+      people: 2,
+      from: '2027-01-15',
+      book: true,
+    };
+    const declared = (overrides: Partial<RunLogInput> = {}) => {
+      const base = input(overrides);
+      const from = {
+        name: 'from',
+        type: 'date',
+        isRequired: true,
+      } as const;
+      return { ...base, recording: { ...base.recording, inputs: [from] } };
+    };
+
+    it('lists them with every text value masked, a day shown', () => {
+      const log = buildRunLog(declared({ inputs }));
+      expect(log.inputs).toStrictEqual({
+        pin: '•••',
+        people: 2,
+        from: '2027-01-15',
+        book: true,
+      });
+      expect(Object.keys(log).indexOf('inputs')).toBe(
+        Object.keys(log).indexOf('timing') + 1,
+      );
+    });
+
+    it('redacts a supplied text value wherever the run printed it, never a day', () => {
+      const log = buildRunLog(
+        declared({
+          inputs,
+          stderrTail: ['typed pin-4321 into the field on 2027-01-15'],
+        }),
+      );
+      expect(log.stderrTail).toStrictEqual([
+        'typed [redacted] into the field on 2027-01-15',
+      ]);
+    });
+
+    describe.each(['abc', 'abcd'])('a supplied text value %s', (value) => {
+      const query = { name: 'q', type: 'string', isRequired: true } as const;
+      const run = () => {
+        const base = input({
+          inputs: { q: value },
+          stderrTail: [`typed ${value} into the field`],
+          navigations: {
+            entries: [
+              {
+                step: 0,
+                tab: 1,
+                status: 200,
+                method: 'GET',
+                url: `https://shop.test/${value}`,
+                atMs: 5,
+              },
+            ],
+            droppedCount: 0,
+          },
+        });
+        return buildRunLog({
+          ...base,
+          recording: { ...base.recording, inputs: [query] },
+        });
+      };
+
+      it('is redacted from free text', () => {
+        expect(run().stderrTail).toStrictEqual([
+          'typed [redacted] into the field',
+        ]);
+      });
+
+      it('is redacted from a navigation URL', () => {
+        const [entry] = run().navigations.entries;
+        expect(entry.url).not.toContain(value);
+      });
+    });
+
+    it('keeps the four-character floor for text a recording typed', () => {
+      const typed: RecordingEvent = {
+        ...BASE,
+        offsetMs: 1,
+        kind: 'fill',
+        target: PASSWORD,
+        value: 'abc',
+        isSensitive: false,
+      };
+      const base = input({ stderrTail: ['abc stays'] });
+      const log = buildRunLog({
+        ...base,
+        recording: { ...base.recording, events: [typed] },
+      });
+      expect(log.stderrTail).toStrictEqual(['abc stays']);
+    });
+
+    it('masks a text value it finds no declaration for', () => {
+      expect(buildRunLog(input({ inputs })).inputs).toMatchObject({
+        from: '•••',
+      });
+    });
+
+    it('leaves them out of a run without inputs', () => {
+      expect(buildRunLog(input({ inputs: {} }))).not.toHaveProperty('inputs');
+      expect(buildRunLog(input())).not.toHaveProperty('inputs');
+    });
+  });
+
   it('describes a passing run: version, recording, browser, timing and steps', () => {
     const log = buildRunLog(input());
     expect(log).toMatchObject({

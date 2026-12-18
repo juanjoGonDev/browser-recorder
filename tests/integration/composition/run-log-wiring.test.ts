@@ -233,6 +233,25 @@ describe('src/composition/run-log-wiring.ts through launchReplay', () => {
     expect(text).not.toContain('token=abc');
   });
 
+  it('lists the supplied inputs masked and redacts a text one from the log', async () => {
+    const { deps, spawner } = setup();
+    const supplied = 'pin-4321';
+    const launched = await launchReplay(deps, 'demo', {
+      ...OPTIONS,
+      inputs: { values: { pin: supplied, people: 2 }, today: '2027-01-14' },
+    });
+    spawner.children[0].stdout(`::step 0 3\n::error 0 "typed ${supplied}"\n`);
+    spawner.children[0].exit(1);
+    await launched.live.finished;
+    const folder = path.join(root, 'demo', 'runs', runFolders()[0] ?? '');
+    const text = readFileSync(path.join(folder, 'run.json'), 'utf8');
+    expect(JSON.parse(text)).toMatchObject({
+      inputs: { pin: '•••', people: 2 },
+      error: { step: 0, message: 'typed [redacted]' },
+    });
+    expect(text).not.toContain(supplied);
+  });
+
   it('records a cancelled run: aborts the child and logs cancelled', async () => {
     const { deps, spawner } = setup();
     const launched = await launchReplay(deps, 'demo', OPTIONS);

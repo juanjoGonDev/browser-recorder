@@ -1,5 +1,5 @@
 import { canonicalUnits } from './canonical-text.ts';
-import { GRAM_LENGTH, type GramIndex } from './gram-index.ts';
+import { GRAM_LENGTH, SHORT_LENGTH, type GramIndex } from './gram-index.ts';
 import { urlTokensOf, type UrlToken } from './url-pieces.ts';
 
 /** Text the URL keeps, or a marker where a piece or a nested URL was. */
@@ -49,14 +49,23 @@ function blankRuns(
   view: View,
   context: { readonly grams: GramIndex; readonly blanked: Set<number> },
 ): boolean {
-  for (let at = 0; at + GRAM_LENGTH <= view.units.length; at += 1) {
-    if (!context.grams.has(view.units, at)) continue;
-    const owners = view.owners.subarray(at, at + GRAM_LENGTH);
-    const pieces = [...owners].filter((owner) => tokens[owner]?.isPiece);
-    if (pieces.length === 0) return false;
-    for (const owner of pieces) context.blanked.add(owner);
+  for (let at = 0; at < view.units.length; at += 1) {
+    for (const span of spansAt(context.grams, view.units, at)) {
+      const owners = view.owners.subarray(at, at + span);
+      const pieces = [...owners].filter((owner) => tokens[owner]?.isPiece);
+      if (pieces.length === 0) return false;
+      for (const owner of pieces) context.blanked.add(owner);
+    }
   }
   return true;
+}
+
+/** The lengths of the typed runs that start at `at`: a run of four, a short value. */
+function spansAt(grams: GramIndex, units: Uint16Array, at: number): number[] {
+  return [
+    ...(grams.has(units, at) ? [GRAM_LENGTH] : []),
+    ...(grams.hasShort(units, at) ? [SHORT_LENGTH] : []),
+  ];
 }
 
 /** The free text a URL is written between, `CONTEXT_LENGTH` characters at most. */

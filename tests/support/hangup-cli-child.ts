@@ -97,6 +97,9 @@ const code = await runCliApp(['replay', 'demo'], {
     listRecordings: () => Promise.resolve([{ slug: 'demo', name: 'Demo' }]),
     now: () => performance.now(),
     startReplay,
+    inputsOf: () => Promise.resolve([]),
+    readInputFile: () => Promise.resolve({ kind: 'read', values: {} }),
+    today: () => '2027-01-14',
   }),
 });
 process.exit(code);

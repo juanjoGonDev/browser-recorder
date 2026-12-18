@@ -8,13 +8,18 @@ import {
   type NumberComparison,
   type Predicate,
   type PredicateKind,
+  type NumberValue,
   type TextOperator,
+  type TextValue,
   type ValueSource,
 } from '../../shared/domain/condition.ts';
 import type { Target } from '../../shared/domain/locator.ts';
 
 /** A check one clause of the condition form makes. */
-export type CheckKind = Exclude<PredicateKind, 'not' | 'all' | 'any'>;
+export type CheckKind = Exclude<
+  PredicateKind,
+  'not' | 'all' | 'any' | 'input-is-true'
+>;
 export type ClauseField =
   | 'check'
   | 'negate'
@@ -217,7 +222,14 @@ function sourceFields(source: ValueSource): Partial<Clause> {
   return { source: source.kind, attribute };
 }
 
+// Only literals reach these: `clauseOf` leaves a check on an input to the file.
+function literalText(value: TextValue | NumberValue): string {
+  if (value.kind === 'input') return '';
+  return 'text' in value ? value.text : formatWholeNumber(value.number);
+}
+
 function dayText(day: DateValue): string {
+  if (day.kind === 'input') return '';
   if (day.kind === 'absolute') return day.date;
   if (day.days === 0) return 'today';
   return day.days > 0 ? `+${String(day.days)}` : String(day.days);
@@ -241,15 +253,12 @@ function fieldsOf(leaf: Leaf, targets: readonly Target[]): Partial<Clause> {
     ...('operator' in leaf
       ? {
           operator: leaf.operator,
-          value: leaf.value.text,
+          value: literalText(leaf.value),
           case: leaf.isCaseSensitive ? 'exact' : 'any',
         }
       : {}),
     ...('comparison' in leaf
-      ? {
-          operator: leaf.comparison,
-          value: formatWholeNumber(leaf.value.number),
-        }
+      ? { operator: leaf.comparison, value: literalText(leaf.value) }
       : {}),
     ...('range' in leaf
       ? {
@@ -261,7 +270,22 @@ function fieldsOf(leaf: Leaf, targets: readonly Target[]): Partial<Clause> {
   };
 }
 
-/** A check, or a negated one; `null` for a group, which the form cannot nest. */
+function daysOf(range: DateRange): readonly DateValue[] {
+  return range.kind === 'between' ? [range.from, range.to] : [range.date];
+}
+
+function refersToInput(leaf: Leaf): boolean {
+  const values = [
+    ...('value' in leaf ? [leaf.value] : []),
+    ...('range' in leaf ? daysOf(leaf.range) : []),
+  ];
+  return values.some((value) => value.kind === 'input');
+}
+
+/**
+ * A check, or a negated one; `null` for a group, which the form cannot nest,
+ * and for a check on an input, which it does not edit.
+ */
 function clauseOf(
   predicate: Predicate,
   targets: readonly Target[],
@@ -273,6 +297,9 @@ function clauseOf(
       : { ...inner, negate: 'yes' };
   }
   if (predicate.kind === 'all' || predicate.kind === 'any') return null;
+  if (predicate.kind === 'input-is-true' || refersToInput(predicate)) {
+    return null;
+  }
   return { ...newClause(targets.length), ...fieldsOf(predicate, targets) };
 }
 

@@ -23,6 +23,26 @@ const EVENTS = [
   { kind: 'reload', offsetMs: 700, pageId: 'page1' },
 ] as const;
 
+const FROM = {
+  name: 'from',
+  type: 'date',
+  isRequired: false,
+  default: { kind: 'relative', days: 1 },
+} as const;
+
+function withDated(repository: MemoryRecordingRepository): void {
+  repository.files.set('dated', {
+    recordingJson: JSON.stringify(
+      recordingOf([...EVENTS], {
+        slug: 'dated',
+        schemaVersion: 3,
+        inputs: [FROM],
+      }),
+    ),
+    scriptMjs: '',
+  });
+}
+
 function setup(options: { isInstalled?: boolean } = {}) {
   const repository = new MemoryRecordingRepository();
   repository.files.set('demo', {
@@ -60,14 +80,41 @@ function setup(options: { isInstalled?: boolean } = {}) {
       cancelGraceMs: 3000,
       cwd: '/app',
       scriptPathOf: (slug) => repository.scriptPath(slug),
-      parentEnv: {},
+      parentEnv: { BROWSER_RECORDER_TODAY: '2027-01-14' },
     },
     now: () => clock.nowMs,
+    readInputFile: () =>
+      Promise.resolve({ kind: 'read', values: { from: '+2' } }),
   });
   return { services, spawner, profiles, clock, repository };
 }
 
 describe('src/composition/create-replay-command-services.ts', () => {
+  it('answers the inputs of a recording, the input file and the pinned day', async () => {
+    const { services, repository } = setup();
+    withDated(repository);
+    expect(await services.inputsOf('dated')).toStrictEqual([FROM]);
+    expect(await services.inputsOf('demo')).toStrictEqual([]);
+    expect(await services.readInputFile('-')).toStrictEqual({
+      kind: 'read',
+      values: { from: '+2' },
+    });
+    expect(services.today()).toBe('2027-01-14');
+  });
+
+  it('hands resolved inputs to the replay it starts', async () => {
+    const { services, spawner, repository } = setup();
+    withDated(repository);
+    await services.startReplay('dated', {
+      timing: RECORDED_TIMING,
+      isHeadless: true,
+      inputs: { values: { from: '2027-01-16' }, today: '2027-01-14' },
+    });
+    expect(spawner.children[0]?.request.env['BROWSER_RECORDER_INPUTS']).toBe(
+      '{"from":"2027-01-16"}',
+    );
+  });
+
   it('lists readable recordings by slug and name and unreadable ones by slug only', async () => {
     const { services } = setup();
     const choices = await services.listRecordings();

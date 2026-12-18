@@ -1,4 +1,5 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import { parseTemplate } from '../../shared/domain/text-template.ts';
 import {
   canonicalText,
   canonicalUnits,
@@ -11,6 +12,7 @@ import {
 } from './multi-pattern-matcher.ts';
 import {
   MIN_REDACTED_LENGTH,
+  MIN_SUPPLIED_LENGTH,
   gramTextsOf,
   variantsOf,
 } from './value-variants.ts';
@@ -19,8 +21,21 @@ export type { Range } from './multi-pattern-matcher.ts';
 
 export const REDACTED = '[redacted]';
 
+/** The text a template types itself; its placeholders are supplied inputs. */
+function literalsOf(text: string): readonly string[] {
+  const parsed = parseTemplate(text);
+  if (parsed.kind === 'invalid') return [text];
+  return parsed.parts.flatMap((part) =>
+    part.kind === 'text' ? [part.text] : [],
+  );
+}
+
 function typedBy(event: RecordingEvent): readonly string[] {
-  if (event.kind === 'fill') return [event.value];
+  // A bound fill types a supplied value: the run passes its inputs apart.
+  if (event.kind === 'fill') {
+    if (typeof event.value === 'string') return [event.value];
+    return event.value.kind === 'template' ? literalsOf(event.value.text) : [];
+  }
   if (event.kind === 'select-option') return event.values;
   if (event.kind === 'dialog' && event.promptText !== null) {
     return [event.promptText];
@@ -41,32 +56,66 @@ export interface PreparedValues {
   readonly patterns: readonly Uint16Array[];
   /** The typed values whose runs no URL piece may share, in canonical form. */
   readonly grams: readonly Uint16Array[];
+  /** The supplied values of exactly three units, for the pieces of a URL. */
+  readonly shorts: readonly Uint16Array[];
   /** Their total length: the work of building the matcher and the index. */
   readonly length: number;
 }
 
 /** The canonical forms of `texts`, each once, shorter ones left out. */
-function canonicalForms(texts: ReadonlySet<string>): Uint16Array[] {
+function canonicalForms(
+  texts: ReadonlySet<string>,
+  minLength: number = MIN_REDACTED_LENGTH,
+): Uint16Array[] {
   const forms: Uint16Array[] = [];
   for (const text of texts) {
     const units = canonicalUnits(text);
-    if (units.length >= MIN_REDACTED_LENGTH) forms.push(units);
+    if (units.length >= minLength) forms.push(units);
   }
   return forms;
 }
 
-export function prepareValues(values: readonly string[]): PreparedValues {
+/** A value set's variants and URL sources, from its own length floor. */
+interface Collected {
+  readonly variants: Set<string>;
+  readonly sources: Set<string>;
+}
+
+function collect(values: readonly string[], minLength: number): Collected {
   const variants = new Set<string>();
   const sources = new Set<string>();
   for (const value of new Set(values)) {
-    for (const variant of variantsOf(value)) variants.add(variant);
-    for (const source of gramTextsOf(value)) sources.add(source);
+    for (const variant of variantsOf(value, minLength)) variants.add(variant);
+    for (const source of gramTextsOf(value, minLength)) sources.add(source);
   }
-  const patterns = canonicalForms(variants);
-  const grams = canonicalForms(sources);
+  return { variants, sources };
+}
+
+/**
+ * `typed` are the values a recording types (four characters at least);
+ * `supplied` the string inputs of the run, kept from three: a declared
+ * secret is no ordinary word.
+ */
+export function prepareValues(
+  typed: readonly string[],
+  supplied: readonly string[] = [],
+): PreparedValues {
+  const recorded = collect(typed, MIN_REDACTED_LENGTH);
+  const given = collect(supplied, MIN_SUPPLIED_LENGTH);
+  const patterns = [
+    ...canonicalForms(recorded.variants),
+    ...canonicalForms(given.variants, MIN_SUPPLIED_LENGTH),
+  ];
+  const grams = [
+    ...canonicalForms(recorded.sources),
+    ...canonicalForms(given.sources),
+  ];
+  const shorts = canonicalForms(given.sources, MIN_SUPPLIED_LENGTH).filter(
+    (form) => form.length < MIN_REDACTED_LENGTH,
+  );
   let length = 0;
-  for (const form of [...patterns, ...grams]) length += form.length;
-  return { patterns, grams, length };
+  for (const form of [...patterns, ...grams, ...shorts]) length += form.length;
+  return { patterns, grams, shorts, length };
 }
 
 /** Finds and blanks the typed values of a run log. */
@@ -132,7 +181,7 @@ export function createRedactor(prepared: PreparedValues): ValueRedactor {
   return {
     find,
     blank: (text) => blankRanges(text, find(text)),
-    grams: createGramIndex(prepared.grams),
+    grams: createGramIndex(prepared.grams, prepared.shorts),
   };
 }
 

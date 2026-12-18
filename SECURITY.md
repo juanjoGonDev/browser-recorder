@@ -41,6 +41,16 @@ vault](#client-certificates-and-the-vault), below.
   masked in the file; the terminal UI never shows their value. `recordings/` is
   git-ignored. Do not commit, share or paste its contents, and delete a
   recording once it has served its purpose.
+- **Inputs travel in the environment, never in argv.** A replay hands its
+  input values to the script in `BROWSER_RECORDER_INPUTS`, which only the same
+  user can read: the same boundary as the plaintext `recording.json`. The app
+  always sets it, so a value left in your shell never reaches a run. A
+  sensitive input given with `--input` is refused, because every local user
+  can read a command line: pass it with `--input-file` or on standard input.
+  Values are data in the script, never source code. A URL template must write
+  out its origin, which is checked again once the values are in, and a
+  sensitive input cannot be put in a URL. The run log lists text inputs as
+  `•••` and redacts them wherever the run printed them.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone

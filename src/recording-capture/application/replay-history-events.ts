@@ -181,7 +181,9 @@ function replayStepOf(
   if (event.kind === 'wait-for-url' && event.pageId === reloadedPageId) {
     return { kind: 'reload' };
   }
-  if (event.kind === 'goto' || event.kind === 'wait-for-url') {
+  // A recorded navigation always has its URL; only an edited one is a template.
+  const isNavigation = event.kind === 'goto' || event.kind === 'wait-for-url';
+  if (isNavigation && typeof event.url === 'string') {
     return { kind: event.kind, url: event.url };
   }
   if (isReplayCommand(event.kind)) return { kind: event.kind };

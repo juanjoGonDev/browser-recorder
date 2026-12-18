@@ -1,4 +1,5 @@
 import type { Target } from '../../shared/domain/locator.ts';
+import type { InputSource } from '../../shared/domain/recording-inputs.ts';
 import type {
   Modifier,
   RecordingEvent,
@@ -11,6 +12,7 @@ import {
   renderTarget,
   renderTargetChain,
 } from './render-target.ts';
+import { renderFillValue, renderInputSource } from './render-value.ts';
 
 type EventOf<K extends RecordingEventKind> = Extract<
   RecordingEvent,
@@ -81,19 +83,39 @@ function renderScroll(event: EventOf<'scroll'>, context: PlanContext): string {
   );
 }
 
-function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
-  // Decided here, from the recording, so the output never depends on the run.
-  const options = isFieldFocused(
-    context.siblings.events,
-    context.siblings.position,
-  )
+// Decided here, from the recording, so the output never depends on the run.
+function focusOption(siblings: Siblings): string {
+  return isFieldFocused(siblings.events, siblings.position)
     ? optionsArgument(['isFocused: true'])
     : '';
+}
+
+function renderFill(event: EventOf<'fill'>, context: PlanContext): string {
   const target = on(context, event.target);
+  const value = renderFillValue(event.value);
   return declare(
     context,
-    `rt.fill(${target}, ${jsString(event.value)}${options})`,
+    `rt.fill(${target}, ${value}${focusOption(context.siblings)})`,
   );
+}
+
+/**
+ * A fill of a whole date input has no plan: only at run time does the field
+ * tell whether it takes a native value or typed text, so the runtime decides
+ * after the marker.
+ */
+export function renderDayFill(
+  event: EventOf<'fill'>,
+  source: InputSource,
+  siblings: readonly RecordingEvent[],
+): string {
+  assertPageVariable(event.pageId);
+  const target = renderTarget(event.pageId, event.target);
+  const focus = focusOption({
+    events: siblings,
+    position: siblings.indexOf(event),
+  });
+  return `await rt.fillDay(${target}, ${renderInputSource(source)}${focus});`;
 }
 
 function renderCheck(event: EventOf<'check'>, context: PlanContext): string {

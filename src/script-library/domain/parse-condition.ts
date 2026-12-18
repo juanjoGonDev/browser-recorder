@@ -1,4 +1,5 @@
 import {
+  DATE_FORMATS,
   MAX_ATTRIBUTE_NAME_LENGTH,
   MAX_GROUP_SIZE,
   MAX_PATTERN_LENGTH,
@@ -24,9 +25,11 @@ import {
   isSafePattern,
 } from '../../shared/domain/condition.ts';
 import type { Locator, Target } from '../../shared/domain/locator.ts';
+import { failRecording as fail } from '../../shared/domain/recording-format-error.ts';
+import { readInputName, readInputReference } from './parse-value-sources.ts';
 
 /** An object read from the file and where it sits, for error messages. */
-interface Node {
+export interface Node {
   readonly fields: Readonly<Record<string, unknown>>;
   readonly field: string;
 }
@@ -46,13 +49,6 @@ const TEXT_OPERATORS: readonly TextOperator[] = [
   'matches',
 ];
 const COMPARISONS: readonly NumberComparison[] = ['<', '<=', '=', '>=', '>'];
-const DATE_FORMATS: readonly DateFormat[] = [
-  'iso',
-  'yyyy-MM-dd',
-  'dd/MM/yyyy',
-  'MM/dd/yyyy',
-  'd MMMM yyyy',
-];
 const RANGE_KINDS: readonly DateRange['kind'][] = [
   'before',
   'on-or-before',
@@ -75,11 +71,7 @@ const LOCATOR_FIELDS: Readonly<Record<Locator['kind'], readonly string[]>> = {
   css: ['selector'],
 };
 
-function fail(field: string, expected: string): never {
-  throw new Error(`Invalid recording: ${field} must be ${expected}.`);
-}
-
-function nodeOf(value: unknown, field: string): Node {
+export function nodeOf(value: unknown, field: string): Node {
   const isObject =
     typeof value === 'object' && value !== null && !Array.isArray(value);
   return isObject
@@ -152,12 +144,14 @@ function checkPattern(pattern: string, field: string): void {
 }
 
 function readTextValue(node: Node): TextValue {
-  pick(node, 'kind', ['literal']);
-  return { kind: 'literal', text: text(node, 'text', MAX_VALUE_LENGTH) };
+  const kind = pick(node, 'kind', ['literal', 'input']);
+  if (kind === 'input') return readInputReference(node.fields, node.field);
+  return { kind, text: text(node, 'text', MAX_VALUE_LENGTH) };
 }
 
 function readNumberValue(node: Node): NumberValue {
-  pick(node, 'kind', ['literal']);
+  const kind = pick(node, 'kind', ['literal', 'input']);
+  if (kind === 'input') return readInputReference(node.fields, node.field);
   const number = node.fields['number'];
   const isNumber = typeof number === 'number' && Number.isFinite(number);
   return isNumber
@@ -165,8 +159,10 @@ function readNumberValue(node: Node): NumberValue {
     : fail(pathOf(node, 'number'), 'a finite number');
 }
 
-function readDateValue(node: Node): DateValue {
-  const kind = pick(node, 'kind', ['absolute', 'relative']);
+/** Also the reader of the days an input declaration bounds itself with. */
+export function readDateValue(node: Node): DateValue {
+  const kind = pick(node, 'kind', ['absolute', 'relative', 'input']);
+  if (kind === 'input') return readInputReference(node.fields, node.field);
   const { date, days } = node.fields;
   if (kind === 'absolute') {
     return isCalendarDay(date)
@@ -221,7 +217,8 @@ function readFormats(node: Node): readonly DateFormat[] {
 function readTextMatch(node: Node) {
   const operator = pick(node, 'operator', TEXT_OPERATORS);
   const value = readTextValue(child(node, 'value'));
-  if (operator === 'matches')
+  // An input in `matches` is refused with the other reference rules.
+  if (operator === 'matches' && value.kind === 'literal')
     checkPattern(value.text, pathOf(node, 'value.text'));
   const isCaseSensitive = node.fields['isCaseSensitive'];
   if (typeof isCaseSensitive !== 'boolean') {
@@ -288,6 +285,10 @@ const PREDICATE_READERS: { readonly [K in PredicateKind]: Reader<Predicate> } =
       ...readElement(node),
       formats: readFormats(node),
       range: readRange(child(node, 'range')),
+    }),
+    'input-is-true': (node) => ({
+      kind: 'input-is-true',
+      name: readInputName(node.fields['name'], pathOf(node, 'name')),
     }),
     not: (node, depth) => ({
       kind: 'not',

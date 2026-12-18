@@ -18,6 +18,7 @@ import {
 } from '../../support/browser-fixtures.ts';
 import { createFakeSpawner } from '../../support/composition-fakes.ts';
 import { recordingOf } from '../../support/golden-recordings.ts';
+import type { Recording } from '../../../src/shared/domain/recording.ts';
 
 const RECORDING = recordingOf(
   [
@@ -33,6 +34,7 @@ function setup(
     isInstalled?: boolean;
     planFailure?: Error;
     parentEnv?: Record<string, string>;
+    recording?: Recording;
   } = {},
 ) {
   const spawner = createFakeSpawner();
@@ -45,7 +47,9 @@ function setup(
     ...overrides.plan,
   };
   const deps: ReplayLaunchDeps = {
-    library: { regenerateScript: () => Promise.resolve(RECORDING) },
+    library: {
+      regenerateScript: () => Promise.resolve(overrides.recording ?? RECORDING),
+    },
     planner: {
       forReplay: () =>
         overrides.planFailure
@@ -86,6 +90,7 @@ describe('src/composition/launch-replay.ts', () => {
         BROWSER_RECORDER_BROWSER_ARGS: '[]',
         BROWSER_RECORDER_REAL_KEYCHAIN: '',
         BROWSER_RECORDER_RUN_DIR: '',
+        BROWSER_RECORDER_INPUTS: '{}',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
         DEBUG: '',
@@ -107,6 +112,63 @@ describe('src/composition/launch-replay.ts', () => {
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
       BROWSER_RECORDER_SEED: '7',
       BROWSER_RECORDER_HEADLESS: '1',
+    });
+  });
+
+  describe('inputs', () => {
+    const fromInput = {
+      name: 'from',
+      type: 'date',
+      isRequired: false,
+      default: { kind: 'relative', days: 1 },
+    } as const;
+    const withInputs = (inputs: Recording['inputs']): Recording => ({
+      ...RECORDING,
+      ...(inputs === undefined ? {} : { inputs }),
+    });
+
+    it('runs on the defaults when nothing is supplied, on the pinned day', async () => {
+      const { deps, spawner } = setup({
+        recording: withInputs([fromInput]),
+        parentEnv: { BROWSER_RECORDER_TODAY: '2027-01-14' },
+      });
+      await launchReplay(deps, 'demo', {
+        timing: RECORDED_TIMING,
+        isHeadless: false,
+      });
+      const env = spawner.children[0]?.request.env ?? {};
+      expect(env['BROWSER_RECORDER_INPUTS']).toBe('{"from":"2027-01-15"}');
+      expect(env).not.toHaveProperty('BROWSER_RECORDER_TODAY');
+    });
+
+    it('hands over supplied values with the day they were read on', async () => {
+      const { deps, spawner } = setup({ recording: withInputs([fromInput]) });
+      await launchReplay(deps, 'demo', {
+        timing: RECORDED_TIMING,
+        isHeadless: false,
+        inputs: { values: { from: '2027-02-01' }, today: '2027-01-20' },
+      });
+      expect(spawner.children[0]?.request.env).toMatchObject({
+        BROWSER_RECORDER_INPUTS: '{"from":"2027-02-01"}',
+        BROWSER_RECORDER_TODAY: '2027-01-20',
+      });
+    });
+
+    it('refuses a required input nobody supplied, before anything starts', async () => {
+      const { deps, spawner } = setup({
+        recording: withInputs([
+          { name: 'pin', type: 'string', isRequired: true },
+        ]),
+      });
+      await expect(
+        launchReplay(deps, 'demo', {
+          timing: RECORDED_TIMING,
+          isHeadless: false,
+        }),
+      ).rejects.toThrow(
+        'Input "pin" is required. Run it with browser-recorder replay demo --input-file -.',
+      );
+      expect(spawner.children).toHaveLength(0);
     });
   });
 

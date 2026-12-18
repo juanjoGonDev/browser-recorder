@@ -265,13 +265,15 @@ name ignoring case. No match, or a name that two recordings share, exits with
 code 2 and (for a shared name) lists the slugs to choose from. Running
 `browser-recorder` with no argument still opens the terminal UI.
 
-| Option                  | What it does                                                                                    |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `-r, --random`          | Human-like pauses between steps (see below), using the default range `250-900`.                 |
-| `-d, --delay <min-max>` | The pause range in milliseconds, whole numbers, `0 <= min <= max <= 60000`; implies `--random`. |
-| `--headless`            | Run without a visible browser window.                                                           |
-| `-h, --help`            | Print the usage and exit 0.                                                                     |
-| `-v, --version`         | Print the version of `package.json` and exit 0.                                                 |
+| Option                   | What it does                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `-r, --random`           | Human-like pauses between steps (see below), using the default range `250-900`.                 |
+| `-d, --delay <min-max>`  | The pause range in milliseconds, whole numbers, `0 <= min <= max <= 60000`; implies `--random`. |
+| `--headless`             | Run without a visible browser window.                                                           |
+| `--input <name>=<value>` | The value of one input (see [Inputs](#inputs)); repeat it for more.                             |
+| `--input-file <path\|->` | Inputs as one JSON object, from a file or, with `-`, from standard input.                       |
+| `-h, --help`             | Print the usage and exit 0.                                                                     |
+| `-v, --version`          | Print the version of `package.json` and exit 0.                                                 |
 
 Without `-r` or `-d` the replay keeps the recorded timing, exactly as the UI
 does. Options go after the recording: `pnpm replay demo -r -d 100-300`.
@@ -290,17 +292,68 @@ Colors appear only when stdout is a terminal and never with `NO_COLOR`, on
 stdout and stderr alike; a pipe gets plain text. The command never installs a browser: when Chromium is missing it prints
 the manual command (`npm exec -y --package=patchright@1.63.0 -- patchright install chromium`) and exits 1.
 
-| Exit code | Meaning                                                           |
-| --------- | ----------------------------------------------------------------- |
-| 0         | The replay succeeded                                              |
-| 1         | The replay failed, could not start, or the recording is invalid   |
-| 2         | Usage error, recording not found or ambiguous                     |
-| 130       | Interrupted with Ctrl+C (143 when the process received `SIGTERM`) |
+| Exit code | Meaning                                                            |
+| --------- | ------------------------------------------------------------------ |
+| 0         | The replay succeeded                                               |
+| 1         | The replay failed, could not start, or the recording is invalid    |
+| 2         | Usage error, recording not found or ambiguous, or an invalid input |
+| 130       | Interrupted with Ctrl+C (143 when the process received `SIGTERM`)  |
 
 Ctrl+C cancels cleanly: the script closes the browser, the temporary profile is
 deleted and the command prints `■ <name> cancelled` before it exits. On Windows
 Ctrl+C and Ctrl+Break take the same path; the automated Ctrl+C test is skipped
 there because Node cannot send `SIGINT` to a child process on that platform.
+
+### Inputs
+
+A recording can ask for values when it is replayed. `recording.json` lists
+them in `inputs`: a `name`, a `type` (`string`, `number`, `boolean` or
+`date`), either `isRequired: true` or a `default`, and optional bounds
+(`minLength`/`maxLength`/`options`, `min`/`max`/`isInteger`, or days for a
+date). A required `string` can be `isSensitive`; only a string input can be marked
+sensitive and masked, so use a string input for a secret such as a PIN. Steps refer to inputs:
+
+- a fill types a whole input, `{ "kind": "input", "name": "from", "format": "dd/MM/yyyy" }`
+  (a date in `iso`, `yyyy-MM-dd`, `dd/MM/yyyy`, `MM/dd/yyyy` or
+  `d MMMM yyyy`, in `en` or `es`), or a template,
+  `{ "kind": "template", "text": "{people} people from {from|d MMMM yyyy}" }`;
+  `{{` and `}}` write a literal brace;
+- a `goto` can be a template that writes out its origin,
+  `https://clinic.example/slots?service={service}`: values are URL-encoded and
+  can never move it to another site, and a sensitive input cannot be used;
+- a condition compares with `{ "kind": "input", "name": "people" }`, and
+  `{ "kind": "input-is-true", "name": "book" }` tests a boolean.
+
+A whole date filled into a native `date`, `month`, `week` or `datetime-local`
+field gets the value that field takes; a text field types it in the step's
+format.
+
+```sh
+browser-recorder replay book-dentist --input from=+3 --input people=2
+printf '{"pin":"4321"}' | browser-recorder replay bank --input-file -
+```
+
+Values from `--input-file` come first and each `--input` replaces its name; give
+`--input-file` once. The file is at most 16 KiB (a UTF-8 byte order mark is
+fine), as are all the resolved values together: the run reads them from one
+environment variable and Windows limits the whole environment. A date is
+`yyyy-MM-dd`, `today`, `+N` or `-N` days. A number is written with a dot and
+no thousands separator (`1.234` is 1.234, `1,5` is refused), unlike a number
+in a condition, which reads the page's locale. A sensitive input is refused
+with `--input`, because every local user can read a command line: pass it in
+a file or on standard input. Every problem is printed on its own line and the
+command exits 2 before a browser starts. A replay with inputs prints them
+first, sensitive ones masked: `inputs  from=2027-01-17  people=2  pin=•••`.
+The terminal UI runs a recording on its defaults; one with a required input
+says which command can run it.
+
+A script run by hand reads its inputs from `BROWSER_RECORDER_INPUTS`, one JSON
+object, and the day relative dates start from `BROWSER_RECORDER_TODAY`
+(`yyyy-MM-dd`, the local day when unset). Its first lines list the inputs:
+
+```sh
+BROWSER_RECORDER_INPUTS='{"people":2}' node recordings/book-dentist/script.mjs
+```
 
 ### Human timing
 

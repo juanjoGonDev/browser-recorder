@@ -76,6 +76,24 @@ describe('src/replay-run-log/domain/redact-values.ts', () => {
     ]);
   });
 
+  it('collects the literal text of a template fill, not its placeholders', () => {
+    const fill = (text: string): RecordingEvent => ({
+      ...BASE,
+      kind: 'fill',
+      target: TARGET,
+      value: { kind: 'template', text },
+      isSensitive: true,
+    });
+    expect(collectTypedValues([fill('private-password')])).toStrictEqual([
+      'private-password',
+    ]);
+    expect(collectTypedValues([fill('pass{pin}word{suffix}')])).toStrictEqual([
+      'pass',
+      'word',
+    ]);
+    expect(collectTypedValues([fill('{pin}')])).toStrictEqual([]);
+  });
+
   it('collects nothing from a dismissed prompt or an empty fill', () => {
     const events: RecordingEvent[] = [
       { ...BASE, kind: 'fill', target: TARGET, value: '', isSensitive: false },

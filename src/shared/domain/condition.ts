@@ -24,6 +24,13 @@ export type TextOperator = 'contains' | 'equals' | 'matches';
 export type NumberComparison = '<' | '<=' | '=' | '>=' | '>';
 export type DateFormat =
   'iso' | 'yyyy-MM-dd' | 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'd MMMM yyyy';
+export const DATE_FORMATS: readonly DateFormat[] = [
+  'iso',
+  'yyyy-MM-dd',
+  'dd/MM/yyyy',
+  'MM/dd/yyyy',
+  'd MMMM yyyy',
+];
 
 /** Where a text, number or date predicate reads its element. */
 export type ValueSource =
@@ -31,15 +38,22 @@ export type ValueSource =
   | { readonly kind: 'value' }
   | { readonly kind: 'attribute'; readonly name: string };
 
-// Compared values are references, not bare scalars: a later kind can name an
-// input parameter without changing how a literal is stored.
-export type TextValue = { readonly kind: 'literal'; readonly text: string };
-export type NumberValue = { readonly kind: 'literal'; readonly number: number };
-export type DateValue =
+/** A value supplied when the replay starts, by the name the recording declares. */
+export type InputReference = { readonly kind: 'input'; readonly name: string };
+
+// Compared values are references, not bare scalars: an input names its value
+// without changing how a literal is stored.
+export type TextValue =
+  { readonly kind: 'literal'; readonly text: string } | InputReference;
+export type NumberValue =
+  { readonly kind: 'literal'; readonly number: number } | InputReference;
+/** A day the recording itself fixes. */
+export type DayValue =
   /** A calendar day, `yyyy-MM-dd`. */
   | { readonly kind: 'absolute'; readonly date: string }
-  /** Today plus `days`, in the replay machine's local time zone. */
+  /** Today plus `days`: the day the run started, in local time. */
   | { readonly kind: 'relative'; readonly days: number };
+export type DateValue = DayValue | InputReference;
 
 export type DateRange =
   | {
@@ -94,6 +108,8 @@ export type Predicate =
       readonly formats: readonly DateFormat[];
       readonly range: DateRange;
     }
+  /** True exactly when the boolean input `name` is true. */
+  | { readonly kind: 'input-is-true'; readonly name: string }
   | { readonly kind: 'not'; readonly predicate: Predicate }
   | { readonly kind: 'all'; readonly predicates: readonly Predicate[] }
   | { readonly kind: 'any'; readonly predicates: readonly Predicate[] };

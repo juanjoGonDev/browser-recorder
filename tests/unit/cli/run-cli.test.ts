@@ -17,6 +17,8 @@ const NO_FLAGS = {
   isHeadless: false,
   isHelp: false,
   isVersion: false,
+  inputs: [],
+  inputFile: null,
 } as const;
 
 function setup(

@@ -42,7 +42,7 @@ import { applyEdit, emptyField } from './text-input.ts';
 type IfStep = Extract<RecordingEvent, { kind: 'if' }>;
 
 const NESTED_CONDITION =
-  'This condition nests groups deeper than the form edits; change it in the file.';
+  'This condition nests groups deeper than the form edits or uses an input; change it in the file.';
 const ANY_URL: Predicate = {
   kind: 'url',
   operator: 'contains',
@@ -54,10 +54,13 @@ const ANY_URL: Predicate = {
 function valueField(
   event: RecordingEvent,
 ): { readonly field: EditorField; readonly value: string } | null {
-  if (event.kind === 'goto' || event.kind === 'wait-for-url') {
-    return { field: 'url', value: event.url };
+  if (event.kind === 'wait-for-url') return { field: 'url', value: event.url };
+  if (event.kind === 'goto') {
+    return typeof event.url === 'string'
+      ? { field: 'url', value: event.url }
+      : null;
   }
-  if (event.kind !== 'fill') return null;
+  if (event.kind !== 'fill' || typeof event.value !== 'string') return null;
   // A password is never shown, not even to be edited: it is typed anew.
   return { field: 'text', value: event.isSensitive ? '' : event.value };
 }
@@ -127,8 +130,23 @@ function isSameCondition(first: Condition, second: Condition): boolean {
   return JSON.stringify(first) === JSON.stringify(second);
 }
 
+const PAUSE_HINT = 'press p to change its pause.';
+
+// A value bound to an input or a template is not text to retype: flattening
+// it here would drop the binding.
 function noValueMessage(event: RecordingEvent): string {
-  return `A ${event.kind} has no text or URL to edit; press p to change its pause.`;
+  const bound =
+    event.kind === 'fill'
+      ? event.value
+      : event.kind === 'goto'
+        ? event.url
+        : '';
+  if (typeof bound === 'string') {
+    return `A ${event.kind} has no text or URL to edit; ${PAUSE_HINT}`;
+  }
+  const what = event.kind === 'fill' ? 'text' : 'URL';
+  const source = bound.kind === 'input' ? 'an input' : 'a template';
+  return `This ${what} comes from ${source}; ${PAUSE_HINT}`;
 }
 
 function opened(

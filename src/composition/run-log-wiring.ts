@@ -8,12 +8,15 @@ import type {
 import type { RunOutcome } from '../replay-run-log/domain/run-log.ts';
 import type { Recording } from '../shared/domain/recording.ts';
 import type { ReplayTiming } from '../shared/domain/replay-timing.ts';
+import type { InputValues } from '../shared/domain/recording-inputs.ts';
 
 export interface RunLogContext {
   readonly runLog: RunLogService;
   readonly folder: RunFolder;
   readonly recording: Recording;
   readonly timing: ReplayTiming;
+  /** The run's input values: listed masked and redacted from the log. */
+  readonly inputs?: InputValues;
 }
 
 const SAVE_FAILED_WARNING = 'The run log could not be saved.';
@@ -28,12 +31,12 @@ function outcomeOf(status: ReplayProgress['status']): RunOutcome {
 /** The replay feature's snapshot, as the run-log feature wants it. */
 export function toFinishedRun(
   progress: ReplayProgress,
-  recording: Recording,
-  timing: ReplayTiming,
+  run: Pick<RunLogContext, 'recording' | 'timing' | 'inputs'>,
 ): FinishedRun {
   return {
-    recording,
-    timing: timing.kind,
+    recording: run.recording,
+    timing: run.timing.kind,
+    ...(run.inputs === undefined ? {} : { inputs: run.inputs }),
     outcome: outcomeOf(progress.status),
     exitCode: progress.exitCode,
     errorMessage: progress.errorMessage,
@@ -69,7 +72,7 @@ async function writeLog(
   progress: ReplayProgress,
 ): Promise<ReplayProgress> {
   try {
-    const finished = toFinishedRun(progress, context.recording, context.timing);
+    const finished = toFinishedRun(progress, context);
     const { warning } = await context.runLog.recordRun(
       context.folder,
       finished,

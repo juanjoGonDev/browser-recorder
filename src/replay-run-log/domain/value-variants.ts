@@ -2,6 +2,8 @@ import { percentDecode } from './decode-url-piece.ts';
 
 /** Shorter values would also blank ordinary words in a message. */
 export const MIN_REDACTED_LENGTH = 4;
+/** A supplied input is a declared secret, not a word a message happens to use. */
+export const MIN_SUPPLIED_LENGTH = 3;
 
 /** One URL whose path is set again and again: building one per line is slow. */
 const PATH_WRITER = new URL('http://host/');
@@ -62,7 +64,10 @@ function textsOf(value: string): readonly string[] {
  * lines, each also percent-encoded and browser path-encoded. Values shorter
  * than the minimum are dropped.
  */
-export function variantsOf(value: string): readonly string[] {
+export function variantsOf(
+  value: string,
+  minLength: number = MIN_REDACTED_LENGTH,
+): readonly string[] {
   const variants = new Set<string>();
   for (const text of textsOf(value)) {
     const component = encodeComponent(text);
@@ -70,9 +75,7 @@ export function variantsOf(value: string): readonly string[] {
     variants.add(component);
     variants.add(encodePath(text, component));
   }
-  return [...variants].filter(
-    (variant) => variant.length >= MIN_REDACTED_LENGTH,
-  );
+  return [...variants].filter((variant) => variant.length >= minLength);
 }
 
 /**
@@ -80,8 +83,11 @@ export function variantsOf(value: string): readonly string[] {
  * runs include those of any part of it, and the text its percent escapes
  * stand for.
  */
-export function gramTextsOf(value: string): readonly string[] {
-  if (value.length < MIN_REDACTED_LENGTH) return [];
+export function gramTextsOf(
+  value: string,
+  minLength: number = MIN_REDACTED_LENGTH,
+): readonly string[] {
+  if (value.length < minLength) return [];
   const decoded = percentDecode(value);
   return decoded === value ? [value] : [value, decoded];
 }

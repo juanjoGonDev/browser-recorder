@@ -226,6 +226,57 @@ describe('src/tui/domain/condition-form.ts', () => {
     expect(conditionForm(nested, targets)).toBeNull();
   });
 
+  it('leaves a condition that uses an input to the file', () => {
+    const people = { kind: 'input', name: 'people' } as const;
+    const onInputs: Condition[] = [
+      { predicate: { kind: 'input-is-true', name: 'book' }, windowMs: 0 },
+      {
+        predicate: {
+          kind: 'url',
+          operator: 'contains',
+          value: people,
+          isCaseSensitive: true,
+        },
+        windowMs: 0,
+      },
+      {
+        predicate: {
+          kind: 'all',
+          predicates: [
+            banner.predicate,
+            {
+              kind: 'count',
+              target: ACCEPT_TARGET,
+              comparison: '=',
+              value: people,
+            },
+          ],
+        },
+        windowMs: 0,
+      },
+      {
+        predicate: {
+          kind: 'not',
+          predicate: {
+            kind: 'date',
+            target: ACCEPT_TARGET,
+            source: { kind: 'text' },
+            formats: ['iso'],
+            range: {
+              kind: 'between',
+              from: { kind: 'relative', days: 0 },
+              to: people,
+            },
+          },
+        },
+        windowMs: 0,
+      },
+    ];
+    for (const condition of onInputs) {
+      expect(conditionForm(condition, targets)).toBeNull();
+    }
+  });
+
   it('lists the window, the join when there are clauses to join, then the fields of each clause', () => {
     const one = formOf(banner);
     expect(formRows(one).map((row) => row.field)).toEqual([
@@ -345,9 +396,11 @@ describe('src/tui/domain/condition-form.ts', () => {
       buildCondition(withClause(count, { value }));
     const number = (value: string) => {
       const built = read(value);
-      return built.isValid && built.value.predicate.kind === 'count'
-        ? built.value.predicate.value.number
-        : null;
+      if (!built.isValid || built.value.predicate.kind !== 'count') {
+        return null;
+      }
+      const counted = built.value.predicate.value;
+      return counted.kind === 'literal' ? counted.number : null;
     };
     expect(number('1 234,5')).toBe(1234.5);
     expect(number('1\u00a0234')).toBe(1234);
