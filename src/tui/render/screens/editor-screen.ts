@@ -1,6 +1,7 @@
 import { flattenSteps } from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
+import { maskEventJson } from '../mask-event-json.ts';
 import { isSensitiveAt } from '../../domain/editor-edits.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { isDirty } from '../../domain/reduce-editor.ts';
@@ -43,6 +44,7 @@ const NO_STEPS_LEFT = 'No steps left: press u to undo or esc to leave.';
 const NO_STEPS = 'No steps: press esc to leave.';
 const DISCARD_QUESTION = 'Discard unsaved changes? [y/N]';
 const PASSWORD_LABEL = 'Password: ';
+const EVENT_JSON_LABEL = 'Event JSON: ';
 const FIELD_LABELS: Readonly<Record<EditorField, string>> = {
   text: 'Text: ',
   url: 'URL: ',
@@ -112,6 +114,26 @@ function fieldRow(view: EditorView): string {
   return clip(`${context.style.bold(label)}${value}`, context.width);
 }
 
+function eventJsonRow(view: EditorView): string {
+  const { screen, context } = view;
+  if (screen.mode.kind !== 'insert-step') return '';
+  const field = {
+    ...screen.mode.input,
+    value: sanitize(maskEventJson(screen.mode.input.value)),
+  };
+  const value = renderField(
+    {
+      field,
+      width: Math.max(1, context.width - cellWidth(EVENT_JSON_LABEL)),
+      isFocused: true,
+      placeholder: 'paste a full event JSON object',
+      isMasked: false,
+    },
+    context.style,
+  );
+  return clip(`${context.style.bold(EVENT_JSON_LABEL)}${value}`, context.width);
+}
+
 function moveHelp({ screen, context }: EditorView): string {
   const step = String(screen.cursor.selected + 1);
   const help = `Moving step ${step}: ↑↓ to move it, enter to drop it.`;
@@ -134,6 +156,10 @@ const PLAIN_STATUS: Readonly<
   browse: (view) => messageBlocks(view),
   move: (view) => [required(moveHelp(view)), ...messageBlocks(view)],
   edit: (view) => [required(fieldRow(view)), ...messageBlocks(view)],
+  'insert-step': (view) => [
+    required(eventJsonRow(view)),
+    ...messageBlocks(view),
+  ],
   'confirm-discard': ({ context }) => [
     required(context.style.warning(context.style.bold(DISCARD_QUESTION))),
   ],

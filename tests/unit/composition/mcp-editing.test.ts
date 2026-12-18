@@ -79,6 +79,65 @@ describe('src/composition/mcp-editing.ts', () => {
     expect(repository.writeLog).toStrictEqual([]);
   });
 
+  it('validates and saves an optional repeat retry guard', async () => {
+    const { editor, view, library } = await setup();
+    const guard = {
+      predicate: {
+        kind: 'element',
+        target: {
+          locator: { kind: 'role', role: 'button', name: 'Continue' },
+          nth: null,
+          framePath: [],
+          description: 'Continue button',
+        },
+        state: 'visible',
+      },
+      windowMs: 0,
+    };
+    const proposal = await proposalFrom(view, (events) => {
+      const offsetMs =
+        Math.max(0, ...events.map((event) => Number(event['offsetMs']))) + 1;
+      const index = events.length;
+      return [
+        ...events,
+        {
+          index,
+          offsetMs,
+          pageId: 'page1',
+          kind: 'repeat',
+          until: guard,
+          retryWhen: guard,
+          maxIterations: 15,
+          ifExhausted: 'fail',
+          body: [
+            {
+              index: index + 1,
+              offsetMs: offsetMs + 1,
+              pageId: 'page1',
+              kind: 'reload',
+            },
+          ],
+        },
+      ];
+    });
+
+    const validation = await editor.validate(SLUG, proposal);
+    const updated = await editor.update(SLUG, {
+      ...proposal,
+      client: ME,
+      note: 'add guarded repeat',
+    });
+    const saved = await library.load(SLUG);
+
+    expect(validation).toMatchObject({ kind: 'checked', isValid: true });
+    expect(updated.kind).toBe('updated');
+    expect(saved.events.at(-1)).toMatchObject({
+      kind: 'repeat',
+      retryWhen: guard,
+      ifExhausted: 'fail',
+    });
+  });
+
   it('keeps the stored password through an edit and never returns it', async () => {
     const { editor, view, library } = await setup();
     const proposal = await proposalFrom(view, (events) => {

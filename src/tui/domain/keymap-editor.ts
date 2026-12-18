@@ -29,6 +29,7 @@ function onCondition(action: ConditionAction): Intent {
 // No `q`: a stray key must never drop an unsaved draft.
 const BROWSE_KEYS: KeyTable = {
   ...LIST_KEYS,
+  a: { kind: 'begin-insert-step' },
   e: { kind: 'edit-step', target: 'value' },
   p: { kind: 'edit-step', target: 'pause' },
   m: TOGGLE_MOVE,
@@ -117,6 +118,7 @@ const MODE_KEYS: ModeKeys = {
   browse: (_screen, key) => lookup(BROWSE_KEYS, key),
   move: (_screen, key) => lookup(MOVE_KEYS, key),
   edit: (_screen, key) => textOr(RENAME_KEYS, key),
+  'insert-step': (_screen, key) => textOr(RENAME_KEYS, key),
   'confirm-discard': (_screen, key) => lookup(CONFIRM_KEYS, key),
   'confirm-delete': (_screen, key) => lookup(CONFIRM_KEYS, key),
   condition: (screen, key) =>

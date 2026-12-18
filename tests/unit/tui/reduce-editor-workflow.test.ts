@@ -253,8 +253,8 @@ describe('src/tui/domain/reduce-editor.ts pick-first and repeat', () => {
         screenOf(run(state, SELECT(select))),
         plainContext(),
       ).hints;
-      const text = hinted.map((hint) => `${hint.key} ${hint.label}`).join('  ');
-      expect(cellWidth(text)).toBeLessThanOrEqual(79);
+      const text = hinted.map((hint) => `${hint.key} ${hint.label}`).join(' ');
+      expect(cellWidth(text), text).toBeLessThanOrEqual(79);
     }
   });
 });

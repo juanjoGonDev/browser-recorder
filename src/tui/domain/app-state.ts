@@ -232,6 +232,7 @@ export type EditorMode =
       readonly field: EditorField;
       readonly input: TextField;
     }
+  | { readonly kind: 'insert-step'; readonly input: TextField }
   | { readonly kind: 'confirm-discard' }
   /** The condition of the selected `if`, open in its form. */
   | { readonly kind: 'condition'; readonly form: ConditionForm }

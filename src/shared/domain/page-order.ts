@@ -212,7 +212,7 @@ interface Triggers {
 }
 
 interface Walk {
-  readonly found: { index: number; key: string }[];
+  readonly found: { index: number; key: string; hasTrigger: boolean }[];
   /** How many times each trigger has been met, so equal steps stay apart. */
   readonly seen: Map<string, number>;
   index: number;
@@ -269,11 +269,13 @@ function step(event: RecordingEvent, triggers: Triggers, walk: Walk) {
     return merged(then, visit(event.else, triggers, walk));
   }
   if (isFollowUp(event)) {
-    const key = JSON.stringify([
-      withoutOffset(event),
-      triggersFor(event, triggers),
-    ]);
-    walk.found.push({ index: walk.index, key });
+    const possibleTriggers = triggersFor(event, triggers);
+    const key = JSON.stringify([withoutOffset(event), possibleTriggers]);
+    walk.found.push({
+      index: walk.index,
+      key,
+      hasTrigger: !possibleTriggers.includes(NO_TRIGGER),
+    });
     return triggers;
   }
   if (!isTrigger(event)) return triggers;
@@ -297,6 +299,15 @@ function attachments(events: readonly RecordingEvent[]) {
   const walk: Walk = { found: [], seen: new Map(), index: -1 };
   visit(events, { any: new Set([NO_TRIGGER]), pages: new Map() }, walk);
   return walk.found;
+}
+
+export function hasFollowUpTrigger(
+  events: readonly RecordingEvent[],
+  index: number,
+): boolean {
+  return attachments(events).some(
+    (attachment) => attachment.index === index && attachment.hasTrigger,
+  );
 }
 
 /**

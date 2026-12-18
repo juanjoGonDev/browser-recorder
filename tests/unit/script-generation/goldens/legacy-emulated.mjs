@@ -3314,6 +3314,17 @@ function retryConditionFailed(spec, options) {
   throw new ConditionError('The retry condition did not hold; stopped to avoid retrying an unexpected page.');
 }
 
+async function retryAllowsBody({ spec, evaluateRetry, iteration, options }) {
+  if (evaluateRetry === undefined || evaluateRetry === null) return true;
+  const retrySpec = { ...spec, windowMs: spec.retryWindowMs ?? 0 };
+  if (await holdsUntil(retrySpec, evaluateRetry, options)) return true;
+  if (options.env[MANAGED_PAUSE_ENV] === '1') {
+    await pauseOnMatch({ spec, iteration, options });
+    return false;
+  }
+  retryConditionFailed(spec, options);
+}
+
 function createRepeating(options) {
   const settings = managedSettings(options.env);
   let repeatBodies = 0;
@@ -3332,12 +3343,8 @@ function createRepeating(options) {
         if (settings.maxBodies !== null && repeatBodies >= settings.maxBodies) {
           return exhausted(spec, options, settings.maxBodies);
         }
-        if (evaluateRetry !== undefined && evaluateRetry !== null) {
-          const retrySpec = { ...spec, windowMs: spec.retryWindowMs ?? 0 };
-          if (!(await holdsUntil(retrySpec, evaluateRetry, options))) {
-            return retryConditionFailed(spec, options);
-          }
-        }
+        if (!(await retryAllowsBody({ spec, evaluateRetry, iteration, options })))
+          return;
         await waitForRepeatInterval(
           options,
           settings.minimumIntervalMs,

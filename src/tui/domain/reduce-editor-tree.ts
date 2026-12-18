@@ -2,11 +2,13 @@ import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
 import {
   describePageProblem,
   describeSeparation,
+  hasFollowUpTrigger,
   pageOrderProblem,
   separatedFollowUp,
 } from '../../shared/domain/page-order.ts';
 import type { EditorScreen } from './app-state.ts';
 import {
+  deleteStep,
   sendToOtherBranch,
   stepAt,
   unwrapStep,
@@ -48,6 +50,37 @@ export function treeRefusal(
   if (order !== null) return order;
   const index = separatedFollowUp(screen.draft.events, draft.events);
   return index === null ? null : describeSeparation(index);
+}
+
+function insertionRefusal(
+  screen: EditorScreen,
+  draft: StepDraft,
+  selected: number,
+): string | null {
+  const order = orderRefusal(screen, draft);
+  if (order !== null) return order;
+  const index = separatedFollowUp(screen.draft.events, draft.events);
+  if (index === null) return null;
+  if (index !== selected || !hasFollowUpTrigger(draft.events, selected)) {
+    return describeSeparation(index);
+  }
+  const withoutInsertion = deleteStep(draft, selected);
+  return treeRefusal(screen, withoutInsertion);
+}
+
+export function commitInsertedTreeEdit(
+  screen: EditorScreen,
+  edit: TreeEdit,
+  rows: number,
+): EditorScreen {
+  const refusal = insertionRefusal(screen, edit.draft, edit.selected);
+  if (refusal !== null) return { ...screen, error: refusal, notice: null };
+  const cursor = { ...screen.cursor, selected: edit.selected };
+  return commitDraft(
+    { ...screen, mode: { kind: 'browse' }, cursor },
+    edit.draft,
+    rows,
+  );
 }
 
 /** A tree edit, refused when it would break the order of the tabs. */

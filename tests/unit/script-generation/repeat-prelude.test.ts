@@ -121,6 +121,28 @@ describe('src/script-generation/domain/repeat-prelude.ts', () => {
     expect(events).not.toContain('body');
   });
 
+  it('pauses managed replay for human review when the retry state is unexpected', async () => {
+    const { options, lines, events, skipped } = rig({
+      BROWSER_RECORDER_MCP_PAUSE_ON_MATCH: '1',
+    });
+    const retryState = () => Promise.resolve<Result>('fails');
+
+    await runtime.createRepeating(options).repeat(
+      spec({ retryWindowMs: 0 }),
+      holdsAt(99, events),
+      () => {
+        events.push('body');
+        return Promise.resolve();
+      },
+      retryState,
+    );
+
+    expect(lines).toEqual(['::skip 5 6', '::pause 4', '::resume 4']);
+    expect([...skipped]).toEqual([5, 6]);
+    expect(events).toContain('human 4');
+    expect(events).not.toContain('body');
+  });
+
   it('runs a retry body only when the expected retry state holds', async () => {
     const { options, events } = rig();
     const retryState = () => Promise.resolve<Result>('holds');
