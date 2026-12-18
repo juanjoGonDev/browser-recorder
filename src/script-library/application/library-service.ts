@@ -43,6 +43,7 @@ export interface EditableRecording {
 
 export interface LibraryService {
   createDraft(name: string, startUrl: string | null): Promise<Recording>;
+  clone(slug: string, name: string): Promise<Recording>;
   /** Newest first; a corrupt entry is listed as `invalid`, never thrown. */
   list(): Promise<readonly RecordingListing[]>;
   load(slug: string): Promise<Recording>;
@@ -159,6 +160,23 @@ class RepositoryLibraryService implements LibraryService {
     };
     await this.locked(slug, () => this.writeFiles(draft, draft.slug));
     return draft;
+  }
+
+  async clone(slug: string, name: string): Promise<Recording> {
+    assertValid(validateName(name));
+    const source = await this.load(slug);
+    const cloneSlug = await this.reserveSlug(name);
+    const createdAt = this.deps.now().toISOString();
+    const clone = {
+      ...source,
+      name,
+      slug: cloneSlug,
+      createdAt,
+      updatedAt: createdAt,
+    };
+    return await this.locked(cloneSlug, () =>
+      this.writeFiles(clone, cloneSlug),
+    );
   }
 
   async list(): Promise<readonly RecordingListing[]> {

@@ -10,7 +10,12 @@ export type ToolName =
   | 'get_editing_guide'
   | 'validate_recording'
   | 'update_recording'
-  | 'undo_last_change';
+  | 'undo_last_change'
+  | 'clone_recording'
+  | 'start_managed_replay'
+  | 'get_managed_replay_status'
+  | 'continue_managed_replay'
+  | 'cancel_managed_replay';
 
 /** A JSON Schema whose root is an object, as MCP requires for tools. */
 export interface ObjectSchema {

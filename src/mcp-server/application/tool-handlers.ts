@@ -13,6 +13,8 @@ import type {
 } from './ports/recorder-tools.ts';
 import type { RecordingEditor } from './ports/recording-editor.ts';
 import type { StepView } from './ports/step-view.ts';
+import { ManagedReplayHandlers } from './managed-replay-handlers.ts';
+import { cloneRecordingCall } from './clone-recording-handler.ts';
 
 export interface ToolHandlers {
   /**
@@ -39,6 +41,28 @@ const CANCELLED_MESSAGE = 'The replay was cancelled.';
 const FAILED_MESSAGE = 'The replay failed.';
 const BUSY_MESSAGE =
   'A replay is already running in this server process; wait for it to finish.';
+
+type RecordingArguments = Extract<
+  ToolArguments,
+  { readonly recording: string }
+>;
+type StandardRecordingArguments = Exclude<
+  RecordingArguments,
+  { readonly tool: 'clone_recording' | 'start_managed_replay' }
+>;
+type EditableRecordingArguments = Extract<
+  StandardRecordingArguments,
+  {
+    readonly tool:
+      'undo_last_change' | 'validate_recording' | 'update_recording';
+  }
+>;
+
+interface RecordingContext {
+  readonly slug: string;
+  readonly signal: AbortSignal;
+  readonly caller: string;
+}
 
 function errorCode(summary: RunSummary): RunErrorCode {
   if (summary.outcome === 'cancelled') return 'cancelled';
@@ -109,11 +133,13 @@ export function createToolHandlers(
 class RecorderToolHandlers implements ToolHandlers {
   private readonly tools: RecorderTools;
   private readonly editor: RecordingEditor;
+  private readonly managed: ManagedReplayHandlers;
   private isReplaying = false;
 
   constructor(tools: RecorderTools, editor: RecordingEditor) {
     this.tools = tools;
     this.editor = editor;
+    this.managed = new ManagedReplayHandlers(tools);
   }
 
   async run(
@@ -123,37 +149,81 @@ class RecorderToolHandlers implements ToolHandlers {
   ): Promise<HandledCall> {
     if (args.tool === 'list_recordings') return this.list();
     if (args.tool === 'get_editing_guide') return editingGuideCall();
-    const slug = await this.resolve(args.recording);
-    if (args.tool === 'describe_recording') return this.describe(slug);
-    if (args.tool === 'get_last_run') return this.lastRun(slug);
-    if (args.tool === 'undo_last_change') {
-      return undoCall(this.editor, slug, caller);
-    }
-    if (args.tool === 'validate_recording') {
-      const { revision, events, inputs } = args;
-      return validateCall(this.editor, slug, { revision, events, inputs });
-    }
-    if (args.tool === 'update_recording') {
-      const { revision, events, inputs, note } = args;
-      const proposal = { revision, events, inputs, client: caller, note };
-      return updateCall(this.editor, slug, proposal);
-    }
-    if (args.tool === 'get_recording')
-      return recordingViewCall(this.tools, slug);
-    if (args.tool === 'inspect_page') {
-      const { stopBefore, timing, inputs, scope } = args;
-      return this.exclusive(() =>
-        inspectionCall(this.tools, slug, {
-          stopBefore,
-          timing,
-          inputs,
-          scope,
-          signal,
-        }),
+    if ('sessionId' in args) return this.managed.runSession(args);
+    if (!('recording' in args)) {
+      throw new ToolFailure(
+        'The tool arguments are invalid.',
+        'invalid arguments',
       );
     }
-    const { isHeadless, timing, inputs } = args;
-    return this.replay(slug, { isHeadless, timing, inputs, signal });
+    return this.recordingTool(args, signal, caller);
+  }
+
+  private async recordingTool(
+    args: RecordingArguments,
+    signal: AbortSignal,
+    caller: string,
+  ): Promise<HandledCall> {
+    const slug = await this.resolve(args.recording);
+    const context = { slug, signal, caller };
+    if (args.tool === 'clone_recording') {
+      return cloneRecordingCall(this.tools, slug, args.name);
+    }
+    if (args.tool === 'start_managed_replay') {
+      return this.startManagedReplay(slug, args, signal);
+    }
+    return this.standardRecordingTool(args, context);
+  }
+
+  private standardRecordingTool(
+    args: StandardRecordingArguments,
+    context: RecordingContext,
+  ): Promise<HandledCall> {
+    switch (args.tool) {
+      case 'describe_recording':
+        return this.describe(context.slug);
+      case 'get_last_run':
+        return this.lastRun(context.slug);
+      case 'undo_last_change':
+      case 'validate_recording':
+      case 'update_recording':
+        return this.editRecording(args, context);
+      case 'get_recording':
+        return recordingViewCall(this.tools, context.slug);
+      case 'inspect_page':
+        return this.inspect(context.slug, args, context.signal);
+      case 'replay_recording':
+        return this.replay(context.slug, {
+          isHeadless: args.isHeadless,
+          timing: args.timing,
+          inputs: args.inputs,
+          signal: context.signal,
+        });
+    }
+  }
+
+  private editRecording(
+    args: EditableRecordingArguments,
+    context: Pick<RecordingContext, 'slug' | 'caller'>,
+  ): Promise<HandledCall> {
+    switch (args.tool) {
+      case 'undo_last_change':
+        return undoCall(this.editor, context.slug, context.caller);
+      case 'validate_recording':
+        return validateCall(this.editor, context.slug, {
+          revision: args.revision,
+          events: args.events,
+          inputs: args.inputs,
+        });
+      case 'update_recording':
+        return updateCall(this.editor, context.slug, {
+          revision: args.revision,
+          events: args.events,
+          inputs: args.inputs,
+          client: context.caller,
+          note: args.note,
+        });
+    }
   }
 
   private async list(): Promise<HandledCall> {
@@ -200,6 +270,35 @@ class RecorderToolHandlers implements ToolHandlers {
     };
   }
 
+  private startManagedReplay(
+    slug: string,
+    args: Extract<ToolArguments, { tool: 'start_managed_replay' }>,
+    signal: AbortSignal,
+  ): Promise<HandledCall> {
+    return this.exclusive(async () => {
+      await this.managed.ensureNoActiveSession();
+      return this.managed.start(slug, args, signal);
+    });
+  }
+
+  private inspect(
+    slug: string,
+    args: Extract<ToolArguments, { readonly tool: 'inspect_page' }>,
+    signal: AbortSignal,
+  ): Promise<HandledCall> {
+    return this.exclusive(async () => {
+      await this.managed.ensureNoActiveSession();
+      const { stopBefore, timing, inputs, scope } = args;
+      return inspectionCall(this.tools, slug, {
+        stopBefore,
+        timing,
+        inputs,
+        scope,
+        signal,
+      });
+    });
+  }
+
   /** One replay or inspection at a time: they share the browser and the site. */
   private async exclusive(
     run: () => Promise<HandledCall>,
@@ -217,6 +316,7 @@ class RecorderToolHandlers implements ToolHandlers {
 
   private replay(slug: string, request: ReplayRequest): Promise<HandledCall> {
     return this.exclusive(async () => {
+      await this.managed.ensureNoActiveSession();
       const summary = await this.tools
         .replay(slug, request)
         .catch((error: unknown) => {

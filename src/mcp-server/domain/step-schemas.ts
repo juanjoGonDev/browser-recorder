@@ -83,10 +83,15 @@ const WORKFLOW_STEPS: Readonly<Record<string, Schema>> = {
   },
   repeat: {
     until: ref('Condition'),
+    retryWhen: ref('Condition'),
     maxIterations: { ...INTEGER, description: 'At most 100; 12 by default.' },
     ifExhausted: { enum: ['fail', 'continue'] },
     body: { type: 'array', items: ref('Step') },
   },
+};
+
+const OPTIONAL_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  repeat: ['retryWhen'],
 };
 
 function stepSchema([kind, fields]: readonly [string, Schema]): Schema {
@@ -102,7 +107,9 @@ function stepSchema([kind, fields]: readonly [string, Schema]): Schema {
     'kind',
     'offsetMs',
     'pageId',
-    ...Object.keys(fields),
+    ...Object.keys(fields).filter(
+      (field) => !(OPTIONAL_FIELDS[kind] ?? []).includes(field),
+    ),
   ]);
 }
 

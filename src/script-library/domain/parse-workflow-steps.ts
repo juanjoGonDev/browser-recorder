@@ -120,6 +120,10 @@ export function readRepeat(
   }
   const node = nodeOf(fields, field);
   const until = parseCondition(fields['until'], pathOf(node, 'until'));
+  const retryWhen =
+    fields['retryWhen'] === undefined
+      ? undefined
+      : parseCondition(fields['retryWhen'], pathOf(node, 'retryWhen'));
   const maxIterations = readIterations(node, until.windowMs);
   const ifExhausted = pickOr(node, 'ifExhausted', {
     allowed: ['fail', 'continue'],
@@ -131,6 +135,7 @@ export function readRepeat(
   return {
     ...(fields as unknown as Repeat),
     until,
+    ...(retryWhen === undefined ? {} : { retryWhen }),
     maxIterations,
     ifExhausted,
     body,

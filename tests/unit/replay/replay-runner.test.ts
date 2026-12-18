@@ -109,6 +109,28 @@ describe('startReplay', () => {
     ]);
   });
 
+  it('resumes only a paused step through the child control protocol', () => {
+    const { child, run } = setup();
+    const seen: ReplayProgress[] = [];
+    run.subscribe((progress) => seen.push(progress));
+
+    child.stdout('::pause 1\n');
+
+    expect(seen.at(-1)).toMatchObject({ pausedStep: 1 });
+    expect(run.resume()).toBe(true);
+    expect(child.stdinWrites).toEqual(['continue 1\n']);
+    expect(run.resume()).toBe(false);
+    child.stdout('::resume 1\n');
+    expect(seen.at(-1)).toMatchObject({ pausedStep: null });
+  });
+
+  it('exposes the latest replay snapshot to managed session observers', () => {
+    const { child, run } = setup();
+    child.stdout('::pause 1\n');
+
+    expect(run.snapshot()).toMatchObject({ status: 'running', pausedStep: 1 });
+  });
+
   it('sets the headless variable only when headless is requested', () => {
     const requests: SpawnRequest[] = [];
     const spawner: ProcessSpawner = {

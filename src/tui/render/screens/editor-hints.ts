@@ -15,7 +15,7 @@ const INPUTS: KeyHint = { key: 'n', label: 'inputs' };
 const BIND: KeyHint = { key: 'b', label: 'bind' };
 const FIRST: KeyHint = { key: 'f', label: 'first' };
 const REPEAT: KeyHint = { key: 'l', label: 'repeat' };
-const GAP = 2;
+const GAP = 1;
 /** The status bar's leading space. */
 const LEAD = 1;
 /** What gives way first when the hints are wider than the bar. */
@@ -39,6 +39,10 @@ const FORM_HINTS: readonly KeyHint[] = [
 ];
 
 export const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
+  'insert-step': [
+    { key: 'enter', label: 'insert' },
+    { key: 'esc', label: 'cancel' },
+  ],
   move: [
     { key: '↑↓', label: 'move' },
     { key: 'enter', label: 'drop' },
@@ -147,6 +151,7 @@ export function browseHints(
   const own = stepHints(step, depth);
   const hints: KeyHint[] = [
     SELECT,
+    { key: 'a', label: 'add' },
     { key: 'e', label: 'edit' },
     PAUSE,
     { key: 'm', label: 'move' },

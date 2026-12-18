@@ -28,8 +28,11 @@ import type {
 export interface LiveReplay {
   /** `false` when the script never started: nothing ran, nothing to log. */
   readonly isSpawned: boolean;
+  snapshot(): ReplayProgress;
   subscribe(listener: (progress: ReplayProgress) => void): () => void;
   cancel(): Promise<void>;
+  /** Continues the repeat currently waiting for a human. */
+  resume(): boolean;
   answerDialog(reply: DialogReply): void;
   readonly finished: Promise<ReplayProgress>;
 }
@@ -135,8 +138,10 @@ function failedBeforeStart(
   };
   return {
     isSpawned: false,
+    snapshot: () => progress,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
+    resume: () => false,
     answerDialog: () => undefined,
     finished: Promise.resolve(progress),
   };
@@ -226,6 +231,8 @@ class ReplayObserver implements LiveReplay {
     };
   };
 
+  snapshot = (): ReplayProgress => this.progress;
+
   cancel = async (): Promise<void> => {
     if (this.isExited) return;
     this.isCancelRequested = true;
@@ -244,6 +251,14 @@ class ReplayObserver implements LiveReplay {
     await this.finished.finally(() => {
       timers.forEach(clearTimeout);
     });
+  };
+
+  resume = (): boolean => {
+    const step = this.progress.pausedStep;
+    if (step === null || step === undefined || this.isExited) return false;
+    this.child.writeStdin(`continue ${String(step)}\n`);
+    this.update({ ...this.progress, pausedStep: null });
+    return true;
   };
 
   answerDialog = (reply: DialogReply): void => {

@@ -26,6 +26,12 @@ const TOOLS: RecorderTools = {
   replay: () => Promise.reject(new Error('unused')),
   inspectPage: () => Promise.reject(new Error('unused')),
   lastRun: () => Promise.resolve(null),
+  cloneRecording: () => Promise.reject(new Error('unused')),
+  startManagedReplay: () => Promise.reject(new Error('unused')),
+  getManagedReplayStatus: () => Promise.reject(new Error('unused')),
+  continueManagedReplay: () => Promise.reject(new Error('unused')),
+  cancelManagedReplay: () => Promise.reject(new Error('unused')),
+  dispose: () => Promise.resolve(),
 };
 
 function rpc(id: number, method: string, params: object): string {
@@ -73,11 +79,12 @@ describe('src/composition/mcp-wiring.ts', () => {
       stdout.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
       let interrupt: (name: typeof signal) => void = () => undefined;
       let isListening = false;
+      const dispose = vi.fn(() => Promise.resolve());
 
       const exit = runMcpServer({
         appDataRoot: root,
         serverVersion: '0.3.0',
-        tools: TOOLS,
+        tools: { ...TOOLS, dispose },
         editor: unusedEditor,
         input: stdin,
         output: stdout,
@@ -101,6 +108,7 @@ describe('src/composition/mcp-wiring.ts', () => {
       await expect(exit).resolves.toBe(0);
       expect(isListening).toBe(false);
       expect(stdin.writableEnded).toBe(false);
+      expect(dispose).toHaveBeenCalledOnce();
     },
   );
 

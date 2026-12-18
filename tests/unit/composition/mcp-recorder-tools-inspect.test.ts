@@ -44,8 +44,10 @@ function launchedWith(lines: readonly string[]): LaunchedReplay {
   );
   const live: LiveReplay = {
     isSpawned: true,
+    snapshot: () => progress,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
+    resume: () => false,
     answerDialog: () => undefined,
     finished: Promise.resolve(progress),
   };
@@ -64,6 +66,7 @@ function rig(launched: () => Promise<LaunchedReplay>) {
     library: {
       list: () => Promise.resolve([]),
       load: () => Promise.resolve(RECORDING),
+      clone: (slug, name) => Promise.resolve({ ...RECORDING, slug, name }),
     },
     launch: () => Promise.reject(new Error('a replay must not start')),
     inspect: (run) => {

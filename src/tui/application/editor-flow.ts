@@ -4,6 +4,8 @@ import type { EditorScreen } from '../domain/app-state.ts';
 import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { firstUnansweredDialog } from '../domain/reduce-editor-dialog.ts';
+import { placeEvent } from '../domain/insert-step.ts';
+import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
@@ -93,9 +95,51 @@ class StoreEditorFlow implements EditorFlow {
 
   /** The loader's verdict comes first: a refused form stays open. */
   submit(): void {
+    const screen = this.screen();
+    if (screen?.mode.kind === 'insert-step') {
+      this.submitInsertStep(screen);
+      return;
+    }
     const message = this.refusal();
     if (message === null) this.change({ kind: 'apply-edit' });
     else this.change({ kind: 'failed', message });
+  }
+
+  private submitInsertStep(screen: EditorScreen): void {
+    if (screen.mode.kind !== 'insert-step') return;
+    let event: unknown;
+    try {
+      event = JSON.parse(screen.mode.input.value);
+    } catch {
+      this.change({
+        kind: 'insert-error',
+        message: 'Enter a complete recording event as JSON.',
+      });
+      return;
+    }
+    const placement = placeEvent(
+      screen.draft.events,
+      screen.cursor.selected,
+      event,
+    );
+    if (placement === null) {
+      this.change({
+        kind: 'insert-error',
+        message: 'Select a step to insert after.',
+      });
+      return;
+    }
+    const candidate = {
+      ...screen.opened.recording,
+      ...screen.draft,
+      events: placement.events,
+    };
+    const message = this.deps.services.library.check(candidate);
+    if (message !== null) {
+      this.change({ kind: 'insert-error', message });
+      return;
+    }
+    this.change({ kind: 'insert-step', event: event as RecordingEvent });
   }
 
   cancel(): Promise<void> | undefined {

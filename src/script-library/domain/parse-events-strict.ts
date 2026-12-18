@@ -31,11 +31,14 @@ export const MAX_PROBLEMS = 20;
 const FIRST_PAGE = 'page1';
 const BASE_KEYS = ['index', 'kind', 'offsetMs', 'pageId'];
 const MODIFIERS = ['Alt', 'Control', 'Meta', 'Shift'];
+interface StepSpec {
+  readonly keys: readonly string[];
+  readonly optionalKeys?: readonly string[];
+  readonly checks: readonly Check[];
+}
 
 /** Per kind: the fields it adds to the common four, and how to check them. */
-const KINDS: Readonly<
-  Record<string, { keys: readonly string[]; checks: readonly Check[] }>
-> = {
+const KINDS: Readonly<Record<string, StepSpec>> = {
   goto: { keys: ['url'], checks: checks(url('url')) },
   'wait-for-url': { keys: ['url'], checks: checks(url('url')) },
   reload: { keys: [], checks: [] },
@@ -136,7 +139,8 @@ const KINDS: Readonly<
     ),
   },
   repeat: {
-    keys: ['until', 'maxIterations', 'ifExhausted', 'body'],
+    keys: ['until', 'retryWhen', 'maxIterations', 'ifExhausted', 'body'],
+    optionalKeys: ['retryWhen'],
     checks: checks(
       object('until'),
       ofType('maxIterations', 'number', 'a number'),
@@ -185,7 +189,9 @@ function stepProblem(
   if (spec === undefined)
     return problem(`${path}.kind`, 'is not a known step kind');
   const known = [...BASE_KEYS, ...spec.keys];
-  const required = known.filter((key) => key !== 'index');
+  const required = known.filter(
+    (key) => key !== 'index' && !spec.optionalKeys?.includes(key),
+  );
   const issue =
     unknownKey(step, known, { path, what: `a ${String(kind)} step` }) ??
     missingKey(step, required, path) ??

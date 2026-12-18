@@ -24,6 +24,26 @@ describe('src/mcp-server/domain/step-schemas.ts', () => {
     }
   });
 
+  it('describes retryWhen as an optional condition on repeat steps', () => {
+    const steps = DEFINITIONS['Step'] as {
+      readonly oneOf: readonly {
+        readonly properties: {
+          readonly kind: { readonly const: string };
+          readonly retryWhen?: unknown;
+        };
+        readonly required: readonly string[];
+      }[];
+    };
+    const repeat = steps.oneOf.find(
+      (step) => step.properties.kind.const === 'repeat',
+    );
+
+    expect(repeat?.properties.retryWhen).toStrictEqual({
+      $ref: '#/$defs/Condition',
+    });
+    expect(repeat?.required).not.toContain('retryWhen');
+  });
+
   it('only refers to definitions it holds', () => {
     const refs = [
       ...JSON.stringify(DEFINITIONS).matchAll(/"\$ref":"#\/\$defs\/(\w+)"/gu),

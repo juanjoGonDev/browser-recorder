@@ -104,6 +104,7 @@ export function withRunLog(
   );
   return {
     isSpawned: live.isSpawned,
+    snapshot: () => live.snapshot(),
     subscribe: (listener) =>
       live.subscribe((progress) => {
         if (progress.status === 'running') listener(progress);
@@ -113,6 +114,7 @@ export function withRunLog(
       await live.cancel();
       await finished;
     },
+    resume: () => live.resume(),
     answerDialog: (reply) => {
       live.answerDialog(reply);
     },

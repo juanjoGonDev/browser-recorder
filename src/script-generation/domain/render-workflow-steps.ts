@@ -44,6 +44,7 @@ export function renderRepeatBlock(
 ): string[] {
   const page = pageVariable(event.pageId);
   const bodySize = flattenSteps(event.body).length;
+  const retryWhen = event.retryWhen;
   const spec = renderSpec([
     ['page', page],
     ['step', jsNumber(index)],
@@ -51,16 +52,28 @@ export function renderRepeatBlock(
     ['startMs', jsNumber(event.offsetMs)],
     ['maxIterations', jsNumber(event.maxIterations)],
     ['windowMs', jsNumber(event.until.windowMs)],
+    ...(retryWhen === undefined
+      ? []
+      : [['retryWindowMs', jsNumber(retryWhen.windowMs)] as const]),
     ['ifExhausted', jsString(event.ifExhausted)],
   ]);
   const until = renderPredicate(event.until.predicate, { page, item: null });
+  const retry =
+    retryWhen === undefined
+      ? []
+      : [
+          `${INDENT}evaluateRetry: async (probe) => ${renderPredicate(retryWhen.predicate, { page, item: null })},`,
+        ];
   return [
     `await ${tools.wait(event, index)}; rt.mark(${jsNumber(index)});`,
-    `await rt.repeat(${spec},`,
-    `${INDENT}async (probe) => ${until},`,
-    `${INDENT}async () => {`,
+    'await rt.repeat({',
+    `${INDENT}spec: ${spec},`,
+    `${INDENT}evaluate: async (probe) => ${until},`,
+    ...retry,
+    `${INDENT}body: async () => {`,
     ...indent(indent(tools.steps(event.body, index + 1))),
-    `${INDENT}});`,
+    `${INDENT}},`,
+    '});',
     `rt.reach(${jsNumber(blockEndMs(event))});`,
   ];
 }

@@ -186,6 +186,24 @@ describe('src/composition/run-log-wiring.ts through launchReplay', () => {
     ).toStrictEqual(['passed', 'passed']);
   });
 
+  it('forwards the progress snapshot and repeat handoff through the run-log wrapper', async () => {
+    const { deps, spawner } = setup();
+    const launched = await launchReplay(deps, 'demo', OPTIONS);
+    const child = spawner.children[0];
+    child.stdout('::pause 0\n');
+
+    expect(launched.live.snapshot().pausedStep).toBe(0);
+    expect(launched.live.resume()).toBe(true);
+    expect(child.stdin).toContain('continue 0\n');
+
+    child.stdout('::step 0 1\n::done 2\n');
+    child.exit(0);
+    await expect(launched.live.finished).resolves.toMatchObject({
+      status: 'succeeded',
+      pausedStep: null,
+    });
+  });
+
   it('records a block with its evidence, the first error and no typed value or token', async () => {
     const { deps, spawner } = setup();
     const launched = await launchReplay(deps, 'demo', OPTIONS);

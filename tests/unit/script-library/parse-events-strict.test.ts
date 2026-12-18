@@ -66,6 +66,14 @@ describe('src/script-library/domain/parse-events-strict.ts', () => {
     expect(parseEventsStrict(events)).toStrictEqual([]);
   });
 
+  it('accepts the optional retry guard on a repeat', () => {
+    expect(
+      parseEventsStrict([
+        step('repeat', { retryWhen: { predicate: COND, windowMs: 0 } }),
+      ]),
+    ).toStrictEqual([]);
+  });
+
   it('accepts the golden recording the recorder wrote', () => {
     expect(parseEventsStrict(BASIC_RECORDING.events)).toStrictEqual([]);
   });

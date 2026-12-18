@@ -13,6 +13,7 @@ import {
   clicks,
   recordingWith,
   validEntry,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 
 function setup() {
@@ -60,6 +61,189 @@ describe('src/tui/application/editor-flow.ts', () => {
       recording: harness.fake.recording,
     });
     expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+  });
+
+  it('inserts a composite event after the selected step and undoes it', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    const event = JSON.stringify({
+      kind: 'repeat',
+      offsetMs: 500,
+      pageId: 'page1',
+      until: {
+        predicate: {
+          kind: 'element',
+          target: {
+            locator: { kind: 'css', selector: '#slot' },
+            nth: null,
+            framePath: [],
+            description: 'slot',
+          },
+          state: 'visible',
+        },
+        windowMs: 5000,
+      },
+      maxIterations: 2,
+      ifExhausted: 'fail',
+      body: [{ kind: 'reload', offsetMs: 500, pageId: 'page1' }],
+    });
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(descriptions(harness)).toEqual([
+      'Step 0',
+      'repeat',
+      'Step 1',
+      'Step 2',
+    ]);
+    const repeat = editor(harness).draft.events[1];
+    expect(
+      repeat.kind === 'repeat' ? repeat.body.map((step) => step.kind) : [],
+    ).toEqual(['reload']);
+    expect(editor(harness).cursor.selected).toBe(1);
+    await harness.press(char('u'));
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+  });
+
+  it('lets an empty recording receive its first event', async () => {
+    const harness = setup();
+    harness.fake.recording = recordingWith([]);
+    await openEditor(harness);
+    const event = '{"kind":"reload","offsetMs":0,"pageId":"page1"}';
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(descriptions(harness)).toEqual(['reload']);
+    expect(editor(harness).cursor.selected).toBe(0);
+  });
+
+  it('inserts event kinds without a dedicated editor form', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    const event =
+      '{"kind":"set-input-files","offsetMs":2500,"pageId":"page1","fileNames":["document.pdf"]}';
+
+    await harness.press(named('down'), named('down'), char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).error).toBeNull();
+    expect(descriptions(harness)).toEqual([
+      'Step 0',
+      'Step 1',
+      'Step 2',
+      'set-input-files',
+    ]);
+    expect(editor(harness).cursor.selected).toBe(3);
+  });
+
+  it('refuses to insert a follow-up event without a triggering step', async () => {
+    const harness = setup();
+    harness.fake.recording = recordingWith([]);
+    await openEditor(harness);
+    const event =
+      '{"kind":"set-input-files","offsetMs":0,"pageId":"page1","fileNames":["document.pdf"]}';
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).mode.kind).toBe('insert-step');
+    expect(editor(harness).error).toContain('would no longer follow');
+    expect(editor(harness).draft.events).toEqual([]);
+  });
+
+  it('cancels the event composer without changing the draft', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    const draft = editor(harness).draft;
+
+    await harness.press(char('a'), char('{'), named('escape'));
+
+    expect(editor(harness).mode.kind).toBe('browse');
+    expect(editor(harness).draft).toBe(draft);
+    expect(editor(harness).history).toHaveLength(0);
+  });
+
+  it('inserts after a selected workflow block, not inside its children', async () => {
+    const harness = setup();
+    harness.fake.recording = recordingWith([
+      visibleIf(0, [clickAt(500, 'Inside')]),
+      clickAt(2000, 'After'),
+    ]);
+    await openEditor(harness);
+    const event = '{"kind":"reload","offsetMs":1000,"pageId":"page1"}';
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).draft.events.map((step) => step.kind)).toEqual([
+      'if',
+      'reload',
+      'click',
+    ]);
+    expect(editor(harness).cursor.selected).toBe(2);
+  });
+
+  it('keeps malformed event JSON open with an inline error', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    await harness.press(char('a'), char('{'), named('return'));
+
+    expect(editor(harness).mode.kind).toBe('insert-step');
+    expect(editor(harness).error).toBe(
+      'Enter a complete recording event as JSON.',
+    );
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+  });
+
+  it('keeps a loader-rejected event in the composer without changing the draft', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    harness.fake.checkError = 'events[1].pageId: must name an open tab';
+    const event = '{"kind":"reload","offsetMs":500,"pageId":"page1"}';
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).mode.kind).toBe('insert-step');
+    expect(editor(harness).error).toBe(
+      'events[1].pageId: must name an open tab',
+    );
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+    expect(harness.fake.checked).toHaveLength(1);
+  });
+
+  it('refuses a new step on a tab that does not exist', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    const event = '{"kind":"reload","offsetMs":500,"pageId":"page2"}';
+
+    await harness.press(char('a'));
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).mode.kind).toBe('insert-step');
+    expect(editor(harness).error).toContain('tab 2');
+    expect(descriptions(harness)).toEqual(['Step 0', 'Step 1', 'Step 2']);
+  });
+
+  it('extends duration when the inserted event is later than the old end', async () => {
+    const harness = setup();
+    await openEditor(harness);
+    await harness.press(named('down'), named('down'), char('a'));
+    const event = '{"kind":"reload","offsetMs":70000,"pageId":"page1"}';
+    await harness.press(...Array.from(event, char));
+    await harness.press(named('return'));
+
+    expect(editor(harness).draft.durationMs).toBe(70000);
+    expect(editor(harness).cursor.selected).toBe(3);
   });
 
   it('does not open an unreadable entry', async () => {

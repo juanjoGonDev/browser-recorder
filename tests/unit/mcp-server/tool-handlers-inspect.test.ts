@@ -45,6 +45,12 @@ function toolsWith(overrides: Partial<RecorderTools>): RecorderTools {
     replay: unused,
     inspectPage: unused,
     lastRun: () => Promise.resolve(null),
+    cloneRecording: () => unused(),
+    startManagedReplay: () => unused(),
+    getManagedReplayStatus: () => unused(),
+    continueManagedReplay: () => unused(),
+    cancelManagedReplay: () => unused(),
+    dispose: () => Promise.resolve(),
     ...overrides,
   };
 }

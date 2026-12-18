@@ -56,6 +56,11 @@ export interface ReplayLaunchOptions {
   /** Values resolved by the caller; the defaults alone when absent. */
   readonly inputs?: ResolvedInputs;
   readonly canAskDialogs?: boolean;
+  /** Present only for an MCP replay session with explicit human handoff. */
+  readonly managedRepeat?: {
+    readonly maxRepeatBodies: number;
+    readonly minimumRepeatIntervalMs: number;
+  };
 }
 
 export interface LaunchedReplay {
@@ -184,6 +189,21 @@ function spawnSettings(replay: ReplayDeps) {
   };
 }
 
+function managedReplayEnvironment(
+  options: ReplayLaunchOptions,
+): Readonly<Record<string, string>> {
+  if (options.managedRepeat === undefined) return {};
+  return {
+    BROWSER_RECORDER_MCP_MAX_REPEAT_BODIES: String(
+      options.managedRepeat.maxRepeatBodies,
+    ),
+    BROWSER_RECORDER_MCP_MIN_REPEAT_INTERVAL_MS: String(
+      options.managedRepeat.minimumRepeatIntervalMs,
+    ),
+    BROWSER_RECORDER_MCP_PAUSE_ON_MATCH: '1',
+  };
+}
+
 function replayRequest(
   source: {
     readonly replay: ReplayDeps;
@@ -204,7 +224,10 @@ function replayRequest(
     scriptPath: replay.scriptPathOf(slug),
     cwd: replay.cwd,
     isHeadless: options.isHeadless,
-    launchEnv: toReplayEnvironment(plan.target),
+    launchEnv: {
+      ...toReplayEnvironment(plan.target),
+      ...managedReplayEnvironment(options),
+    },
     timing: options.timing,
     // The script numbers the steps of every branch in run order.
     stepOffsetsMs: flattenSteps(recording.events).map(

@@ -11,6 +11,8 @@ export type ProgressMessage =
       readonly elapsedMs: number | null;
     }
   | { readonly kind: 'done'; readonly elapsedMs: number | null }
+  | { readonly kind: 'pause'; readonly step: number }
+  | { readonly kind: 'resume'; readonly step: number }
   /** The steps of a branch a condition did not take, by run order. */
   | { readonly kind: 'skip'; readonly first: number; readonly last: number }
   /** Iteration `iteration` of the repeat `step` starts; its body is `first`..`last`. */
@@ -53,6 +55,8 @@ export type ProgressMessage =
 
 const STEP_MARKER = /^::step (\d+)(?: (\d+))?$/;
 const DONE_MARKER = /^::done(?: (\d+))?$/;
+const PAUSE_MARKER = /^::pause (\d+)$/;
+const RESUME_MARKER = /^::resume (\d+)$/;
 const ERROR_MARKER = /^::error (\d+|-) (.*)$/;
 const WARN_MARKER = /^::warn (.*)$/;
 const SKIP_MARKER = /^::skip (\d+) (\d+)$/;
@@ -96,6 +100,23 @@ function readDone(line: string): ProgressMessage | null {
   return done === null
     ? null
     : { kind: 'done', elapsedMs: toNumberOrNull(done[1]) };
+}
+
+function readControl(
+  line: string,
+  marker: RegExp,
+  kind: 'pause' | 'resume',
+): ProgressMessage | null {
+  const match = marker.exec(line);
+  return match?.[1] === undefined ? null : { kind, step: Number(match[1]) };
+}
+
+function readPause(line: string): ProgressMessage | null {
+  return readControl(line, PAUSE_MARKER, 'pause');
+}
+
+function readResume(line: string): ProgressMessage | null {
+  return readControl(line, RESUME_MARKER, 'resume');
 }
 
 function readError(line: string): ProgressMessage | null {
@@ -191,6 +212,8 @@ const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readPick,
   readNone,
   readDone,
+  readPause,
+  readResume,
   readError,
   readWarning,
   readInspection,

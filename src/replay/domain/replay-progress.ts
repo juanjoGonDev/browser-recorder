@@ -35,6 +35,8 @@ export interface ReplayProgress extends RunObservations {
   readonly steps: readonly StepProgress[];
   /** Highest `::step` index seen, `null` before the first marker. */
   readonly lastStepIndex: number | null;
+  /** The repeat awaiting human review, absent before a handoff. */
+  readonly pausedStep?: number | null;
   readonly exitCode: number | null;
   readonly errorMessage: string | null;
   /** The step the first script error names, `null` when it names none. */
@@ -190,6 +192,8 @@ const FOLDERS: Folders = {
       reachStep(step, message, progress.isDriftTracked),
     ),
   }),
+  pause: (progress, message) => ({ ...progress, pausedStep: message.step }),
+  resume: (progress) => ({ ...progress, pausedStep: null }),
   done: (progress) => ({ ...progress, steps: progress.steps.map(finish) }),
   skip: (progress, message) => ({
     ...progress,
@@ -278,6 +282,7 @@ export function applyExit(
   const status = exitStatus(exitCode, isCancelled);
   return {
     ...progress,
+    ...(progress.pausedStep === undefined ? {} : { pausedStep: null }),
     status,
     exitCode,
     pendingDialog: null,

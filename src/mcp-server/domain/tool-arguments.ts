@@ -1,6 +1,9 @@
 import type { Locator } from '../../shared/domain/locator.ts';
 import { InvalidLocator, readLocator } from './locator-argument.ts';
 import type { ToolName } from './tool-definition.ts';
+import { InvalidArguments } from './tool-argument-error.ts';
+import { managedArgumentsOf } from './managed-tool-arguments.ts';
+import { allowedFields } from './tool-argument-fields.ts';
 
 /** What a client proposes: the whole step tree and inputs it edited. */
 interface EditPayload {
@@ -39,6 +42,25 @@ export type ToolArguments =
       readonly timing: ReplayTimingChoice;
       /** As sent: the resolver checks names, types and bounds. */
       readonly inputs: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly tool: 'clone_recording';
+      readonly recording: string;
+      readonly name: string;
+    }
+  | {
+      readonly tool: 'start_managed_replay';
+      readonly recording: string;
+      readonly maxRepeatBodies: number;
+      readonly minimumIntervalMs: number;
+      readonly inputs: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly tool:
+        | 'get_managed_replay_status'
+        | 'continue_managed_replay'
+        | 'cancel_managed_replay';
+      readonly sessionId: string;
     };
 
 export type ParsedArguments =
@@ -48,35 +70,14 @@ export type ParsedArguments =
 type Fields = Readonly<Record<string, unknown>>;
 
 const MAX_RECORDING_LENGTH = 200;
-const RECORDING_FIELDS: readonly string[] = ['recording'];
-const REPLAY_FIELDS: readonly string[] = [
-  'recording',
-  'headless',
-  'timing',
-  'inputs',
-];
-const INSPECT_FIELDS: readonly string[] = [
-  'recording',
-  'stopBefore',
-  'timing',
-  'inputs',
-  'scope',
-];
 const MAX_STEP_NUMBER = 100_000;
+const MAX_SESSION_ID_LENGTH = 128;
+const MAX_RECORDING_NAME_LENGTH = 100;
 const MAX_REVISION_LENGTH = 64;
 const MAX_NOTE_LENGTH = 200;
 const MAX_EDIT_STEPS = 2000;
 const MAX_EDIT_BYTES = 900 * 1024;
-const VALIDATE_FIELDS: readonly string[] = [
-  'recording',
-  'revision',
-  'events',
-  'inputs',
-];
-const UPDATE_FIELDS: readonly string[] = [...VALIDATE_FIELDS, 'note'];
 const TIMINGS: readonly ReplayTimingChoice[] = ['recorded', 'human'];
-
-class InvalidArguments extends Error {}
 
 function readRecording(fields: Fields): string {
   const value = fields['recording'];
@@ -116,6 +117,28 @@ function readInputs(fields: Fields): Fields {
     );
   }
   return value as Fields;
+}
+
+function readName(fields: Fields): string {
+  const value = fields['name'];
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name === '' || name.length > MAX_RECORDING_NAME_LENGTH) {
+    throw new InvalidArguments(
+      `"name" must be text of at most ${String(MAX_RECORDING_NAME_LENGTH)} characters.`,
+    );
+  }
+  return name;
+}
+
+function readSessionId(fields: Fields): string {
+  const value = fields['sessionId'];
+  const sessionId = typeof value === 'string' ? value.trim() : '';
+  if (sessionId === '' || sessionId.length > MAX_SESSION_ID_LENGTH) {
+    throw new InvalidArguments(
+      '"sessionId" must name a managed replay session.',
+    );
+  }
+  return sessionId;
 }
 
 function readStopBefore(fields: Fields): number {
@@ -197,14 +220,6 @@ function readEdit(fields: Fields): EditPayload {
   return { recording, revision: readRevision(fields), events, inputs };
 }
 
-function allowedFields(name: ToolName): readonly string[] {
-  if (name === 'validate_recording') return VALIDATE_FIELDS;
-  if (name === 'update_recording') return UPDATE_FIELDS;
-  if (name === 'list_recordings' || name === 'get_editing_guide') return [];
-  if (name === 'replay_recording') return REPLAY_FIELDS;
-  return name === 'inspect_page' ? INSPECT_FIELDS : RECORDING_FIELDS;
-}
-
 function readFields(name: ToolName, raw: unknown): Fields {
   const value: unknown = raw ?? {};
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -220,14 +235,7 @@ function readFields(name: ToolName, raw: unknown): Fields {
   return fields;
 }
 
-function argumentsOf(name: ToolName, fields: Fields): ToolArguments {
-  if (name === 'list_recordings' || name === 'get_editing_guide') {
-    return { tool: name };
-  }
-  if (name === 'validate_recording') return { tool: name, ...readEdit(fields) };
-  if (name === 'update_recording') {
-    return { tool: name, ...readEdit(fields), note: readNote(fields) };
-  }
+function replayArgumentsOf(name: ToolName, fields: Fields): ToolArguments {
   const recording = readRecording(fields);
   if (name === 'inspect_page') {
     return {
@@ -239,14 +247,61 @@ function argumentsOf(name: ToolName, fields: Fields): ToolArguments {
       scope: readScope(fields),
     };
   }
-  if (name !== 'replay_recording') return { tool: name, recording };
-  return {
-    tool: name,
-    recording,
-    isHeadless: readHeadless(fields),
-    timing: readTiming(fields),
-    inputs: readInputs(fields),
-  };
+  if (name === 'replay_recording') {
+    return {
+      tool: name,
+      recording,
+      isHeadless: readHeadless(fields),
+      timing: readTiming(fields),
+      inputs: readInputs(fields),
+    };
+  }
+  throw new InvalidArguments('The tool arguments are invalid.');
+}
+
+function recordingArgumentsOf(
+  name: ToolName,
+  fields: Fields,
+): ToolArguments | null {
+  if (name === 'describe_recording') {
+    return { tool: name, recording: readRecording(fields) };
+  }
+  if (name === 'get_last_run') {
+    return { tool: name, recording: readRecording(fields) };
+  }
+  if (name === 'get_recording') {
+    return { tool: name, recording: readRecording(fields) };
+  }
+  if (name === 'undo_last_change') {
+    return { tool: name, recording: readRecording(fields) };
+  }
+  return null;
+}
+
+function argumentsOf(name: ToolName, fields: Fields): ToolArguments {
+  const managed = managedArgumentsOf(name, fields, {
+    readRecording,
+    readInputs,
+    readSessionId,
+  });
+  if (managed !== null) return managed;
+  if (name === 'list_recordings' || name === 'get_editing_guide') {
+    return { tool: name };
+  }
+  const recordingArguments = recordingArgumentsOf(name, fields);
+  if (recordingArguments !== null) return recordingArguments;
+  if (name === 'clone_recording') {
+    return {
+      tool: name,
+      recording: readRecording(fields),
+      name: readName(fields),
+    };
+  }
+  if (name === 'validate_recording') return { tool: name, ...readEdit(fields) };
+  if (name === 'update_recording') {
+    return { tool: name, ...readEdit(fields), note: readNote(fields) };
+  }
+  return replayArgumentsOf(name, fields);
 }
 
 /** The arguments of a call, checked against the tool's input schema. */

@@ -53,6 +53,7 @@ export interface ObserveOptions {
   readonly guard: <T>(work: Promise<T>) => Promise<T>;
   readonly rewind: (ms: number) => void;
   readonly setStep: (step: number) => void;
+  readonly pauseForHuman: (step: number) => Promise<void>;
 }
 
 export interface PickSpec {
@@ -76,7 +77,22 @@ export interface RepeatSpec {
   readonly startMs: number;
   readonly maxIterations: number;
   readonly windowMs: number;
+  readonly retryWindowMs?: number | null;
   readonly ifExhausted: 'fail' | 'continue';
+}
+
+type RepeatArguments = [
+  spec: RepeatSpec,
+  evaluate: (probe: CandidateProbe) => Promise<Result>,
+  body: () => Promise<void>,
+  evaluateRetry?: ((probe: CandidateProbe) => Promise<Result>) | null,
+];
+
+interface RepeatRequest {
+  readonly spec: RepeatSpec;
+  readonly evaluate: (probe: CandidateProbe) => Promise<Result>;
+  readonly body: () => Promise<void>;
+  readonly evaluateRetry?: ((probe: CandidateProbe) => Promise<Result>) | null;
 }
 
 export interface ScanRuntime {
@@ -88,16 +104,21 @@ export interface ScanRuntime {
     ) => Promise<Picked | null>;
   };
   readonly createRepeating: (options: ObserveOptions) => {
-    repeat: (
-      spec: RepeatSpec,
-      evaluate: (probe: CandidateProbe) => Promise<Result>,
-      body: () => Promise<void>,
-    ) => Promise<void>;
+    repeat: (...args: RepeatArguments) => Promise<void>;
   };
   readonly notFoundError: new (message: string) => Error & {
     readonly exitCode: number;
   };
   readonly conditionError: new (message: string) => Error;
+}
+
+interface GeneratedScanRuntime {
+  readonly createPicking: ScanRuntime['createPicking'];
+  readonly createRepeating: (options: ObserveOptions) => {
+    repeat: (request: RepeatRequest) => Promise<void>;
+  };
+  readonly notFoundError: ScanRuntime['notFoundError'];
+  readonly conditionError: ScanRuntime['conditionError'];
 }
 
 const DEFAULT_WAIT_MS = 10_000;
@@ -110,6 +131,20 @@ export function loadScanPrelude(): ScanRuntime {
     'vm',
     'DEFAULT_WAIT_MS',
     `${conditionPrelude}\n${scanPrelude}\n${repeatPrelude}\nreturn { createPicking, createRepeating, notFoundError: NotFoundError, conditionError: ConditionError };`,
-  ) as (vmModule: typeof vm, waitMs: number) => ScanRuntime;
-  return factory(vm, DEFAULT_WAIT_MS);
+  ) as (vmModule: typeof vm, waitMs: number) => GeneratedScanRuntime;
+  const generated = factory(vm, DEFAULT_WAIT_MS);
+  return {
+    createPicking: generated.createPicking,
+    createRepeating: (options) => {
+      const repeating = generated.createRepeating(options);
+      return {
+        repeat: (...args) => {
+          const [spec, evaluate, body, evaluateRetry] = args;
+          return repeating.repeat({ spec, evaluate, body, evaluateRetry });
+        },
+      };
+    },
+    notFoundError: generated.notFoundError,
+    conditionError: generated.conditionError,
+  };
 }

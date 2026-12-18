@@ -4,6 +4,7 @@ import type { Handlers } from './intent-handlers.ts';
 export type EditorHandlers = Pick<
   Handlers,
   | 'open-editor'
+  | 'begin-insert-step'
   | 'delete-step'
   | 'toggle-move'
   | 'move-step'
@@ -22,6 +23,43 @@ export type EditorHandlers = Pick<
 export function editorHandlers(editor: EditorFlow): EditorHandlers {
   return {
     'open-editor': () => editor.open(),
+    'begin-insert-step': beginInsertStep(editor),
+    ...stepEditHandlers(editor),
+    'open-inputs': () => {
+      editor.change({ kind: 'open-inputs' });
+    },
+    'input-panel': (intent) => {
+      editor.change({ kind: 'panel', action: intent.action });
+    },
+    'workflow-step': (intent) => {
+      editor.change({ kind: 'workflow-step', action: intent.action });
+    },
+    'bind-step': () => {
+      editor.change({ kind: 'begin-bind' });
+    },
+  };
+}
+
+function beginInsertStep(editor: EditorFlow): () => void {
+  return () => {
+    editor.change({ kind: 'begin-insert-step' });
+  };
+}
+
+function stepEditHandlers(
+  editor: EditorFlow,
+): Pick<
+  EditorHandlers,
+  | 'delete-step'
+  | 'toggle-move'
+  | 'move-step'
+  | 'edit-step'
+  | 'undo'
+  | 'save-edits'
+  | 'branch-step'
+  | 'edit-condition'
+> {
+  return {
     'delete-step': () => {
       editor.change({ kind: 'delete-step' });
     },
@@ -43,18 +81,6 @@ export function editorHandlers(editor: EditorFlow): EditorHandlers {
     },
     'edit-condition': (intent) => {
       editor.change({ kind: 'edit-condition', action: intent.action });
-    },
-    'open-inputs': () => {
-      editor.change({ kind: 'open-inputs' });
-    },
-    'input-panel': (intent) => {
-      editor.change({ kind: 'panel', action: intent.action });
-    },
-    'workflow-step': (intent) => {
-      editor.change({ kind: 'workflow-step', action: intent.action });
-    },
-    'bind-step': () => {
-      editor.change({ kind: 'begin-bind' });
     },
   };
 }

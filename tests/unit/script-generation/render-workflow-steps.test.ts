@@ -5,7 +5,11 @@ import type { RecordingEvent } from '../../../src/shared/domain/recording-event.
 import { recordingOf } from '../../support/golden-recordings.ts';
 import { checkModuleSyntax } from '../../support/node-check.ts';
 import { clickAt } from '../../support/tui-fixtures.ts';
-import { pickFirst, repeatUntil } from '../../support/workflow-steps.ts';
+import {
+  pickFirst,
+  repeatUntil,
+  slotCondition,
+} from '../../support/workflow-steps.ts';
 
 const GOTO: RecordingEvent = {
   kind: 'goto',
@@ -33,22 +37,24 @@ describe('src/script-generation/domain/render-workflow-steps.ts', () => {
       'await rt.at(1800, { isFollowUp: true }); rt.mark(1);',
     );
     const start = text.findIndex((line) => line.startsWith('await rt.repeat('));
-    expect(text[start]).toBe(
-      'await rt.repeat({ page: page1, step: 1, body: [2, 2], startMs: 1800, maxIterations: 12, windowMs: 3000, ifExhausted: "fail" },',
+    expect(text[start]).toBe('await rt.repeat({');
+    expect(text[start + 1]).toBe(
+      'spec: { page: page1, step: 1, body: [2, 2], startMs: 1800, maxIterations: 12, windowMs: 3000, ifExhausted: "fail" },',
     );
-    expect(text[start + 1]).toMatch(
-      /^async \(probe\) => await probe\.some\(page1\.locator\("button\.slot"\), async \(probe, item\) => await probe\.all\(/u,
+    expect(text[start + 2]).toMatch(
+      /^evaluate: async \(probe\) => await probe\.some\(page1\.locator\("button\.slot"\), async \(probe, item\) => await probe\.all\(/u,
     );
-    expect(text[start + 1]).toMatch(/, 100\),$/u);
-    expect(text[start + 2]).toBe('async () => {');
+    expect(text[start + 2]).toMatch(/, 100\),$/u);
+    expect(text[start + 3]).toBe('body: async () => {');
     // The body keeps the shape of a recorded click, then the clock moves on.
-    expect(text.slice(start + 3, start + 7)).toEqual([
+    expect(text.slice(start + 4, start + 8)).toEqual([
       expect.stringMatching(/^const input2 = rt\.click\(/u),
       expect.stringMatching(/^await rt\.at\(2300, /u),
       'await input2.perform();',
-      '});',
+      '},',
     ]);
-    expect(text[start + 7]).toBe('rt.reach(2300);');
+    expect(text[start + 8]).toBe('});');
+    expect(text[start + 9]).toBe('rt.reach(2300);');
     expect(script).toContain('rt.mark(3);');
   });
 
@@ -58,6 +64,19 @@ describe('src/script-generation/domain/render-workflow-steps.ts', () => {
     expect(script).toContain(
       'probe.inRange(await probe.date(item, { kind: "attribute", name: "data-date" }, ["iso"]), { kind: "on-or-after", date: { kind: "absolute", date: rt.input("from") } })',
     );
+  });
+
+  it('renders a guarded retry condition after the appointment condition', () => {
+    const script = scriptOf(
+      repeatUntil(1, [clickAt(2)], { retryWhen: slotCondition(0) }),
+    );
+    const text = lines(script);
+    const start = text.findIndex((line) => line.startsWith('await rt.repeat('));
+
+    expect(text[start + 1]).toContain('retryWindowMs: 0');
+    expect(text[start + 2]).toMatch(/^evaluate: async \(probe\) => /u);
+    expect(text[start + 3]).toMatch(/^evaluateRetry: async \(probe\) => /u);
+    expect(text[start + 4]).toBe('body: async () => {');
   });
 
   it('renders a pick-first with its scan, its plan and its action', () => {
