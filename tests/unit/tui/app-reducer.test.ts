@@ -33,6 +33,7 @@ import {
 import {
   BROWSER_VIEWS,
   newRecordingScreen,
+  recordingUpdateView,
 } from '../../support/tui-fixtures.ts';
 
 const target = {
@@ -466,14 +467,28 @@ describe('src/tui/domain/app-reducer.ts', () => {
       });
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: {
+        update: recordingUpdateView({
           events: [click(10)],
           pendingDialog: null,
           isClosed: false,
-          certificateRequests: [],
-        },
+        }),
       });
       expect((updated.screen as RecordingScreen).events).toHaveLength(1);
+    });
+
+    it('replaces profile warnings with the renewed plan warnings', () => {
+      const update = {
+        ...recordingUpdateView(),
+        warnings: ['Brave is running again'],
+      };
+      const renewed = reduce(started, {
+        type: 'recording-updated',
+        update,
+      });
+
+      expect((renewed.screen as RecordingScreen).warnings).toEqual([
+        'Brave is running again',
+      ]);
     });
 
     it('seeds the prompt text from the dialog default when a dialog opens', () => {
@@ -484,12 +499,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
       } as const;
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: {
+        update: recordingUpdateView({
           events: [],
           pendingDialog: dialog,
           isClosed: false,
-          certificateRequests: [],
-        },
+        }),
       });
       const screen = updated.screen as RecordingScreen;
       expect(screen.pendingDialog).toEqual(dialog);
@@ -529,6 +543,36 @@ describe('src/tui/domain/app-reducer.ts', () => {
       const screen = state.screen as LibraryScreen;
       expect(screen.entries).toHaveLength(2);
       expect(screen.cursor.selected).toBe(1);
+    });
+
+    describe('loading', () => {
+      const isLoadingOf = (state: AppState): unknown =>
+        (state.screen as LibraryScreen).isLoading;
+      const opened = reduce(on({ kind: 'main-menu', selected: 0 }), {
+        type: 'navigate',
+        target: 'library',
+      });
+
+      it('opens loading and stops once the listing arrives or fails', () => {
+        expect(isLoadingOf(opened)).toBe(true);
+        const listed = reduce(opened, { type: 'library-loaded', entries: [] });
+        expect(isLoadingOf(listed)).toBe(false);
+        const failed = reduce(opened, {
+          type: 'library-listing-failed',
+          message: 'EACCES',
+        });
+        expect(isLoadingOf(failed)).toBe(false);
+      });
+
+      it('loads again when the library is opened again after a listing', () => {
+        const reopened = reduce(
+          opened,
+          { type: 'library-loaded', entries: [entry('a')] },
+          { type: 'navigate', target: 'main-menu' },
+          { type: 'navigate', target: 'library' },
+        );
+        expect(isLoadingOf(reopened)).toBe(true);
+      });
     });
 
     it('starts a rename with the current name and edits it', () => {

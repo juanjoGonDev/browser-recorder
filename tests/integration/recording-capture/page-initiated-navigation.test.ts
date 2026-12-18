@@ -13,7 +13,7 @@ function eventsOf(rig: SessionRig) {
   const timeline = createTimeline(START_AT_MS);
   return rig.signals.reduce(
     (folded, signal) =>
-      signal.kind === 'certificate-requested'
+      signal.kind === 'certificate-requested' || signal.kind === 'page-crashed'
         ? folded
         : applySignal(folded, signal),
     timeline,
@@ -96,6 +96,36 @@ describe('src/recording-capture/application/session-timeline.ts with a real brow
       { kind: 'click' },
       { kind: 'wait-for-url', url: rig.urlFor('nav-b.html') },
     ]);
+  });
+
+  it('uses stable CDP entry IDs across a same-document Back traversal', async () => {
+    const rig = await factory.start('auto-post.html');
+    await rig.waitForSignal('navigation');
+    const firstSignal = rig.signalsOfKind('navigation')[0];
+    if (firstSignal.kind !== 'navigation') {
+      throw new Error('missing first navigation');
+    }
+    const first = firstSignal;
+
+    await navigateAt(rig, 3000, async () => {
+      await rig.firstPage().evaluate(() => {
+        history.pushState({ step: 2 }, '', '?step=2');
+      });
+    });
+    const pushedSignal = rig.signalsOfKind('navigation').at(-1);
+    if (pushedSignal?.kind !== 'navigation') {
+      throw new Error('missing pushed navigation');
+    }
+    await navigateAt(rig, 4000, () => rig.firstPage().goBack());
+    const backSignal = rig.signalsOfKind('navigation').at(-1);
+    if (backSignal?.kind !== 'navigation') {
+      throw new Error('missing Back navigation');
+    }
+
+    expect(first.entryId).toBeTypeOf('number');
+    expect(pushedSignal.entryId).toBeTypeOf('number');
+    expect(pushedSignal.entryId).not.toBe(first.entryId);
+    expect(backSignal.entryId).toBe(first.entryId);
   });
 
   it('records goto for a navigation the browser started', async () => {

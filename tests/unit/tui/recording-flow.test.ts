@@ -8,6 +8,7 @@ import type { RecordingUpdateView } from '../../../src/tui/domain/app-views.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { char, named } from '../../support/keys.ts';
+import { recordingUpdateView } from '../../support/tui-fixtures.ts';
 
 function setup() {
   const fake = createFakeServices();
@@ -40,12 +41,8 @@ const settle = (): Promise<void> =>
 
 const closing = (
   certificateRequests: readonly string[] = [],
-): RecordingUpdateView => ({
-  events: [],
-  pendingDialog: null,
-  isClosed: true,
-  certificateRequests,
-});
+): RecordingUpdateView =>
+  recordingUpdateView({ isClosed: true, certificateRequests });
 
 function library(harness: Harness): LibraryScreen {
   const { screen } = harness.store.getState();

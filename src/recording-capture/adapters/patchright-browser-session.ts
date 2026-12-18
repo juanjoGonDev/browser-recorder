@@ -4,8 +4,15 @@ import type { BrowserSession } from '../application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../application/ports/monotonic-clock.ts';
 import { certificateRequestOrigin } from '../domain/certificate-requests.ts';
 import { createDialogRegistry } from './dialog-registry.ts';
+import { watchCrash } from './page-crash-watch.ts';
 import { createPageIds } from './page-ids.ts';
 import type { PageIds } from './page-ids.ts';
+import {
+  RESUME_DRAIN_TIMEOUT_MS,
+  flushPendingNavigationReports,
+  settlesBeforeDeadline,
+} from './navigation-tracker.ts';
+import type { NavigationReader } from './navigation-tracker.ts';
 import { wirePage } from './page-wiring.ts';
 import type { WiringDeps } from './page-wiring.ts';
 import { createSignalHub } from './signal-hub.ts';
@@ -20,12 +27,36 @@ export interface PatchrightSessionDeps {
   readonly startUrl: string | null;
 }
 
+/** A hung renderer must not keep a stop or a restart from closing. */
+const CLOSE_DRAIN_TIMEOUT_MS = RESUME_DRAIN_TIMEOUT_MS;
+
 interface Lifecycle {
   readonly queue: SignalQueue;
+  readonly queueRevision: () => number;
   readonly ids: PageIds;
   readonly emit: WiringDeps['emit'];
   readonly clock: MonotonicClock;
   readonly context: BrowserContext;
+  readonly navigationReaders: Set<NavigationReader>;
+}
+
+async function flushPendingSignals(life: Lifecycle): Promise<void> {
+  // Queued page wiring can register a reader after the current reader pass.
+  const deadlineMs = performance.now() + RESUME_DRAIN_TIMEOUT_MS;
+  let revision: number;
+  do {
+    revision = life.queueRevision();
+    const didDrainQueue = await settlesBeforeDeadline(
+      life.queue.idle(),
+      deadlineMs,
+    );
+    if (!didDrainQueue) return;
+    const didDrainReaders = await flushPendingNavigationReports(
+      life.navigationReaders,
+      deadlineMs,
+    );
+    if (!didDrainReaders) return;
+  } while (revision !== life.queueRevision());
 }
 
 function watchClosing(page: Page, life: Lifecycle, end: () => void): void {
@@ -48,6 +79,7 @@ function watchNewPages(
   life.context.on('page', (page) => {
     const receivedAt = life.clock.now();
     watchClosing(page, life, end);
+    watchCrash(page, life);
     life.queue.enqueue(async () => {
       const opener = await page.opener();
       life.emit({
@@ -82,15 +114,25 @@ function watchCertificateRequests(
 function createParts(deps: PatchrightSessionDeps) {
   const hub = createSignalHub();
   const state = { isClosing: false, isEnded: false };
+  const queue = createSignalQueue();
+  let queueRevision = 0;
   const emit: WiringDeps['emit'] = (signal) => {
     if (!state.isClosing) hub.emit(signal);
   };
   const life: Lifecycle = {
-    queue: createSignalQueue(),
+    queue: {
+      enqueue(task) {
+        queueRevision += 1;
+        queue.enqueue(task);
+      },
+      idle: () => queue.idle(),
+    },
+    queueRevision: () => queueRevision,
     ids: createPageIds(),
     emit,
     clock: deps.clock,
     context: deps.context,
+    navigationReaders: new Set(),
   };
   const dialogs = createDialogRegistry();
   const wiring: WiringDeps = {
@@ -127,6 +169,7 @@ export async function startPatchrightSession(
   // leave a stray blank tab in the user's window.
   const first = deps.context.pages()[0] ?? (await deps.context.newPage());
   watchClosing(first, life, end);
+  watchCrash(first, life);
   const wired = await wirePage(first, wiring);
   watchNewPages(life, wiring, end);
   deps.context.on('close', () => {
@@ -142,6 +185,7 @@ export async function startPatchrightSession(
   // milliseconds later.
   await wired.settled();
   return {
+    flushPendingSignals: () => flushPendingSignals(life),
     onSignal: (listener) => {
       hub.onSignal(listener);
     },
@@ -149,7 +193,11 @@ export async function startPatchrightSession(
     async close() {
       if (state.isClosing) return;
       state.isClosing = true;
-      await life.queue.idle();
+      // Signals are already dropped; the wait only lets wiring finish cleanly.
+      await settlesBeforeDeadline(
+        life.queue.idle(),
+        performance.now() + CLOSE_DRAIN_TIMEOUT_MS,
+      );
       await deps.context.close();
     },
   };

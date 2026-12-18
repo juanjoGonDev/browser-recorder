@@ -18,6 +18,7 @@ import { createLibraryFlow, type LibraryFlow } from './library-flow.ts';
 import type { AppServices } from './ports/app-services.ts';
 import type { KeyPress } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
+import { recordingHandlers } from './recording-intents.ts';
 import { createRecordingFlow, type RecordingFlow } from './recording-flow.ts';
 import { MANUAL_INSTALL_COMMAND } from '../../shared/domain/patchright-install-commands.ts';
 import { createReplayFlow, type ReplayFlow } from './replay-flow.ts';
@@ -43,6 +44,7 @@ export function createTuiController(deps: TuiControllerDeps): TuiController {
 
 class IntentController implements TuiController {
   private isBusy = false;
+  private busyIntent: Intent['kind'] | null = null;
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
   private readonly recording: RecordingFlow;
@@ -112,23 +114,40 @@ class IntentController implements TuiController {
     }
   }
 
+  /** A submitted prompt answer is final; only a resume drain keeps typing. */
+  private keepsBusyEdits(): boolean {
+    return (
+      this.deps.store.getState().screen.kind === 'recording' &&
+      this.busyIntent !== 'respond-dialog'
+    );
+  }
+
   async handleKey(key: KeyPress): Promise<void> {
     // Any key closes a drawn notice, even one that means nothing; the key
     // then does its normal job.
     this.library.dismissNotice();
     const intent = keymap(this.deps.store.getState(), key);
-    if (intent === null || (this.isBusy && intent.kind !== 'quit')) return;
+    if (intent === null) return;
+    if (this.isBusy && intent.kind === 'edit-text' && this.keepsBusyEdits()) {
+      // A prompt keeps its text through a resume drain; a submitted form does
+      // not, so its fields stay as submitted.
+      void this.run(intent);
+      return;
+    }
+    if (this.isBusy && intent.kind !== 'quit') return;
     try {
       const pending = this.run(intent);
       // Synchronous intents (typing, moving) never block the next key, so a
       // paste that arrives as many key presses in one tick is not dropped.
       if (pending === undefined) return;
       this.isBusy = true;
+      this.busyIntent = intent.kind;
       await pending;
     } catch (error) {
       this.router.report(messageOf(error));
     } finally {
       this.isBusy = false;
+      this.busyIntent = null;
     }
   }
 
@@ -261,16 +280,13 @@ class IntentController implements TuiController {
         certificates: this.certificates,
         library: this.library,
       }),
-      'stop-recording': () => this.recording.stop(),
+      ...recordingHandlers(store, {
+        recording: this.recording,
+        router: this.router,
+      }),
       'cycle-option': (intent) => {
         store.dispatch({ type: 'cycle-option', delta: intent.delta });
       },
-      'request-discard': () => {
-        store.dispatch({ type: 'request-discard' });
-      },
-      'answer-confirm': (intent) => this.router.answerConfirm(intent.isYes),
-      'respond-dialog': (intent) =>
-        this.recording.respondToDialog(intent.action),
       'replay-selected': () => this.replaySelected(),
       'toggle-timing': () => {
         store.dispatch({ type: 'toggle-timing' });

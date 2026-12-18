@@ -26,6 +26,12 @@ export interface RecordingFlow {
   /** `false` keeps recording; `true` deletes the session. */
   answerDiscard(isYes: boolean): Promise<void>;
   respondToDialog(action: 'accept' | 'dismiss'): Promise<void>;
+  /** Pauses a running recording or continues a paused one. */
+  togglePause(): Promise<void>;
+  /** Asks first while paused; after a failed restart it retries at once. */
+  requestRestart(): Promise<void>;
+  /** `false` keeps the recording; `true` starts over. */
+  answerRestart(isYes: boolean): Promise<void>;
   isActive(): boolean;
 }
 
@@ -150,6 +156,50 @@ class LiveRecordingFlow implements RecordingFlow {
     });
   }
 
+  async togglePause(): Promise<void> {
+    const { screen } = this.deps.store.getState();
+    if (this.live === null || this.isEnding || screen.kind !== 'recording') {
+      return;
+    }
+    syncClock(this.deps);
+    if (screen.pausedAtMs === null) this.live.pause();
+    else await this.live.resume();
+  }
+
+  async requestRestart(): Promise<void> {
+    const { screen } = this.deps.store.getState();
+    if (this.live === null || screen.kind !== 'recording') return;
+    if (screen.restartError !== null) {
+      await this.restart();
+    } else if (screen.pausedAtMs !== null) {
+      this.deps.store.dispatch({ type: 'request-restart' });
+    }
+  }
+
+  async answerRestart(isYes: boolean): Promise<void> {
+    if (isYes) await this.restart();
+    else this.deps.store.dispatch({ type: 'cancel-restart' });
+  }
+
+  private async restart(): Promise<void> {
+    const live = this.live;
+    if (live === null || this.isEnding) return;
+    const { store } = this.deps;
+    syncClock(this.deps);
+    store.dispatch({ type: 'recording-restarting' });
+    try {
+      await live.restart();
+    } catch (error) {
+      store.dispatch({
+        type: 'recording-restart-failed',
+        message: messageOf(error),
+      });
+      return;
+    }
+    syncClock(this.deps);
+    store.dispatch({ type: 'recording-restarted' });
+  }
+
   private async begin(
     request: NewRecordingRequest & {
       readonly certificate?: CertificateAssignment;
@@ -181,6 +231,11 @@ class LiveRecordingFlow implements RecordingFlow {
   }
 
   private onUpdate(update: RecordingUpdateView): void {
+    const { screen } = this.deps.store.getState();
+    const isPauseTransition =
+      screen.kind === 'recording' &&
+      (screen.pausedAtMs !== null) !== update.isPaused;
+    if (isPauseTransition) syncClock(this.deps);
     this.deps.store.dispatch({ type: 'recording-updated', update });
     // A closing update that arrives while stop or discard is still running
     // would leave first and lose the failure that call is about to report.

@@ -17,7 +17,10 @@ import {
   BUNDLED_CHOICE,
   WINDOW_DISPLAY,
 } from '../../support/browser-fixtures.ts';
-import { newRecordingScreen } from '../../support/tui-fixtures.ts';
+import {
+  newRecordingScreen,
+  recordingScreen,
+} from '../../support/tui-fixtures.ts';
 
 function named(name: string, modifiers: Partial<KeyInput> = {}): KeyInput {
   return {
@@ -38,18 +41,7 @@ function on(screen: Screen): AppState {
   return { ...initialState(), screen };
 }
 
-const recording: RecordingScreen = {
-  kind: 'recording',
-  browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
-  startedAtMs: 0,
-  events: [],
-  pendingDialog: null,
-  promptText: emptyField(),
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+const recording: RecordingScreen = recordingScreen({ browser: BRAVE_CHOICE });
 
 const library: LibraryScreen = {
   kind: 'library',

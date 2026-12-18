@@ -4,21 +4,18 @@ import type { RecordingScreen } from '../../../src/tui/domain/app-state.ts';
 import { emptyField } from '../../../src/tui/domain/text-input.ts';
 import { renderRecordingScreen } from '../../../src/tui/render/screens/recording-screen.ts';
 import { plainContext } from '../../support/render-context.ts';
-import { clickAt, clicks, passwordFill } from '../../support/tui-fixtures.ts';
+import {
+  clickAt,
+  clicks,
+  passwordFill,
+  recordingScreen,
+} from '../../support/tui-fixtures.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 
-const idle: RecordingScreen = {
-  kind: 'recording',
+const idle: RecordingScreen = recordingScreen({
   browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
   startedAtMs: 1000,
-  events: [],
-  pendingDialog: null,
-  promptText: emptyField(),
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+});
 
 function text(screen: RecordingScreen, nowMs = 1000, height = 21): string {
   return renderRecordingScreen(
@@ -119,7 +116,22 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     };
     const view = renderRecordingScreen(screen, plainContext());
     expect(view.body.join('\n')).toContain('confirm dialog: "Delete it?"');
-    expect(view.hints.map((hint) => hint.key)).toEqual(['a', 'd']);
+    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'a', 'd']);
+  });
+
+  it('offers resume beside a pending confirm dialog while paused', () => {
+    const screen: RecordingScreen = {
+      ...idle,
+      pausedAtMs: 1,
+      pendingDialog: {
+        dialogType: 'confirm',
+        message: 'Continue?',
+        defaultValue: '',
+      },
+    };
+    const view = renderRecordingScreen(screen, plainContext());
+
+    expect(view.hints.map((hint) => hint.key)).toEqual(['p', 'r', 'a', 'd']);
   });
 
   it('shows the typed answer of a prompt dialog', () => {
@@ -134,7 +146,33 @@ describe('src/tui/render/screens/recording-screen.ts', () => {
     };
     const view = renderRecordingScreen(screen, plainContext());
     expect(view.body.join('\n')).toContain('Answer: Bob▏');
-    expect(view.hints.map((hint) => hint.key)).toEqual(['enter', 'esc']);
+    expect(view.hints.map((hint) => hint.key)).toEqual([
+      'ctrl+p',
+      'enter',
+      'esc',
+    ]);
+  });
+
+  it('offers Ctrl+P to resume without taking prompt text', () => {
+    const screen: RecordingScreen = {
+      ...idle,
+      pausedAtMs: 1,
+      promptText: emptyField('p'),
+      pendingDialog: {
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: '',
+      },
+    };
+    const view = renderRecordingScreen(screen, plainContext());
+
+    expect(view.body.join('\n')).toContain('Answer: p▏');
+    expect(view.hints.map((hint) => hint.key)).toEqual([
+      'ctrl+p',
+      'ctrl+r',
+      'enter',
+      'esc',
+    ]);
   });
 
   it('asks before discarding, with no as the default', () => {
