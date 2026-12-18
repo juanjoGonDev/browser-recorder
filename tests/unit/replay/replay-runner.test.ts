@@ -16,6 +16,7 @@ const RECORDED_ENV = {
   BROWSER_RECORDER_HUMAN_DELAY: '',
   BROWSER_RECORDER_RUN_DIR: '',
   BROWSER_RECORDER_INPUTS: '{}',
+  BROWSER_RECORDER_ASK_DIALOGS: '',
   // Blanked for every replay, so the engine logs no typed key (S3).
   DEBUG: '',
   DEBUG_FILE: '',
@@ -240,6 +241,7 @@ describe('startReplay', () => {
 
     expect(requests[0]?.env).toEqual({
       BROWSER_RECORDER_RUN_DIR: '',
+      BROWSER_RECORDER_ASK_DIALOGS: '',
       BROWSER_RECORDER_INPUTS: '{}',
       BROWSER_RECORDER_TIMING: 'human',
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
@@ -536,6 +538,86 @@ describe('startReplay', () => {
           'BROWSER_RECORDER_RUN_DIR'
         ],
       ).toBe('/real');
+    });
+  });
+
+  describe('dialog asks', () => {
+    const askLine = `::dialog 4 ${JSON.stringify({
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultValue: 'x',
+    })}\n`;
+
+    function setupAsking(
+      canAskDialogs: boolean,
+      parentEnv: Record<string, string> = {},
+    ) {
+      const child = fakeProcess();
+      const requests: SpawnRequest[] = [];
+      const run = startReplay(
+        {
+          spawner: {
+            spawn: (request) => {
+              requests.push(request);
+              return child;
+            },
+          },
+          nodePath: 'node',
+          cancelGraceMs: GRACE_MS,
+          parentEnv,
+        },
+        {
+          scriptPath: 's',
+          cwd: 'c',
+          isHeadless: false,
+          launchEnv: {},
+          stepOffsetsMs: [],
+          canAskDialogs,
+        },
+      );
+      return { child, requests, run };
+    }
+
+    it('lets the script ask only when the caller can answer', () => {
+      expect(
+        setupAsking(true).requests[0]?.env['BROWSER_RECORDER_ASK_DIALOGS'],
+      ).toBe('1');
+      expect(
+        setupAsking(false, { BROWSER_RECORDER_ASK_DIALOGS: '1' }).requests[0]
+          ?.env['BROWSER_RECORDER_ASK_DIALOGS'],
+      ).toBe('');
+    });
+
+    it('shows the ask to listeners and writes the answer to stdin once', () => {
+      const { child, run } = setupAsking(true);
+      const seen: ReplayProgress[] = [];
+      run.subscribe((progress) => seen.push(progress));
+      child.stdout(askLine);
+      expect(seen.at(-1)?.pendingDialog).toMatchObject({
+        id: 4,
+        message: 'Name?',
+      });
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: 'Ana' });
+      run.answerDialog({ dialogId: 4, action: 'dismiss', promptText: null });
+      expect(child.stdinWrites).toEqual([
+        'dialog 4 {"action":"accept","promptText":"Ana"}\n',
+      ]);
+      expect(seen.at(-1)?.pendingDialog).toBeNull();
+    });
+
+    it('writes nothing when no dialog waits', () => {
+      const { child, run } = setupAsking(true);
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: null });
+      expect(child.stdinWrites).toEqual([]);
+    });
+
+    it('ignores an answer meant for another dialog', () => {
+      const { child, run } = setupAsking(true);
+      child.stdout(askLine);
+      run.answerDialog({ dialogId: 3, action: 'accept', promptText: 'Ana' });
+      expect(child.stdinWrites).toEqual([]);
+      run.answerDialog({ dialogId: 4, action: 'accept', promptText: 'Ana' });
+      expect(child.stdinWrites).toHaveLength(1);
     });
   });
 });

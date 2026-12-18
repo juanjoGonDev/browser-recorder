@@ -1,4 +1,5 @@
 import type { NotFoundReason, ProgressMessage } from './parse-progress-line.ts';
+import type { IdentifiedDialog } from '../../shared/domain/recording-event.ts';
 import {
   createObservations,
   observe,
@@ -48,6 +49,7 @@ export interface ReplayProgress extends RunObservations {
   /** The JSON an inspection run printed, `null` for every other run. */
   readonly inspection: string | null;
   readonly stderrTail: readonly string[];
+  readonly pendingDialog: IdentifiedDialog | null;
 }
 
 export const STDERR_TAIL_LINES = 10;
@@ -82,6 +84,7 @@ export function createReplayProgress(
     warnings: [],
     inspection: null,
     stderrTail: [],
+    pendingDialog: null,
     ...createObservations(),
   };
 }
@@ -213,6 +216,10 @@ const FOLDERS: Folders = {
     ...progress,
     inspection: message.json,
   }),
+  dialog: (progress, { id, dialogType, message, defaultValue }) => ({
+    ...progress,
+    pendingDialog: { id, dialogType, message, defaultValue },
+  }),
   log: (progress) => progress,
   navigation: observe,
   request: observe,
@@ -273,6 +280,7 @@ export function applyExit(
     ...progress,
     status,
     exitCode,
+    pendingDialog: null,
     errorMessage: failureMessage(progress, status, exitCode),
   };
 }

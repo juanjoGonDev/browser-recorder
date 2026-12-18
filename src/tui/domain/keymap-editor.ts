@@ -4,8 +4,10 @@ import { isTypingValues } from './reduce-editor-forms.ts';
 import type { ConditionAction, Intent, PanelAction } from './intent.ts';
 import type { KeyInput } from './key-input.ts';
 import {
+  ACCEPT,
   BACK,
   CONFIRM_KEYS,
+  DISMISS,
   DOWN,
   LIST_KEYS,
   UP,
@@ -98,6 +100,19 @@ function forForm(isTyping: boolean, key: KeyInput): Intent | null {
   return isTyping ? textOr(CONDITION_KEYS, key) : lookup(CHOICE_KEYS, key);
 }
 
+const ANSWER_KEYS: KeyTable = { a: ACCEPT, d: DISMISS, escape: BACK };
+const ANSWER_PROMPT_KEYS: KeyTable = {
+  return: ACCEPT,
+  'ctrl+d': DISMISS,
+  escape: BACK,
+};
+
+function forDialogAnswer(screen: EditorScreen, key: KeyInput): Intent | null {
+  const isPrompt =
+    screen.mode.kind === 'dialog-answer' && screen.mode.dialogType === 'prompt';
+  return isPrompt ? textOr(ANSWER_PROMPT_KEYS, key) : lookup(ANSWER_KEYS, key);
+}
+
 const MODE_KEYS: ModeKeys = {
   browse: (_screen, key) => lookup(BROWSE_KEYS, key),
   move: (_screen, key) => lookup(MOVE_KEYS, key),
@@ -113,6 +128,7 @@ const MODE_KEYS: ModeKeys = {
   'input-form': (screen, key) => forForm(isTypingValues(screen), key),
   'bind-form': (screen, key) => forForm(isTypingValues(screen), key),
   'pick-form': (screen, key) => forForm(isTypingValues(screen), key),
+  'dialog-answer': forDialogAnswer,
 };
 
 /** What a key means on the editor screen, mode by mode. */

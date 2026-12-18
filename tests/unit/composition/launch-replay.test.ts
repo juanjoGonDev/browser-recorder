@@ -90,6 +90,7 @@ describe('src/composition/launch-replay.ts', () => {
         BROWSER_RECORDER_BROWSER_ARGS: '[]',
         BROWSER_RECORDER_REAL_KEYCHAIN: '',
         BROWSER_RECORDER_RUN_DIR: '',
+        BROWSER_RECORDER_ASK_DIALOGS: '',
         BROWSER_RECORDER_INPUTS: '{}',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
@@ -113,6 +114,26 @@ describe('src/composition/launch-replay.ts', () => {
       BROWSER_RECORDER_SEED: '7',
       BROWSER_RECORDER_HEADLESS: '1',
     });
+  });
+
+  it('lets the script ask for a dialog answer only when the caller says so', async () => {
+    const asking = setup();
+    await launchReplay(asking.deps, 'demo', {
+      timing: RECORDED_TIMING,
+      isHeadless: false,
+      canAskDialogs: true,
+    });
+    const silent = setup();
+    await launchReplay(silent.deps, 'demo', {
+      timing: RECORDED_TIMING,
+      isHeadless: false,
+    });
+    expect(
+      asking.spawner.children[0]?.request.env['BROWSER_RECORDER_ASK_DIALOGS'],
+    ).toBe('1');
+    expect(
+      silent.spawner.children[0]?.request.env['BROWSER_RECORDER_ASK_DIALOGS'],
+    ).toBe('');
   });
 
   describe('inputs', () => {

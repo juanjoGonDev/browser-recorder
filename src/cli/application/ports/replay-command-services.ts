@@ -1,4 +1,8 @@
-import type { RecordingEvent } from '../../../shared/domain/recording-event.ts';
+import type {
+  DialogReply,
+  IdentifiedDialog,
+  RecordingEvent,
+} from '../../../shared/domain/recording-event.ts';
 import type {
   InputDeclaration,
   ResolvedInputs,
@@ -41,6 +45,7 @@ export interface RunView {
   readonly stderrTail: readonly string[];
   /** Folder holding this run's log, `null` when none was kept. */
   readonly runDirectory: string | null;
+  readonly pendingDialog?: IdentifiedDialog | null;
 }
 
 export interface ReplayRun {
@@ -50,6 +55,7 @@ export interface ReplayRun {
   readonly warnings: readonly string[];
   subscribe(listener: (view: RunView) => void): () => void;
   cancel(): Promise<void>;
+  answerDialog(reply: DialogReply): void;
   readonly finished: Promise<RunView>;
   /** Settles once the profile copy of the run was deleted. */
   readonly released: Promise<void>;
@@ -60,6 +66,7 @@ export interface StartOptions {
   readonly isHeadless: boolean;
   /** The run's values; absent for a recording without inputs. */
   readonly inputs?: ResolvedInputs;
+  readonly canAskDialogs?: boolean;
 }
 
 /** What `--input-file` held, or why it cannot be used, safe to print. */

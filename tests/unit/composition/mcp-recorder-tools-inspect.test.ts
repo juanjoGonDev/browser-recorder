@@ -46,6 +46,7 @@ function launchedWith(lines: readonly string[]): LaunchedReplay {
     isSpawned: true,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
+    answerDialog: () => undefined,
     finished: Promise.resolve(progress),
   };
   return {

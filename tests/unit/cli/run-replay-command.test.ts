@@ -476,6 +476,7 @@ describe('src/cli/application/run-replay-command.ts', () => {
         options: {
           timing: humanTiming({ minMs: 10, maxMs: 20 }),
           isHeadless: true,
+          canAskDialogs: false,
         },
       },
     ]);

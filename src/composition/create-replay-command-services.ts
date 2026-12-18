@@ -16,6 +16,7 @@ import {
   type LaunchedReplay,
   type ReplayDeps,
 } from './launch-replay.ts';
+import { toDialogView } from './replay-views.ts';
 
 export interface ReplayCommandServicesDeps {
   readonly library: Pick<LibraryService, 'list' | 'load' | 'regenerateScript'>;
@@ -53,6 +54,7 @@ function toRunView(
     warnings: progress.warnings,
     stderrTail: progress.stderrTail,
     runDirectory,
+    pendingDialog: toDialogView(progress.pendingDialog),
   };
 }
 
@@ -67,6 +69,9 @@ function toReplayRun(launched: LaunchedReplay): ReplayRun {
         listener(toRunView(progress, launched.runDirectory));
       }),
     cancel: () => live.cancel(),
+    answerDialog: (reply) => {
+      live.answerDialog(reply);
+    },
     finished: live.finished.then((progress) =>
       toRunView(progress, launched.runDirectory),
     ),

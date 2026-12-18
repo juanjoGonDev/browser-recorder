@@ -335,4 +335,27 @@ describe('replay-progress', () => {
     expect(initial.inspection).toBeNull();
     expect(inspected.inspection).toBe('{"url":"https://x.test/"}');
   });
+
+  describe('pending dialog', () => {
+    const ask = {
+      kind: 'dialog',
+      id: 2,
+      dialogType: 'confirm',
+      message: 'Sure?',
+      defaultValue: '',
+    } as const;
+
+    it('starts without one and keeps the last ask until the run ends', () => {
+      const started = createReplayProgress(OFFSETS);
+      expect(started.pendingDialog).toBeNull();
+      const asked = applyMessage(started, ask);
+      expect(asked.pendingDialog).toEqual({
+        id: 2,
+        dialogType: 'confirm',
+        message: 'Sure?',
+        defaultValue: '',
+      });
+      expect(applyExit(asked, 1, false).pendingDialog).toBeNull();
+    });
+  });
 });

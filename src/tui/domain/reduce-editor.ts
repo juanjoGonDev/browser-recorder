@@ -32,6 +32,7 @@ import {
   treeRefusal,
   workflowStep,
 } from './reduce-editor-tree.ts';
+import { askDialog, answerDialog } from './reduce-editor-dialog.ts';
 import { updateScreen } from './screen-update.ts';
 import {
   BROWSE,
@@ -176,6 +177,8 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
   'open-inputs': (screen) => openInputs(screen),
   panel: panelChange,
   'begin-bind': (screen) => beginBind(screen),
+  'ask-dialog': askDialog,
+  'answer-dialog': answerDialog,
   'toggle-move': toggleMove,
   'move-step': moveSelected,
   'begin-edit': (screen, change) => beginEdit(screen, change.target),
@@ -215,6 +218,13 @@ export function editEditorText(state: AppState, edit: TextEdit): AppState {
     }
     if (isValuesMode(mode)) {
       return valuesText(screen, edit);
+    }
+    if (mode.kind === 'dialog-answer') {
+      if (mode.dialogType !== 'prompt') return screen;
+      return {
+        ...screen,
+        mode: { ...mode, input: applyEdit(mode.input, edit) },
+      };
     }
     if (mode.kind !== 'edit') return screen;
     const input = applyEdit(mode.input, edit);

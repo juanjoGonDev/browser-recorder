@@ -161,6 +161,9 @@ describe('src/tui/render/describe-event.ts', () => {
       promptText: 'Bob',
     };
     expect(describeEvent(prompt).detail).toBe('prompt "Sure?" → accept "Bob"');
+    expect(describeEvent({ ...dialog, action: null }).detail).toBe(
+      'confirm "Sure?" → no answer',
+    );
   });
 
   it('tags events that happened on another tab', () => {

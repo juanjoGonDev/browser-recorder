@@ -102,6 +102,7 @@ import { applyEdit } from './text-input.ts';
 import { listRowsFor } from './viewport.ts';
 import type { TextEdit } from './intent.ts';
 import { screenFor } from './screen-for.ts';
+import { editReplayPrompt, replayUpdated } from './reduce-replay.ts';
 import { flattenSteps } from '../../shared/domain/recording-event.ts';
 
 const INITIAL_TERMINAL_ROWS = 24;
@@ -155,7 +156,7 @@ function editText(state: AppState, edit: TextEdit): AppState {
   const form = editFormText(state, edit);
   const library = onLibrary(form, (screen) => editLibrary(screen, edit));
   const prompt = onRecording(library, (screen) => editPrompt(screen, edit));
-  const editor = editEditorText(prompt, edit);
+  const editor = editEditorText(editReplayPrompt(prompt, edit), edit);
   const assigned = editAssignOrigins(editCertificates(editor, edit), edit);
   return editRunInputs(assigned, edit);
 }
@@ -267,11 +268,7 @@ const handlers: ReducerHandlers = {
       startedAtMs: state.nowMs,
     },
   }),
-  'replay-updated': (state, action) =>
-    updateScreen(state, 'replay', (screen) => ({
-      ...screen,
-      view: action.view,
-    })),
+  'replay-updated': (state, action) => replayUpdated(state, action.view),
   'mcp-loaded': (state, action) => mcpLoaded(state, action.view),
   'mcp-error': (state, action) => mcpError(state, action.message),
   'mcp-mode': (state, action) => mcpMode(state, action.mode),

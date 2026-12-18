@@ -219,7 +219,12 @@ class Composition {
         }),
       },
       slug,
-      { timing, isHeadless, ...(inputs === undefined ? {} : { inputs }) },
+      {
+        timing,
+        isHeadless,
+        canAskDialogs: true,
+        ...(inputs === undefined ? {} : { inputs }),
+      },
     );
     this.trackReplay(live);
     return toLiveReplayView(live, warnings, runDirectory);

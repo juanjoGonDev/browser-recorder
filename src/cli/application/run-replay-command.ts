@@ -11,6 +11,7 @@ import {
 
 import type { CliCommand } from '../domain/interpret-arguments.ts';
 import type { CommandOutput } from './ports/command-output.ts';
+import type { DialogAsker } from './ports/dialog-asker.ts';
 import type { InterruptSignals } from './ports/interrupt-signals.ts';
 import type {
   ReplayCommandServices,
@@ -18,6 +19,7 @@ import type {
   RunView,
   StartOptions,
 } from './ports/replay-command-services.ts';
+import { createDialogResponder } from './replay-dialog-answers.ts';
 import { reportFailure } from './replay-failure-report.ts';
 import { prepareInputs } from './replay-inputs.ts';
 import { createStepPrinter } from './replay-step-printer.ts';
@@ -28,6 +30,7 @@ export interface ReplayCommandDeps {
   readonly services: ReplayCommandServices;
   readonly output: CommandOutput;
   readonly signals: InterruptSignals;
+  readonly dialogAsker?: DialogAsker;
 }
 
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
@@ -156,6 +159,59 @@ async function startOrReport(
   }
 }
 
+interface RunDialogs {
+  readonly onView: (view: RunView) => void;
+  readonly stop: () => void;
+  readonly failure: () => string | null;
+}
+
+function createRunDialogs(
+  print: (view: RunView) => void,
+  run: ReplayRun,
+  asker: DialogAsker | undefined,
+): RunDialogs {
+  let failure: string | null = null;
+  if (asker === undefined) {
+    return { onView: print, stop: () => undefined, failure: () => null };
+  }
+  const responder = createDialogResponder(asker, {
+    send: (reply) => {
+      run.answerDialog(reply);
+    },
+    fail: (message) => {
+      failure = message;
+      cancelQuietly(run);
+    },
+  });
+  return {
+    onView: (view) => {
+      print(view);
+      responder.respond(view);
+    },
+    stop: () => {
+      responder.stop();
+    },
+    failure: () => failure,
+  };
+}
+
+function reportDialogFailure(
+  run: ReplayRun,
+  message: string,
+  deps: ReplayCommandDeps,
+): number {
+  writeLines(
+    (text) => {
+      deps.output.err(text);
+    },
+    formatFailure(
+      { name: run.name, step: null, message, stderrTail: [] },
+      createPainter(deps.output.hasErrColor),
+    ),
+  );
+  return EXIT_FAILURE;
+}
+
 async function runResolved(
   slug: string,
   options: StartOptions,
@@ -173,9 +229,12 @@ async function runResolved(
     deps.output.err(`${formatWarning(warning)}\n`);
   });
   const print = createStepPrinter(run, deps.output);
-  const unsubscribe = run.subscribe(print);
+  const dialogs = createRunDialogs(print, run, deps.dialogAsker);
+  const unsubscribe = run.subscribe(dialogs.onView);
   const view = await run.finished;
   unsubscribe();
+  dialogs.stop();
+  deps.dialogAsker?.close();
   print(view);
   await run.released;
   const signal = watch.received();
@@ -184,6 +243,8 @@ async function runResolved(
     deps.output.err(`${formatCancelled(run.name, painter)}\n`);
     return exitCodeFor({ kind: 'interrupted', signal });
   }
+  const failure = dialogs.failure();
+  if (failure !== null) return reportDialogFailure(run, failure, deps);
   const elapsedMs = deps.services.now() - startedAtMs;
   return conclude(run, view, { deps, elapsedMs });
 }
@@ -224,6 +285,7 @@ export async function runReplayCommand(
     const options = {
       timing,
       isHeadless,
+      canAskDialogs: deps.dialogAsker !== undefined,
       ...(inputs === null ? {} : { inputs }),
     };
     return await runResolved(resolution.slug, options, { deps, watch });

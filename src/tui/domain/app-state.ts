@@ -1,7 +1,10 @@
 import type { ReplayTiming } from '../../shared/domain/replay-timing.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
-import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
+import type {
+  DialogType,
+  RecordingEvent,
+} from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
 import type { ConditionForm } from './condition-form.ts';
 import type { StepDraft } from './edit-steps.ts';
@@ -245,7 +248,13 @@ export type EditorMode =
   /** The value of the selected fill or goto, open in its form. */
   | { readonly kind: 'bind-form'; readonly form: ValuesForm }
   /** The selected pick-first, open in its form. */
-  | { readonly kind: 'pick-form'; readonly form: ValuesForm };
+  | { readonly kind: 'pick-form'; readonly form: ValuesForm }
+  | {
+      readonly kind: 'dialog-answer';
+      readonly index: number;
+      readonly dialogType: DialogType;
+      readonly input: TextField;
+    };
 
 /**
  * Edits a draft of one recording's steps. Nothing is written until Save; the
@@ -289,6 +298,7 @@ export interface ReplayScreen {
   /** The pacing this replay runs with. */
   readonly timing: ReplayTiming;
   readonly startedAtMs: number;
+  readonly promptText?: TextField;
 }
 
 export type Screen =

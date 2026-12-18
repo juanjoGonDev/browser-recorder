@@ -234,6 +234,17 @@ export function describeCondition(
   return predicateText(condition.predicate, place);
 }
 
+const DIALOG_TEXT_LIMIT = 80;
+const NO_ANSWER = 'no answer';
+
+function describeDialog(event: Of<'dialog'>): string {
+  const text =
+    event.message.length > DIALOG_TEXT_LIMIT
+      ? `${event.message.slice(0, DIALOG_TEXT_LIMIT)}…`
+      : event.message;
+  return `${event.dialogType} "${text}" → ${event.action ?? NO_ANSWER}`;
+}
+
 /**
  * What a step acts on, never what it types: fill, select and dialog values
  * can be secrets and the terminal may be a CI log.
@@ -260,7 +271,7 @@ const describers: Describers = {
   'drag-and-drop': (event) =>
     `${targetText(event.source)} → ${targetText(event.target)}`,
   'set-input-files': (event) => filesText(event.fileNames.length),
-  dialog: (event) => `${event.dialogType} → ${event.action}`,
+  dialog: describeDialog,
   'page-opened': (event, place) => place(event.url),
   if: (event, place) =>
     `${describeCondition(event.condition, place)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,

@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createProcessInterruptSignals } from './cli/adapters/process-interrupt-signals.ts';
+import { createReadlineDialogAsker } from './cli/adapters/readline-dialog-asker.ts';
 import { createStreamOutput } from './cli/adapters/stream-output.ts';
 import {
   createProductionReplayCommandServices,
@@ -9,6 +10,7 @@ import {
   resolveProductionPaths,
   serveProductionMcp,
 } from './composition/create-production-services.ts';
+import { dialogAskerOption } from './composition/dialog-asker-option.ts';
 import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
 import { runCliApp } from './composition/run-cli-app.ts';
@@ -63,6 +65,12 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
       env: process.env,
     }),
     signals,
+    ...dialogAskerOption(process, () =>
+      createReadlineDialogAsker({
+        input: process.stdin,
+        output: process.stderr,
+      }),
+    ),
     version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),

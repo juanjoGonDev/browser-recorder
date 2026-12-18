@@ -55,6 +55,12 @@ vault](#client-certificates-and-the-vault), below.
   other values are kept in memory for the session and never written to disk.
   The editor refuses to turn a password fill into a `pick-first`, so a secret
   never moves into a step that stores its value in the clear.
+- **Dialog text is page-controlled.** `recording.json` keeps the message of
+  every dialog, and the replay prints it while asking for an answer. It is
+  cleaned of terminal control characters wherever the terminal UI or the
+  command line shows it, and cut at 200 characters in the script's error. A
+  prompt's own answer is stored like any typed value and is never shown in a
+  step description.
 - **Replay runs generated code.** A replay is `node recordings/<slug>/script.mjs`.
   Every recorded value reaches that file through `JSON.stringify`, so a hostile
   page cannot inject code into it, but treat a `recordings/` folder from someone
@@ -189,6 +195,12 @@ child process. What it does and does not protect:
   its content. Requests, navigations, script stderr and evidence paths are
   never returned. The run folder path is returned; its `run.json` holds the
   same redacted record.
+- **A dialog never waits for an answer over MCP.** The script asks for a
+  missing dialog answer on its stdout and reads the reply on its stdin; the
+  server never sets the ask flag, and stdout is protocol, so a replay started
+  by a client dismisses the dialog and fails naming it. Dialog text is shown to
+  the client in step descriptions, the same text the page showed; the text a
+  prompt was answered with is never returned.
 - **The activity log holds no arguments.** `mcp/activity.jsonl` records the
   time, the client, the tool, the outcome and a fixed summary (a slug, a
   count, a run outcome).
