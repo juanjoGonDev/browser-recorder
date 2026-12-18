@@ -57,9 +57,11 @@ function performPlan(_event: RecordingEvent, context: StepContext): string[] {
   return [`await ${inputName(context.index)}.perform();`];
 }
 
-/** An `if` is a block of other steps: `generate-script` renders it. */
+/** An `if`, a `repeat` or a `pick-first` is a block: `generate-script` renders it. */
 const RENDERERS: {
-  readonly [K in Exclude<RecordingEventKind, 'if'>]: Renderer<K>;
+  readonly [
+    K in Exclude<RecordingEventKind, 'if' | 'repeat' | 'pick-first'>
+  ]: Renderer<K>;
 } = {
   goto: (event, { page }) => [
     `await ${page}.goto(${renderUrlValue(event.url)});`,

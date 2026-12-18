@@ -11,7 +11,9 @@ import { inputPrelude } from './input-prelude.ts';
 import { launchPrelude } from './launch-prelude.ts';
 import { pointerPathPrelude } from './pointer-path-prelude.ts';
 import { pointerPrelude } from './pointer-prelude.ts';
+import { repeatPrelude } from './repeat-prelude.ts';
 import { requestPrelude } from './request-prelude.ts';
+import { scanPrelude } from './scan-prelude.ts';
 import { scrollPrelude } from './scroll-prelude.ts';
 import { settlePrelude } from './settle-prelude.ts';
 import { tabsPrelude } from './tabs-prelude.ts';
@@ -73,8 +75,8 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     capture: () => evidence.capture(),
     close: async () => options.close?.(),
     release,
-    markFailed: () => {
-      process.exitCode = 1;
+    markFailed: (error) => {
+      process.exitCode = error instanceof NotFoundError ? NOT_FOUND_EXIT_CODE : 1;
     },
     cancelTimers: sleeper.cancelAll,
   });
@@ -96,10 +98,16 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     guard: failing.guard,
     isFailed: failing.isFailed,
   });
-  const conditions = createConditions({
+  const observing = {
     env, sleep, print, skipped, guard: failing.guard,
     pause: (ms) => { startedAt += ms; },
-  });
+    // Each iteration of a loop starts again at the offset the repeat was recorded at.
+    rewind: (offsetMs) => { startedAt = performance.now() - offsetMs; },
+    setStep: (index) => { currentStep = index; },
+  };
+  const conditions = createConditions(observing);
+  const picking = createPicking(observing);
+  const repeating = createRepeating(observing);
   const hovering = createHovering({
     timeoutMs: options.hoverTimeoutMs ?? HOVER_TIMEOUT_MS,
     print,
@@ -221,6 +229,8 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
       release();
     },
     decide: conditions.decide,
+    pick: picking.pick,
+    repeat: repeating.repeat,
     // After a block the clock is at least its last recorded offset, never back.
     reach(endMs) {
       startedAt = Math.min(startedAt, performance.now() - endMs);
@@ -290,4 +300,6 @@ ${evidencePrelude}
 ${requestPrelude}
 ${blockPrelude}
 ${conditionPrelude}
+${scanPrelude}
+${repeatPrelude}
 ${runtime}`;

@@ -9,7 +9,7 @@ import {
   type InputDeclaration,
   type InputType,
 } from '../../shared/domain/recording-inputs.ts';
-import { nodeOf, readDateValue } from './parse-condition.ts';
+import { nodeOf, readDateValue } from './parse-leaves.ts';
 
 type Fields = Readonly<Record<string, unknown>>;
 

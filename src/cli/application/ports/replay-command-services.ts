@@ -13,6 +13,15 @@ export interface RunStepView {
   /** `skipped`: in a branch a condition did not take. */
   readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly elapsedMs: number | null;
+  /** The iteration a repeat reached, `null` for any other step. */
+  readonly iteration?: number | null;
+  /** True while a repeat still runs its body. */
+  readonly isLooping?: boolean;
+  /** The candidate a pick-first chose, counted from one. */
+  readonly pick?: {
+    readonly position: number;
+    readonly scanned: number;
+  } | null;
 }
 
 /** What the command needs to know of a replay; composition adapts it. */
@@ -22,6 +31,11 @@ export interface RunView {
   /** Highest step the script reported, `null` before the first. */
   readonly lastStepIndex: number | null;
   readonly errorMessage: string | null;
+  /** The step that found nothing and why; `null` for every other ending. */
+  readonly notFound?: {
+    readonly step: number;
+    readonly reason: 'none-found' | 'exhausted';
+  } | null;
   /** Non-fatal notes the script printed, shown after the run. */
   readonly warnings: readonly string[];
   readonly stderrTail: readonly string[];

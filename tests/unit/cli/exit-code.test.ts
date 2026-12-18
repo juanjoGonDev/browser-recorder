@@ -7,6 +7,7 @@ describe('src/cli/domain/exit-code.ts', () => {
     expect(exitCodeFor({ kind: 'success' })).toBe(0);
     expect(exitCodeFor({ kind: 'failure' })).toBe(1);
     expect(exitCodeFor({ kind: 'usage' })).toBe(2);
+    expect(exitCodeFor({ kind: 'not-found' })).toBe(3);
   });
 
   it('adds 128 to the signal number on an interrupt', () => {

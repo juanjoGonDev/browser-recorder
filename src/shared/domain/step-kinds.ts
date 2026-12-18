@@ -8,6 +8,7 @@ const FOLLOW_UP_KINDS: ReadonlySet<RecordingEventKind> = new Set([
   'set-input-files',
   // A condition only looks at the page; its window is its own wait.
   'if',
+  'repeat',
 ]);
 
 /**

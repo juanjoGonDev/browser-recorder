@@ -1,4 +1,5 @@
 import type {
+  CandidateCheck,
   Condition,
   DateRange,
   DateValue,
@@ -112,9 +113,12 @@ const MS_PER_SECOND = 1000;
 
 type PredicateOf<K extends PredicateKind> = Extract<Predicate, { kind: K }>;
 
+function sourceName(source: ValueSource): string {
+  return source.kind === 'attribute' ? source.name : source.kind;
+}
+
 function readText(source: ValueSource, target: Target): string {
-  const name = source.kind === 'attribute' ? source.name : source.kind;
-  return `${name} of ${targetText(target)}`;
+  return `${sourceName(source)} of ${targetText(target)}`;
 }
 
 function textValueText(value: TextValue, place: PlaceOf = (text) => text) {
@@ -152,6 +156,37 @@ function operand(predicate: Predicate, place: PlaceOf): string {
   return isGroup ? `(${text})` : text;
 }
 
+type CheckDescribers = {
+  readonly [K in CandidateCheck['kind']]: (
+    check: Extract<CandidateCheck, { kind: K }>,
+  ) => string;
+};
+
+/** A nested group in parentheses, as `operand` does for a predicate. */
+function checkOperand(check: CandidateCheck): string {
+  const text = checkText(check);
+  return check.kind === 'all' || check.kind === 'any' ? `(${text})` : text;
+}
+
+const checkDescribers: CheckDescribers = {
+  element: ({ state }) => (state === 'exists' ? 'exists' : `is ${state}`),
+  text: (c) =>
+    `${sourceName(c.source)} ${c.operator} ${textValueText(c.value)}${caseText(c.isCaseSensitive)}`,
+  number: (c) =>
+    `number in ${sourceName(c.source)} ${c.comparison} ${numberText(c.value)}`,
+  date: (c) => `date in ${sourceName(c.source)} ${rangeText(c.range)}`,
+  not: (c) => `not (${checkText(c.predicate)})`,
+  all: (c) => c.predicates.map(checkOperand).join(' and '),
+  any: (c) => c.predicates.map(checkOperand).join(' or '),
+};
+
+function checkText(check: CandidateCheck): string {
+  const describe = checkDescribers[check.kind] as (
+    value: CandidateCheck,
+  ) => string;
+  return describe(check);
+}
+
 type PredicateDescribers = {
   readonly [K in PredicateKind]: (
     predicate: PredicateOf<K>,
@@ -172,6 +207,7 @@ const predicateDescribers: PredicateDescribers = {
     `number in ${readText(p.source, p.target)} ${p.comparison} ${numberText(p.value)}`,
   date: (p) => `date in ${readText(p.source, p.target)} ${rangeText(p.range)}`,
   'input-is-true': (p) => `${inputText(p.name)} is true`,
+  some: (p) => `some of ${targetText(p.target)} where ${checkText(p.where)}`,
   not: (p, place) => `not (${predicateText(p.predicate, place)})`,
   all: (p, place) =>
     p.predicates.map((each) => operand(each, place)).join(' and '),
@@ -228,7 +264,27 @@ const describers: Describers = {
   'page-opened': (event, place) => place(event.url),
   if: (event, place) =>
     `${describeCondition(event.condition, place)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
+  'pick-first': describePick,
+  repeat: describeRepeat,
 };
+
+export function describePick(event: Of<'pick-first'>): string {
+  const { action } = event;
+  const picked = `first of ${targetText(event.target)} where ${checkText(event.where)}`;
+  if (action.kind === 'click') return picked;
+  // A typed value may be a secret: only the inputs it names are shown.
+  const value =
+    typeof action.value === 'string'
+      ? ''
+      : ` ${valueSourceText(action.value, true)}`;
+  return `${picked}, fill${value}`;
+}
+
+export function describeRepeat(event: Of<'repeat'>, place: PlaceOf): string {
+  const { until } = event;
+  const seconds = String(until.windowMs / MS_PER_SECOND);
+  return `until ${describeCondition(until, place)} within ${seconds} s, at most ${String(event.maxIterations)} times`;
+}
 
 /** The page a step runs on, before its target; nothing for the first page. */
 export function pageTagOf(event: RecordingEvent): string {

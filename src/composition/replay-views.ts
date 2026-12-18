@@ -9,12 +9,17 @@ export function toReplayView(
 ): ReplayView {
   return {
     status: progress.status,
-    steps: progress.steps.map(({ index, status, driftMs }) => ({
-      index,
-      status,
-      driftMs,
-    })),
+    steps: progress.steps.map(
+      ({ index, status, driftMs, iteration, pick }) => ({
+        index,
+        status,
+        driftMs,
+        iteration,
+        pick,
+      }),
+    ),
     errorMessage: progress.errorMessage,
+    notFound: progress.notFound,
     warnings: progress.warnings,
     runDirectory,
   };

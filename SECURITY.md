@@ -123,6 +123,13 @@ vault](#client-certificates-and-the-vault), below.
   start, that the run folder is a real directory and not a link; it does not
   check again at capture time, a small local window since the folder sits in
   your own library.
+- **Pick-first and repeat are bounded and run no recorded code.** A `pick-first`
+  reads at most 500 candidates (100 by default) and a `repeat` runs at most 100
+  iterations (12 by default) within 10 minutes of looking, a body of at most 50
+  steps, one level deep. Candidate checks are data like every condition: the
+  script only builds Patchright locators and in-page reads from literals. A
+  value a `pick-first` types is stored in plaintext in `recording.json`, like
+  any other, and is redacted in the run log by the same rules.
 - **Copied browser profiles contain your sessions.** A copy of a real profile
   holds that profile's session cookies and other logins, so anyone who can read
   the copy can act as you on those sites. Copies are made only under the tool's

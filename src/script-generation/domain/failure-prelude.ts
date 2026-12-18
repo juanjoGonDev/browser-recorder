@@ -66,7 +66,7 @@ function createFailure(settings) {
     if (marker) print('::block ' + JSON.stringify(marker));
     const message = error instanceof Error ? error.message : String(error);
     print('::error ' + (step ?? '-') + ' ' + JSON.stringify(message.split('\n')[0]));
-    markFailed();
+    markFailed(error);
     signal.reject(error);
     cancelTimers?.();
     await capture().catch(() => {});

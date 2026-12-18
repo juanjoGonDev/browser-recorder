@@ -11,6 +11,7 @@ import {
 } from '../support/cli-package-root.ts';
 import { startFixtureServer } from '../support/fixture-server.ts';
 import type { FixtureServer } from '../support/fixture-server.ts';
+import { bookingRecording } from '../support/booking-recording.ts';
 import { recordingOf } from '../support/golden-recordings.ts';
 
 const REAL_RECORDINGS = path.resolve(
@@ -145,6 +146,15 @@ describe('node dist/main.js replay (temporary package root, headless)', () => {
         ],
       }),
     );
+    pkg.writeRecording({
+      ...bookingRecording({
+        url: server.urlFor('booking-calendar.html?open=2020-01-01'),
+        isPickOnly: true,
+        pick: { windowMs: 300 },
+      }),
+      slug: 'no-slot',
+      name: 'No slot',
+    });
     pkg.writeRecording(
       recordingOf(typingEvents('http://127.0.0.1:1/', TYPED), {
         slug: 'unreachable',
@@ -274,6 +284,13 @@ describe('node dist/main.js replay (temporary package root, headless)', () => {
     expect(run.code).toBe(1);
     expect(run.stdout).toContain('[2/4] goto http://127.0.0.1:1/');
     expect(run.stderr).toMatch(/^✖ Unreachable failed at step 2 \(goto\): /u);
+    expect(run.stdout).not.toContain('✔');
+  });
+
+  it('exits 3 and names the step when no candidate matched', async () => {
+    const run = await pkg.run(['replay', 'no-slot']);
+    expect(run.code).toBe(3);
+    expect(run.stderr).toMatch(/^✖ No slot failed at step 3 \(pick-first\): /u);
     expect(run.stdout).not.toContain('✔');
   });
 

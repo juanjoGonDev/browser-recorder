@@ -37,13 +37,19 @@ function toRunView(
 ): RunView {
   return {
     status: progress.status,
-    steps: progress.steps.map(({ index, status, elapsedMs }) => ({
-      index,
-      status,
-      elapsedMs,
-    })),
+    steps: progress.steps.map(
+      ({ index, status, elapsedMs, iteration, loopEnd, pick }) => ({
+        index,
+        status,
+        elapsedMs,
+        iteration,
+        isLooping: loopEnd !== null,
+        pick,
+      }),
+    ),
     lastStepIndex: progress.lastStepIndex,
     errorMessage: progress.errorMessage,
+    notFound: progress.notFound,
     warnings: progress.warnings,
     stderrTail: progress.stderrTail,
     runDirectory,

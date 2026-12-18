@@ -1,8 +1,3 @@
-import { describeStep } from '../../shared/domain/describe-step.ts';
-import {
-  flattenSteps,
-  type RecordingEvent,
-} from '../../shared/domain/recording-event.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {
@@ -12,9 +7,8 @@ import {
   formatRunLog,
   formatSuccess,
   formatWarning,
-  type Painter,
 } from '../domain/format-result.ts';
-import { formatStepLine } from '../domain/format-step-line.ts';
+
 import type { CliCommand } from '../domain/interpret-arguments.ts';
 import type { CommandOutput } from './ports/command-output.ts';
 import type { InterruptSignals } from './ports/interrupt-signals.ts';
@@ -24,7 +18,9 @@ import type {
   RunView,
   StartOptions,
 } from './ports/replay-command-services.ts';
+import { reportFailure } from './replay-failure-report.ts';
 import { prepareInputs } from './replay-inputs.ts';
+import { createStepPrinter } from './replay-step-printer.ts';
 
 export type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -37,7 +33,7 @@ export interface ReplayCommandDeps {
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
 const EXIT_FAILURE = exitCodeFor({ kind: 'failure' });
 const EXIT_SUCCESS = exitCodeFor({ kind: 'success' });
-const FALLBACK_STEP_KIND = 'step';
+const EXIT_NOT_FOUND = exitCodeFor({ kind: 'not-found' });
 
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
 interface InterruptWatch {
@@ -104,104 +100,6 @@ async function resolveRecording(
   return { kind: 'exit', exitCode: EXIT_USAGE };
 }
 
-/** The last step the script reported or skipped: skipped steps get no marker. */
-/**
- * A step prints once its marker is reached or it settles. Steps print in run
- * order, so a skipped branch after a taken one waits for the taken one.
- */
-function isSettled(view: RunView, index: number): boolean {
-  const status = view.steps[index]?.status ?? 'pending';
-  return index <= (view.lastStepIndex ?? -1) || status !== 'pending';
-}
-
-function stepLine(
-  steps: readonly RecordingEvent[],
-  view: RunView,
-  index: number,
-): string | null {
-  const event = steps[index];
-  if (event === undefined) return null;
-  const { kind, target } = describeStep(event);
-  const step = view.steps[index];
-  const isSkipped = step?.status === 'skipped';
-  const line = formatStepLine({
-    index,
-    total: steps.length,
-    kind,
-    target,
-    elapsedMs: isSkipped ? null : (step?.elapsedMs ?? null),
-  });
-  return isSkipped ? `${line} (skipped)` : line;
-}
-
-/** Prints each step once, the moment the script reports or skips it. */
-function createStepPrinter(
-  run: ReplayRun,
-  output: CommandOutput,
-): (view: RunView) => void {
-  const steps = flattenSteps(run.events);
-  let printed = -1;
-  return (view) => {
-    while (printed + 1 < steps.length && isSettled(view, printed + 1)) {
-      printed += 1;
-      const line = stepLine(steps, view, printed);
-      if (line !== null) output.out(`${line}\n`);
-    }
-  };
-}
-
-const GENERIC_EXIT = /^The replay exited with code /u;
-const ERROR_LINE = /error/iu;
-
-/**
- * A script that dies before any step says why on stderr; the generic
- * "exited with code" summary hides that behind the tail.
- */
-function explainEarlyExit(
-  message: string,
-  tail: readonly string[],
-): { readonly message: string; readonly tail: readonly string[] } {
-  const at = tail.findIndex((line) => ERROR_LINE.test(line));
-  const found = tail[at];
-  if (!GENERIC_EXIT.test(message) || found === undefined) {
-    return { message, tail };
-  }
-  return { message: found.trim(), tail: tail.filter((_, i) => i !== at) };
-}
-
-function reportFailure(
-  run: ReplayRun,
-  view: RunView,
-  painter: Painter,
-): string[] {
-  const index = view.lastStepIndex;
-  const message = view.errorMessage ?? 'The replay failed.';
-  const [first = message, ...moreMessage] = message.split('\n');
-  const tail = [...moreMessage, ...view.stderrTail];
-  if (index === null) {
-    const early = explainEarlyExit(first, tail);
-    return formatFailure(
-      {
-        name: run.name,
-        step: null,
-        message: early.message,
-        stderrTail: early.tail,
-      },
-      painter,
-    );
-  }
-  const kind = flattenSteps(run.events)[index]?.kind ?? FALLBACK_STEP_KIND;
-  return formatFailure(
-    {
-      name: run.name,
-      step: { index, kind },
-      message: first,
-      stderrTail: tail,
-    },
-    painter,
-  );
-}
-
 function conclude(
   run: ReplayRun,
   view: RunView,
@@ -232,7 +130,7 @@ function conclude(
         : [formatRunLog(view.runDirectory, errPainter)]),
     ],
   );
-  return EXIT_FAILURE;
+  return view.notFound == null ? EXIT_FAILURE : EXIT_NOT_FOUND;
 }
 
 async function startOrReport(

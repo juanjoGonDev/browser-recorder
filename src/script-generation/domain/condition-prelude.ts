@@ -10,6 +10,16 @@ const MAX_READ_LENGTH = 2000;
 const PATTERN_TIMEOUT_MS = 100;
 class ConditionError extends Error {}
 
+// A value that is there but cannot be read as what the check needs: a date in
+// no listed format, text that holds no number.
+class UnreadableError extends ConditionError {
+  constructor(value) {
+    super('Could not read ' + value.unreadable + ' from the condition target');
+    this.what = value.unreadable;
+    this.detail = value.detail;
+  }
+}
+
 // The first number in the text, as shared/domain/condition.ts reads it: a tab
 // or a newline ends the number, a space, no-break space, narrow no-break space
 // or thin space groups digits. With both marks the last one is the decimal
@@ -83,8 +93,8 @@ const FAILS = 'fails';
 const PENDING = 'pending';
 
 // A value that is there but cannot be read yet: it is neither true nor false.
-function unreadable(what) {
-  return { unreadable: what };
+function unreadable(what, detail = null) {
+  return { unreadable: what, detail };
 }
 
 function isUnreadable(value) {
@@ -130,14 +140,14 @@ async function readDate(locator, source, { formats, timeoutOf }) {
   const text = await readSource(locator, source, timeoutOf);
   if (text === null) return null;
   const day = parseDay(text, formats);
-  return day === null ? unreadable('a date') : day;
+  return day === null ? unreadable('a date', formats.join(', ')) : day;
 }
 
 // Before the window ends a check only ever holds: one that fails or cannot be
 // read yet stays pending, and an unreadable value at the end fails the run.
 function resolveCheck(value, check) {
   if (isUnreadable(value)) {
-    if (check.isFinal) throw new ConditionError('Could not read ' + value.unreadable + ' from the condition target');
+    if (check.isFinal) throw new UnreadableError(value);
     return PENDING;
   }
   if (value === true) return HOLDS;
@@ -175,7 +185,7 @@ const readTimeout = (check) =>
 function createProbe(page, check) {
   const resolve = (value) => resolveCheck(value, check);
   const timeoutOf = () => readTimeout(check);
-  return {
+  const probe = {
     url: () => page.url(),
     count: (locator) => locator.count(),
     read: (locator, source) => readSource(locator, source, timeoutOf),
@@ -188,7 +198,13 @@ function createProbe(page, check) {
     not: negate,
     all: (parts) => combine(parts, FAILS),
     any: (parts) => combine(parts, HOLDS),
+    // Candidate scans live in the scan prelude; they are only looked up when a
+    // check asks for one.
+    scan: (locator, where, max) => scanCandidates(locator, where, { page, check, max }),
+    verdict: (found, max) => verdictOf(found, { check, max }),
   };
+  probe.some = async (locator, where, max) => probe.verdict(await probe.scan(locator, where, max), max);
+  return probe;
 }
 
 // A page error that comes and goes keeps the condition pending until the end.
@@ -213,7 +229,7 @@ async function observeCondition(spec, evaluate, options) {
   for (;;) {
     if (page.isClosed()) throw new ConditionError('The tab of the condition is closed');
     const isFinal = performance.now() >= deadline;
-    const result = await evaluateOnce(evaluate, page, { isFinal, today, deadline });
+    const result = await evaluateOnce(evaluate, page, { isFinal, today, deadline, print: options.print });
     // At the last look every check resolves, so nothing is pending then.
     if (result !== PENDING || isFinal) return result === HOLDS;
     await options.sleep(Math.max(1, Math.min(CONDITION_POLL_MS, deadline - performance.now())));
@@ -227,12 +243,15 @@ function nextLive(queue, skipped) {
   return queue.shift();
 }
 
+// Steps that will not run, by run-order number: reported and remembered.
+function skipSteps(range, options) {
+  if (range === null) return;
+  for (let index = range[0]; index <= range[1]; index += 1) options.skipped.add(index);
+  options.print('::skip ' + range[0] + ' ' + range[1]);
+}
+
 function createConditions(options) {
-  const skip = (range) => {
-    if (range === null) return;
-    for (let index = range[0]; index <= range[1]; index += 1) options.skipped.add(index);
-    options.print('::skip ' + range[0] + ' ' + range[1]);
-  };
+  const skip = (range) => skipSteps(range, options);
   return {
     async decide(spec, evaluate) {
       const startedAt = performance.now();

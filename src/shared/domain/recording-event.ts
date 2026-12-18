@@ -1,4 +1,4 @@
-import type { Condition } from './condition.ts';
+import type { CandidateCheck, Condition } from './condition.ts';
 import type { Target } from './locator.ts';
 import type { FillValue, UrlValue } from './recording-inputs.ts';
 
@@ -70,6 +70,25 @@ export type RecordingEvent =
       readonly condition: Condition;
       readonly then: readonly RecordingEvent[];
       readonly else: readonly RecordingEvent[];
+    })
+  /** Acts on the first candidate of `target` that satisfies `where`. */
+  | (Base<'pick-first'> & {
+      /** Every candidate: `nth` is null. */
+      readonly target: Target;
+      readonly where: CandidateCheck;
+      readonly action:
+        | { readonly kind: 'click' }
+        | { readonly kind: 'fill'; readonly value: FillValue };
+      readonly windowMs: number;
+      readonly maxCandidates: number;
+      readonly ifNone: 'fail' | 'skip';
+    })
+  /** Runs `body` until the condition holds, at most `maxIterations` times. */
+  | (Base<'repeat'> & {
+      readonly until: Condition;
+      readonly maxIterations: number;
+      readonly ifExhausted: 'fail' | 'continue';
+      readonly body: readonly RecordingEvent[];
     });
 
 export type RecordingEventKind = RecordingEvent['kind'];
@@ -85,13 +104,21 @@ export function flattenSteps(
   return events.flatMap((event) =>
     event.kind === 'if'
       ? [event, ...flattenSteps(event.then), ...flattenSteps(event.else)]
-      : [event],
+      : event.kind === 'repeat'
+        ? [event, ...flattenSteps(event.body)]
+        : [event],
   );
 }
 
-/** Whether any step, at any depth, is an `if`. */
+const WORKFLOW_KINDS: ReadonlySet<RecordingEventKind> = new Set([
+  'if',
+  'repeat',
+  'pick-first',
+]);
+
+/** Whether any step is an `if`, a `repeat` or a `pick-first`: version 3. */
 export function containsCondition(events: readonly RecordingEvent[]): boolean {
-  return events.some((event) => event.kind === 'if');
+  return events.some((event) => WORKFLOW_KINDS.has(event.kind));
 }
 
 /** The last recorded offset of a step and, for an `if`, both its branches. */
