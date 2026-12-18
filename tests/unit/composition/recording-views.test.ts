@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import {
+  toLiveRecordingView,
+  toRecordingUpdateView,
+} from '../../../src/composition/recording-views.ts';
+import type {
+  LiveRecording,
+  RecordingUpdate,
+} from '../../../src/recording-capture/application/recording-session.ts';
+import type { RecordingUpdateView } from '../../../src/tui/domain/app-views.ts';
+
+const open: RecordingUpdate = {
+  events: [],
+  pendingDialog: null,
+  isClosed: false,
+};
+const closed: RecordingUpdate = { ...open, isClosed: true };
+
+function fakeLive(): {
+  readonly live: LiveRecording;
+  emit(update: RecordingUpdate): void;
+} {
+  const listeners: ((update: RecordingUpdate) => void)[] = [];
+  return {
+    emit: (update) => {
+      for (const listener of listeners) listener(update);
+    },
+    live: {
+      subscribe: (listener) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+      respondToDialog: () => Promise.resolve(),
+      stop: () => Promise.reject(new Error('not used')),
+      discard: () => Promise.resolve(),
+    },
+  };
+}
+
+function viewWith(
+  saved: () => readonly string[],
+  stop = () => Promise.resolve(),
+) {
+  const fake = fakeLive();
+  const view = toLiveRecordingView(
+    fake.live,
+    {
+      stop,
+      discard: () => Promise.resolve(),
+      savedCertificateRequests: saved,
+    },
+    [],
+  );
+  return { fake, view };
+}
+
+describe('src/composition/recording-views.ts', () => {
+  describe('toRecordingUpdateView', () => {
+    it('carries the given requests', () => {
+      expect(
+        toRecordingUpdateView(closed, ['https://c.test']).certificateRequests,
+      ).toEqual(['https://c.test']);
+    });
+
+    it('keeps the events, dialog and closed flag', () => {
+      expect(toRecordingUpdateView(open, [])).toEqual({
+        events: [],
+        pendingDialog: null,
+        isClosed: false,
+        certificateRequests: [],
+      });
+    });
+  });
+
+  describe('toLiveRecordingView', () => {
+    it('resolves stop with the origins the save stored', async () => {
+      const { view } = viewWith(() => ['https://c.test']);
+      await expect(view.stop()).resolves.toEqual({
+        certificateRequests: ['https://c.test'],
+      });
+    });
+
+    it('resolves stop with none when nothing was stored', async () => {
+      const { view } = viewWith(() => []);
+      await expect(view.stop()).resolves.toEqual({ certificateRequests: [] });
+    });
+
+    it('rejects stop with the save failure and reads no origins', async () => {
+      let isRead = false;
+      const { view } = viewWith(
+        () => {
+          isRead = true;
+          return ['https://c.test'];
+        },
+        () => Promise.reject(new Error('disk full')),
+      );
+      await expect(view.stop()).rejects.toThrow('disk full');
+      expect(isRead).toBe(false);
+    });
+
+    it('puts the stored origins on the closing update only', () => {
+      const { fake, view } = viewWith(() => ['https://c.test']);
+      const seen: RecordingUpdateView[] = [];
+      view.subscribe((update) => seen.push(update));
+      fake.emit(open);
+      fake.emit(closed);
+      expect(seen.map((update) => update.certificateRequests)).toEqual([
+        [],
+        ['https://c.test'],
+      ]);
+    });
+
+    it('closes with no origins when the final save failed', () => {
+      const { fake, view } = viewWith(() => []);
+      const seen: RecordingUpdateView[] = [];
+      view.subscribe((update) => seen.push(update));
+      fake.emit(closed);
+      expect(seen[0]?.certificateRequests).toEqual([]);
+    });
+  });
+});

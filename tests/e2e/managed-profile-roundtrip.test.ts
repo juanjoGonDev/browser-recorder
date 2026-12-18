@@ -1,3 +1,4 @@
+import { createMemoryKeyStore } from '../support/memory-certificate-vault.ts';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,7 @@ describe('record, generate and replay on a managed profile', () => {
           appDataRoot: appData,
         },
         isHeadless: true,
+        keyStore: createMemoryKeyStore(),
       }),
     );
   });
@@ -165,7 +167,13 @@ describe('record, generate and replay on a managed profile', () => {
 
     expect(final.errorMessage).toBeNull();
     expect(final.status).toBe('succeeded');
-    expect(fixtures.reports()).toEqual(['Ada Lovelace||']);
+    // The replay types the name key by key: the last report holds all of it.
+    expect(fixtures.reports().at(-1)).toBe('Ada Lovelace||');
+    // A closing fill that ran although the typing already left the exact value
+    // would report the whole name a second time.
+    expect(
+      fixtures.reports().filter((report) => report === 'Ada Lovelace||'),
+    ).toHaveLength(1);
     const script = readFileSync(path.join(directory, 'script.mjs'), 'utf8');
     expect(script).toContain("from 'patchright'");
     expect(script).not.toContain("'playwright'");

@@ -288,6 +288,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         named('escape'),
         named('down'),
         named('down'),
+        named('down'),
         named('return'),
       );
       expect(harness.store.getState().isQuitting).toBe(true);
@@ -506,11 +507,13 @@ describe('src/tui/application/tui-controller.ts', () => {
         events: [clickAt(10)],
         pendingDialog: null,
         isClosed: false,
+        certificateRequests: [],
       });
       harness.fake.live.emit({
         events: [clickAt(10), clickAt(900)],
         pendingDialog: null,
         isClosed: false,
+        certificateRequests: [],
       });
       expect(
         (harness.store.getState().screen as RecordingScreen).events,
@@ -529,12 +532,14 @@ describe('src/tui/application/tui-controller.ts', () => {
         events: [],
         pendingDialog: dialog,
         isClosed: false,
+        certificateRequests: [],
       });
       await harness.press(char('a'));
       harness.fake.live.emit({
         events: [],
         pendingDialog: dialog,
         isClosed: false,
+        certificateRequests: [],
       });
       await harness.press(char('d'));
       expect(harness.fake.live.responses).toEqual([
@@ -555,6 +560,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         events: [],
         pendingDialog: dialog,
         isClosed: false,
+        certificateRequests: [],
       });
       await harness.type('Bob');
       await harness.press(named('return'));
@@ -588,6 +594,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         events: [clickAt(1)],
         pendingDialog: null,
         isClosed: true,
+        certificateRequests: [],
       });
       await Promise.resolve();
       await Promise.resolve();
@@ -792,6 +799,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'running',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [
           { index: 0, status: 'done', driftMs: 3 },
           { index: 1, status: 'done', driftMs: -2 },
@@ -813,6 +821,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'succeeded',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [{ index: 0, status: 'done', driftMs: 1 }],
       });
       await Promise.resolve();
@@ -836,6 +845,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'failed',
         errorMessage: 'boom',
         warnings: [],
+        runDirectory: null,
         steps: [],
       });
       await harness.press(named('escape'));

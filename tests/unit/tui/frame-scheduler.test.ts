@@ -42,6 +42,7 @@ const library: Screen = {
   cursor: { selected: 0, top: 0 },
   mode: { kind: 'browse' },
   error: null,
+  certificateNotice: null,
   timing: RECORDED_TIMING,
 };
 
@@ -94,7 +95,13 @@ describe('src/tui/application/frame-scheduler.ts', () => {
       events: [],
       startedAtMs: 0,
       timing: RECORDED_TIMING,
-      view: { status: 'running', steps: [], errorMessage: null, warnings: [] },
+      view: {
+        status: 'running',
+        steps: [],
+        errorMessage: null,
+        warnings: [],
+        runDirectory: null,
+      },
     };
     for (const screen of [replay, initialState().screen]) {
       const { clock, timers, store } = setup(screen);

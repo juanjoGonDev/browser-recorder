@@ -4,7 +4,8 @@ export type TextEdit =
   | { readonly kind: 'clear-line' }
   | { readonly kind: 'move'; readonly direction: 'left' | 'right' };
 
-export type MenuTarget = 'main-menu' | 'library' | 'new-recording';
+export type MenuTarget =
+  'main-menu' | 'library' | 'new-recording' | 'certificates';
 
 /**
  * What a key press means on the current screen. `keymap(state, key)` returns
@@ -34,7 +35,9 @@ export type Intent =
   | { readonly kind: 'replay-selected' }
   | { readonly kind: 'toggle-timing' }
   | { readonly kind: 'show-timeline' }
+  | { readonly kind: 'begin-import' }
   | { readonly kind: 'begin-rename' }
   | { readonly kind: 'begin-delete' }
   | { readonly kind: 'begin-browser-change' }
+  | { readonly kind: 'begin-certificate-assign' }
   | { readonly kind: 'cancel-replay' };

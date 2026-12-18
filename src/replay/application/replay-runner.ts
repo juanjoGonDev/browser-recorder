@@ -1,3 +1,4 @@
+import { serializeHandoffLine } from '../domain/certificate-handoff.ts';
 import { parseProgressLine } from '../domain/parse-progress-line.ts';
 import {
   applyExit,
@@ -13,12 +14,17 @@ import {
   RECORDED_TIMING,
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
+import { OPENSSL_LEGACY_PROVIDER_FLAG } from '../../shared/domain/client-certificate.ts';
+import { isEnvironmentNameIn } from '../../shared/domain/environment-names.ts';
+import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
 import type {
   ProcessSpawner,
   SpawnedProcess,
 } from './ports/process-spawner.ts';
 
 export interface LiveReplay {
+  /** `false` when the script never started: nothing ran, nothing to log. */
+  readonly isSpawned: boolean;
   subscribe(listener: (progress: ReplayProgress) => void): () => void;
   cancel(): Promise<void>;
   readonly finished: Promise<ReplayProgress>;
@@ -28,8 +34,12 @@ export interface StartReplayDeps {
   readonly spawner: ProcessSpawner;
   readonly nodePath: string;
   readonly cancelGraceMs: number;
+  /** After the first kill, how long before the child is killed for good. */
+  readonly forceKillGraceMs?: number;
   /** The parent's environment; only the test seed is read from it. */
   readonly parentEnv?: Readonly<Record<string, string | undefined>>;
+  /** Node options for a certificate replay; the legacy provider flag when absent. */
+  readonly legacyProviderArgs?: readonly string[];
 }
 
 export interface StartReplayRequest {
@@ -42,14 +52,37 @@ export interface StartReplayRequest {
   readonly timing?: ReplayTiming;
   /** Recorded offset of every step, in order: drift is `elapsed - offset`. */
   readonly stepOffsetsMs: readonly number[];
+  /** Decrypted certificate of an assigned recording; written to stdin only. */
+  readonly certificate?: ClientCertificateHandoff;
+  /** The folder this run owns for its evidence; absent when it has none. */
+  readonly runDirectory?: string;
 }
 
 const HEADLESS_ENV = 'BROWSER_RECORDER_HEADLESS';
+const RUN_DIR_ENV = 'BROWSER_RECORDER_RUN_DIR';
 const ABORT_LINE = 'abort\n';
+/** A script may absorb SIGTERM: quitting must still end in a bounded time. */
+const DEFAULT_FORCE_KILL_GRACE_MS = 2000;
+// Debug logging of the engine would print the certificate and its password, and
+// every key a script types. It is blanked for every replay, in whatever letters
+// the parent or the launch environment spells the name.
+const DEBUG_NAMES: ReadonlySet<string> = new Set(['DEBUG', 'DEBUG_FILE']);
+
+function debugOffEnvironment(
+  ...sources: readonly Readonly<Record<string, string | undefined>>[]
+): Record<string, string> {
+  const spelled = sources
+    .flatMap((source) => Object.keys(source))
+    .filter((name) => isEnvironmentNameIn(DEBUG_NAMES, name));
+  return Object.fromEntries(
+    [...DEBUG_NAMES, ...spelled].map((name) => [name, '']),
+  );
+}
 
 /**
- * Timing and the headless flag come last so the launch environment cannot
- * undo them.
+ * The run folder, timing and the headless flag come after the launch
+ * environment so it cannot undo them. The folder variable is always set, empty
+ * without a folder, so a value in the user's shell never reaches the script.
  */
 function spawnEnvironment(
   deps: StartReplayDeps,
@@ -57,12 +90,24 @@ function spawnEnvironment(
 ): Record<string, string> {
   return {
     ...request.launchEnv,
+    [RUN_DIR_ENV]: request.runDirectory ?? '',
     ...timingEnvironment(
       request.timing ?? RECORDED_TIMING,
       deps.parentEnv ?? {},
     ),
     ...(request.isHeadless ? { [HEADLESS_ENV]: '1' } : {}),
+    ...debugOffEnvironment(deps.parentEnv ?? {}, request.launchEnv),
   };
+}
+
+/** The flag is needed only for an assigned recording; others spawn as before. */
+function spawnArguments(
+  deps: StartReplayDeps,
+  request: StartReplayRequest,
+): string[] {
+  if (request.certificate === undefined) return [request.scriptPath];
+  const nodeArgs = deps.legacyProviderArgs ?? [OPENSSL_LEGACY_PROVIDER_FLAG];
+  return [...nodeArgs, request.scriptPath];
 }
 
 function failedBeforeStart(
@@ -79,6 +124,7 @@ function failedBeforeStart(
     errorMessage: message,
   };
   return {
+    isSpawned: false,
     subscribe: () => () => undefined,
     cancel: () => Promise.resolve(),
     finished: Promise.resolve(progress),
@@ -100,25 +146,40 @@ export function startReplay(
   try {
     child = deps.spawner.spawn({
       command: deps.nodePath,
-      args: [request.scriptPath],
+      args: spawnArguments(deps, request),
       cwd: request.cwd,
       env: spawnEnvironment(deps, request),
     });
   } catch (error) {
     return failedBeforeStart(request, error);
   }
+  // First write: the script reads the hand-off before it reads `abort`.
+  if (request.certificate !== undefined) {
+    child.writeStdin(serializeHandoffLine(request.certificate));
+  }
   return new ReplayObserver(
     child,
-    deps.cancelGraceMs,
+    {
+      termMs: deps.cancelGraceMs,
+      forceMs: deps.forceKillGraceMs ?? DEFAULT_FORCE_KILL_GRACE_MS,
+    },
     createReplayProgress(request.stepOffsetsMs, progressOptions(request)),
   );
+}
+
+interface CancelGrace {
+  /** Wait for `abort` to work, then ask the child to stop. */
+  readonly termMs: number;
+  /** Wait for that request to work, then kill the child for good. */
+  readonly forceMs: number;
 }
 
 /** Tracks one running child: progress snapshots, listeners and cancel. */
 class ReplayObserver implements LiveReplay {
   readonly finished: Promise<ReplayProgress>;
+  readonly isSpawned = true;
   private readonly child: SpawnedProcess;
-  private readonly cancelGraceMs: number;
+  private readonly grace: CancelGrace;
   private progress: ReplayProgress;
   private isCancelRequested = false;
   private isExited = false;
@@ -128,11 +189,11 @@ class ReplayObserver implements LiveReplay {
 
   constructor(
     child: SpawnedProcess,
-    cancelGraceMs: number,
+    grace: CancelGrace,
     initialProgress: ReplayProgress,
   ) {
     this.child = child;
-    this.cancelGraceMs = cancelGraceMs;
+    this.grace = grace;
     this.progress = initialProgress;
     child.onStdout((chunk) => {
       this.stdoutLines.push(chunk).forEach(this.onStdoutLine);
@@ -158,11 +219,19 @@ class ReplayObserver implements LiveReplay {
     if (this.isExited) return;
     this.isCancelRequested = true;
     this.child.writeStdin(ABORT_LINE);
-    const killer = setTimeout(() => {
-      this.child.kill();
-    }, this.cancelGraceMs);
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    timers.push(
+      setTimeout(() => {
+        this.child.kill();
+        timers.push(
+          setTimeout(() => {
+            this.child.kill(true);
+          }, this.grace.forceMs),
+        );
+      }, this.grace.termMs),
+    );
     await this.finished.finally(() => {
-      clearTimeout(killer);
+      timers.forEach(clearTimeout);
     });
   };
 

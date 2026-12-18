@@ -3,6 +3,9 @@ import type { ReplayTiming } from '../../shared/domain/replay-timing.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserOptionView,
+  CertificatePreviewView,
+  CertificateView,
+  LibraryCertificateView,
   LibraryEntryView,
   RecordingUpdateView,
   ReplayView,
@@ -37,6 +40,10 @@ export type AppAction =
       readonly browsers: readonly BrowserOptionView[];
     }
   | { readonly type: 'browsers-failed'; readonly message: string }
+  | {
+      readonly type: 'form-certificates-loaded';
+      readonly certificates: readonly CertificateView[];
+    }
   | { readonly type: 'edit-text'; readonly edit: TextEdit }
   | { readonly type: 'form-error'; readonly message: string | null }
   | {
@@ -56,8 +63,39 @@ export type AppAction =
   | { readonly type: 'begin-rename' }
   | { readonly type: 'begin-delete' }
   | { readonly type: 'begin-browser-change' }
+  | {
+      readonly type: 'certificate-assign-opened';
+      readonly slug: string;
+      readonly certificates: readonly CertificateView[];
+      readonly current: LibraryCertificateView | undefined;
+      readonly suggestedOrigins: readonly string[];
+    }
   | { readonly type: 'cancel-mode' }
   | { readonly type: 'library-error'; readonly message: string | null }
+  | { readonly type: 'library-listing-failed'; readonly message: string }
+  | { readonly type: 'library-notice'; readonly message: string | null }
+  | { readonly type: 'library-notice-drawn' }
+  | {
+      readonly type: 'certificates-loaded';
+      readonly entries: readonly CertificateView[];
+      /** The entry to highlight, for example the one just imported. */
+      readonly selectId?: string;
+    }
+  | { readonly type: 'certificates-error'; readonly message: string | null }
+  | { readonly type: 'begin-certificate-import' }
+  | { readonly type: 'import-password-cleared' }
+  | {
+      readonly type: 'import-inspected';
+      readonly token: string;
+      readonly suggestedLabel: string;
+      readonly preview: CertificatePreviewView;
+    }
+  | {
+      readonly type: 'certificate-delete-requested';
+      readonly id: string;
+      readonly label: string;
+      readonly assignedCount: number;
+    }
   | { readonly type: 'toggle-timing' }
   | { readonly type: 'timeline-opened'; readonly recording: Recording }
   | {

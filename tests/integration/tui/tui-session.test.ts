@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { runTui } from '../../../src/tui/application/tui-session.ts';
-import { createFrameRenderer } from '../../../src/tui/render/render-frame.ts';
+import {
+  createFrameRenderer,
+  createNoticeProbe,
+} from '../../../src/tui/render/render-frame.ts';
 import { createFakeClock, createFakeTimers } from '../../support/fake-clock.ts';
 import { createFakeServices } from '../../support/fake-app-services.ts';
 import { createFakeTerminal } from '../../support/fake-terminal.ts';
@@ -26,6 +29,7 @@ function start(
     terminal,
     timers,
     renderFrame: createFrameRenderer(options.hasColor ?? false),
+    isNoticeDrawn: createNoticeProbe(options.hasColor ?? false),
   });
   async function settle(): Promise<void> {
     for (let turn = 0; turn < 6; turn += 1) {
@@ -52,6 +56,7 @@ describe('src/tui (session over a fake terminal)', () => {
   it('restores the terminal when the user quits', async () => {
     const app = start();
     await app.settle();
+    app.terminal.press('down');
     app.terminal.press('down');
     app.terminal.press('down');
     app.terminal.press('return');
@@ -82,6 +87,7 @@ describe('src/tui (session over a fake terminal)', () => {
       events: [clickAt(1250, 'Button "Save"')],
       pendingDialog: null,
       isClosed: false,
+      certificateRequests: [],
     });
     app.clock.advance(250);
     await app.settle();
@@ -119,6 +125,7 @@ describe('src/tui (session over a fake terminal)', () => {
       status: 'running',
       errorMessage: null,
       warnings: [],
+      runDirectory: null,
       steps: [
         { index: 0, status: 'done', driftMs: 4 },
         { index: 1, status: 'done', driftMs: -2 },

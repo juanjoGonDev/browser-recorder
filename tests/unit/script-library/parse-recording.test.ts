@@ -117,4 +117,72 @@ describe('parseRecording', () => {
       parseRecording(withField('events', [{ offsetMs: 1 }])),
     ).toThrow(/events\[0\]/);
   });
+
+  describe('certificate requests', () => {
+    it('round-trips the requested origins in order', () => {
+      const parsed = parseRecording(
+        withField('certificateRequests', [
+          'https://a.test',
+          'https://b.test:8443',
+        ]),
+      );
+      expect(parsed.certificateRequests).toEqual([
+        'https://a.test',
+        'https://b.test:8443',
+      ]);
+    });
+
+    it('reads a legacy file as valid with no requests and no key', () => {
+      const parsed = parseRecording(roundTrip());
+      expect('certificateRequests' in parsed).toBe(false);
+      expect(parsed).toEqual(BASIC_RECORDING);
+    });
+
+    it.each([
+      ['a string', 'https://a.test'],
+      ['a number', 3],
+      ['an object', { 0: 'https://a.test' }],
+    ])('never invalidates the recording for %s', (_label, value) => {
+      const parsed = parseRecording(withField('certificateRequests', value));
+      expect('certificateRequests' in parsed).toBe(false);
+    });
+
+    it('drops bad entries and keeps the rest', () => {
+      const parsed = parseRecording(
+        withField('certificateRequests', [
+          'https://a.test',
+          7,
+          'http://b.test',
+          'HTTPS://C.test:443/x',
+        ]),
+      );
+      expect(parsed.certificateRequests).toEqual([
+        'https://a.test',
+        'https://c.test',
+      ]);
+    });
+
+    it.each([[[]], [[7, 'http://a.test', 'nope']]])(
+      'leaves the key absent when %j cleans to nothing',
+      (value) => {
+        const parsed = parseRecording(withField('certificateRequests', value));
+        expect('certificateRequests' in parsed).toBe(false);
+      },
+    );
+
+    it('keeps the requests next to an assignment', () => {
+      const parsed = parseRecording({
+        ...(withField('certificateRequests', ['https://c.test']) as Record<
+          string,
+          unknown
+        >),
+        certificate: { id: 'c1', origins: ['https://a.test'] },
+      });
+      expect(parsed.certificate).toEqual({
+        id: 'c1',
+        origins: ['https://a.test'],
+      });
+      expect(parsed.certificateRequests).toEqual(['https://c.test']);
+    });
+  });
 });

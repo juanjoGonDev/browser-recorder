@@ -130,6 +130,7 @@ describe('src/composition/create-replay-command-services.ts', () => {
       errorMessage: 'locator gone',
       warnings: [],
       stderrTail: ['boom'],
+      runDirectory: null,
     });
     expect(seen.at(-1)).toStrictEqual(final);
   });

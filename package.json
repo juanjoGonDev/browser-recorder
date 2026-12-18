@@ -1,6 +1,6 @@
 {
   "name": "browser-recorder",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Record a real browser session into a faithful, plain Patchright script, managed from a terminal UI",
   "keywords": [
     "browser-automation",
@@ -30,7 +30,7 @@
   ],
   "packageManager": "pnpm@10.34.4",
   "engines": {
-    "node": ">=22.13.0"
+    "node": "^22.19.0 || >=24.5.0"
   },
   "scripts": {
     "start": "pnpm run build && node dist/main.js",

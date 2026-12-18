@@ -78,6 +78,11 @@ export function formatCancelled(name: string, painter: Painter): string {
   return painter.danger(`■ ${sanitize(name)} cancelled`);
 }
 
+/** Points at the folder with the run's log; the path is data, so it is cleaned. */
+export function formatRunLog(directory: string, painter: Painter): string {
+  return painter.muted(`Run log: ${sanitize(directory)}`);
+}
+
 export function formatWarning(text: string): string {
   return `! ${sanitize(text)}`;
 }

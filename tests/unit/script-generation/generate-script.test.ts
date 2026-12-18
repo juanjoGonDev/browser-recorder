@@ -31,6 +31,41 @@ const LEGACY_EMULATED = recordingOf(BASIC_RECORDING.events, {
   display: { kind: 'emulated', width: 800, height: 600 },
 });
 
+const FIELD = {
+  locator: { kind: 'label', text: 'Email' },
+  nth: null,
+  framePath: [],
+  description: 'Email',
+} as const;
+const MULTI_FOCUS_RECORDING = recordingOf([
+  { kind: 'goto', offsetMs: 0, pageId: 'page1', url: 'https://example.com/' },
+  {
+    kind: 'click',
+    offsetMs: 200,
+    pageId: 'page1',
+    target: FIELD,
+    button: 'left',
+    modifiers: [],
+  },
+  {
+    kind: 'fill',
+    offsetMs: 900,
+    pageId: 'page1',
+    target: FIELD,
+    value: 'a',
+    isSensitive: false,
+  },
+  { kind: 'press', offsetMs: 1200, pageId: 'page1', target: null, key: 'Tab' },
+  {
+    kind: 'fill',
+    offsetMs: 1900,
+    pageId: 'page1',
+    target: FIELD,
+    value: 'b',
+    isSensitive: false,
+  },
+]);
+
 const CASES = [
   ['basic.mjs', BASIC_RECORDING],
   ['brave-managed.mjs', BRAVE_MANAGED],
@@ -70,7 +105,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
 
   it('scrolls through the isolated-world runtime helper only', () => {
     const script = generateScript(BASIC_RECORDING);
-    expect(script).toContain('await rt.scrollTo(page1, [], [0, 640]);');
+    expect(script).toContain('const input10 = rt.scroll(page1, [], [0, 640]);');
     expect(script).toContain('worldName: SCROLL_WORLD');
     expect(script).toContain("'Runtime.callFunctionOn'");
   });
@@ -124,12 +159,45 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     const script = generateScript(BASIC_RECORDING);
     const offsets = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?:, \{ isFollowUp: true \})?\); rt\.mark\((\d+)\);/gu,
+        /await rt\.at\((\d+)(?:, \{[^}]*\})?\); rt\.mark\((\d+)\);/gu,
       ),
     ].map((match) => [Number(match[1]), Number(match[2])]);
     expect(offsets).toStrictEqual(
       BASIC_RECORDING.events.map((event, index) => [event.offsetMs, index]),
     );
+  });
+
+  it('builds the plan of an input step before its marker and performs it after', () => {
+    const lines = generateScript(BASIC_RECORDING).split('\n');
+    const planAt = lines.findIndex((line) =>
+      line.includes('const input3 = rt.click('),
+    );
+    expect(planAt).toBeGreaterThan(0);
+    expect(lines[planAt + 1]).toBe(
+      '  await rt.at(900, { input: input3, page: page1 }); rt.mark(3);',
+    );
+    expect(lines[planAt + 2]).toBe('  await input3.perform();');
+  });
+
+  it('passes passive plans, which never arm, as passive', () => {
+    const script = generateScript(BASIC_RECORDING);
+    expect(script).toContain(
+      'await rt.at(400, { isPassive: true, input: input2 }); rt.mark(2);',
+    );
+    expect(script).toContain(
+      'await rt.at(4000, { isPassive: true, input: input10 }); rt.mark(10);',
+    );
+  });
+
+  it('marks a fill after a click on the same field as already focused', () => {
+    const script = generateScript(MULTI_FOCUS_RECORDING);
+    expect(script).toMatch(/rt\.fill\([^\n]*, \{ isFocused: true \}\);/u);
+    expect(script.match(/isFocused: true/gu)).toHaveLength(2);
+  });
+
+  it('bounds a drag by the offset of the step after it', () => {
+    const script = generateScript(MULTI_TAB_RECORDING);
+    expect(script).toMatch(/rt\.drag\([^\n]*, \{ nextOffsetMs: \d+ \}\);/u);
   });
 
   it('marks only the steps that observe a consequence as follow-ups', () => {
@@ -189,7 +257,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     const follow = [
       ...script.matchAll(
-        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?\);/gu,
+        /await rt\.at\((\d+)(?<followUp>, \{ isFollowUp: true \})?(?:, \{ (?:page: page\d+|isPassive: true) \})?\);/gu,
       ),
     ].map((match) => [
       Number(match[1]),
@@ -207,6 +275,69 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     ]);
   });
 
+  it('names the page an acting step acts on, so only its navigation log is armed', () => {
+    const base = { pageId: 'page2' } as const;
+    const script = generateScript(
+      recordingOf([
+        { kind: 'reload', offsetMs: 0, pageId: 'page1' },
+        {
+          kind: 'page-opened',
+          offsetMs: 100,
+          pageId: 'page2',
+          openerPageId: 'page1',
+          cause: 'user',
+          url: 'https://example.com/b',
+        },
+        { ...base, kind: 'reload', offsetMs: 200 },
+        {
+          ...base,
+          kind: 'wait-for-url',
+          offsetMs: 300,
+          url: 'https://example.com/c',
+        },
+        { ...base, kind: 'press', offsetMs: 400, target: null, key: 'Enter' },
+      ] as never),
+    );
+
+    expect(script).toContain('await rt.at(0, { page: page1 });');
+    // A tab the person opens acts on no page that exists: it arms nothing, so it
+    // cannot hide a navigation another page already made.
+    expect(script).toContain('await rt.at(100, { isPassive: true });');
+    expect(script).not.toContain('await rt.at(100);');
+    expect(script).toContain('await rt.at(200, { page: page2 });');
+    expect(script).toContain('await rt.at(300, { isFollowUp: true });');
+    expect(script).toContain('await rt.at(400, { page: page2 });');
+  });
+
+  it('marks scroll and hover as passive so they never re-arm the navigation log', () => {
+    const base = { pageId: 'page1' } as const;
+    const target = BASIC_RECORDING.events.find(
+      (event) => event.kind === 'hover',
+    );
+    const script = generateScript(
+      recordingOf([
+        { ...base, kind: 'reload', offsetMs: 0 },
+        { ...base, kind: 'scroll', offsetMs: 100, target: null, x: 0, y: 5 },
+        { ...base, kind: 'hover', offsetMs: 200, target: target?.target },
+        { ...base, kind: 'press', offsetMs: 300, target: null, key: 'Enter' },
+      ] as never),
+    );
+    const passive = [
+      ...script.matchAll(
+        /await rt\.at\((\d+)(?<passive>, \{ isPassive: true(?:, input: input\d+)? \})?(?:, \{ (?:input: input\d+)?(?:, )?(?:page: page\d+)? \})?\);/gu,
+      ),
+    ].map((match) => [
+      Number(match[1]),
+      match.groups?.['passive'] !== undefined,
+    ]);
+    expect(passive).toStrictEqual([
+      [0, false],
+      [100, true],
+      [200, true],
+      [300, false],
+    ]);
+  });
+
   it('starts the clock after the first page exists and finishes with done', () => {
     const script = generateScript(BASIC_RECORDING);
     const lines = script.split('\n').map((line) => line.trim());
@@ -217,8 +348,19 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     ).toBeLessThan(lines.indexOf('rt.start();'));
     expect(lines).toContain('rt.done();');
     expect(lines).toContain(
-      '} catch (error) { rt.fail(error); } finally { await close(); }',
+      '} catch (error) { await rt.fail(error); } finally { await close(); }',
     );
+  });
+
+  it('hands the browser close to the runtime and awaits the failure report', () => {
+    const lines = generateScript(BASIC_RECORDING)
+      .split('\n')
+      .map((line) => line.trim());
+    expect(lines).toContain('const rt = createRuntime(context, { close });');
+    expect(lines).toContain('rt.onAbort(close);');
+    expect(lines.filter((line) => line.includes('rt.fail('))).toStrictEqual([
+      '} catch (error) { await rt.fail(error); } finally { await close(); }',
+    ]);
   });
 
   it('settles the network after the last step and only on the success path', () => {
@@ -233,7 +375,7 @@ describe('src/script-generation/domain/generate-script.ts', () => {
     );
     expect(
       lines.indexOf(
-        '} catch (error) { rt.fail(error); } finally { await close(); }',
+        '} catch (error) { await rt.fail(error); } finally { await close(); }',
       ),
     ).toBeGreaterThan(settleAt);
   });

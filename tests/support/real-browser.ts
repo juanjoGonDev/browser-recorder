@@ -86,9 +86,9 @@ const BUNDLED: InstalledBrowser = {
   userDataDir: null,
 };
 
-/** A catalogue offering this browser, then the bundled one like the real one. */
+/** A catalogue offering the bundled browser first, like the real one, then this browser. */
 export function catalogOf(browser: InstalledBrowser): BrowserCatalog {
-  const installed = [browser, BUNDLED];
+  const installed = [BUNDLED, browser];
   return {
     list: () => Promise.resolve(installed),
     find: (id) =>

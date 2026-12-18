@@ -7,10 +7,17 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
 
   it('reports one scroll after a burst of wheel input settles', async () => {
     const harness = await site.open('scroll.html');
-    await harness.page.mouse.move(600, 400);
-    for (let step = 0; step < 5; step += 1) {
-      await harness.page.mouse.wheel(0, 120);
-    }
+    // The browser paces the wheel ticks one frame apart. Awaiting a
+    // `mouse.wheel` per tick would pace them by round trips instead, and on a
+    // slow runner one round trip can outlast the debounce and split the burst.
+    await harness.cdp.send('Input.synthesizeScrollGesture', {
+      x: 600,
+      y: 400,
+      // Negative scrolls down, the way a wheel turned towards the user does.
+      yDistance: -600,
+      speed: 4800,
+      gestureSourceType: 'mouse',
+    });
     await harness.waitForDom('scroll');
     await harness.page.waitForTimeout(300);
     const scrolls = harness.payloads('scroll');
@@ -19,6 +26,48 @@ describe('src/recording-capture/in-page/scroll-listener.ts', () => {
     expect(harness.domMessages('scroll')[0]?.message).toMatchObject({
       candidates: [],
     });
+  });
+
+  it('keeps one scroll when a frame gap outlasts the debounce while wheel input continues', async () => {
+    const harness = await site.open('scroll.html');
+    const { page } = harness;
+    const { frameTree } = await harness.cdp.send('Page.getFrameTree');
+    const contextId = await harness.world.contextOf(frameTree.frame.id);
+    const setClock = async (value: number): Promise<void> => {
+      await harness.cdp.send('Runtime.evaluate', {
+        contextId,
+        expression: `performance.now = () => ${value}`,
+      });
+    };
+    await page.evaluate(() => {
+      window.addEventListener(
+        'wheel',
+        (event) => {
+          if (document.body.dataset.swallow === 'yes') event.preventDefault();
+        },
+        { passive: false },
+      );
+    });
+    await page.mouse.move(600, 400);
+    await setClock(1000);
+    await page.mouse.wheel(0, 100);
+    await page.evaluate(() => {
+      document.body.dataset.swallow = 'yes';
+    });
+    await setClock(1100);
+    await page.mouse.wheel(0, 100);
+    await setClock(1240);
+    await page.waitForTimeout(400);
+    expect(harness.payloads('scroll')).toHaveLength(0);
+    await page.evaluate(() => {
+      document.body.dataset.swallow = 'no';
+    });
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => window.scrollY === 200);
+    await setClock(2000);
+    await harness.waitForDom('scroll');
+    await page.waitForTimeout(400);
+    expect(harness.payloads('scroll')).toMatchObject([{ y: 200 }]);
   });
 
   it('dates the scroll to the last scroll event, not to the report', async () => {

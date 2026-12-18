@@ -1,4 +1,5 @@
 import type { BrowserChoice } from '../../src/shared/domain/browser-choice.ts';
+import type { CertificateAssignment } from '../../src/shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../src/shared/domain/recording.ts';
 import type { ReplayTiming } from '../../src/shared/domain/replay-timing.ts';
 import type {
@@ -7,16 +8,25 @@ import type {
 } from '../../src/tui/application/ports/app-services.ts';
 import type {
   BrowserOptionView,
+  CertificateView,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  PendingImportView,
   RecordingUpdateView,
   ReplayView,
+  SavedRecordingView,
 } from '../../src/tui/domain/app-views.ts';
 import { validateName } from '../../src/script-library/domain/validate-name.ts';
 import { validateStartUrl } from '../../src/script-library/domain/validate-start-url.ts';
-import { BROWSER_VIEWS, recordingWith, clicks } from './tui-fixtures.ts';
+import {
+  BROWSER_VIEWS,
+  PENDING_IMPORT,
+  certificateView,
+  recordingWith,
+  clicks,
+} from './tui-fixtures.ts';
 
 export class FakeLiveRecording implements LiveRecordingView {
   warnings: readonly string[] = [];
@@ -25,6 +35,10 @@ export class FakeLiveRecording implements LiveRecordingView {
     promptText: string | null;
   }[] = [];
   stopCount = 0;
+  /** What `stop()` resolves with; the origins the save stored. */
+  savedCertificateRequests: readonly string[] = [];
+  /** When set, `stop()` rejects with it. */
+  stopError: Error | null = null;
   discardCount = 0;
   unsubscribeCount = 0;
   private readonly listeners: ((update: RecordingUpdateView) => void)[] = [];
@@ -48,9 +62,12 @@ export class FakeLiveRecording implements LiveRecordingView {
     return Promise.resolve();
   }
 
-  stop(): Promise<void> {
+  stop(): Promise<SavedRecordingView> {
     this.stopCount += 1;
-    return Promise.resolve();
+    if (this.stopError !== null) return Promise.reject(this.stopError);
+    return Promise.resolve({
+      certificateRequests: this.savedCertificateRequests,
+    });
   }
 
   discard(): Promise<void> {
@@ -97,13 +114,41 @@ export interface FakeServicesHandle {
   readonly replay: FakeLiveReplay;
   readonly startRequests: (NewRecordingRequest & {
     readonly browser: BrowserChoice;
+    readonly certificate?: CertificateAssignment | null;
   })[];
+  /** Every `assignCertificate` call, in order. */
+  readonly assigned: {
+    slug: string;
+    assignment: CertificateAssignment | null;
+  }[];
   readonly removed: string[];
   readonly renamed: { slug: string; name: string }[];
   readonly changedBrowsers: { slug: string; choice: BrowserChoice }[];
   readonly replayed: string[];
   /** The timing each replay was started with, in order. */
   readonly replayTimings: ReplayTiming[];
+  /** Everything the certificate services were asked, in order. */
+  readonly certificateCalls: {
+    readonly inspected: { path: string; password: string }[];
+    readonly committed: { token: string; label: string }[];
+    readonly discarded: string[];
+    readonly renamed: { id: string; label: string }[];
+    readonly removed: string[];
+  };
+  /** The certificates `certificates.list()` returns. */
+  certificates: CertificateView[];
+  /** What import step 1 returns. */
+  pendingImport: PendingImportView;
+  /** How many recordings use each certificate id. */
+  assignedCounts: Record<string, number>;
+  /** The origins `library.suggestedOrigins` derives, by slug. */
+  suggestedOrigins: Record<string, readonly string[]>;
+  certificatesError: Error | null;
+  inspectError: Error | null;
+  commitError: Error | null;
+  certificateRenameError: Error | null;
+  certificateRemoveError: Error | null;
+  countError: Error | null;
   entries: LibraryEntryView[];
   browsers: readonly BrowserOptionView[];
   environment: (onLine: (line: string) => void) => Promise<EnvironmentView>;
@@ -128,11 +173,29 @@ export function createFakeServices(): FakeServicesHandle {
     live,
     replay,
     startRequests: [],
+    assigned: [],
     removed: [],
     renamed: [],
     changedBrowsers: [],
     replayed: [],
     replayTimings: [],
+    certificateCalls: {
+      inspected: [],
+      committed: [],
+      discarded: [],
+      renamed: [],
+      removed: [],
+    },
+    certificates: [],
+    pendingImport: PENDING_IMPORT,
+    assignedCounts: {},
+    suggestedOrigins: {},
+    certificatesError: null,
+    inspectError: null,
+    commitError: null,
+    certificateRenameError: null,
+    certificateRemoveError: null,
+    countError: null,
     entries: [],
     browsers: BROWSER_VIEWS,
     environment: () =>
@@ -184,7 +247,14 @@ export function createFakeServices(): FakeServicesHandle {
           handle.removed.push(slug);
           return Promise.resolve();
         },
+        assignCertificate: (slug, assignment) => {
+          handle.assigned.push({ slug, assignment });
+          return Promise.resolve();
+        },
+        suggestedOrigins: (slug) =>
+          Promise.resolve(handle.suggestedOrigins[slug] ?? []),
       },
+      certificates: certificateServices(() => handle),
       browsers: {
         list: async () => {
           await handle.browsersGate;
@@ -214,4 +284,62 @@ export function createFakeServices(): FakeServicesHandle {
     },
   };
   return handle;
+}
+
+function certificateServices(
+  current: () => FakeServicesHandle,
+): AppServices['certificates'] {
+  const fail = (error: Error | null): Promise<never> | null =>
+    error === null ? null : Promise.reject(error);
+  return {
+    list: () =>
+      fail(current().certificatesError) ??
+      Promise.resolve([...current().certificates]),
+    inspectImport: (request) => {
+      current().certificateCalls.inspected.push({ ...request });
+      return (
+        fail(current().inspectError) ?? Promise.resolve(current().pendingImport)
+      );
+    },
+    commitImport: (token, label) => {
+      const handle = current();
+      handle.certificateCalls.committed.push({ token, label });
+      const failure = fail(handle.commitError);
+      if (failure !== null) return failure;
+      const added = certificateView(`id-${label}`, label);
+      handle.certificates.push(added);
+      return Promise.resolve(added);
+    },
+    discardImport: (token) => {
+      current().certificateCalls.discarded.push(token);
+    },
+    rename: (id, label) => {
+      const handle = current();
+      handle.certificateCalls.renamed.push({ id, label });
+      const failure = fail(handle.certificateRenameError);
+      if (failure !== null) return failure;
+      const index = handle.certificates.findIndex((item) => item.id === id);
+      const renamed = {
+        ...handle.certificates[index],
+        label,
+      };
+      handle.certificates[index] = renamed;
+      return Promise.resolve(renamed);
+    },
+    remove: (id) => {
+      const handle = current();
+      handle.certificateCalls.removed.push(id);
+      const failure = fail(handle.certificateRemoveError);
+      if (failure !== null) return failure;
+      handle.certificates = handle.certificates.filter(
+        (item) => item.id !== id,
+      );
+      return Promise.resolve();
+    },
+    countAssigned: (id) =>
+      fail(current().countError) ??
+      Promise.resolve(current().assignedCounts[id] ?? 0),
+    validateLabel: (label) =>
+      label.trim() === '' ? 'A label is required.' : null,
+  };
 }

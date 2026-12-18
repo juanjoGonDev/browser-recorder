@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { BrowserContext, Page } from 'patchright';
 import type { BrowserSession } from '../application/ports/browser-launcher.ts';
 import type { MonotonicClock } from '../application/ports/monotonic-clock.ts';
+import { certificateRequestOrigin } from '../domain/certificate-requests.ts';
 import { createDialogRegistry } from './dialog-registry.ts';
 import { createPageIds } from './page-ids.ts';
 import type { PageIds } from './page-ids.ts';
@@ -61,6 +62,23 @@ function watchNewPages(
   });
 }
 
+/**
+ * A failed request in any page, popup or worker of the context. The origin
+ * is reported straight away: it belongs to no page and never reaches the
+ * timeline.
+ */
+function watchCertificateRequests(
+  context: BrowserContext,
+  emit: WiringDeps['emit'],
+): void {
+  context.on('requestfailed', (request) => {
+    const failure = request.failure();
+    if (failure === null) return;
+    const origin = certificateRequestOrigin(request.url(), failure.errorText);
+    if (origin !== null) emit({ kind: 'certificate-requested', origin });
+  });
+}
+
 function createParts(deps: PatchrightSessionDeps) {
   const hub = createSignalHub();
   const state = { isClosing: false, isEnded: false };
@@ -102,6 +120,9 @@ export async function startPatchrightSession(
   deps: PatchrightSessionDeps,
 ): Promise<BrowserSession> {
   const { hub, state, life, dialogs, wiring, end } = createParts(deps);
+  // Before the first navigation, so a start page that needs a certificate
+  // is not missed.
+  watchCertificateRequests(deps.context, life.emit);
   // A persistent context opens its first page itself; a second one would
   // leave a stray blank tab in the user's window.
   const first = deps.context.pages()[0] ?? (await deps.context.newPage());

@@ -1,13 +1,28 @@
 // The runtime every generated script carries. It is plain JavaScript inside a
 // string because the script must run with `node` alone and import nothing from
 // this project. Keep it free of backticks and `${`: it is a raw template.
+import { blockPrelude } from './block-prelude.ts';
+import { evidencePrelude } from './evidence-prelude.ts';
+import { failurePrelude } from './failure-prelude.ts';
 import { hoverPrelude } from './hover-prelude.ts';
+import { inputBudgetPrelude } from './input-budget-prelude.ts';
+import { inputPrelude } from './input-prelude.ts';
 import { launchPrelude } from './launch-prelude.ts';
+import { pointerPathPrelude } from './pointer-path-prelude.ts';
+import { pointerPrelude } from './pointer-prelude.ts';
+import { requestPrelude } from './request-prelude.ts';
 import { scrollPrelude } from './scroll-prelude.ts';
 import { settlePrelude } from './settle-prelude.ts';
+import { tabsPrelude } from './tabs-prelude.ts';
 import { timingPrelude } from './timing-prelude.ts';
+import { typingPrelude } from './typing-prelude.ts';
+import { typingRhythmPrelude } from './typing-rhythm-prelude.ts';
+import { urlPrelude } from './url-prelude.ts';
+import { wheelPlanPrelude } from './wheel-plan-prelude.ts';
+import { wheelPrelude } from './wheel-prelude.ts';
+import { wheelProbePrelude } from './wheel-probe-prelude.ts';
 
-const imports = String.raw`import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+const imports = String.raw`import { existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,37 +32,17 @@ import { fileURLToPath } from 'node:url';
 const constants = String.raw`const ABORT_EXIT_CODE = 130;
 const ABORT_SIGNALS = process.platform === 'win32' ? ['SIGINT', 'SIGTERM', 'SIGBREAK'] : ['SIGINT', 'SIGTERM'];
 const DEFAULT_WAIT_MS = 10000;
-const SCROLL_WORLD = '__browser_recorder_replay';
 `;
 
-const runtime = String.raw`function createDeferred() {
-  const deferred = {};
-  deferred.promise = new Promise((resolve, reject) => {
-    deferred.resolve = resolve;
-    deferred.reject = reject;
-  });
-  // A failure may land before anyone awaits it; it is still reported on await.
-  deferred.promise.catch(() => {});
-  return deferred;
-}
-
-function createRuntime(context, options = {}) {
+const runtime = String.raw`function createRuntime(context, options = {}) {
   const nextPageTimeoutMs = options.nextPageTimeoutMs ?? DEFAULT_WAIT_MS;
   const fileChooserTimeoutMs = options.fileChooserTimeoutMs ?? DEFAULT_WAIT_MS;
   const elementTimeoutMs = options.elementTimeoutMs ?? DEFAULT_WAIT_MS;
-  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const timing = createTiming(options.env ?? process.env, sleep);
-  const settling = createSettling(context, {
-    ...options,
-    sleep,
-    print: (line) => process.stdout.write(line + '\n'),
-    describeStep: () => currentStep ?? '-',
-  });
-  const hovering = createHovering({
-    timeoutMs: options.hoverTimeoutMs ?? HOVER_TIMEOUT_MS,
-    print: (line) => process.stdout.write(line + '\n'),
-    describeStep: () => currentStep,
-  });
+  const env = options.env ?? process.env;
+  const sleeper = createSleeper();
+  const sleep = options.sleep ?? sleeper.sleep;
+  const timing = createTiming(env, sleep);
+  const scrolling = createScrolling(context, { elementTimeoutMs });
   const filesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'files');
   const openedPages = [];
   const pageWaiters = [];
@@ -66,6 +61,53 @@ function createRuntime(context, options = {}) {
     if (!fileOutcomes.has(index)) fileOutcomes.set(index, createDeferred());
     return fileOutcomes.get(index);
   };
+  const tabs = createTabs(context);
+  const failing = createFailure({
+    print,
+    describeStep: () => currentStep,
+    elapsed,
+    isOver: () => isFinished,
+    capture: () => evidence.capture(),
+    close: async () => options.close?.(),
+    release,
+    markFailed: () => {
+      process.exitCode = 1;
+    },
+    cancelTimers: sleeper.cancelAll,
+  });
+  const evidence = createEvidence(context, { tabs, runDir: env.BROWSER_RECORDER_RUN_DIR, print });
+  const detection = createBlockDetection(context, {
+    tabs,
+    print,
+    fail: failing.fail,
+    isFailed: failing.isFailed,
+    describeStep: () => currentStep,
+    elapsed,
+  });
+  const requestLog = createRequestLog(context, { tabs, print, describeStep: () => currentStep, elapsed });
+  const settling = createSettling(context, {
+    ...options,
+    sleep,
+    print,
+    describeStep: () => currentStep ?? '-',
+    guard: failing.guard,
+    isFailed: failing.isFailed,
+  });
+  const hovering = createHovering({
+    timeoutMs: options.hoverTimeoutMs ?? HOVER_TIMEOUT_MS,
+    print,
+    describeStep: () => currentStep,
+  });
+  const input = composeInput({
+    context,
+    scrolling,
+    timing,
+    hovering,
+    settling,
+    failing,
+    sleep,
+    deadlineFor: (offsetMs) => startedAt + offsetMs,
+  });
 
   async function pace(offsetMs, isFollowUp) {
     // Human pacing never reads the recorded offset.
@@ -77,6 +119,14 @@ function createRuntime(context, options = {}) {
       await sleep(remaining);
       remaining = startedAt + offsetMs - performance.now();
     }
+  }
+
+  // In recorded mode a plan leads inside the time the person had, after the
+  // pending document check, so no motion starts on a block page.
+  async function leadBefore(plan, offsetMs) {
+    if (timing.isHuman) return;
+    await failing.guard(detection.idle());
+    await plan.lead(startedAt + offsetMs - LEAD_END_MARGIN_MS);
   }
 
   function handlePage(page) {
@@ -114,126 +164,47 @@ function createRuntime(context, options = {}) {
     }
   }
 
-  // The frames that host each element of the chain, the page's main frame first.
-  async function framesOf(page, chain) {
-    const frames = [page.mainFrame()];
-    for (const locator of chain.slice(0, -1)) {
-      const handle = await locator.elementHandle({ timeout: elementTimeoutMs });
-      try {
-        const frame = await handle.contentFrame();
-        if (!frame) throw new Error('The element that should hold a frame is not an iframe');
-        frames.push(frame);
-      } finally {
-        await handle.dispose();
-      }
-    }
-    return frames;
-  }
-
-  // The deepest frame with a DevTools session of its own: the page's, unless a
-  // cross-origin frame lives in another process and the target is inside it.
-  async function sessionFor(page, frames) {
-    for (let depth = frames.length - 1; depth > 0; depth -= 1) {
-      try {
-        return { session: await context.newCDPSession(frames[depth]) };
-      } catch {
-        // Same process as its parent: the parent's session reaches it.
-      }
-    }
-    return { session: await context.newCDPSession(page) };
-  }
-
-  function failureOf({ exceptionDetails }) {
-    if (!exceptionDetails) return null;
-    const description = exceptionDetails.exception?.description ?? exceptionDetails.text;
-    return new Error(description.split('\n')[0].replace(/^Error: /, ''));
-  }
-
-  async function call(session, executionContextId, fn, args) {
-    const result = await session.send('Runtime.callFunctionOn', {
-      executionContextId,
-      functionDeclaration: fn.toString(),
-      arguments: args.map((value) => ({ value })),
-      returnByValue: true,
-    });
-    const failure = failureOf(result);
-    if (failure) throw failure;
-    return result.result.value;
-  }
-
-  // An isolated world in every frame this session reaches; a frame of another
-  // process is not reachable from it and is skipped.
-  async function worldsOf(session) {
-    const { frameTree } = await session.send('Page.getFrameTree');
-    const worlds = [];
-    const visit = async (node) => {
-      try {
-        const { executionContextId } = await session.send('Page.createIsolatedWorld', {
-          frameId: node.frame.id,
-          worldName: SCROLL_WORLD,
-        });
-        worlds.push(executionContextId);
-      } catch {
-        // Not a frame of this session.
-      }
-      for (const child of node.childFrames ?? []) await visit(child);
-    };
-    await visit(frameTree);
-    return worlds;
-  }
-
-  async function scrollElement(session, chain, [left, top]) {
-    const type = 'br-scroll-' + globalThis.crypto.randomUUID();
-    const worlds = await worldsOf(session);
-    for (const world of worlds) await call(session, world, armScrollProbe, [type, left, top]);
-    let dispatchError = null;
-    try {
-      await chain[chain.length - 1].dispatchEvent(
-        type,
-        { bubbles: true, composed: true },
-        { timeout: elementTimeoutMs },
-      );
-    } catch (error) {
-      dispatchError = error;
-    }
-    const states = [];
-    for (const world of worlds) states.push(await call(session, world, readScrollProbe, [type]));
-    if (dispatchError) throw dispatchError;
-    const failed = states.find((state) => state.error !== '');
-    if (failed) throw new Error(failed.error);
-    if (!states.some((state) => state.scrolled)) {
-      throw new Error('The element to scroll is no longer in the page');
-    }
-  }
-
-  async function scrollInWorld(page, chain, position) {
-    const frames = await framesOf(page, chain);
-    const { session } = await sessionFor(page, frames);
-    try {
-      if (chain.length > 0) return await scrollElement(session, chain, position);
-      const [world] = await worldsOf(session);
-      await call(session, world, scrollWindowInIsolatedWorld, position);
-    } finally {
-      await session.detach().catch(() => {});
-    }
-  }
-
   return {
-    scrollTo: scrollInWorld,
+    scrollTo: scrolling.scrollTo,
     start() {
       startedAt = performance.now();
       context.on('page', handlePage);
+      tabs.start();
+      detection.start();
+      requestLog.start();
       settling.start();
     },
     waitForNavigation: settling.waitForNavigation,
-    settle: settling.settle,
-    async at(offsetMs, { isFollowUp = false } = {}) {
-      await pace(offsetMs, isFollowUp);
-      // The wait for the navigation an action causes starts from here.
-      if (!isFollowUp) settling.arm();
+    async settle() {
+      const result = await failing.guard(settling.settle());
+      await failing.guard(detection.idle());
+      return result;
     },
-    hover: hovering.hover,
-    fill: (locator, value) => fillField(locator, value, timing),
+    // An input step leads before its marker: in recorded mode the approach, the
+    // wheel or the typing runs inside the time the person had, and ends a
+    // little before the offset. Human mode leads inside the step instead.
+    async at(offsetMs, options = {}) {
+      const { isFollowUp, isPassive, input: plan, page } = { isFollowUp: false, isPassive: false, input: null, page: null, ...options };
+      const doesArm = !isFollowUp && !isPassive;
+      // A step without a plan reaches its pause with no await in between, so a
+      // failure that comes right after cancels the timer of that pause.
+      if (plan !== null) plan.setArming(doesArm, page);
+      if (plan !== null) await leadBefore(plan, offsetMs);
+      await failing.guard(pace(offsetMs, isFollowUp));
+      // No action runs on a page whose document is still being checked.
+      await failing.guard(detection.idle());
+      // A plan arms the wait for the navigation itself, right before its
+      // first acting event; a step without one arms it from here.
+      if (plan === null && doesArm) settling.arm(page);
+    },
+    click: input.click,
+    dblclick: input.dblclick,
+    check: input.check,
+    hover: input.hover,
+    select: input.select,
+    fill: input.fill,
+    scroll: input.scroll,
+    drag: input.drag,
     mark(index) {
       currentStep = index;
       print('::step ' + index + ' ' + elapsed());
@@ -242,17 +213,12 @@ function createRuntime(context, options = {}) {
       print('::done ' + elapsed());
       release();
     },
-    fail(error) {
-      const message = error instanceof Error ? error.message : String(error);
-      print('::error ' + (currentStep ?? '-') + ' ' + JSON.stringify(message));
-      process.exitCode = 1;
-      release();
-    },
+    fail: failing.fail,
     nextPage() {
       const page = openedPages.shift();
       if (page) return Promise.resolve(page);
       const arrival = new Promise((resolve) => pageWaiters.push(resolve));
-      return withTimeout(arrival, nextPageTimeoutMs, 'Timed out waiting for the new tab to open');
+      return withTimeout(failing.guard(arrival), nextPageTimeoutMs, 'Timed out waiting for the new tab to open');
     },
     expectDialogs(page, entries) {
       const queue = [...entries];
@@ -264,7 +230,7 @@ function createRuntime(context, options = {}) {
     },
     filesSet(index) {
       const message = 'Timed out waiting for the file chooser of step ' + index;
-      return withTimeout(outcomeFor(index).promise, fileChooserTimeoutMs, message);
+      return withTimeout(failing.guard(outcomeFor(index).promise), fileChooserTimeoutMs, message);
     },
     onAbort(handler) {
       let buffer = '';
@@ -296,4 +262,19 @@ ${timingPrelude}
 ${scrollPrelude}
 ${settlePrelude}
 ${hoverPrelude}
+${inputBudgetPrelude}
+${pointerPathPrelude}
+${typingRhythmPrelude}
+${wheelPlanPrelude}
+${wheelProbePrelude}
+${pointerPrelude}
+${typingPrelude}
+${wheelPrelude}
+${inputPrelude}
+${urlPrelude}
+${tabsPrelude}
+${failurePrelude}
+${evidencePrelude}
+${requestPrelude}
+${blockPrelude}
 ${runtime}`;

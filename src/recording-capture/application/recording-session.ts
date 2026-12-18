@@ -1,12 +1,15 @@
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
+import type { ClientCertificateHandoff } from '../../shared/domain/client-certificate.ts';
 import type { Display, Recording } from '../../shared/domain/recording.ts';
 import type {
   BrowserLauncher,
   BrowserSession,
   LaunchTarget,
+  PageSignal,
   SessionSignal,
 } from './ports/browser-launcher.ts';
+import { addCertificateRequest } from '../domain/certificate-requests.ts';
 import type { MonotonicClock } from './ports/monotonic-clock.ts';
 import type { RecordingSink } from './ports/recording-sink.ts';
 import {
@@ -23,7 +26,7 @@ const SAVE_DEBOUNCE_MS = 250;
 
 export interface RecordingUpdate {
   readonly events: readonly RecordingEvent[];
-  readonly pendingDialog: SessionSignal | null;
+  readonly pendingDialog: PageSignal | null;
   readonly isClosed: boolean;
 }
 
@@ -51,15 +54,18 @@ export interface StartRecordingRequest {
   readonly browser: BrowserChoice;
   /** What the composition prepared for that choice. */
   readonly target: LaunchTarget;
+  /** Offered to the listed origins only; absent keeps today's launch. */
+  readonly clientCertificate?: ClientCertificateHandoff;
 }
 
-type DialogSignal = Extract<SessionSignal, { kind: 'dialog-opened' }>;
+type DialogSignal = Extract<PageSignal, { kind: 'dialog-opened' }>;
 type Listener = (update: RecordingUpdate) => void;
 
 /** One live session: owns the timeline, the debounced saves and the end. */
 class RecordingRun implements LiveRecording {
   private timeline: Timeline;
   private pendingDialog: DialogSignal | null = null;
+  private certificateRequests: readonly string[] = [];
   private isClosed = false;
   private readonly listeners = new Set<Listener>();
   private saves: Promise<void> = Promise.resolve();
@@ -120,6 +126,10 @@ class RecordingRun implements LiveRecording {
 
   private handle(signal: SessionSignal): void {
     if (this.outcome !== null) return;
+    if (signal.kind === 'certificate-requested') {
+      this.addCertificateRequest(signal.origin);
+      return;
+    }
     if (signal.kind === 'browser-closed') {
       this.end();
     } else if (signal.kind === 'dialog-opened') {
@@ -133,7 +143,20 @@ class RecordingRun implements LiveRecording {
     }
   }
 
-  private record(signal: SessionSignal): void {
+  /** Outside the timeline: a site asking for a certificate is not a user step. */
+  private addCertificateRequest(origin: string): void {
+    const handedOver = this.request.clientCertificate?.origins ?? [];
+    const next = addCertificateRequest(
+      this.certificateRequests,
+      origin,
+      handedOver,
+    );
+    if (next === this.certificateRequests) return;
+    this.certificateRequests = next;
+    this.scheduleSave();
+  }
+
+  private record(signal: PageSignal): void {
     this.timeline = applySignal(this.timeline, signal);
     if (this.timeline.hasEnded) {
       this.end();
@@ -195,6 +218,9 @@ class RecordingRun implements LiveRecording {
       durationMs: Math.max(this.timeline.lastOffsetMs, elapsedMs),
       display: DEFAULT_DISPLAY,
       browser: this.request.browser,
+      ...(this.certificateRequests.length === 0
+        ? {}
+        : { certificateRequests: this.certificateRequests }),
       events: this.timeline.events,
     };
   }
@@ -240,6 +266,9 @@ export async function startRecording(
     display: DEFAULT_DISPLAY,
     isHeadless: deps.isHeadless ?? false,
     target: request.target,
+    ...(request.clientCertificate === undefined
+      ? {}
+      : { clientCertificate: request.clientCertificate }),
   });
   return new RecordingRun(deps, request, browser);
 }

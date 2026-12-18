@@ -27,4 +27,9 @@ export interface RecordingRepository {
   move(from: string, to: string): Promise<void>;
   remove(slug: string): Promise<void>;
   scriptPath(slug: string): string;
+  /**
+   * The folder that holds the run logs of the recording. It lives inside the
+   * recording's folder, so a move or a delete carries it along.
+   */
+  runsPath(slug: string): string;
 }

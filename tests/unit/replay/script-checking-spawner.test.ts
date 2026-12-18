@@ -46,3 +46,33 @@ describe('withScriptCheck', () => {
     expect(spawnMock).toHaveBeenCalledOnce();
   });
 });
+
+describe('withScriptCheck with a leading Node flag', () => {
+  it('checks the last argument, not the flag', () => {
+    const exists = vi.fn(() => true);
+    const inner: ProcessSpawner = {
+      spawn: vi.fn(() => ({}) as SpawnedProcess),
+    };
+
+    withScriptCheck(inner, exists).spawn({
+      ...REQUEST,
+      args: ['--openssl-legacy-provider', '/r/recordings/a/script.mjs'],
+    });
+
+    expect(exists).toHaveBeenCalledWith('/r/recordings/a/script.mjs');
+    expect(exists).not.toHaveBeenCalledWith('--openssl-legacy-provider');
+  });
+
+  it('refuses a missing script behind a flag and names the file', () => {
+    const spawnMock = vi.fn();
+    const inner: ProcessSpawner = { spawn: spawnMock };
+
+    expect(() =>
+      withScriptCheck(inner, () => false).spawn({
+        ...REQUEST,
+        args: ['--openssl-legacy-provider', '/r/gone.mjs'],
+      }),
+    ).toThrow('Replay script not found: /r/gone.mjs');
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+});

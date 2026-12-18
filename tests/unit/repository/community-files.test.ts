@@ -28,7 +28,7 @@ describe('package.json metadata', () => {
     expect(pkg['license']).toBe('PolyForm-Noncommercial-1.0.0');
     expect(pkg['private']).toBeUndefined();
     expect(pkg['files']).toEqual(['dist']);
-    expect(pkg['engines']).toEqual({ node: '>=22.13.0' });
+    expect(pkg['engines']).toEqual({ node: '^22.19.0 || >=24.5.0' });
     expect(pkg['homepage']).toBe(`${REPO_URL}#readme`);
     expect(pkg['bugs']).toEqual({ url: `${REPO_URL}/issues` });
     expect(pkg['repository']).toEqual({
@@ -157,6 +157,92 @@ describe('contributor docs', () => {
 
   it('CODEOWNERS assigns everything to the owner', () => {
     expect(read('.github/CODEOWNERS')).toContain('* @juanjoGonDev');
+  });
+});
+
+describe('legacy provider documentation', () => {
+  it.each([
+    ['README.md', 'OpenSSL older than 3'],
+    ['SECURITY.md', 'OpenSSL older than 3'],
+  ])('%s says the flag is skipped on %s', (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it('SECURITY.md lists the older OpenSSL among the skipped restarts', () => {
+    const row =
+      read('SECURITY.md')
+        .split('\n')
+        .find((line) => line.startsWith('| Debug logs print')) ?? '';
+    expect(row).toContain('OpenSSL older than 3');
+    expect(row).toContain('never passed');
+  });
+});
+
+describe('minimum Node version', () => {
+  it.each([
+    ['README.md', 'Node.js `^22.19.0 || >=24.5.0`'],
+    ['CONTRIBUTING.md', 'Node.js `^22.19.0 || >=24.5.0`'],
+    ['.github/ISSUE_TEMPLATE/bug_report.yml', 'placeholder: v22.19.0'],
+  ])('%s states the minimum', (file, sentence) => {
+    const text = read(file);
+    expect(text).toContain(sentence);
+    expect(text).not.toContain('22.13');
+  });
+
+  it.each(['README.md', 'CONTRIBUTING.md'])(
+    '%s names the 24.5 floor and the refused lines',
+    (file) => {
+      const text = read(file).replace(/\s+/gu, ' ');
+      expect(text).toMatch(/24\.5/u);
+      expect(text).toMatch(/23\.x/u);
+    },
+  );
+
+  it('is pinned in no other prose file', () => {
+    expect(read('SECURITY.md')).not.toMatch(/Node\.js 22\./u);
+    expect(read('AGENTS.md')).not.toMatch(/Node\.js 22\./u);
+  });
+});
+
+describe('server chain completion docs', () => {
+  const security = read('SECURITY.md');
+  // Prettier wraps prose, so phrases are matched across line breaks.
+  const flat = (text: string) => text.replace(/\s+/gu, ' ');
+  const readme = flat(read('README.md'));
+
+  it('SECURITY.md names the stores, the verified AIA intermediates and the guarantee', () => {
+    const prose = flat(security);
+    expect(prose).toContain(
+      "Node trusts its default store, the operating system's store and the intermediates",
+    );
+    expect(prose).toMatch(/currently valid/u);
+    expect(prose).toMatch(/issues the previous certificate by signature/u);
+    expect(prose).toMatch(/server verification is never disabled/iu);
+    expect(prose).not.toContain('not the operating system');
+  });
+
+  it('SECURITY.md has a threat row for AIA fetches with every limit', () => {
+    const row =
+      security.split('\n').find((line) => line.includes('AIA URL')) ?? '';
+    for (const limit of [
+      '`http:` and `https:`',
+      'no credentials',
+      '5 URLs',
+      '3 hops',
+      '64 KiB',
+      '10 s',
+    ]) {
+      expect(row).toContain(limit);
+    }
+  });
+
+  it('README asks for NODE_EXTRA_CA_CERTS only for an authority in neither list', () => {
+    expect(readme).toContain('only for an authority that is in neither');
+    expect(readme).not.toMatch(/NODE_EXTRA_CA_CERTS[^\n]*intermediate/u);
+  });
+
+  it('AGENTS.md lists the server-trust feature', () => {
+    expect(read('AGENTS.md')).toContain('`server-trust`');
   });
 });
 

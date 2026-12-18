@@ -10,9 +10,14 @@ import { humanTiming } from '../../../src/shared/domain/replay-timing.ts';
 import type { ReplayProgress } from '../../../src/replay/domain/replay-progress.ts';
 
 const GRACE_MS = 3000;
+const FORCE_KILL_MS = 2000;
 const RECORDED_ENV = {
   BROWSER_RECORDER_TIMING: 'recorded',
   BROWSER_RECORDER_HUMAN_DELAY: '',
+  BROWSER_RECORDER_RUN_DIR: '',
+  // Blanked for every replay, so the engine logs no typed key (S3).
+  DEBUG: '',
+  DEBUG_FILE: '',
 };
 
 interface FakeProcess extends SpawnedProcess {
@@ -20,7 +25,7 @@ interface FakeProcess extends SpawnedProcess {
   stderr(chunk: string): void;
   exit(code: number | null): void;
   readonly stdinWrites: string[];
-  readonly kills: { count: number };
+  readonly kills: { count: number; forced: number };
 }
 
 function fakeProcess(): FakeProcess {
@@ -28,14 +33,15 @@ function fakeProcess(): FakeProcess {
   const err: ((chunk: string) => void)[] = [];
   const exits: ((code: number | null) => void)[] = [];
   const stdinWrites: string[] = [];
-  const kills = { count: 0 };
+  const kills = { count: 0, forced: 0 };
   return {
     onStdout: (listener) => out.push(listener),
     onStderr: (listener) => err.push(listener),
     onExit: (listener) => exits.push(listener),
     writeStdin: (text) => stdinWrites.push(text),
-    kill: () => {
-      kills.count += 1;
+    kill: (isForced) => {
+      if (isForced === true) kills.forced += 1;
+      else kills.count += 1;
     },
     stdout: (chunk) => {
       out.forEach((listener) => {
@@ -232,8 +238,11 @@ describe('startReplay', () => {
     );
 
     expect(requests[0]?.env).toEqual({
+      BROWSER_RECORDER_RUN_DIR: '',
       BROWSER_RECORDER_TIMING: 'human',
       BROWSER_RECORDER_HUMAN_DELAY: '10-20',
+      DEBUG: '',
+      DEBUG_FILE: '',
     });
   });
 
@@ -372,7 +381,13 @@ describe('startReplay', () => {
       status: 'failed',
       errorMessage: 'Replay script not found: /x/script.mjs',
     });
+    expect(run.isSpawned).toBe(false);
     await expect(run.cancel()).resolves.toBeUndefined();
+  });
+
+  it('says a started script was spawned', () => {
+    const { run } = setup();
+    expect(run.isSpawned).toBe(true);
   });
 
   it('asks the script to abort and does not kill if it exits in time', async () => {
@@ -404,6 +419,39 @@ describe('startReplay', () => {
     expect((await run.finished).status).toBe('cancelled');
   });
 
+  it('escalates to a forced kill when the child ignores the first kill', async () => {
+    vi.useFakeTimers();
+    const { child, run } = setup();
+
+    let isResolved = false;
+    const cancelled = run.cancel().then(() => {
+      isResolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    expect(child.kills).toEqual({ count: 1, forced: 0 });
+    await vi.advanceTimersByTimeAsync(FORCE_KILL_MS - 1);
+    expect(child.kills.forced).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.kills.forced).toBe(1);
+    child.exit(null);
+    await cancelled;
+
+    expect(isResolved).toBe(true);
+  });
+
+  it('never force-kills a child that exits after the first kill', async () => {
+    vi.useFakeTimers();
+    const { child, run } = setup();
+
+    const cancelled = run.cancel();
+    await vi.advanceTimersByTimeAsync(GRACE_MS);
+    child.exit(null);
+    await cancelled;
+    await vi.advanceTimersByTimeAsync(FORCE_KILL_MS * 2);
+
+    expect(child.kills.forced).toBe(0);
+  });
+
   it('treats cancel after exit as a no-op', async () => {
     const { child, run } = setup();
     child.exit(0);
@@ -412,5 +460,55 @@ describe('startReplay', () => {
     await run.cancel();
 
     expect(child.stdinWrites).toEqual([]);
+  });
+
+  describe('run directory', () => {
+    function spawnEnv(
+      overrides: Partial<Parameters<typeof startReplay>[1]>,
+      parentEnv: Record<string, string> = {},
+    ): SpawnRequest['env'] | undefined {
+      const requests: SpawnRequest[] = [];
+      const spawner: ProcessSpawner = {
+        spawn: (request) => {
+          requests.push(request);
+          return fakeProcess();
+        },
+      };
+      startReplay(
+        { spawner, nodePath: 'node', cancelGraceMs: GRACE_MS, parentEnv },
+        {
+          scriptPath: 's',
+          cwd: 'c',
+          isHeadless: false,
+          launchEnv: {},
+          stepOffsetsMs: [],
+          ...overrides,
+        },
+      );
+      return requests[0]?.env;
+    }
+
+    it('hands the run folder to the script', () => {
+      const env = spawnEnv({ runDirectory: '/repo/recordings/a/runs/2026' });
+      expect(env?.['BROWSER_RECORDER_RUN_DIR']).toBe(
+        '/repo/recordings/a/runs/2026',
+      );
+    });
+
+    it('sets the variable empty when there is no folder', () => {
+      const env = spawnEnv({});
+      expect(env).toHaveProperty('BROWSER_RECORDER_RUN_DIR', '');
+    });
+
+    it('never takes the value from the shell or from the launch environment', () => {
+      const shell = { BROWSER_RECORDER_RUN_DIR: '/from/the/shell' };
+      expect(spawnEnv({}, shell)?.['BROWSER_RECORDER_RUN_DIR']).toBe('');
+      const launchEnv = { BROWSER_RECORDER_RUN_DIR: '/from/the/browser' };
+      expect(
+        spawnEnv({ launchEnv, runDirectory: '/real' }, shell)?.[
+          'BROWSER_RECORDER_RUN_DIR'
+        ],
+      ).toBe('/real');
+    });
   });
 });

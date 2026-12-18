@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createPainter,
   formatCancelled,
+  formatRunLog,
   formatFailure,
   formatSuccess,
   formatWarning,
@@ -91,5 +92,15 @@ describe('src/cli/domain/format-result.ts', () => {
         COLOR,
       ).join(''),
     ).toContain('\u001b[');
+  });
+
+  it('prints the run log folder, muted, with control characters removed', () => {
+    expect(formatRunLog('/library/demo/runs/a', PLAIN)).toBe(
+      'Run log: /library/demo/runs/a',
+    );
+    expect(formatRunLog('/x\u001b[2Jy', PLAIN)).not.toContain('\u001b');
+    expect(formatRunLog('/x', COLOR)).toContain(
+      `${String.fromCharCode(0x1b)}[90m`,
+    );
   });
 });

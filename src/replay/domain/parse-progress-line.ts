@@ -1,4 +1,7 @@
+import { decodeRunMarker, type RunMarker } from './run-markers.ts';
+
 export type ProgressMessage =
+  | RunMarker
   | {
       readonly kind: 'step';
       readonly index: number;
@@ -31,31 +34,52 @@ function decodeMessage(raw: string): string {
   }
 }
 
+function readStep(line: string): ProgressMessage | null {
+  const step = STEP_MARKER.exec(line);
+  if (step?.[1] === undefined) return null;
+  return {
+    kind: 'step',
+    index: Number(step[1]),
+    elapsedMs: toNumberOrNull(step[2]),
+  };
+}
+
+function readDone(line: string): ProgressMessage | null {
+  const done = DONE_MARKER.exec(line);
+  return done === null
+    ? null
+    : { kind: 'done', elapsedMs: toNumberOrNull(done[1]) };
+}
+
+function readError(line: string): ProgressMessage | null {
+  const error = ERROR_MARKER.exec(line);
+  if (error?.[1] === undefined || error[2] === undefined) return null;
+  return {
+    kind: 'error',
+    index: error[1] === '-' ? null : Number(error[1]),
+    message: decodeMessage(error[2]),
+  };
+}
+
+function readWarning(line: string): ProgressMessage | null {
+  const warning = WARN_MARKER.exec(line);
+  if (warning?.[1] === undefined) return null;
+  return { kind: 'warning', message: decodeMessage(warning[1]) };
+}
+
+const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
+  readStep,
+  readDone,
+  readError,
+  readWarning,
+  decodeRunMarker,
+];
+
 /** Reads one stdout line of a generated script; anything else is a log. */
 export function parseProgressLine(line: string): ProgressMessage {
-  const step = STEP_MARKER.exec(line);
-  if (step?.[1] !== undefined) {
-    return {
-      kind: 'step',
-      index: Number(step[1]),
-      elapsedMs: toNumberOrNull(step[2]),
-    };
-  }
-  const done = DONE_MARKER.exec(line);
-  if (done !== null) {
-    return { kind: 'done', elapsedMs: toNumberOrNull(done[1]) };
-  }
-  const error = ERROR_MARKER.exec(line);
-  if (error?.[1] !== undefined && error[2] !== undefined) {
-    return {
-      kind: 'error',
-      index: error[1] === '-' ? null : Number(error[1]),
-      message: decodeMessage(error[2]),
-    };
-  }
-  const warning = WARN_MARKER.exec(line);
-  if (warning?.[1] !== undefined) {
-    return { kind: 'warning', message: decodeMessage(warning[1]) };
+  for (const read of READERS) {
+    const message = read(line);
+    if (message !== null) return message;
   }
   return { kind: 'log', text: line };
 }

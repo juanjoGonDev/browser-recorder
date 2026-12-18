@@ -1,12 +1,15 @@
 import type { Recording } from '../../../shared/domain/recording.ts';
 import type { BrowserChoice } from '../../../shared/domain/browser-choice.ts';
+import type { CertificateAssignment } from '../../../shared/domain/certificate-assignment.ts';
 import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type {
   BrowserOptionView,
+  CertificateView,
   EnvironmentView,
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  PendingImportView,
 } from '../../domain/app-views.ts';
 
 export interface NewRecordingRequest {
@@ -36,6 +39,30 @@ export interface AppServices {
     /** Sets the browser, profile mode and profile of a saved recording. */
     changeBrowser(slug: string, choice: BrowserChoice): Promise<void>;
     remove(slug: string): Promise<void>;
+    /** Assigns a certificate and origins, or unassigns with `null`. */
+    assignCertificate(
+      slug: string,
+      assignment: CertificateAssignment | null,
+    ): Promise<void>;
+    /** The origins derived from a saved recording's events. */
+    suggestedOrigins(slug: string): Promise<readonly string[]>;
+  };
+  readonly certificates: {
+    list(): Promise<readonly CertificateView[]>;
+    /** Import step 1: reads and inspects the file; the password is not kept by the caller. */
+    inspectImport(request: {
+      readonly path: string;
+      readonly password: string;
+    }): Promise<PendingImportView>;
+    /** Import step 2: stores exactly what step 1 inspected under `label`. */
+    commitImport(token: string, label: string): Promise<CertificateView>;
+    discardImport(token: string): void;
+    rename(id: string, label: string): Promise<CertificateView>;
+    remove(id: string): Promise<void>;
+    /** How many valid recordings use the certificate. */
+    countAssigned(id: string): Promise<number>;
+    /** An error message, or `null` when the label is acceptable. */
+    validateLabel(label: string): string | null;
   };
   readonly browsers: {
     /** The detected browsers, each with the profiles it can offer. */
@@ -43,7 +70,10 @@ export interface AppServices {
   };
   readonly recording: {
     start(
-      request: NewRecordingRequest & { readonly browser: BrowserChoice },
+      request: NewRecordingRequest & {
+        readonly browser: BrowserChoice;
+        readonly certificate?: CertificateAssignment | null;
+      },
     ): Promise<LiveRecordingView>;
   };
   readonly replay: {

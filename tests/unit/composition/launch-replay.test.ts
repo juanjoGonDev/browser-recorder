@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ClientCertificateSource } from '../../../src/replay/application/ports/client-certificate-source.ts';
 import type { LaunchPlan } from '../../../src/composition/browser-launch-plan.ts';
 import {
   launchReplay,
@@ -84,8 +85,11 @@ describe('src/composition/launch-replay.ts', () => {
           '/fixture/app-data/profiles/brave/managed',
         BROWSER_RECORDER_BROWSER_ARGS: '[]',
         BROWSER_RECORDER_REAL_KEYCHAIN: '',
+        BROWSER_RECORDER_RUN_DIR: '',
         BROWSER_RECORDER_TIMING: 'recorded',
         BROWSER_RECORDER_HUMAN_DELAY: '',
+        DEBUG: '',
+        DEBUG_FILE: '',
       },
     });
   });
@@ -242,5 +246,150 @@ describe('src/composition/launch-replay.ts', () => {
         isHeadless: false,
       }),
     ).rejects.toThrow(/^The profile is in use\.$/u);
+  });
+});
+
+describe('src/composition/launch-replay.ts with a client certificate', () => {
+  const handoff = {
+    label: 'Work cert',
+    pfxBase64: 'UEZY',
+    passphrase: 'hunter2-secret',
+    origins: ['https://a.example'],
+    extraCaCertificates: [],
+  };
+  const assigned = recordingOf(RECORDING.events, {
+    slug: 'demo',
+    browser: BRAVE_CHOICE,
+    certificate: { id: 'c1', origins: ['https://a.example'] },
+  });
+
+  function assignedSetup(handoffFor: ClientCertificateSource['handoffFor']) {
+    const base = setup();
+    const calls: string[] = [];
+    const deps: ReplayLaunchDeps = {
+      ...base.deps,
+      library: {
+        regenerateScript: () => {
+          calls.push('regenerate');
+          return Promise.resolve(assigned);
+        },
+      },
+      planner: {
+        forReplay: (choice) => {
+          calls.push('plan');
+          return base.deps.planner.forReplay(choice);
+        },
+      },
+      certificates: {
+        handoffFor: (recording) => {
+          calls.push('unlock');
+          return handoffFor(recording);
+        },
+      },
+    };
+    return { ...base, deps, calls };
+  }
+
+  const options = { timing: RECORDED_TIMING, isHeadless: false };
+
+  it('regenerates, unlocks, plans and spawns with the hand-off on stdin', async () => {
+    const { deps, spawner, calls } = assignedSetup(() =>
+      Promise.resolve({ handoff, warnings: [] }),
+    );
+    await launchReplay(deps, 'demo', options);
+    expect(calls).toStrictEqual(['regenerate', 'unlock', 'plan']);
+    expect(spawner.children).toHaveLength(1);
+    expect(spawner.children[0]?.request.args).toStrictEqual([
+      '--openssl-legacy-provider',
+      '/library/demo/script.mjs',
+    ]);
+    expect(spawner.children[0]?.stdin[0]).toContain('"version":1');
+    expect(JSON.stringify(spawner.children[0]?.request)).not.toContain(
+      handoff.passphrase,
+    );
+  });
+
+  it('leaves the legacy provider flag out when the build cannot use it', async () => {
+    const { deps, spawner } = assignedSetup(() =>
+      Promise.resolve({ handoff, warnings: [] }),
+    );
+    await launchReplay(
+      { ...deps, replay: { ...deps.replay, legacyProviderArgs: [] } },
+      'demo',
+      options,
+    );
+    expect(spawner.children[0]?.request.args).toStrictEqual([
+      '/library/demo/script.mjs',
+    ]);
+  });
+
+  it('adds the certificate warnings after the plan warnings', async () => {
+    const base = assignedSetup(() =>
+      Promise.resolve({
+        handoff,
+        warnings: ['The certificate "Work cert" expires in 10 days.'],
+      }),
+    );
+    const deps: ReplayLaunchDeps = {
+      ...base.deps,
+      planner: {
+        forReplay: async (choice) => ({
+          ...(await base.deps.planner.forReplay(choice)),
+          warnings: ['Plan caution.'],
+        }),
+      },
+    };
+    const launched = await launchReplay(deps, 'demo', options);
+    expect(launched.warnings).toStrictEqual([
+      'Plan caution.',
+      'The certificate "Work cert" expires in 10 days.',
+    ]);
+  });
+
+  it('spawns nothing and never plans when the certificate cannot be used', async () => {
+    const { deps, spawner, calls, release } = assignedSetup(() =>
+      Promise.reject(
+        new Error('The certificate "Work cert" expired on 2026-11-30.'),
+      ),
+    );
+    await expect(launchReplay(deps, 'demo', options)).rejects.toThrow(
+      /expired/u,
+    );
+    expect(spawner.children).toHaveLength(0);
+    expect(calls).not.toContain('plan');
+    expect(release).not.toHaveBeenCalled();
+  });
+
+  it('recovers once the failing certificate is replaced', async () => {
+    let isFixed = false;
+    const { deps, spawner } = assignedSetup(() =>
+      isFixed
+        ? Promise.resolve({ handoff, warnings: [] })
+        : Promise.reject(new Error('missing')),
+    );
+    await expect(launchReplay(deps, 'demo', options)).rejects.toThrow(
+      'missing',
+    );
+    isFixed = true;
+    await launchReplay(deps, 'demo', options);
+    expect(spawner.children).toHaveLength(1);
+  });
+
+  it('shows a server rejection as a failed step and leaves the recording alone', async () => {
+    const { deps, spawner } = assignedSetup(() =>
+      Promise.resolve({ handoff, warnings: [] }),
+    );
+    const before = JSON.stringify(assigned);
+    const launched = await launchReplay(deps, 'demo', options);
+    spawner.children[0]?.stdout('::step 1 5\n');
+    spawner.children[0]?.stdout(
+      '::error 1 net::ERR_BAD_SSL_CLIENT_AUTH_CERT\n',
+    );
+    spawner.children[0]?.exit(1);
+    const progress = await launched.live.finished;
+    expect(progress.status).toBe('failed');
+    expect(progress.lastStepIndex).toBe(1);
+    expect(progress.errorMessage).toContain('ERR_BAD_SSL_CLIENT_AUTH_CERT');
+    expect(JSON.stringify(launched.recording)).toBe(before);
   });
 });

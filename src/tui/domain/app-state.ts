@@ -3,7 +3,13 @@ import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import type { BrowserPicker, PickerField } from './browser-picker.ts';
-import type { DialogView, LibraryEntryView, ReplayView } from './app-views.ts';
+import type {
+  CertificatePreviewView,
+  CertificateView,
+  DialogView,
+  LibraryEntryView,
+  ReplayView,
+} from './app-views.ts';
 
 /** A single-line editable field. `cursor` is an index into `value`. */
 export interface TextField {
@@ -33,11 +39,26 @@ export interface MainMenuScreen {
   readonly selected: number;
 }
 
-export interface NewRecordingScreen extends BrowserPicker {
+/**
+ * "No certificate" plus the stored certificates as one cycle field, and the
+ * origins the choice applies to. Shared by the library action and the form.
+ */
+export interface CertificatePicker {
+  readonly certificates: readonly CertificateView[];
+  /** 0 is "No certificate"; `n` is `certificates[n - 1]`. */
+  readonly certificateIndex: number;
+  readonly origins: TextField;
+}
+
+/** Every field of the new-recording form that can hold the cursor. */
+export type FormFocus =
+  'name' | 'url' | PickerField | 'certificate' | 'origins';
+
+export interface NewRecordingScreen extends BrowserPicker, CertificatePicker {
   readonly kind: 'new-recording';
   readonly name: TextField;
   readonly startUrl: TextField;
-  readonly focus: 'name' | 'url' | PickerField;
+  readonly focus: FormFocus;
   readonly error: string | null;
 }
 
@@ -60,7 +81,8 @@ export type LibraryMode =
   | { readonly kind: 'browse' }
   | { readonly kind: 'rename'; readonly field: TextField }
   | { readonly kind: 'confirm-delete' }
-  | ChangeBrowserMode;
+  | ChangeBrowserMode
+  | AssignCertificateMode;
 
 /**
  * Picks another browser for one recording. The slug is captured when the mode
@@ -73,14 +95,75 @@ export interface ChangeBrowserMode extends BrowserPicker {
   readonly focus: PickerField;
 }
 
+/**
+ * Picks the certificate of one recording and the origins it is offered to.
+ * The slug is captured when the mode opens, like the browser change.
+ */
+export interface AssignCertificateMode extends CertificatePicker {
+  readonly kind: 'assign-certificate';
+  readonly slug: string;
+  /** Whether the recording had an assignment, so "none" has work to do. */
+  readonly hasAssignment: boolean;
+  readonly focus: 'certificate' | 'origins';
+  /** Set when the recording's assigned certificate is gone from the vault. */
+  readonly notice: string | null;
+}
+
 export interface LibraryScreen {
   readonly kind: 'library';
   readonly entries: readonly LibraryEntryView[];
   readonly cursor: ListCursor;
   readonly mode: LibraryMode;
   readonly error: string | null;
+  /** A dismissible heads-up that is not an error; a key clears it once drawn. */
+  readonly certificateNotice: string | null;
+  /** True once a frame has drawn the notice; only then can a key close it. */
+  readonly isNoticeDrawn?: boolean;
+  /** True while the last listing failed, so an empty list proves nothing. */
+  readonly isListingFailed?: boolean;
   /** How the next replay is paced; always recorded when the screen opens. */
   readonly timing: ReplayTiming;
+}
+
+/** Import step 1: where the file is and its password (never rendered). */
+export interface ImportSourceMode {
+  readonly kind: 'import-source';
+  readonly path: TextField;
+  readonly password: TextField;
+  readonly focus: 'path' | 'password';
+}
+
+/** Import step 2: the inspected file is held by token, never by password. */
+export interface ImportLabelMode {
+  readonly kind: 'import-label';
+  readonly token: string;
+  readonly label: TextField;
+  readonly preview: CertificatePreviewView;
+}
+
+export type CertificatesMode =
+  | { readonly kind: 'browse' }
+  | ImportSourceMode
+  | ImportLabelMode
+  | {
+      readonly kind: 'rename';
+      readonly id: string;
+      readonly field: TextField;
+    }
+  | {
+      readonly kind: 'confirm-delete';
+      readonly id: string;
+      readonly label: string;
+      /** How many recordings use the certificate. */
+      readonly assignedCount: number;
+    };
+
+export interface CertificatesScreen {
+  readonly kind: 'certificates';
+  readonly entries: readonly CertificateView[];
+  readonly cursor: ListCursor;
+  readonly mode: CertificatesMode;
+  readonly error: string | null;
 }
 
 export interface TimelineScreen {
@@ -108,6 +191,7 @@ export type Screen =
   | NewRecordingScreen
   | RecordingScreen
   | LibraryScreen
+  | CertificatesScreen
   | TimelineScreen
   | ReplayScreen;
 
@@ -117,6 +201,8 @@ export interface AppState {
   readonly nowMs: number;
   /** Rows a scrollable list may use; follows the terminal size. */
   readonly listRows: number;
+  /** A notice no frame drew before the Library was left; the next Library shows it. */
+  readonly pendingCertificateNotice?: string | null;
   /** Shown on the setup screen and the main menu when relevant. */
   readonly linuxHint: string | null;
   /**

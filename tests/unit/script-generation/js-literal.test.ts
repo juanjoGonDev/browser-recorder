@@ -2,6 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import {
+  jsBoolean,
   jsNumber,
   jsString,
   jsStringArray,
@@ -44,6 +45,17 @@ describe('src/script-generation/domain/js-literal.ts', () => {
     );
   });
 
+  it('escapes script delimiters so a value cannot close a script tag', () => {
+    const value = '</script><b>';
+    const literal = jsString(value);
+    expect([
+      literal.includes('<'),
+      literal.includes('>'),
+      literal.includes('/'),
+    ]).toStrictEqual([false, false, false]);
+    expect(runInNewContext(`(${literal})`)).toBe(value);
+  });
+
   it('renders arrays element by element', () => {
     const literal = jsStringArray(['a"b', 'c']);
     expect([...(runInNewContext(literal) as string[])]).toStrictEqual([
@@ -61,10 +73,31 @@ describe('src/script-generation/domain/js-literal.ts', () => {
     expect(jsNumber(-4.5)).toBe('-4.5');
   });
 
+  it.each([Number.MIN_VALUE, Number.MAX_VALUE, 1e-7, 1e21])(
+    'round-trips finite numeric literal %s',
+    (value) => {
+      expect(runInNewContext(`(${jsNumber(value)})`)).toBe(value);
+    },
+  );
+
   it.each([Number.NaN, Number.POSITIVE_INFINITY])(
     'rejects the non-finite number %s',
     (value) => {
       expect(() => jsNumber(value)).toThrow(/finite/);
+    },
+  );
+
+  it.each([
+    [true, 'true'],
+    [false, 'false'],
+  ])('prints the boolean %j as %s', (isOn, text) => {
+    expect(jsBoolean(isOn, 'flag')).toBe(text);
+  });
+
+  it.each(['true', 1, null, undefined])(
+    'refuses %j as a boolean and names the field',
+    (value) => {
+      expect(() => jsBoolean(value as never, 'flag')).toThrow(/flag/u);
     },
   );
 });

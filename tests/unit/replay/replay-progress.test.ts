@@ -216,4 +216,59 @@ describe('replay-progress', () => {
       'cancelled',
     );
   });
+
+  it('keeps the first script error and the step it names', () => {
+    let progress = applyMessage(createReplayProgress(OFFSETS), {
+      kind: 'error',
+      index: 1,
+      message: 'Blocked by F5',
+    });
+    progress = applyMessage(progress, {
+      kind: 'error',
+      index: 2,
+      message: 'Target closed',
+    });
+    expect(progress).toMatchObject({
+      errorMessage: 'Blocked by F5',
+      errorStepIndex: 1,
+    });
+  });
+
+  it('starts without an error step, block, navigations, requests or evidence', () => {
+    expect(createReplayProgress(OFFSETS)).toMatchObject({
+      errorStepIndex: null,
+      block: null,
+      navigations: { entries: [], droppedCount: 0 },
+      requests: { entries: [], droppedCount: 0 },
+      evidence: [],
+    });
+  });
+
+  it('folds run markers into the snapshot and leaves the steps alone', () => {
+    let progress = createReplayProgress(OFFSETS);
+    progress = applyMessage(progress, {
+      kind: 'navigation',
+      step: 0,
+      tab: 1,
+      status: 200,
+      method: 'GET',
+      url: 'https://h.test/',
+      atMs: 4,
+    });
+    progress = applyMessage(progress, {
+      kind: 'block',
+      step: 0,
+      tab: 1,
+      reason: 'status',
+      status: 429,
+      vendor: null,
+      supportId: null,
+      url: 'https://h.test/',
+    });
+    expect(progress.navigations.entries).toHaveLength(1);
+    expect(progress.block).toMatchObject({ status: 429, reason: 'status' });
+    expect(progress.steps.every((step) => step.status === 'pending')).toBe(
+      true,
+    );
+  });
 });

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { originAndPath } from '../../../src/script-generation/domain/origin-and-path.ts';
 import { scriptPrelude } from '../../../src/script-generation/domain/script-prelude.ts';
 import { runNodeModule } from '../../support/run-node-module.ts';
 
 const QUIET_WINDOW_MS = 60;
 const SETTLE_CAP_MS = 300;
+const REQUEST_MS = 120;
 const NAVIGATION_TIMEOUT_MS = 200;
 
 const FAKES = String.raw`
@@ -124,6 +126,181 @@ describe('src/script-generation/domain/settle-prelude.ts navigation', () => {
     expect(text.split('\n')[1]).toContain('Timed out');
   });
 
+  it('does not re-arm on a passive step, so a late hop already committed still resolves', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: true });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toBe('resolved');
+  });
+
+  it('still re-arms on a step that is neither passive nor a follow-up', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: false });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toContain('Timed out');
+  });
+
+  it('keeps the arm of the last navigating step across several passive steps', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      await rt.at(0, { isPassive: true });
+      await rt.at(0, { isPassive: true });
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));
+      await rt.at(0);
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text.split('\n')[0]).toBe('resolved');
+    expect(text.split('\n')[1]).toContain('Timed out');
+  });
+
+  it('arms an input step only when its action runs, after the approach', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      const click = rt.click({ click: async () => {} });
+      await rt.at(0, { input: click });
+      page.navigate('${SITE}');
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));
+      await click.perform();
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text.split('\n')[0]).toBe('resolved');
+    expect(text.split('\n')[1]).toContain('Timed out');
+  });
+
+  it('never arms a passive input step', async () => {
+    const text = await outcome(`
+      const page = fakePage('${SITE}');
+      rt.start(); context.emit('page', page);
+      await rt.at(0);
+      page.navigate('${SITE}');
+      const hover = rt.hover({ hover: async () => {} });
+      await rt.at(0, { isPassive: true, input: hover });
+      await hover.perform();
+      console.log(await attempt(rt.waitForNavigation(page, '${SITE}')));`);
+    expect(text).toBe('resolved');
+  });
+
+  describe('path parameters', () => {
+    const loginUrl = 'https://idp.test/sso/login';
+
+    // The recorded pattern may still carry a session id (an old recording).
+    it.each([
+      ['another session id', `${loginUrl};jsessionid=NEW`],
+      ['no session id', loginUrl],
+      ['a parameter on an earlier segment', 'https://idp.test/sso;v=2/login'],
+    ])('matches a live URL with %s', async (_name, live) => {
+      const text = await outcome(`
+        const page = fakePage('${SITE}');
+        rt.start(); context.emit('page', page);
+        await rt.at(0);
+        setTimeout(() => page.navigate('${live}?next=1'), 20);
+        console.log(await attempt(rt.waitForNavigation(page, '${loginUrl};jsessionid=OLD')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('still ignores a different path, with or without parameters', async () => {
+      const text = await outcome(`
+        const page = fakePage('${SITE}');
+        rt.start(); context.emit('page', page);
+        await rt.at(0);
+        setTimeout(() => page.navigate('https://idp.test/sso/logout;jsessionid=OLD'), 20);
+        console.log(await attempt(rt.waitForNavigation(page, '${loginUrl};jsessionid=OLD')));`);
+      expect(text).toContain('Timed out');
+    });
+
+    it('compares the same way the recording side renders a pattern', async () => {
+      const urls = [
+        'https://idp.test/a;x=1/b;y=2;z=3?q=a;b#f;g',
+        'https://idp.test/;x=1',
+        'https://idp.test',
+        'not a url;x=1',
+        'https://idp.test/a%3Bb/c',
+      ];
+      const results = await Promise.all(
+        urls.map(async (url) => {
+          const result = await run(
+            `console.log(JSON.stringify(originAndPath(${JSON.stringify(url)})));`,
+          );
+          return JSON.parse(
+            result.stdout.trim().split('\n').at(-1) ?? '""',
+          ) as string;
+        }),
+      );
+
+      expect(results).toStrictEqual(urls.map((url) => originAndPath(url)));
+    });
+  });
+
+  describe('arming per page', () => {
+    // page1 redirects itself, and an action in page2 replays after it.
+    it('lets an action on another page leave a hop that page started on its own visible', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: second });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('still hides a hop that happened before an action on that same page', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(0, { page: first });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
+
+    it('keeps a hop that page already made when a tab the person opened comes next', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        await rt.at(0, { page: first });
+        first.navigate('https://site.test/next');
+        await rt.at(100, { isPassive: true });
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('arms only the page of an input step, when its action runs', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        const second = fakePage('https://other.test/');
+        rt.start(); context.emit('page', first); context.emit('page', second);
+        const click = rt.click({ click: async () => {} });
+        await rt.at(0, { page: second, input: click });
+        first.navigate('https://site.test/next');
+        await click.perform();
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toBe('resolved');
+    });
+
+    it('arms every page for an action that names none', async () => {
+      const text = await outcome(`
+        const first = fakePage('${SITE}');
+        rt.start(); context.emit('page', first);
+        first.navigate('https://site.test/next');
+        await rt.at(0);
+        console.log(await attempt(rt.waitForNavigation(first, 'https://site.test/next')));`);
+      expect(text).toContain('Timed out');
+    });
+  });
+
   it('ignores navigations of child frames', async () => {
     const text = await outcome(`
       const page = fakePage('${SITE}');
@@ -162,22 +339,32 @@ describe('src/script-generation/domain/settle-prelude.ts settle', () => {
     expect(took).toBeLessThan(SETTLE_CAP_MS);
   });
 
-  it('waits for a pending request plus the quiet window', async () => {
+  it('waits for a pending request plus the quiet window, and stops well before its cap', async () => {
+    // Measured against the instant the request finished, on the clock the
+    // settle itself uses, so the load of the machine cannot move the result.
+    // The cap counts from the start of the settle, and the request finishes
+    // about REQUEST_MS later: a settle that ends past the cap minus that waited
+    // for the cap, not for the quiet window.
     const text = await outcome(`
       rt.start();
       const pending = request('https://site.test/api');
       context.emit('request', pending);
-      setTimeout(() => context.emit('requestfinished', pending), 120);
-      const before = performance.now();
+      let finishedAt = 0;
+      setTimeout(() => {
+        finishedAt = performance.now();
+        context.emit('requestfinished', pending);
+      }, ${String(REQUEST_MS)});
       const result = await rt.settle();
-      console.log(JSON.stringify({ result, took: performance.now() - before }));`);
-    const { result, took } = JSON.parse(text) as {
+      console.log(JSON.stringify({ result, finishedAt, afterFinish: performance.now() - finishedAt }));`);
+    const { result, finishedAt, afterFinish } = JSON.parse(text) as {
       result: unknown;
-      took: number;
+      finishedAt: number;
+      afterFinish: number;
     };
     expect(result).toStrictEqual({ isQuiet: true, pendingCount: 0 });
-    expect(took).toBeGreaterThanOrEqual(120 + QUIET_WINDOW_MS);
-    expect(took).toBeLessThan(SETTLE_CAP_MS);
+    expect(finishedAt).toBeGreaterThan(0);
+    expect(afterFinish).toBeGreaterThanOrEqual(QUIET_WINDOW_MS);
+    expect(afterFinish).toBeLessThan(SETTLE_CAP_MS - REQUEST_MS);
   });
 
   it('counts a failed request as finished', async () => {

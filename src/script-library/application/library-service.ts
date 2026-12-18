@@ -2,6 +2,7 @@ import {
   BUNDLED_EPHEMERAL,
   type BrowserChoice,
 } from '../../shared/domain/browser-choice.ts';
+import type { CertificateAssignment } from '../../shared/domain/certificate-assignment.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import { allocateSlug } from '../domain/allocate-slug.ts';
 import { parseRecording } from '../domain/parse-recording.ts';
@@ -9,6 +10,7 @@ import { slugify } from '../domain/slugify.ts';
 import { summarizeRecording } from '../domain/summarize-recording.ts';
 import { validateName } from '../domain/validate-name.ts';
 import { validateStartUrl } from '../domain/validate-start-url.ts';
+import { normalizeAssignment } from './normalize-assignment.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
 import type {
   RecordingListing,
@@ -36,6 +38,14 @@ export interface LibraryService {
    * rewrites `recording.json` and `script.mjs` and keeps everything else.
    */
   changeBrowser(slug: string, choice: BrowserChoice): Promise<Recording>;
+  /**
+   * Stores the vault reference only (callers validate it against the vault);
+   * `null` unassigns. Rewrites `recording.json` and `script.mjs`.
+   */
+  assignCertificate(
+    slug: string,
+    assignment: CertificateAssignment | null,
+  ): Promise<Recording>;
   remove(slug: string): Promise<void>;
 }
 
@@ -59,6 +69,16 @@ function byNewestFirst(a: RecordingListing, b: RecordingListing): number {
   const createdA = a.kind === 'valid' ? a.summary.createdAt : '';
   const createdB = b.kind === 'valid' ? b.summary.createdAt : '';
   return createdB.localeCompare(createdA);
+}
+
+function withCertificate(
+  recording: Recording,
+  certificate: CertificateAssignment | null,
+): Recording {
+  if (certificate !== null) return { ...recording, certificate };
+  return Object.fromEntries(
+    Object.entries(recording).filter(([key]) => key !== 'certificate'),
+  ) as unknown as Recording;
 }
 
 export function createLibraryService(deps: LibraryServiceDeps): LibraryService {
@@ -134,6 +154,20 @@ class RepositoryLibraryService implements LibraryService {
     return await this.serializer.run(slug, async () => {
       const recording = await this.load(slug);
       const next = parseRecording({ ...recording, browser: choice });
+      await this.writeFiles(next);
+      return next;
+    });
+  }
+
+  async assignCertificate(
+    slug: string,
+    assignment: CertificateAssignment | null,
+  ): Promise<Recording> {
+    const normalized =
+      assignment === null ? null : normalizeAssignment(assignment);
+    return await this.serializer.run(slug, async () => {
+      const recording = await this.load(slug);
+      const next = withCertificate(recording, normalized);
       await this.writeFiles(next);
       return next;
     });

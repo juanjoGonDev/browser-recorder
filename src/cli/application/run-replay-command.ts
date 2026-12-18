@@ -1,10 +1,11 @@
-import { describeStep } from '../domain/describe-step.ts';
+import { describeStep } from '../../shared/domain/describe-step.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {
   createPainter,
   formatCancelled,
   formatFailure,
+  formatRunLog,
   formatSuccess,
   formatWarning,
   type Painter,
@@ -190,7 +191,12 @@ function conclude(
     (text) => {
       output.err(text);
     },
-    reportFailure(run, view, errPainter),
+    [
+      ...reportFailure(run, view, errPainter),
+      ...(view.runDirectory === null
+        ? []
+        : [formatRunLog(view.runDirectory, errPainter)]),
+    ],
   );
   return EXIT_FAILURE;
 }

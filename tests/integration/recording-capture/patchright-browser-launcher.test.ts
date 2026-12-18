@@ -167,6 +167,44 @@ describe('src/recording-capture/adapters/patchright-browser-launcher.ts', () => 
       });
     });
 
+    it('offers the certificate to each listed origin and to no other', async () => {
+      const sent = await optionsSentFor({
+        startUrl: null,
+        display: WINDOW_DISPLAY,
+        isHeadless: true,
+        target: BRAVE_TARGET,
+        clientCertificate: {
+          label: 'Work',
+          pfxBase64: 'cGZ4',
+          passphrase: 'hunter2',
+          origins: ['https://a.test', 'https://b.test'],
+          extraCaCertificates: [],
+        },
+      });
+      expect(sent?.options['clientCertificates']).toEqual([
+        {
+          origin: 'https://a.test',
+          pfx: Buffer.from('pfx'),
+          passphrase: 'hunter2',
+        },
+        {
+          origin: 'https://b.test',
+          pfx: Buffer.from('pfx'),
+          passphrase: 'hunter2',
+        },
+      ]);
+    });
+
+    it('adds no certificate key when none is given', async () => {
+      const sent = await optionsSentFor({
+        startUrl: null,
+        display: WINDOW_DISPLAY,
+        isHeadless: true,
+        target: BRAVE_TARGET,
+      });
+      expect(sent?.options).not.toHaveProperty('clientCertificates');
+    });
+
     it('reports a profile held by another browser as a lock error', async () => {
       const cause = new Error('Opening in existing browser session.');
       const fake = createPatchrightBrowserLauncher({

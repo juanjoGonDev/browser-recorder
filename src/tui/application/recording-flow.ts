@@ -7,13 +7,18 @@ import {
   syncClock,
   type ControllerDeps,
 } from './controller-deps.ts';
+import type { CertificateAssignment } from '../../shared/domain/certificate-assignment.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import { chosenBrowser, loadBrowserOptions } from './browser-options.ts';
 import type { NewRecordingRequest } from './ports/app-services.ts';
+import { resolveAssignment } from '../domain/certificate-picker.ts';
+import { certificateRequestNotice } from '../domain/certificate-request-notice.ts';
 
 export interface RecordingFlow {
   /** Detects the browsers for the open form; never rejects. */
   loadBrowsers(): Promise<void>;
+  /** Lists the stored certificates for the open form; never rejects. */
+  loadCertificates(): Promise<void>;
   /** Validates the form and starts recording. */
   submitForm(): Promise<void>;
   /** Saves and ends the session; a second call while stopping is ignored. */
@@ -34,7 +39,8 @@ export function createRecordingFlow(
 class LiveRecordingFlow implements RecordingFlow {
   private live: LiveRecordingView | null = null;
   private unsubscribe: () => void = () => undefined;
-  private isStopping = false;
+  /** The flow's own stop or discard is running: it will leave by itself. */
+  private isEnding = false;
 
   private readonly deps: ControllerDeps;
   private readonly showLibrary: () => Promise<void>;
@@ -58,6 +64,17 @@ class LiveRecordingFlow implements RecordingFlow {
     }
   }
 
+  async loadCertificates(): Promise<void> {
+    const { store, services } = this.deps;
+    try {
+      const certificates = await services.certificates.list();
+      store.dispatch({ type: 'form-certificates-loaded', certificates });
+    } catch {
+      // The form stays usable without a certificate; a vault problem is
+      // reported where it matters, on the Certificates screen.
+    }
+  }
+
   async submitForm(): Promise<void> {
     const { screen } = this.deps.store.getState();
     if (screen.kind !== 'new-recording') return;
@@ -74,21 +91,36 @@ class LiveRecordingFlow implements RecordingFlow {
       this.deps.store.dispatch({ type: 'form-error', message: invalid });
       return;
     }
-    await this.begin({ name, startUrl: url === '' ? null : url }, choice);
+    const assignment = resolveAssignment(screen);
+    if (assignment.kind === 'error') {
+      this.deps.store.dispatch({
+        type: 'form-error',
+        message: assignment.message,
+      });
+      return;
+    }
+    const request = { name, startUrl: url === '' ? null : url };
+    await this.begin(
+      assignment.assignment === null
+        ? request
+        : { ...request, certificate: assignment.assignment },
+      choice,
+    );
   }
 
   async stop(): Promise<void> {
     const live = this.live;
-    if (live === null || this.isStopping) return;
-    this.isStopping = true;
+    if (live === null || this.isEnding) return;
+    this.isEnding = true;
     this.deps.store.dispatch({ type: 'recording-stopping' });
     let failure: string | null = null;
+    let saved: readonly string[] = [];
     try {
-      await live.stop();
+      saved = (await live.stop()).certificateRequests;
     } catch (error) {
       failure = messageOf(error);
     }
-    await this.leave(failure);
+    await this.leave(failure, saved);
   }
 
   async answerDiscard(isYes: boolean): Promise<void> {
@@ -97,6 +129,7 @@ class LiveRecordingFlow implements RecordingFlow {
       this.deps.store.dispatch({ type: 'cancel-discard' });
       return;
     }
+    this.isEnding = true;
     let failure: string | null = null;
     try {
       await live.discard();
@@ -118,7 +151,9 @@ class LiveRecordingFlow implements RecordingFlow {
   }
 
   private async begin(
-    request: NewRecordingRequest,
+    request: NewRecordingRequest & {
+      readonly certificate?: CertificateAssignment;
+    },
     browser: BrowserChoice,
   ): Promise<void> {
     syncClock(this.deps);
@@ -147,18 +182,33 @@ class LiveRecordingFlow implements RecordingFlow {
 
   private onUpdate(update: RecordingUpdateView): void {
     this.deps.store.dispatch({ type: 'recording-updated', update });
-    if (update.isClosed) void this.leave(null);
+    // A closing update that arrives while stop or discard is still running
+    // would leave first and lose the failure that call is about to report.
+    if (update.isClosed && !this.isEnding) {
+      void this.leave(null, update.certificateRequests);
+    }
   }
 
-  /** Releases the session and returns to the library, showing any failure. */
-  private async leave(failure: string | null): Promise<void> {
+  /**
+   * Releases the session and returns to the library, showing any failure, or
+   * else the notice for the origins the save stored.
+   */
+  private async leave(
+    failure: string | null,
+    savedRequests: readonly string[] = [],
+  ): Promise<void> {
     if (this.live === null) return;
     this.unsubscribe();
     this.live = null;
-    this.isStopping = false;
+    this.isEnding = false;
     await this.showLibrary();
     if (failure !== null) {
       this.deps.store.dispatch({ type: 'library-error', message: failure });
+      return;
+    }
+    const notice = certificateRequestNotice(savedRequests);
+    if (notice !== null) {
+      this.deps.store.dispatch({ type: 'library-notice', message: notice });
     }
   }
 }
