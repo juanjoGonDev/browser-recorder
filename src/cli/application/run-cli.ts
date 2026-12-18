@@ -17,6 +17,15 @@ export interface CliDeps {
   readonly version: string;
   /** Called only for a replay: help and version need no browser paths. */
   readonly createServices: () => ReplayCommandServices;
+  /**
+   * Owns stdout until it resolves: nothing else may print meanwhile. Absent
+   * where only the replay is wired in, as in most tests.
+   */
+  readonly serveMcp?: () => Promise<number>;
+}
+
+function mcpUnavailable(): Promise<number> {
+  return Promise.reject(new Error('The MCP server is not available here.'));
 }
 
 async function execute(command: CliCommand, deps: CliDeps): Promise<number> {
@@ -30,6 +39,8 @@ async function execute(command: CliCommand, deps: CliDeps): Promise<number> {
     case 'usage-error':
       deps.output.err(`${command.message}\n\n${usageText()}`);
       return exitCodeFor({ kind: 'usage' });
+    case 'mcp':
+      return (deps.serveMcp ?? mcpUnavailable)();
     case 'replay':
       return runReplayCommand(command, {
         services: deps.createServices(),

@@ -11,6 +11,8 @@ import type {
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  McpPermissionView,
+  McpView,
   PendingImportView,
 } from '../../domain/app-views.ts';
 
@@ -108,5 +110,13 @@ export interface AppServices {
     ): Promise<LiveReplayView>;
     /** The day a replay reads relative dates on, as `yyyy-MM-dd`. */
     today(): string;
+  };
+  /** The MCP clients and their grants; every change applies to the next call. */
+  readonly mcp: {
+    load(): Promise<McpView>;
+    /** Flips one grant and allows the client. */
+    toggleGrant(key: string, permission: McpPermissionView): Promise<void>;
+    revoke(key: string): Promise<void>;
+    forget(key: string): Promise<void>;
   };
 }

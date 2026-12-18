@@ -29,6 +29,7 @@ function setup(
   const output = createFakeOutput();
   const signals = createFakeSignals();
   let created = 0;
+  const served: string[] = [];
   const run = createFakeRun([]);
   const fallback = () =>
     createFakeServices([{ slug: 'demo', name: 'Demo' }], () =>
@@ -44,8 +45,19 @@ function setup(
         created += 1;
         return (createServices ?? fallback)();
       },
+      serveMcp: () => {
+        served.push('mcp');
+        return Promise.resolve(0);
+      },
     });
-  return { tokenizer, output, run, exec, createdCount: () => created };
+  return {
+    tokenizer,
+    output,
+    run,
+    exec,
+    served,
+    createdCount: () => created,
+  };
 }
 
 describe('src/cli/application/run-cli.ts', () => {
@@ -123,6 +135,20 @@ describe('src/cli/application/run-cli.ts', () => {
     expect(createdCount()).toBe(1);
     expect(output.stdout()).toBe('✔ Demo replayed in 0.0s\n');
     expect(output.flushCount()).toBe(1);
+  });
+
+  it('serves MCP without the replay services and keeps stdout clean', async () => {
+    const { output, exec, served, createdCount } = setup({
+      kind: 'parsed',
+      positionals: ['mcp'],
+      flags: NO_FLAGS,
+    });
+
+    expect(await exec(['mcp'])).toBe(0);
+
+    expect(served).toEqual(['mcp']);
+    expect(createdCount()).toBe(0);
+    expect(output.stdout()).toBe('');
   });
 
   it('reports an unexpected failure and exits 1', async () => {

@@ -18,7 +18,7 @@ export type WorkflowAction = 'pick' | 'repeat';
 export type PanelAction = 'add' | 'edit' | 'delete';
 
 export type MenuTarget =
-  'main-menu' | 'library' | 'new-recording' | 'certificates';
+  'main-menu' | 'library' | 'new-recording' | 'certificates' | 'mcp';
 
 /**
  * What a key press means on the current screen. `keymap(state, key)` returns
@@ -63,6 +63,10 @@ export type Intent =
   | { readonly kind: 'edit-step'; readonly target: 'value' | 'pause' }
   | { readonly kind: 'undo' }
   | { readonly kind: 'save-edits' }
+  | { readonly kind: 'toggle-grant'; readonly permission: 'read' | 'replay' }
+  | { readonly kind: 'revoke-client' }
+  | { readonly kind: 'begin-forget' }
+  | { readonly kind: 'show-connect' }
   | { readonly kind: 'branch-step'; readonly action: BranchAction }
   | { readonly kind: 'edit-condition'; readonly action: ConditionAction }
   | { readonly kind: 'open-inputs' }

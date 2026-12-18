@@ -16,6 +16,8 @@ export interface CliAppDeps {
   readonly version: () => string;
   /** Called only for a replay: help and version need no browser paths. */
   readonly createServices: () => ReplayCommandServices;
+  /** Absent where only the replay is wired in, as in most tests. */
+  readonly serveMcp?: () => Promise<number>;
 }
 
 async function refuseOldNode(
@@ -47,5 +49,6 @@ export async function runCliApp(
       return deps.version();
     },
     createServices: deps.createServices,
+    ...(deps.serveMcp === undefined ? {} : { serveMcp: deps.serveMcp }),
   });
 }

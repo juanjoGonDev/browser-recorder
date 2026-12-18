@@ -16,6 +16,7 @@ import type {
   LibraryEntryView,
   LiveRecordingView,
   LiveReplayView,
+  McpView,
   PendingImportView,
   RecordingUpdateView,
   ReplayView,
@@ -27,6 +28,7 @@ import {
   BROWSER_VIEWS,
   PENDING_IMPORT,
   certificateView,
+  mcpView,
   recordingWith,
   clicks,
 } from './tui-fixtures.ts';
@@ -206,6 +208,11 @@ export interface FakeServicesHandle {
   /** While set, `library.list()` waits for it: the listing is in progress. */
   listGate: Promise<void> | null;
   listCount: number;
+  /** What the MCP screen loads; the fake changes it like the real store. */
+  mcp: McpView;
+  /** Makes every MCP call reject. */
+  mcpError: Error | null;
+  mcpLoadCount: number;
 }
 
 /** Fake `AppServices` using the real validators, with everything observable. */
@@ -261,7 +268,11 @@ export function createFakeServices(): FakeServicesHandle {
     browsersGate: null,
     listGate: null,
     listCount: 0,
+    mcp: mcpView(),
+    mcpError: null,
+    mcpLoadCount: 0,
     services: {
+      mcp: mcpServices(() => handle),
       environment: {
         ensureBrowser: (onLine) => handle.environment(onLine),
       },
@@ -429,5 +440,47 @@ function certificateServices(
       Promise.resolve(current().assignedCounts[id] ?? 0),
     validateLabel: (label) =>
       label.trim() === '' ? 'A label is required.' : null,
+  };
+}
+
+function mcpServices(current: () => FakeServicesHandle): AppServices['mcp'] {
+  const change = (
+    key: string,
+    update: (client: McpView['clients'][number]) => McpView['clients'][number],
+  ): Promise<void> => {
+    const handle = current();
+    if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+    const clients = handle.mcp.clients.map((client) =>
+      client.key === key ? update(client) : client,
+    );
+    handle.mcp = { ...handle.mcp, clients };
+    return Promise.resolve();
+  };
+  return {
+    load: () => {
+      const handle = current();
+      handle.mcpLoadCount += 1;
+      if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+      return Promise.resolve(handle.mcp);
+    },
+    toggleGrant: (key, permission) =>
+      change(key, (client) => ({
+        ...client,
+        status: 'allowed',
+        grants: { ...client.grants, [permission]: !client.grants[permission] },
+      })),
+    revoke: (key) =>
+      change(key, (client) => ({
+        ...client,
+        status: 'revoked',
+        grants: { read: false, replay: false },
+      })),
+    forget: (key) => {
+      const handle = current();
+      if (handle.mcpError !== null) return Promise.reject(handle.mcpError);
+      const clients = handle.mcp.clients.filter((client) => client.key !== key);
+      handle.mcp = { ...handle.mcp, clients };
+      return Promise.resolve();
+    },
   };
 }

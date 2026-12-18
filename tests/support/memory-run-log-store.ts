@@ -63,6 +63,10 @@ export function createMemoryRunLogStore(): MemoryRunLogStore {
       namesOf(slug).delete(name);
       return Promise.resolve();
     },
+    readRunJson(slug, name) {
+      calls.push(`readRunJson:${name}`);
+      return Promise.resolve(files.get(`${slug}/${name}`) ?? null);
+    },
     folderPath: (slug, name) => `/library/${slug}/runs/${name}`,
   };
   return store;

@@ -5,6 +5,7 @@ import { usageText } from '../../../src/cli/domain/usage-text.ts';
 describe('src/cli/domain/usage-text.ts', () => {
   it.each([
     'replay <name|slug>',
+    'browser-recorder mcp',
     '-r, --random',
     '-d, --delay <min-max>',
     '--headless',

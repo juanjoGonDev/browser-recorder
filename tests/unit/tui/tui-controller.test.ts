@@ -290,6 +290,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         named('down'),
         named('down'),
         named('down'),
+        named('down'),
         named('return'),
       );
       expect(harness.store.getState().isQuitting).toBe(true);

@@ -1,9 +1,14 @@
 import { buildRunLog } from '../domain/build-run-log.ts';
 import type { RunLogInput } from '../domain/run-log.ts';
 import {
+  isRunFolderName,
   runFolderNames,
   selectRunsToRemove,
 } from '../domain/run-folder-name.ts';
+import {
+  summarizeRunLog,
+  type RunLogSummary,
+} from '../domain/summarize-run-log.ts';
 import type { RunLogStore } from './ports/run-log-store.ts';
 
 /** A folder this replay owns: where its evidence and its log go. */
@@ -19,6 +24,13 @@ export interface RecordedRun {
   readonly warning: string | null;
 }
 
+/** The newest saved run of a recording. */
+export interface LatestRun {
+  readonly name: string;
+  readonly path: string;
+  readonly summary: RunLogSummary;
+}
+
 /** What the replay knows only once it ended; the service adds the timing. */
 export type FinishedRun = Omit<RunLogInput, 'startedAt' | 'durationMs'>;
 
@@ -29,6 +41,8 @@ export interface RunLogService {
   discardRun(folder: RunFolder): Promise<void>;
   /** Writes `run.json`, then prunes old runs. Never throws. */
   recordRun(folder: RunFolder, run: FinishedRun): Promise<RecordedRun>;
+  /** The newest run whose log reads back; `null` when none does. Never throws. */
+  latestRun(slug: string): Promise<LatestRun | null>;
 }
 
 export interface RunLogServiceDeps {
@@ -82,6 +96,31 @@ class DefaultRunLogService implements RunLogService {
     // Pruning also runs after a failure: evidence must never pile up unbounded.
     await this.prune(folder);
     return { warning };
+  }
+
+  async latestRun(slug: string): Promise<LatestRun | null> {
+    const names = await this.store.listFolders(slug).catch(() => []);
+    const newestFirst = names.filter(isRunFolderName).sort().reverse();
+    for (const name of newestFirst) {
+      const summary = await this.readSummary(slug, name);
+      if (summary !== null) {
+        return { name, path: this.store.folderPath(slug, name), summary };
+      }
+    }
+    return null;
+  }
+
+  /** A run still being written, or a damaged log, is skipped. */
+  private async readSummary(
+    slug: string,
+    name: string,
+  ): Promise<RunLogSummary | null> {
+    try {
+      const text = await this.store.readRunJson(slug, name);
+      return text === null ? null : summarizeRunLog(JSON.parse(text));
+    } catch {
+      return null;
+    }
   }
 
   private async write(

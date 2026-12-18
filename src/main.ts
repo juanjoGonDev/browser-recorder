@@ -7,6 +7,7 @@ import {
   createProductionReplayCommandServices,
   createProductionServices,
   resolveProductionPaths,
+  serveProductionMcp,
 } from './composition/create-production-services.ts';
 import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
@@ -42,7 +43,18 @@ function runTuiFromProcess(): Promise<number> {
   });
 }
 
+function packageVersion(): string {
+  return readPackageVersion(import.meta.url, {
+    readText: (file) => readFileSync(file, 'utf8'),
+    exists: existsSync,
+  });
+}
+
 function runCliFromProcess(argv: readonly string[]): Promise<number> {
+  const signals = createProcessInterruptSignals({
+    source: process,
+    platform: process.platform,
+  });
   return runCliApp(argv, {
     nodeVersion: process.versions.node,
     output: createStreamOutput({
@@ -50,17 +62,17 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
       stderr: process.stderr,
       env: process.env,
     }),
-    signals: createProcessInterruptSignals({
-      source: process,
-      platform: process.platform,
-    }),
-    version: () =>
-      readPackageVersion(import.meta.url, {
-        readText: (file) => readFileSync(file, 'utf8'),
-        exists: existsSync,
-      }),
+    signals,
+    version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),
+    serveMcp: () =>
+      serveProductionMcp(productionOptions(), {
+        serverVersion: packageVersion(),
+        input: process.stdin,
+        output: process.stdout,
+        signals,
+      }),
   });
 }
 

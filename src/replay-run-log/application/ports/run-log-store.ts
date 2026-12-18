@@ -10,6 +10,8 @@ export interface RunLogStore {
   makeFolder(slug: string, name: string): Promise<boolean>;
   /** Replaces `run.json` atomically; never creates a missing folder. */
   writeRunJson(slug: string, name: string, json: string): Promise<void>;
+  /** The text of `run.json`; `null` when the run has none. */
+  readRunJson(slug: string, name: string): Promise<string | null>;
   listFolders(slug: string): Promise<readonly string[]>;
   removeFolder(slug: string, name: string): Promise<void>;
   /** The absolute path of a run folder. */

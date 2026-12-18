@@ -240,6 +240,7 @@ describe('frozen contracts', () => {
       | 'recording'
       | 'library'
       | 'certificates'
+      | 'mcp'
       | 'timeline'
       | 'editor'
       | 'run-inputs'

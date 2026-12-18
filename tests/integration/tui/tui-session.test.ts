@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { runTui } from '../../../src/tui/application/tui-session.ts';
+import { MAIN_MENU_ITEMS } from '../../../src/tui/domain/main-menu-items.ts';
 import {
   createFrameRenderer,
   createNoticeProbe,
@@ -17,6 +18,9 @@ import {
 // Any SGR sequence: the colors, bold and reverse video.
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`);
 const HOME = '\u001b[H';
+/** Counted, not hard-coded: a new menu entry must not move the test off Quit. */
+const QUIT_INDEX = MAIN_MENU_ITEMS.findIndex((item) => item.target === 'quit');
+const MCP_INDEX = MAIN_MENU_ITEMS.findIndex((item) => item.target === 'mcp');
 
 function start(
   options: { hasColor?: boolean; columns?: number; rows?: number } = {},
@@ -60,11 +64,26 @@ describe('src/tui (session over a fake terminal)', () => {
   it('restores the terminal when the user quits', async () => {
     const app = start();
     await app.settle();
-    app.terminal.press('down');
-    app.terminal.press('down');
-    app.terminal.press('down');
+    for (let step = 0; step < QUIT_INDEX; step += 1) app.terminal.press('down');
     app.terminal.press('return');
     await app.session;
+    expect(app.terminal.isEntered()).toBe(false);
+    expect(app.terminal.restoreCount).toBe(1);
+  });
+
+  it('opens the MCP screen and quits from it while it refreshes', async () => {
+    const app = start();
+    await app.settle();
+    for (let step = 0; step < MCP_INDEX; step += 1) app.terminal.press('down');
+    app.terminal.press('return');
+    await app.settle();
+    expect(app.lastFrame()).toContain('MCP clients');
+    app.clock.advance(1000);
+    await app.settle();
+
+    app.terminal.press('q');
+    await app.session;
+
     expect(app.terminal.isEntered()).toBe(false);
     expect(app.terminal.restoreCount).toBe(1);
   });

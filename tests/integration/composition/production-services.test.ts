@@ -8,16 +8,20 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createProductionDeps,
   createProductionReplayCommandServices,
   createProductionServices,
   resolveProductionPaths,
+  serveProductionMcp,
 } from '../../../src/composition/create-production-services.ts';
 import { createMemoryKeyStore } from '../../support/memory-certificate-vault.ts';
+import { recordingOf } from '../../support/golden-recordings.ts';
 import { IN_PAGE_BUNDLE_PATH } from '../../support/build-in-page-bundle.ts';
 
+const REPLY_TIMEOUT_MS = 30_000;
 let scratch = '';
 
 describe('src/composition/create-production-services.ts', () => {
@@ -125,5 +129,91 @@ describe('src/composition/create-production-services.ts', () => {
     expect(keyStore.held()).not.toBeNull();
     const [listed] = await services.certificates.list();
     expect(listed).toMatchObject({ label: 'Fixture', status: 'valid' });
+  });
+
+  it('serves the MCP server over the production adapters until the input ends', async () => {
+    const recordingsRoot = path.join(scratch, 'mcp-recordings');
+    mkdirSync(path.join(recordingsRoot, 'demo'), { recursive: true });
+    writeFileSync(
+      path.join(recordingsRoot, 'demo', 'recording.json'),
+      JSON.stringify(recordingOf([], { slug: 'demo', name: 'Demo' })),
+    );
+    const appDataRoot = path.join(scratch, 'mcp-app-data');
+    mkdirSync(path.join(appDataRoot, 'mcp'), { recursive: true });
+    const seen = '2026-12-12T10:00:00.000Z';
+    writeFileSync(
+      path.join(appDataRoot, 'mcp', 'clients.json'),
+      JSON.stringify({
+        version: 1,
+        clients: [
+          {
+            key: 'claude-code',
+            name: 'Claude-Code',
+            status: 'allowed',
+            grants: { read: true, replay: true },
+            firstSeenAt: seen,
+            lastSeenAt: seen,
+          },
+        ],
+      }),
+    );
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const chunks: string[] = [];
+    output.on('data', (chunk: Buffer) => chunks.push(chunk.toString('utf8')));
+    const exit = serveProductionMcp(
+      {
+        paths: {
+          ...resolveProductionPaths(import.meta.url),
+          recordingsRoot,
+          inPageScriptPath: IN_PAGE_BUNDLE_PATH,
+          appDataRoot,
+        },
+        isHeadless: true,
+        keyStore: createMemoryKeyStore(),
+      },
+      {
+        serverVersion: '0.3.0',
+        input,
+        output,
+        signals: { listen: () => () => undefined },
+      },
+    );
+    const initialize = {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'Claude-Code', version: '1' },
+      },
+    };
+    const replay = {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: {
+        name: 'replay_recording',
+        arguments: { recording: 'demo', headless: true },
+      },
+    };
+    input.write(`${JSON.stringify(initialize)}\n${JSON.stringify(replay)}\n`);
+    await vi.waitFor(
+      () => {
+        expect(chunks.join('')).toContain('"id":8');
+      },
+      {
+        timeout: REPLY_TIMEOUT_MS,
+      },
+    );
+    input.end();
+    await expect(exit).resolves.toBe(0);
+    const replies = chunks
+      .join('')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as { id: number });
+    expect(replies.map((reply) => reply.id).sort()).toStrictEqual([7, 8]);
   });
 });

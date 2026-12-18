@@ -98,4 +98,30 @@ describe('src/composition/run-cli-app.ts', () => {
     expect(createServices).not.toHaveBeenCalled();
     expect(output.flushCount()).toBe(1);
   });
+
+  it('runs the MCP server it was given and returns its exit code', async () => {
+    const serveMcp = vi.fn(() => Promise.resolve(0));
+
+    const code = await runCliApp(['mcp'], {
+      nodeVersion: '22.19.0',
+      output: createFakeOutput(),
+      signals: createFakeSignals(),
+      version: () => '1.2.3',
+      createServices: () => {
+        throw new Error('no replay services for mcp');
+      },
+      serveMcp,
+    });
+
+    expect(code).toBe(0);
+    expect(serveMcp).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails clearly where no MCP server is wired in', async () => {
+    const { output, exec } = setup();
+
+    expect(await exec(['mcp'])).toBe(1);
+
+    expect(output.stderr()).toContain('MCP server is not available');
+  });
 });
