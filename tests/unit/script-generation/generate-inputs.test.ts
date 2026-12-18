@@ -79,7 +79,7 @@ describe('generateScript with inputs', () => {
     expect(script).toContain(', "a {b}");');
   });
 
-  it('fills a whole date input after the marker, with no plan', () => {
+  it('plans a whole date input like any fill, so a text field keeps its timing', () => {
     const script = scriptOf([
       {
         ...FILL,
@@ -91,9 +91,11 @@ describe('generateScript with inputs', () => {
         },
       },
     ]);
-    expect(script).not.toContain('const input1 =');
     expect(script).toContain(
-      'await rt.at(2100, { page: page1 }); rt.mark(1);\n  await rt.fillDay(page1.getByLabel("Email", { exact: true }), { name: "from", format: "d MMMM yyyy", language: "es" });',
+      'const input1 = rt.fillDay(page1.getByLabel("Email", { exact: true }), { name: "from", format: "d MMMM yyyy", language: "es" });',
+    );
+    expect(script).toContain(
+      'await rt.at(2100, { input: input1, page: page1 }); rt.mark(1);\n  await input1.perform();',
     );
   });
 

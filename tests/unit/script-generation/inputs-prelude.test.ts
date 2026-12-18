@@ -5,6 +5,7 @@ import { inputsPrelude } from '../../../src/script-generation/domain/inputs-prel
 import type { InputDeclaration } from '../../../src/shared/domain/recording-inputs.ts';
 import type { InputResolution } from '../../../src/shared/domain/resolve-inputs.ts';
 import { INPUT_CASES, INPUT_CASES_TODAY } from '../../support/input-cases.ts';
+import { rig, run } from '../../support/input-prelude-rig.ts';
 
 type Env = Readonly<Record<string, string | undefined>>;
 interface Inputs {
@@ -24,7 +25,11 @@ interface Runtime {
   readonly input: (name: string) => unknown;
   readonly text: (parts: readonly (string | Part)[]) => string;
   readonly url: (origin: string, parts: readonly (string | Part)[]) => string;
-  readonly fillDay: (locator: FakeLocator, part: Part) => Promise<unknown>;
+  readonly fillDay: (
+    locator: FakeLocator,
+    part: Part,
+    options?: { readonly isFocused: boolean },
+  ) => { readonly perform: () => Promise<unknown> };
 }
 interface InputsModule {
   readonly resolveInputValues: (
@@ -225,8 +230,35 @@ describe('inputsPrelude', () => {
       };
     }
 
+    interface FillOptions {
+      readonly isFocused?: boolean;
+      readonly nativeValue: () => Promise<string | null>;
+    }
+
+    /** A fill that does what the runtime's does with a native value. */
+    function fillRig() {
+      const typed: string[] = [];
+      const seen: (boolean | undefined)[] = [];
+      const fill = (
+        locator: FakeLocator,
+        text: string,
+        options: FillOptions,
+      ) => {
+        seen.push(options.isFocused);
+        return {
+          perform: async () => {
+            const native = await options.nativeValue();
+            if (native === null) typed.push(text);
+            else await locator.fill(native);
+          },
+        };
+      };
+      return { typed, seen, fill };
+    }
+
     it('gives each native date field the value it takes', async () => {
-      const rt = prelude.withInputs({}, inputsOf({ from: '2027-01-05' }));
+      const { fill } = fillRig();
+      const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
       const cases = [
         ['date', '2027-01-05'],
         ['month', '2027-01'],
@@ -235,36 +267,94 @@ describe('inputsPrelude', () => {
       ] as const;
       for (const [type, value] of cases) {
         const locator = locatorOf(type);
-        await rt.fillDay(locator, { name: 'from' });
+        await rt.fillDay(locator, { name: 'from' }).perform();
         expect(locator.filled).toEqual([value]);
       }
     });
 
-    it('types a day into a text field the way any fill types', async () => {
-      const typed: string[] = [];
-      const fill = (_locator: unknown, text: string) => ({
-        lead: () => Promise.resolve(),
-        perform: () => {
-          typed.push(text);
-          return Promise.resolve();
-        },
-      });
+    it('plans the typing of a day into a text field like any fill', async () => {
+      const { typed, seen, fill } = fillRig();
       const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
-      await rt.fillDay(locatorOf(null), {
-        name: 'from',
-        format: 'd MMMM yyyy',
-        language: 'es',
-      });
+      const plan = rt.fillDay(
+        locatorOf(null),
+        { name: 'from', format: 'd MMMM yyyy', language: 'es' },
+        { isFocused: true },
+      );
+      await plan.perform();
       expect(typed).toEqual(['5 de enero de 2027']);
+      expect(seen).toEqual([true]);
     });
 
     it('refuses a field a day cannot go into, naming its type', async () => {
-      const rt = prelude.withInputs({}, inputsOf({ from: '2027-01-05' }));
+      const { fill } = fillRig();
+      const rt = prelude.withInputs({ fill }, inputsOf({ from: '2027-01-05' }));
       await expect(
-        rt.fillDay(locatorOf('checkbox'), { name: 'from' }),
+        rt.fillDay(locatorOf('checkbox'), { name: 'from' }).perform(),
       ).rejects.toThrow(
         'A date cannot be filled into an input of type "checkbox"',
       );
+    });
+  });
+
+  describe('fillDay through the input prelude', () => {
+    function wired(type: string | null) {
+      const subject = rig();
+      const field = {
+        getAttribute: () => Promise.resolve(type),
+        fill: (value: string) => {
+          subject.log.push(`field.fill:${value}`);
+          return Promise.resolve();
+        },
+      };
+      const rt = prelude.withInputs(
+        { fill: subject.input.fill },
+        inputsOf({ from: '2027-01-05' }),
+      );
+      return { subject, plan: rt.fillDay(field, { name: 'from' }) };
+    }
+
+    it('sets a native day after arming, without leading a typing', async () => {
+      const { subject, plan } = wired('date');
+      await run(plan as never);
+      expect(subject.log).toStrictEqual(['arm', 'field.fill:2027-01-05']);
+    });
+
+    it('types the day into a text field after a typing lead', async () => {
+      const { subject, plan } = wired('text');
+      await run(plan as never, 321);
+      expect(subject.log).toContain('typing.lead:321:false');
+      expect(subject.log.at(-1)).toBe('typing.finish:2027-01-05');
+    });
+
+    it('still refuses a checkbox through perform, after a quiet lead', async () => {
+      const { plan } = wired('checkbox');
+      const input = plan as unknown as {
+        lead: (deadline: number) => Promise<void>;
+        perform: () => Promise<void>;
+      };
+      await input.lead(100);
+      await expect(input.perform()).rejects.toThrow(
+        'A date cannot be filled into an input of type "checkbox"',
+      );
+    });
+
+    it('still fails a missing element through perform', async () => {
+      const subject = rig();
+      const missing = new Error('no such element');
+      const field = {
+        getAttribute: () => Promise.reject(missing),
+        fill: () => Promise.resolve(),
+      };
+      const rt = prelude.withInputs(
+        { fill: subject.input.fill },
+        inputsOf({ from: '2027-01-05' }),
+      );
+      const plan = rt.fillDay(field, { name: 'from' }) as unknown as {
+        lead: (deadline: number) => Promise<void>;
+        perform: () => Promise<void>;
+      };
+      await plan.lead(100);
+      await expect(plan.perform()).rejects.toBe(missing);
     });
   });
 });

@@ -213,6 +213,11 @@ A fill whose value is a date input MUST type the date in its `format` (`yyyy-MM-
 - WHEN `from` is 2027-01-05
 - THEN the field holds `05/01/2027`
 
+#### Scenario: Text date field keeps the recorded timing
+- GIVEN a fill bound to a date input at 100 ms on a text field, followed by a click at 200 ms, in recorded mode
+- WHEN replayed
+- THEN the typing is planned to end at the fill's offset with the deadline and instant fallback of any fill, while a native date field is still filled at once, without typing
+
 #### Scenario: Native date field
 - GIVEN the same fill on an `input type=date`
 - WHEN it runs in human timing
