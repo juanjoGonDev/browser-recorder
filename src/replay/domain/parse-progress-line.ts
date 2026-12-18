@@ -8,6 +8,8 @@ export type ProgressMessage =
       readonly elapsedMs: number | null;
     }
   | { readonly kind: 'done'; readonly elapsedMs: number | null }
+  /** The steps of a branch a condition did not take, by run order. */
+  | { readonly kind: 'skip'; readonly first: number; readonly last: number }
   | {
       readonly kind: 'error';
       readonly index: number | null;
@@ -20,6 +22,7 @@ const STEP_MARKER = /^::step (\d+)(?: (\d+))?$/;
 const DONE_MARKER = /^::done(?: (\d+))?$/;
 const ERROR_MARKER = /^::error (\d+|-) (.*)$/;
 const WARN_MARKER = /^::warn (.*)$/;
+const SKIP_MARKER = /^::skip (\d+) (\d+)$/;
 
 function toNumberOrNull(digits: string | undefined): number | null {
   return digits === undefined ? null : Number(digits);
@@ -67,8 +70,15 @@ function readWarning(line: string): ProgressMessage | null {
   return { kind: 'warning', message: decodeMessage(warning[1]) };
 }
 
+function readSkip(line: string): ProgressMessage | null {
+  const skip = SKIP_MARKER.exec(line);
+  if (skip?.[1] === undefined || skip[2] === undefined) return null;
+  return { kind: 'skip', first: Number(skip[1]), last: Number(skip[2]) };
+}
+
 const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readStep,
+  readSkip,
   readDone,
   readError,
   readWarning,

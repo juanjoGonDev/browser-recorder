@@ -87,10 +87,10 @@ describe('src/tui/render/screens/library-screen.ts', () => {
         plainContext({ isBrowserAvailable }),
       ).hints.map((hint) => hint.key);
     expect(keys(true)).toEqual([
-      '↑↓',
       'enter',
       'h',
       't',
+      'e',
       'r',
       'b',
       'c',
@@ -98,7 +98,7 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       'n',
       'esc',
     ]);
-    expect(keys(false)).toEqual(['↑↓', 't', 'r', 'b', 'c', 'd', 'esc']);
+    expect(keys(false)).toEqual(['t', 'e', 'r', 'b', 'c', 'd', 'esc']);
   });
 
   it('shows the replay timing mode next to the position', () => {
@@ -392,10 +392,10 @@ describe('src/tui/render/screens/library-screen.ts', () => {
       plainContext(),
     ).hints.map((hint) => hint.key);
     expect(keys).toEqual([
-      '↑↓',
       'enter',
       'h',
       't',
+      'e',
       'r',
       'b',
       'c',

@@ -470,4 +470,44 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
     expect(performance.now() - started).toBeLessThan(BUILD_BOUND_MS);
     expect(log.steps).toHaveLength(PERF_STEPS * 2);
   });
+
+  it('lists branch steps in run order, keeps skipped ones skipped and blanks their typed values', () => {
+    const [goto, fill, save] = EVENTS as [
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+    ];
+    const branchy: RecordingEvent = {
+      ...BASE,
+      offsetMs: 300,
+      kind: 'if',
+      condition: {
+        predicate: { kind: 'element', target: SAVE, state: 'visible' },
+        windowMs: 1000,
+      },
+      then: [fill],
+      else: [save],
+    };
+    const statuses = ['done', 'done', 'done', 'skipped'] as const;
+    const log = buildRunLog(
+      input({
+        recording: { ...input().recording, events: [goto, branchy] },
+        warnings: [`typed ${SECRET}`],
+        steps: statuses.map((status, index) => ({
+          index,
+          status,
+          elapsedMs: status === 'skipped' ? null : index * 100,
+          driftMs: null,
+        })),
+      }),
+    );
+    expect(log.steps.map((step) => [step.kind, step.status])).toStrictEqual([
+      ['goto', 'passed'],
+      ['if', 'passed'],
+      ['fill', 'passed'],
+      ['click', 'skipped'],
+    ]);
+    expect(log.steps[1]?.target).toBe('Save button is visible within 1 s');
+    expect(log.warnings).toStrictEqual(['typed [redacted]']);
+  });
 });

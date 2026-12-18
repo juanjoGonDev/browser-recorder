@@ -17,6 +17,8 @@ interface StepContext {
   readonly index: number;
   /** The page variable the event happened on. */
   readonly page: string;
+  /** Whether the page variable is already declared, for a tab a branch opens. */
+  readonly isDeclared: boolean;
 }
 
 type Renderer<K extends RecordingEventKind> = (
@@ -46,14 +48,18 @@ function renderPageOpened(
   if (context.page === FIRST_PAGE) return [];
   const creation =
     event.cause === 'action' ? 'rt.nextPage()' : 'context.newPage()';
-  return [`const ${context.page} = await ${creation};`];
+  const declaration = context.isDeclared ? '' : 'const ';
+  return [`${declaration}${context.page} = await ${creation};`];
 }
 
 function performPlan(_event: RecordingEvent, context: StepContext): string[] {
   return [`await ${inputName(context.index)}.perform();`];
 }
 
-const RENDERERS: { readonly [K in RecordingEventKind]: Renderer<K> } = {
+/** An `if` is a block of other steps: `generate-script` renders it. */
+const RENDERERS: {
+  readonly [K in Exclude<RecordingEventKind, 'if'>]: Renderer<K>;
+} = {
   goto: (event, { page }) => [`await ${page}.goto(${jsString(event.url)});`],
   // Waits for a NEW navigation armed before the triggering action: waitForURL
   // would resolve at once when the page already shows that URL.
@@ -89,7 +95,11 @@ const RENDERERS: { readonly [K in RecordingEventKind]: Renderer<K> } = {
  * The statements that perform one recorded event. Scheduling and the progress
  * marker are added by the caller; this only maps the event to Patchright code.
  */
-export function renderStep(event: RecordingEvent, index: number): string[] {
+export function renderStep(
+  event: RecordingEvent,
+  index: number,
+  isDeclared = false,
+): string[] {
   const renderer = (
     RENDERERS as Readonly<
       Record<string, Renderer<RecordingEventKind> | undefined>
@@ -101,5 +111,5 @@ export function renderStep(event: RecordingEvent, index: number): string[] {
     );
   }
   assertPageVariable(event.pageId);
-  return renderer(event, { index, page: event.pageId });
+  return renderer(event, { index, page: event.pageId, isDeclared });
 }

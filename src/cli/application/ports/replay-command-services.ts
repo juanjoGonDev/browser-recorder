@@ -6,7 +6,8 @@ export type RunStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface RunStepView {
   readonly index: number;
-  readonly status: 'pending' | 'running' | 'done';
+  /** `skipped`: in a branch a condition did not take. */
+  readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly elapsedMs: number | null;
 }
 

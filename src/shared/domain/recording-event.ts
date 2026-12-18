@@ -1,3 +1,4 @@
+import type { Condition } from './condition.ts';
 import type { Target } from './locator.ts';
 
 export type PageId = `page${number}`;
@@ -62,6 +63,41 @@ export type RecordingEvent =
       readonly openerPageId: PageId | null;
       readonly cause: 'action' | 'user';
       readonly url: string;
+    })
+  /** Runs `then` when the condition holds on its tab, else `else`. */
+  | (Base<'if'> & {
+      readonly condition: Condition;
+      readonly then: readonly RecordingEvent[];
+      readonly else: readonly RecordingEvent[];
     });
 
 export type RecordingEventKind = RecordingEvent['kind'];
+
+/**
+ * Every step in run order: an `if`, then its `then` steps, then its `else`
+ * steps. A step's position here is its number in the script, the progress
+ * markers, the CLI and the run log.
+ */
+export function flattenSteps(
+  events: readonly RecordingEvent[],
+): readonly RecordingEvent[] {
+  return events.flatMap((event) =>
+    event.kind === 'if'
+      ? [event, ...flattenSteps(event.then), ...flattenSteps(event.else)]
+      : [event],
+  );
+}
+
+/** Whether any step, at any depth, is an `if`. */
+export function containsCondition(events: readonly RecordingEvent[]): boolean {
+  return events.some((event) => event.kind === 'if');
+}
+
+/** The last recorded offset of a step and, for an `if`, both its branches. */
+export function blockEndMs(event: RecordingEvent): number {
+  // A reduction: a branch may hold more steps than a call takes arguments.
+  return flattenSteps([event]).reduce(
+    (latest, step) => Math.max(latest, step.offsetMs),
+    -Infinity,
+  );
+}

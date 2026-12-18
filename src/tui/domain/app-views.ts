@@ -2,10 +2,20 @@ import type {
   BrowserChoice,
   BrowserId,
 } from '../../shared/domain/browser-choice.ts';
+import type { Recording } from '../../shared/domain/recording.ts';
 import type {
   DialogType,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
+
+/** A recording opened in the editor and where its Save writes it back. */
+export interface EditableRecording {
+  /** The Library folder, which the recording's own slug may not match. */
+  readonly folder: string;
+  /** The file as opened; Save refuses once the file differs from it. */
+  readonly revision: string;
+  readonly recording: Recording;
+}
 
 /** The TUI's own view of a library entry; composition adapts the real one. */
 export type LibraryEntryView =
@@ -134,7 +144,8 @@ export interface LiveRecordingView {
 
 export interface ReplayStepView {
   readonly index: number;
-  readonly status: 'pending' | 'running' | 'done';
+  /** `skipped`: in a branch a condition did not take. */
+  readonly status: 'pending' | 'running' | 'done' | 'skipped';
   readonly driftMs: number | null;
 }
 

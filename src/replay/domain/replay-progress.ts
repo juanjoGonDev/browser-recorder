@@ -5,7 +5,8 @@ import {
   type RunObservations,
 } from './run-observations.ts';
 
-export type StepStatus = 'pending' | 'running' | 'done';
+/** A skipped step is in a branch a condition did not take; it never ran. */
+export type StepStatus = 'pending' | 'running' | 'done' | 'skipped';
 export type ReplayStatus = 'running' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface StepProgress {
@@ -68,13 +69,26 @@ export function createReplayProgress(
 }
 
 type StepMessage = Extract<ProgressMessage, { kind: 'step' }>;
+type SkipMessage = Extract<ProgressMessage, { kind: 'skip' }>;
+
+/** Reaching a later step finishes the ones before it, but not a skipped one. */
+function finish(step: StepProgress): StepProgress {
+  return step.status === 'skipped' ? step : { ...step, status: 'done' };
+}
+
+function skipStep(step: StepProgress, skip: SkipMessage): StepProgress {
+  const isInRange = step.index >= skip.first && step.index <= skip.last;
+  return isInRange && step.status === 'pending'
+    ? { ...step, status: 'skipped' }
+    : step;
+}
 
 function reachStep(
   step: StepProgress,
   reached: StepMessage,
   isDriftTracked: boolean,
 ): StepProgress {
-  if (step.index < reached.index) return { ...step, status: 'done' };
+  if (step.index < reached.index) return finish(step);
   if (step.index > reached.index) return step;
   const { elapsedMs } = reached;
   return {
@@ -101,37 +115,48 @@ function foldError(
   };
 }
 
+type Folders = {
+  readonly [K in ProgressMessage['kind']]: (
+    progress: ReplayProgress,
+    message: Extract<ProgressMessage, { kind: K }>,
+  ) => ReplayProgress;
+};
+
+const FOLDERS: Folders = {
+  step: (progress, message) => ({
+    ...progress,
+    lastStepIndex: message.index,
+    steps: progress.steps.map((step) =>
+      reachStep(step, message, progress.isDriftTracked),
+    ),
+  }),
+  done: (progress) => ({ ...progress, steps: progress.steps.map(finish) }),
+  skip: (progress, message) => ({
+    ...progress,
+    steps: progress.steps.map((step) => skipStep(step, message)),
+  }),
+  error: foldError,
+  warning: (progress, message) => ({
+    ...progress,
+    warnings: [...progress.warnings, message.message],
+  }),
+  log: (progress) => progress,
+  navigation: observe,
+  request: observe,
+  block: observe,
+  evidence: observe,
+};
+
 /** Folds one parsed stdout line into the snapshot. */
 export function applyMessage(
   progress: ReplayProgress,
   message: ProgressMessage,
 ): ReplayProgress {
-  switch (message.kind) {
-    case 'step':
-      return {
-        ...progress,
-        lastStepIndex: message.index,
-        steps: progress.steps.map((step) =>
-          reachStep(step, message, progress.isDriftTracked),
-        ),
-      };
-    case 'done':
-      return {
-        ...progress,
-        steps: progress.steps.map((step) => ({ ...step, status: 'done' })),
-      };
-    case 'error':
-      return foldError(progress, message);
-    case 'warning':
-      return { ...progress, warnings: [...progress.warnings, message.message] };
-    case 'log':
-      return progress;
-    case 'navigation':
-    case 'request':
-    case 'block':
-    case 'evidence':
-      return observe(progress, message);
-  }
+  const fold = FOLDERS[message.kind] as (
+    progress: ReplayProgress,
+    message: ProgressMessage,
+  ) => ReplayProgress;
+  return fold(progress, message);
 }
 
 export function applyStderrLine(

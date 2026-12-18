@@ -1,5 +1,6 @@
 import type { Recording } from '../../src/shared/domain/recording.ts';
 import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts';
+import type { Target } from '../../src/shared/domain/locator.ts';
 import type {
   NewRecordingScreen,
   RecordingScreen,
@@ -7,6 +8,7 @@ import type {
 import type {
   BrowserOptionView,
   CertificateView,
+  EditableRecording,
   LibraryEntryView,
   PendingImportView,
   RecordingUpdateView,
@@ -35,6 +37,33 @@ export function clickAt(
     },
     button: 'left',
     modifiers: [],
+  };
+}
+
+/** The "Accept" button of a cookie banner. */
+export const ACCEPT_TARGET: Target = {
+  locator: { kind: 'role', role: 'button', name: 'Accept' },
+  nth: null,
+  framePath: [],
+  description: 'button "Accept"',
+};
+
+/** An `if` that the "Accept" button is visible within 5 s. */
+export function visibleIf(
+  offsetMs: number,
+  then: readonly RecordingEvent[],
+  otherwise: readonly RecordingEvent[] = [],
+): RecordingEvent {
+  return {
+    kind: 'if',
+    offsetMs,
+    pageId: 'page1',
+    condition: {
+      predicate: { kind: 'element', target: ACCEPT_TARGET, state: 'visible' },
+      windowMs: 5000,
+    },
+    then,
+    else: otherwise,
   };
 }
 
@@ -90,6 +119,17 @@ export function recordingWith(events: readonly RecordingEvent[]): Recording {
     display: WINDOW_DISPLAY,
     browser: BUNDLED_CHOICE,
     events,
+  };
+}
+
+/** A recording as the editor opens it from its Library folder. */
+export function editableWith(
+  events: readonly RecordingEvent[],
+): EditableRecording {
+  return {
+    folder: 'checkout-flow',
+    revision: 'opened',
+    recording: recordingWith(events),
   };
 }
 

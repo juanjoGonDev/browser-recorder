@@ -2,6 +2,7 @@ import type {
   AppState,
   NewRecordingScreen,
   RecordingScreen,
+  ReplayScreen,
   Screen,
 } from './app-state.ts';
 import type { Intent } from './intent.ts';
@@ -10,6 +11,7 @@ import {
   forAssignCertificate,
   forCertificates,
 } from './keymap-certificates.ts';
+import { forEditor } from './keymap-editor.ts';
 import {
   ACCEPT,
   BACK,
@@ -39,6 +41,7 @@ const LIBRARY_KEYS: KeyTable = {
   p: { kind: 'replay-selected' },
   h: { kind: 'toggle-timing' },
   t: { kind: 'show-timeline' },
+  e: { kind: 'open-editor' },
   r: { kind: 'begin-rename' },
   d: { kind: 'begin-delete' },
   b: { kind: 'begin-browser-change' },
@@ -156,6 +159,11 @@ function forLibrary(screen: Screen, key: KeyInput): Intent | null {
   }
 }
 
+function forReplay(screen: ReplayScreen, key: KeyInput): Intent | null {
+  const isRunning = screen.view.status === 'running';
+  return lookup(isRunning ? RUNNING_REPLAY_KEYS : FINISHED_REPLAY_KEYS, key);
+}
+
 function forScreen(screen: Screen, key: KeyInput): Intent | null {
   switch (screen.kind) {
     case 'setup':
@@ -172,13 +180,10 @@ function forScreen(screen: Screen, key: KeyInput): Intent | null {
       return forCertificates(screen, key);
     case 'timeline':
       return lookup(TIMELINE_KEYS, key);
+    case 'editor':
+      return forEditor(screen, key);
     case 'replay':
-      return lookup(
-        screen.view.status === 'running'
-          ? RUNNING_REPLAY_KEYS
-          : FINISHED_REPLAY_KEYS,
-        key,
-      );
+      return forReplay(screen, key);
   }
 }
 

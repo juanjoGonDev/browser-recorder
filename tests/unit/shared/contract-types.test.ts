@@ -34,6 +34,15 @@ import type {
   LibraryService,
 } from '../../../src/script-library/application/library-service.ts';
 import type { RecordingSummary } from '../../../src/script-library/domain/recording-summary.ts';
+import type {
+  Condition,
+  DateValue,
+  NumberValue,
+  Predicate,
+  PredicateKind,
+  TextValue,
+  ValueSource,
+} from '../../../src/shared/domain/condition.ts';
 import type { Locator } from '../../../src/shared/domain/locator.ts';
 import type { RecordingEventKind } from '../../../src/shared/domain/recording-event.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
@@ -76,11 +85,36 @@ describe('frozen contracts', () => {
       | 'set-input-files'
       | 'dialog'
       | 'page-opened'
+      | 'if'
     >();
   });
 
+  it('keeps the predicate kinds and the value references', () => {
+    expectTypeOf<PredicateKind>().toEqualTypeOf<
+      | 'element'
+      | 'text'
+      | 'url'
+      | 'count'
+      | 'number'
+      | 'date'
+      | 'not'
+      | 'all'
+      | 'any'
+    >();
+    expectTypeOf<TextValue['kind']>().toEqualTypeOf<'literal'>();
+    expectTypeOf<NumberValue['kind']>().toEqualTypeOf<'literal'>();
+    expectTypeOf<DateValue['kind']>().toEqualTypeOf<'absolute' | 'relative'>();
+    expectTypeOf<ValueSource['kind']>().toEqualTypeOf<
+      'text' | 'value' | 'attribute'
+    >();
+    expectTypeOf<Condition>().toEqualTypeOf<{
+      readonly predicate: Predicate;
+      readonly windowMs: number;
+    }>();
+  });
+
   it('keeps the recording schema version literal', () => {
-    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2>();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
     expectTypeOf<Recording['status']>().toEqualTypeOf<
       'recording' | 'complete'
     >();
@@ -129,7 +163,7 @@ describe('frozen contracts', () => {
     expectTypeOf<Recording['certificateRequests']>().toEqualTypeOf<
       readonly string[] | undefined
     >();
-    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2>();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
   });
 
   it('reports saved certificate requests to the TUI', () => {
@@ -201,8 +235,12 @@ describe('frozen contracts', () => {
       | 'library'
       | 'certificates'
       | 'timeline'
+      | 'editor'
       | 'replay'
     >();
+    expectTypeOf<
+      AppServices['library']['saveSteps']
+    >().returns.resolves.toHaveProperty('folder');
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
   });
