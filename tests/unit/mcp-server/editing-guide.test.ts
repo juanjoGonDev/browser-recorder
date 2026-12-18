@@ -11,6 +11,12 @@ describe('src/mcp-server/domain/editing-guide.ts', () => {
     }
   });
 
+  it('says how a dialog is numbered and what happens without an answer', () => {
+    expect(EDITING_GUIDE).toContain('"ordinal": 1');
+    expect(EDITING_GUIDE).toContain('"action": null');
+    expect(EDITING_GUIDE).toMatch(/fails the replay.*dialog/su);
+  });
+
   it('documents every date format, the day grammar and the not-found limits', () => {
     for (const format of DATE_FORMATS) {
       expect(EDITING_GUIDE, format).toContain(format);

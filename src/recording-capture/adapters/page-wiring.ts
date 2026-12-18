@@ -94,7 +94,7 @@ async function toDomSignal(
 function watchDialogs(page: Page, pageId: PageId, deps: WiringDeps): void {
   page.on('dialog', (dialog: Dialog) => {
     const receivedAt = deps.clock.now();
-    deps.dialogs.add(dialog);
+    const ordinal = deps.dialogs.add(dialog);
     deps.queue.enqueue(() => {
       deps.emit({
         kind: 'dialog-opened',
@@ -104,6 +104,7 @@ function watchDialogs(page: Page, pageId: PageId, deps: WiringDeps): void {
           'alert' | 'confirm' | 'prompt' | 'beforeunload',
         message: dialog.message(),
         defaultValue: dialog.defaultValue(),
+        ordinal,
       });
       return Promise.resolve();
     });

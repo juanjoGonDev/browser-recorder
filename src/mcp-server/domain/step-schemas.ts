@@ -52,7 +52,9 @@ const OTHER_STEPS: Readonly<Record<string, Schema>> = {
   dialog: {
     dialogType: { enum: ['alert', 'confirm', 'prompt', 'beforeunload'] },
     message: TEXT,
-    action: { enum: ['accept', 'dismiss'] },
+    defaultValue: TEXT,
+    ordinal: { type: 'integer', minimum: 1 },
+    action: { enum: ['accept', 'dismiss', null] },
     promptText: nullable(TEXT),
   },
   'page-opened': {

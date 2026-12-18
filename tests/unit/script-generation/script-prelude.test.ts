@@ -237,27 +237,82 @@ describe('src/script-generation/domain/script-prelude.ts', () => {
     expect(result.exitCode).toBe(1);
   });
 
-  it('answers dialogs in recorded order and dismisses extras', async () => {
+  it('answers a dialog with the entry that has its number', async () => {
     const result = await run(`
       rt.start();
       const page = fakePage();
       rt.expectDialogs(page, [
-        { index: 1, action: 'accept', promptText: null },
-        { index: 2, action: 'accept', promptText: 'typed' },
-        { index: 3, action: 'dismiss', promptText: null },
+        { index: 1, ordinal: 1, action: 'accept', promptText: null },
+        { index: 2, ordinal: 2, action: 'accept', promptText: 'typed' },
+        { index: 3, ordinal: 3, action: 'dismiss', promptText: null },
       ]);
       const answers = [];
       const dialog = (name) => ({
+        type: () => 'prompt',
+        message: () => name,
+        defaultValue: () => '',
         accept: async (text) => { answers.push(name + ':accept:' + text); },
         dismiss: async () => { answers.push(name + ':dismiss'); },
       });
-      for (const name of ['a', 'b', 'c', 'd']) { page.emit('dialog', dialog(name)); }
+      for (const name of ['a', 'b', 'c']) { page.emit('dialog', dialog(name)); }
       await sleep(50);
       console.log(answers.join(','));
       rt.done();`);
     expect(lines(result.stdout)[0]).toBe(
-      'a:accept:undefined,b:accept:typed,c:dismiss,d:dismiss',
+      'a:accept:undefined,b:accept:typed,c:dismiss',
     );
+  });
+
+  it('fails the run on a dialog that has no recorded answer', async () => {
+    const result = await run(`
+      rt.start();
+      const page = fakePage();
+      rt.expectDialogs(page, [{ index: 1, ordinal: 2, action: 'accept', promptText: null }]);
+      const answers = [];
+      page.emit('dialog', {
+        type: () => 'confirm',
+        message: () => 'Delete it?',
+        defaultValue: () => '',
+        accept: async () => { answers.push('accept'); },
+        dismiss: async () => { answers.push('dismiss'); },
+      });
+      await sleep(100);
+      console.log(answers.join());`);
+    expect(result.stdout).toContain('::error - "The confirm dialog');
+    expect(result.stdout).toContain(
+      '(number 1 on its tab) has no recorded answer',
+    );
+    expect(result.stdout).toContain('dismiss');
+    expect(result.stdout).not.toContain('accept');
+    expect(result.exitCode).toBe(1);
+  });
+
+  it('asks over stdin when the caller can answer', async () => {
+    const result = await run(
+      `rt.start();
+       rt.onAbort(async () => {});
+       const page = fakePage();
+       rt.expectDialogs(page, []);
+       const answers = [];
+       page.emit('dialog', {
+         type: () => 'prompt',
+         message: () => 'Name?',
+         defaultValue: () => 'x',
+         accept: async (text) => { answers.push('accept:' + text); },
+         dismiss: async () => { answers.push('dismiss'); },
+       });
+       await sleep(30);
+       process.stdin.emit('data', 'dialog 1 {"action":"accept","promptText":"Ana"}\\n');
+       await sleep(30);
+       console.log(answers.join());
+       rt.done();`,
+      { env: { BROWSER_RECORDER_ASK_DIALOGS: '1' } },
+    );
+    expect(lines(result.stdout).slice(0, 2)).toStrictEqual([
+      '::dialog 1 {"dialogType":"prompt","message":"Name?","defaultValue":"x"}',
+      'accept:Ana',
+    ]);
+    expect(result.exitCode).toBe(0);
   });
 
   it('sets recorded files from the files directory', async () => {

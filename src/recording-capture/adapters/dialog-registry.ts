@@ -12,12 +12,14 @@ export interface DialogClosure {
 export interface NativeAnswer {
   readonly dialogType: DialogType;
   readonly message: string;
+  readonly defaultValue: string;
+  readonly ordinal: number;
   readonly action: DialogResponse['action'];
   readonly promptText: string | null;
 }
 
 export interface DialogRegistry {
-  add(dialog: Dialog): void;
+  add(dialog: Dialog): number;
   /** Answers the oldest dialog still open; a no-op when none is. */
   respond(response: DialogResponse): Promise<void>;
   /**
@@ -33,6 +35,23 @@ async function answer(dialog: Dialog, response: DialogResponse): Promise<void> {
   else await dialog.accept(response.promptText ?? undefined);
 }
 
+function createNumbering(): {
+  assign(dialog: Dialog): number;
+  of(dialog: Dialog): number;
+} {
+  const counts = new Map<Page | null, number>();
+  const ordinals = new Map<Dialog, number>();
+  return {
+    assign(dialog) {
+      const ordinal = (counts.get(dialog.page()) ?? 0) + 1;
+      counts.set(dialog.page(), ordinal);
+      ordinals.set(dialog, ordinal);
+      return ordinal;
+    },
+    of: (dialog) => ordinals.get(dialog) ?? 1,
+  };
+}
+
 /**
  * Holds the dialogs the page is blocked on. Playwright dismisses a dialog
  * nobody answers, so each one waits here for the answer the recorder
@@ -45,9 +64,11 @@ async function answer(dialog: Dialog, response: DialogResponse): Promise<void> {
  */
 export function createDialogRegistry(): DialogRegistry {
   const open: Dialog[] = [];
+  const numbering = createNumbering();
   return {
     add: (dialog) => {
       open.push(dialog);
+      return numbering.assign(dialog);
     },
     settleNatively(page, closure) {
       const index = open.findIndex((dialog) => dialog.page() === page);
@@ -59,6 +80,8 @@ export function createDialogRegistry(): DialogRegistry {
       return {
         dialogType,
         message: dialog.message(),
+        defaultValue: dialog.defaultValue(),
+        ordinal: numbering.of(dialog),
         action,
         promptText: hasText ? closure.userInput : null,
       };

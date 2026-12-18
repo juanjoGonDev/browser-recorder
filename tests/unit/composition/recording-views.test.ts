@@ -186,6 +186,7 @@ describe('src/composition/recording-views.ts', () => {
         pageId: 'page1' as const,
         dialogType: 'prompt' as const,
         message: 'Name?',
+        ordinal: 1,
         defaultValue: 'default',
       };
       view.subscribe((update) => seen.push(update));

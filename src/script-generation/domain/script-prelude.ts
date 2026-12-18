@@ -3,6 +3,7 @@
 // this project. Keep it free of backticks and `${`: it is a raw template.
 import { blockPrelude } from './block-prelude.ts';
 import { conditionPrelude } from './condition-prelude.ts';
+import { dialogPrelude } from './dialog-prelude.ts';
 import { evidencePrelude } from './evidence-prelude.ts';
 import { failurePrelude } from './failure-prelude.ts';
 import { hoverPrelude } from './hover-prelude.ts';
@@ -106,6 +107,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     setStep: (index) => { currentStep = index; },
   };
   const conditions = createConditions(observing);
+  const dialogs = createDialogs({ env, skipped, print, fail: failing.fail });
   const picking = createPicking(observing);
   const repeating = createRepeating(observing);
   const hovering = createHovering({
@@ -148,15 +150,6 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
     const waiter = pageWaiters.shift();
     if (waiter) waiter(page);
     else openedPages.push(page);
-  }
-
-  async function answerDialog(queue, dialog) {
-    const next = nextLive(queue, skipped);
-    if (next && next.action === 'accept') {
-      await dialog.accept(next.promptText ?? undefined);
-    } else {
-      await dialog.dismiss();
-    }
   }
 
   async function chooseFiles(queue, chooser) {
@@ -242,10 +235,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
       const arrival = new Promise((resolve) => pageWaiters.push(resolve));
       return withTimeout(failing.guard(arrival), nextPageTimeoutMs, 'Timed out waiting for the new tab to open');
     },
-    expectDialogs(page, entries) {
-      const queue = [...entries];
-      page.on('dialog', (dialog) => answerDialog(queue, dialog));
-    },
+    expectDialogs: dialogs.expect,
     expectFiles(page, entries) {
       const queue = [...entries];
       page.on('filechooser', (chooser) => chooseFiles(queue, chooser));
@@ -270,6 +260,7 @@ const runtime = String.raw`function createRuntime(context, options = {}) {
         const lines = buffer.split('\n');
         buffer = lines.pop();
         if (lines.some((line) => line.trim() === 'abort')) abort();
+        else lines.forEach((line) => dialogs.deliver(line));
       });
       process.stdin.on('end', abort);
       // Ctrl+C reaches this process as well as the parent: close the same way.
@@ -300,6 +291,7 @@ ${evidencePrelude}
 ${requestPrelude}
 ${blockPrelude}
 ${conditionPrelude}
+${dialogPrelude}
 ${scanPrelude}
 ${repeatPrelude}
 ${runtime}`;

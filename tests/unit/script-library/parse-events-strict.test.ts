@@ -34,6 +34,8 @@ const VALID: Readonly<Record<string, object>> = {
   dialog: {
     dialogType: 'alert',
     message: 'm',
+    defaultValue: '',
+    ordinal: 1,
     action: 'accept',
     promptText: null,
   },
@@ -128,6 +130,9 @@ describe('src/script-library/domain/parse-events-strict.ts', () => {
     ['press', { key: '' }, 'events[0].key'],
     ['scroll', { x: Infinity }, 'events[0].x'],
     ['dialog', { action: 'ignore' }, 'events[0].action'],
+    ['dialog', { ordinal: 0 }, 'events[0].ordinal'],
+    ['dialog', { ordinal: 1.5 }, 'events[0].ordinal'],
+    ['dialog', { defaultValue: null }, 'events[0].defaultValue'],
     ['select-option', { values: [1] }, 'events[0].values'],
     ['click', { target: { ...TARGET, nth: -2 } }, 'events[0].target.nth'],
     ['pick-first', { ifNone: 'stop' }, 'events[0].ifNone'],
@@ -137,6 +142,19 @@ describe('src/script-library/domain/parse-events-strict.ts', () => {
     const problems = parseEventsStrict([step(kind, over)]);
     expect(problems).toHaveLength(1);
     expect(problems[0]?.path).toBe(path);
+  });
+
+  it('allows a dialog with no answer', () => {
+    expect(parseEventsStrict([step('dialog', { action: null })])).toStrictEqual(
+      [],
+    );
+  });
+
+  it('requires the ordinal and default value of a dialog', () => {
+    const dialog = step('dialog');
+    Reflect.deleteProperty(dialog, 'ordinal');
+    const [found] = parseEventsStrict([dialog]);
+    expect(found.path).toBe('events[0].ordinal');
   });
 
   it('names javascript URLs as unsafe', () => {

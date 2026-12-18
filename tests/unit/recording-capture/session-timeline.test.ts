@@ -831,7 +831,13 @@ describe('src/recording-capture/application/session-timeline.ts', () => {
     it('adds the answered dialog at the time of the answer', () => {
       const before = run([domSignal(2000, clickPayload())]);
       const after = applyDialogAnswer(before, {
-        dialog: { pageId: 'page1', dialogType: 'prompt', message: 'Name?' },
+        dialog: {
+          pageId: 'page1',
+          dialogType: 'prompt',
+          message: 'Name?',
+          defaultValue: '',
+          ordinal: 1,
+        },
         answer: { action: 'accept', promptText: 'abc' },
         nowMs: 3000,
       });

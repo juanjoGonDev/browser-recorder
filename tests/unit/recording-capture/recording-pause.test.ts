@@ -228,6 +228,7 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
       pageId: 'page1',
       dialogType: 'confirm',
       message: 'Sure?',
+      ordinal: 1,
       defaultValue: '',
     } as const;
     const answer = { action: 'accept', promptText: null } as const;
@@ -292,6 +293,8 @@ describe('src/recording-capture/application/recording-session.ts (pause)', () =>
         pageId: 'page1',
         dialogType: 'confirm',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: null,
       });

@@ -37,7 +37,7 @@ export const EDITING_GUIDE: string = [
   '- `{ "kind": "scroll", "target": null, "x": 0, "y": 600 }`',
   '- `{ "kind": "drag-and-drop", "source": TARGET, "target": TARGET }`',
   '- `{ "kind": "set-input-files", "fileNames": ["id.pdf"] }`',
-  '- `{ "kind": "dialog", "dialogType": "confirm", "message": "Delete?", "action": "accept", "promptText": null }`',
+  '- `{ "kind": "dialog", "dialogType": "confirm", "message": "Delete?", "defaultValue": "", "ordinal": 1, "action": "accept", "promptText": null }`: `ordinal` is the dialog\'s number on its tab (1 for the first it opened), `defaultValue` the prompt\'s preset text. `"action": null` means no answer; a dialog without a recorded answer asks the user in the TUI or the terminal and fails the replay over MCP, naming the dialog.',
   '- `{ "kind": "page-opened", "openerPageId": "page1", "cause": "action", "url": "https://clinic.example/popup" }`',
   '- `{ "kind": "if", "condition": CONDITION, "then": [STEPS], "else": [STEPS] }`',
   '- `{ "kind": "pick-first", "target": TARGET, "where": CHECK, "action": { "kind": "click" }, "windowMs": 5000, "maxCandidates": 100, "ifNone": "fail" }`',

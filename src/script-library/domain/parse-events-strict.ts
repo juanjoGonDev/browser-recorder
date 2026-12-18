@@ -1,124 +1,36 @@
 import {
   isFields,
-  isText,
   missingKey,
   problem,
-  targetProblem,
   unknownKey,
   type Fields,
   type StrictProblem,
 } from './strict-targets.ts';
+import {
+  PAGE_ID,
+  checks,
+  nullableOneOf,
+  nullableText,
+  object,
+  ofType,
+  oneOf,
+  opener,
+  ordinal,
+  steps,
+  target,
+  textList,
+  textOf,
+  url,
+  valueText,
+  type Check,
+} from './strict-checks.ts';
 
 export type { StrictProblem } from './strict-targets.ts';
 
 export const MAX_PROBLEMS = 20;
 const FIRST_PAGE = 'page1';
-const PAGE_ID = /^page\d+$/u;
 const BASE_KEYS = ['index', 'kind', 'offsetMs', 'pageId'];
 const MODIFIERS = ['Alt', 'Control', 'Meta', 'Shift'];
-
-type Check = (step: Fields, path: string) => StrictProblem | null;
-
-const isHttp = (value: string): boolean => /^https?:\/\/[^\s]+$/iu.test(value);
-
-function url(key: string, isBlankAllowed = false): Check {
-  return (step, path) => {
-    const value = step[key];
-    if (typeof value !== 'string') {
-      // A value source is the loader's to read.
-      return isFields(value) ? null : problem(`${path}.${key}`, 'must be text');
-    }
-    const isAllowed =
-      isHttp(value) || (isBlankAllowed && value === 'about:blank');
-    return isAllowed && isText(value)
-      ? null
-      : problem(
-          `${path}.${key}`,
-          'must be a URL; only http and https are allowed',
-        );
-  };
-}
-
-function oneOf(key: string, allowed: readonly string[]): Check {
-  return (step, path) =>
-    allowed.includes(step[key] as string)
-      ? null
-      : problem(`${path}.${key}`, `must be one of ${allowed.join(', ')}`);
-}
-
-function ofType(key: string, type: 'boolean' | 'number', what: string): Check {
-  return (step, path) => {
-    const value = step[key];
-    const isRight =
-      typeof value === type && (type !== 'number' || Number.isFinite(value));
-    return isRight ? null : problem(`${path}.${key}`, `must be ${what}`);
-  };
-}
-
-function textList(key: string, allowed?: readonly string[]): Check {
-  return (step, path) => {
-    const value = step[key];
-    const isList =
-      Array.isArray(value) &&
-      value.every(
-        (item) =>
-          isText(item) && (allowed === undefined || allowed.includes(item)),
-      );
-    return isList ? null : problem(`${path}.${key}`, 'must be a list of text');
-  };
-}
-
-function textOf(key: string, minLength = 0): Check {
-  return (step, path) =>
-    isText(step[key], minLength)
-      ? null
-      : problem(
-          `${path}.${key}`,
-          minLength > 0 ? 'must be non-empty text' : 'must be text',
-        );
-}
-
-function object(key: string): Check {
-  return (step, path) =>
-    isFields(step[key]) ? null : problem(`${path}.${key}`, 'must be an object');
-}
-
-function target(key: string, isNullable = false): Check {
-  return (step, path) =>
-    isNullable && step[key] === null
-      ? null
-      : targetProblem(step[key], `${path}.${key}`);
-}
-
-function valueText(key: string): Check {
-  return (step, path) =>
-    typeof step[key] === 'string' && !isText(step[key])
-      ? problem(`${path}.${key}`, 'must be shorter text')
-      : null;
-}
-
-function nullableText(key: string): Check {
-  return (step, path) => (step[key] === null ? null : textOf(key)(step, path));
-}
-
-function opener(step: Fields, path: string): StrictProblem | null {
-  const value = step['openerPageId'];
-  const isPage = typeof value === 'string' && PAGE_ID.test(value);
-  return value === null || isPage
-    ? null
-    : problem(`${path}.openerPageId`, 'must be null or a page id like page1');
-}
-
-function steps(key: string): Check {
-  return (step, path) =>
-    Array.isArray(step[key])
-      ? null
-      : problem(`${path}.${key}`, 'must be a list of steps');
-}
-
-function checks(...list: readonly Check[]): readonly Check[] {
-  return list;
-}
 
 /** Per kind: the fields it adds to the common four, and how to check them. */
 const KINDS: Readonly<
@@ -183,11 +95,20 @@ const KINDS: Readonly<
     checks: checks(textList('fileNames')),
   },
   dialog: {
-    keys: ['dialogType', 'message', 'action', 'promptText'],
+    keys: [
+      'dialogType',
+      'message',
+      'defaultValue',
+      'ordinal',
+      'action',
+      'promptText',
+    ],
     checks: checks(
       oneOf('dialogType', ['alert', 'confirm', 'prompt', 'beforeunload']),
       textOf('message'),
-      oneOf('action', ['accept', 'dismiss']),
+      textOf('defaultValue'),
+      ordinal('ordinal'),
+      nullableOneOf('action', ['accept', 'dismiss']),
       nullableText('promptText'),
     ),
   },

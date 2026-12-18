@@ -147,6 +147,7 @@ describe('src/recording-capture/application/recording-session.ts (restart)', () 
         pageId: 'page1',
         dialogType: 'alert',
         message: 'Hi',
+        ordinal: 1,
         defaultValue: '',
       });
       await harness.live.restart();
