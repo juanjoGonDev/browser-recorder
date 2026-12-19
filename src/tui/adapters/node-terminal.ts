@@ -54,11 +54,14 @@ const ENTER_SEQUENCE = [
   `${ESC}[?25l`,
   // Auto-wrap off: a full-width line never wraps onto the next row.
   `${ESC}[?7l`,
+  // Bracketed paste: a paste arrives between `paste-start` and `paste-end`.
+  `${ESC}[?2004h`,
   `${ESC}[2J`,
   `${ESC}[H`,
 ].join('');
 const RESTORE_SEQUENCE = [
   `${ESC}[0m`,
+  `${ESC}[?2004l`,
   `${ESC}[?7h`,
   `${ESC}[?25h`,
   `${ESC}[?1049l`,

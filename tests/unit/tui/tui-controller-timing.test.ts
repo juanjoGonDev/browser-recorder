@@ -62,6 +62,7 @@ describe('src/tui/application/tui-controller.ts replay timing', () => {
       status: 'failed',
       errorMessage: 'x',
       warnings: [],
+      runDirectory: null,
       steps: [],
     });
     await harness.press('escape');

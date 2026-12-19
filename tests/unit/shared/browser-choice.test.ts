@@ -10,15 +10,15 @@ import type {
 } from '../../../src/shared/domain/browser-choice.ts';
 
 describe('browser-choice', () => {
-  it('lists the supported browsers with the bundled one last', () => {
+  it('lists the supported browsers with the bundled one first', () => {
     expect(BROWSER_IDS).toEqual([
+      'bundled',
       'brave',
       'chrome',
       'edge',
       'chromium',
       'vivaldi',
       'opera',
-      'bundled',
     ]);
   });
 

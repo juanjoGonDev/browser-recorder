@@ -5,9 +5,16 @@ const PAGE_VARIABLE = /^page\d+$/u;
 
 /** Guards the only identifier that is interpolated rather than quoted. */
 export function assertPageVariable(variable: string): void {
-  if (!PAGE_VARIABLE.test(variable)) {
+  pageVariable(variable);
+}
+
+/** The page variable itself, taken from the match so only its shape reaches code. */
+export function pageVariable(variable: string): string {
+  const match = PAGE_VARIABLE.exec(variable);
+  if (match === null) {
     throw new Error(`Not a page variable: ${jsString(variable)}`);
   }
+  return match[0];
 }
 
 function renderLocator(scope: string, locator: Locator): string {

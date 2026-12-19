@@ -1,7 +1,8 @@
 import type { ChangeBrowserMode } from '../../domain/app-state.ts';
 import type { RenderContext } from '../screen-view.ts';
 import type { KeyHint } from '../status-bar.ts';
-import { renderPickers } from './browser-pickers.ts';
+import type { BodyBlock } from '../fit-body.ts';
+import { pickerBlocks } from './browser-pickers.ts';
 
 export const CHANGE_BROWSER_HINTS: readonly KeyHint[] = [
   { key: 'tab', label: 'next field' },
@@ -18,9 +19,9 @@ export function changeBrowserPrompt(
   return context.style.bold(`Browser for "${name}"`);
 }
 
-export function changeBrowserLines(
+export function changeBrowserBlocks(
   mode: ChangeBrowserMode,
   context: RenderContext,
-): string[] {
-  return renderPickers(mode, mode.focus, context);
+): BodyBlock[] {
+  return pickerBlocks(mode, mode.focus, context);
 }

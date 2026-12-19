@@ -17,7 +17,11 @@ import {
   BUNDLED_CHOICE,
   WINDOW_DISPLAY,
 } from '../../support/browser-fixtures.ts';
-import { newRecordingScreen } from '../../support/tui-fixtures.ts';
+import {
+  mcpView,
+  newRecordingScreen,
+  recordingScreen,
+} from '../../support/tui-fixtures.ts';
 
 function named(name: string, modifiers: Partial<KeyInput> = {}): KeyInput {
   return {
@@ -38,18 +42,7 @@ function on(screen: Screen): AppState {
   return { ...initialState(), screen };
 }
 
-const recording: RecordingScreen = {
-  kind: 'recording',
-  browser: BRAVE_CHOICE,
-  warnings: [],
-  name: 'Demo',
-  startedAtMs: 0,
-  events: [],
-  pendingDialog: null,
-  promptText: emptyField(),
-  isConfirmingDiscard: false,
-  isStopping: false,
-};
+const recording: RecordingScreen = recordingScreen({ browser: BRAVE_CHOICE });
 
 const library: LibraryScreen = {
   kind: 'library',
@@ -57,6 +50,7 @@ const library: LibraryScreen = {
   cursor: { selected: 0, top: 0 },
   mode: { kind: 'browse' },
   error: null,
+  certificateNotice: null,
   timing: RECORDED_TIMING,
 };
 
@@ -435,7 +429,13 @@ describe('src/tui/domain/keymap.ts', () => {
         events: [],
         timing: RECORDED_TIMING,
         startedAtMs: 0,
-        view: { status, steps: [], errorMessage: null, warnings: [] },
+        view: {
+          status,
+          steps: [],
+          errorMessage: null,
+          warnings: [],
+          runDirectory: null,
+        },
       });
 
     it('scrolls the timeline and goes back with Escape', () => {
@@ -461,6 +461,233 @@ describe('src/tui/domain/keymap.ts', () => {
         kind: 'cancel',
       });
       expect(press(replay('succeeded'), char('c'))).toBeNull();
+    });
+  });
+});
+
+describe('src/tui/domain/keymap.ts certificates screen', () => {
+  const entries = [{ id: 'a' }] as never;
+  const base = {
+    kind: 'certificates',
+    entries,
+    cursor: { selected: 0, top: 0 },
+    error: null,
+  } as const;
+  const browse = on({ ...base, mode: { kind: 'browse' } });
+
+  it('maps the list keys and the certificate actions', () => {
+    expect(press(browse, char('i'))).toEqual({ kind: 'begin-import' });
+    expect(press(browse, char('r'))).toEqual({ kind: 'begin-rename' });
+    expect(press(browse, char('d'))).toEqual({ kind: 'begin-delete' });
+    expect(press(browse, named('down'))).toEqual({
+      kind: 'move-selection',
+      delta: 1,
+    });
+    expect(press(browse, named('escape'))).toEqual({
+      kind: 'open',
+      target: 'main-menu',
+    });
+  });
+
+  it('edits the fields of import step 1 and never maps shortcuts there', () => {
+    const source = on({
+      ...base,
+      mode: {
+        kind: 'import-source',
+        path: { value: '', cursor: 0 },
+        password: { value: '', cursor: 0 },
+        focus: 'path',
+      },
+    });
+    expect(press(source, char('i'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'i' },
+    });
+    expect(press(source, named('tab'))).toEqual({ kind: 'switch-field' });
+    expect(press(source, named('return'))).toEqual({ kind: 'submit' });
+    expect(press(source, named('escape'))).toEqual({ kind: 'cancel' });
+  });
+
+  it('edits the label of step 2 and the rename field', () => {
+    const label = on({
+      ...base,
+      mode: {
+        kind: 'import-label',
+        token: 't',
+        label: { value: '', cursor: 0 },
+        preview: {
+          commonName: 'x',
+          validTo: '2027-01-01T00:00:00.000Z',
+          status: 'valid',
+          daysLeft: 1,
+        },
+      },
+    });
+    const rename = on({
+      ...base,
+      mode: { kind: 'rename', id: 'a', field: { value: '', cursor: 0 } },
+    });
+    for (const state of [label, rename]) {
+      expect(press(state, char('r'))).toEqual({
+        kind: 'edit-text',
+        edit: { kind: 'insert', text: 'r' },
+      });
+      expect(press(state, named('return'))).toEqual({ kind: 'submit' });
+      expect(press(state, named('escape'))).toEqual({ kind: 'cancel' });
+    }
+  });
+
+  it('answers the delete prompt: only y confirms', () => {
+    const confirm = on({
+      ...base,
+      mode: { kind: 'confirm-delete', id: 'a', label: 'A', assignedCount: 0 },
+    });
+    expect(press(confirm, char('y'))).toEqual({
+      kind: 'answer-confirm',
+      isYes: true,
+    });
+    for (const key of [char('n'), named('return'), named('escape')]) {
+      expect(press(confirm, key)).toEqual({
+        kind: 'answer-confirm',
+        isYes: false,
+      });
+    }
+  });
+});
+
+describe('src/tui/domain/keymap.ts library certificate action', () => {
+  const browse = on(library);
+
+  it('binds c to the certificate picker in the library', () => {
+    expect(press(browse, char('c'))).toEqual({
+      kind: 'begin-certificate-assign',
+    });
+  });
+
+  it('cycles the certificate and edits the origins in the picker', () => {
+    const assign = (focus: 'certificate' | 'origins') =>
+      on({
+        ...library,
+        mode: {
+          kind: 'assign-certificate',
+          slug: 'a',
+          hasAssignment: false,
+          focus,
+          notice: null,
+          certificates: [],
+          certificateIndex: 0,
+          origins: { value: '', cursor: 0 },
+        },
+      });
+    expect(press(assign('certificate'), named('right'))).toEqual({
+      kind: 'cycle-option',
+      delta: 1,
+    });
+    expect(press(assign('certificate'), char('c'))).toBeNull();
+    expect(press(assign('certificate'), named('tab'))).toEqual({
+      kind: 'switch-field',
+    });
+    expect(press(assign('origins'), char('c'))).toEqual({
+      kind: 'edit-text',
+      edit: { kind: 'insert', text: 'c' },
+    });
+    expect(press(assign('origins'), named('return'))).toEqual({
+      kind: 'submit',
+    });
+    expect(press(assign('origins'), named('escape'))).toEqual({
+      kind: 'cancel',
+    });
+  });
+
+  describe('MCP screen', () => {
+    const mcp = (
+      mode: 'browse' | 'confirm-forget' | 'confirm-edit' | 'connect',
+    ): AppState =>
+      on({
+        kind: 'mcp',
+        view: mcpView(),
+        selected: 0,
+        mode,
+        error: null,
+        isLoading: false,
+      });
+
+    it('maps the grant, revoke, forget and connect keys while browsing', () => {
+      const cases: [KeyInput, Intent][] = [
+        [char('r'), { kind: 'toggle-grant', permission: 'read' }],
+        [char('p'), { kind: 'toggle-grant', permission: 'replay' }],
+        [char('e'), { kind: 'toggle-grant', permission: 'edit' }],
+        [char('x'), { kind: 'revoke-client' }],
+        [char('f'), { kind: 'begin-forget' }],
+        [char('c'), { kind: 'show-connect' }],
+        [char('h'), { kind: 'show-changes' }],
+        [named('down'), { kind: 'move-selection', delta: 1 }],
+        [named('escape'), { kind: 'open', target: 'main-menu' }],
+      ];
+      for (const [key, intent] of cases) {
+        expect(keymap(mcp('browse'), key)).toEqual(intent);
+      }
+    });
+
+    it('asks yes or no before forgetting and only leaves the instructions', () => {
+      expect(keymap(mcp('confirm-forget'), char('y'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: true,
+      });
+      expect(keymap(mcp('confirm-forget'), char('r'))).toBeNull();
+      expect(keymap(mcp('confirm-edit'), char('n'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: false,
+      });
+      expect(keymap(mcp('confirm-edit'), char('e'))).toBeNull();
+      expect(keymap(mcp('connect'), named('escape'))).toEqual({
+        kind: 'cancel',
+      });
+      expect(keymap(mcp('connect'), char('x'))).toBeNull();
+    });
+  });
+
+  describe('Changes screen', () => {
+    const changes = (mode: 'list' | 'detail' | 'confirm-restore'): AppState =>
+      on({
+        kind: 'changes',
+        entries: [],
+        selected: 0,
+        mode,
+        error: null,
+        notice: null,
+        isLoading: false,
+      });
+
+    it('lists with move, open, restore and back', () => {
+      const cases: [KeyInput, Intent][] = [
+        [named('down'), { kind: 'move-selection', delta: 1 }],
+        [named('return'), { kind: 'submit' }],
+        [char('r'), { kind: 'begin-restore' }],
+        [named('escape'), { kind: 'cancel' }],
+        [char('q'), { kind: 'quit' }],
+      ];
+      for (const [key, intent] of cases) {
+        expect(keymap(changes('list'), key)).toEqual(intent);
+      }
+    });
+
+    it('shows a detail that only restores or goes back', () => {
+      expect(keymap(changes('detail'), char('r'))).toEqual({
+        kind: 'begin-restore',
+      });
+      expect(keymap(changes('detail'), named('escape'))).toEqual({
+        kind: 'cancel',
+      });
+      expect(keymap(changes('detail'), named('down'))).toBeNull();
+    });
+
+    it('asks yes or no before restoring', () => {
+      expect(keymap(changes('confirm-restore'), char('y'))).toEqual({
+        kind: 'answer-confirm',
+        isYes: true,
+      });
+      expect(keymap(changes('confirm-restore'), char('r'))).toBeNull();
     });
   });
 });

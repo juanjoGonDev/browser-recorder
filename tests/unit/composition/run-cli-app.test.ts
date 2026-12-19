@@ -9,7 +9,7 @@ import {
   stepView,
 } from '../../support/cli-fakes.ts';
 
-function setup(nodeVersion = '22.13.0') {
+function setup(nodeVersion = '22.19.0') {
   const output = createFakeOutput();
   const signals = createFakeSignals();
   const run = createFakeRun([]);
@@ -80,11 +80,48 @@ describe('src/composition/run-cli-app.ts', () => {
     expect(output.stdout()).toContain('✔ Demo replayed');
   });
 
+  it('refuses Node 22.18, below the CA list API', async () => {
+    const { output, createServices, exec } = setup('22.18.0');
+    expect(await exec(['--version'])).toBe(1);
+    expect(output.stderr()).toMatch(
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 22\.18\.0/u,
+    );
+    expect(createServices).not.toHaveBeenCalled();
+  });
+
   it('refuses an old Node before parsing anything', async () => {
     const { output, createServices, exec } = setup('18.0.0');
     expect(await exec(['--version'])).toBe(1);
-    expect(output.stderr()).toMatch(/Node\.js .* or newer; found 18\.0\.0/u);
+    expect(output.stderr()).toMatch(
+      /Node\.js \^22\.19\.0 \|\| >=24\.5\.0; found 18\.0\.0/u,
+    );
     expect(createServices).not.toHaveBeenCalled();
     expect(output.flushCount()).toBe(1);
+  });
+
+  it('runs the MCP server it was given and returns its exit code', async () => {
+    const serveMcp = vi.fn(() => Promise.resolve(0));
+
+    const code = await runCliApp(['mcp'], {
+      nodeVersion: '22.19.0',
+      output: createFakeOutput(),
+      signals: createFakeSignals(),
+      version: () => '1.2.3',
+      createServices: () => {
+        throw new Error('no replay services for mcp');
+      },
+      serveMcp,
+    });
+
+    expect(code).toBe(0);
+    expect(serveMcp).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails clearly where no MCP server is wired in', async () => {
+    const { output, exec } = setup();
+
+    expect(await exec(['mcp'])).toBe(1);
+
+    expect(output.stderr()).toContain('MCP server is not available');
   });
 });

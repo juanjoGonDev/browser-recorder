@@ -33,6 +33,7 @@ import {
 import {
   BROWSER_VIEWS,
   newRecordingScreen,
+  recordingUpdateView,
 } from '../../support/tui-fixtures.ts';
 
 const target = {
@@ -93,6 +94,7 @@ function library(count: number, selected = 0): LibraryScreen {
     cursor: { selected, top: 0 },
     mode: { kind: 'browse' },
     error: null,
+    certificateNotice: null,
     timing: RECORDED_TIMING,
   };
 }
@@ -104,6 +106,7 @@ const idleReplay: ReplayView = {
   steps: [{ index: 0, status: 'running', driftMs: null }],
   errorMessage: null,
   warnings: [],
+  runDirectory: null,
 };
 
 describe('src/tui/domain/app-reducer.ts', () => {
@@ -218,8 +221,10 @@ describe('src/tui/domain/app-reducer.ts', () => {
           { type: 'move-selection', delta: 1 },
           { type: 'move-selection', delta: 1 },
           { type: 'move-selection', delta: 1 },
+          { type: 'move-selection', delta: 1 },
+          { type: 'move-selection', delta: 1 },
         ).screen,
-      ).toEqual({ kind: 'main-menu', selected: 2 });
+      ).toEqual({ kind: 'main-menu', selected: 4 });
     });
 
     it('navigates to a blank form, the library and back to the menu', () => {
@@ -410,7 +415,7 @@ describe('src/tui/domain/app-reducer.ts', () => {
       expect(screen.focus).toBe('url');
     });
 
-    it('walks the focus name, url, browser, profile and back to name', () => {
+    it('walks the focus name, url, browser, profile, certificate and back to name', () => {
       const focusAfter = (count: number): string => {
         const actions = Array.from({ length: count }, () => ({
           type: 'switch-field' as const,
@@ -418,10 +423,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
         return (reduce(on(newForm), ...actions).screen as NewRecordingScreen)
           .focus;
       };
-      expect([1, 2, 3, 4].map(focusAfter)).toEqual([
+      expect([1, 2, 3, 4, 5].map(focusAfter)).toEqual([
         'url',
         'browser',
         'profile',
+        'certificate',
         'name',
       ]);
     });
@@ -462,9 +468,28 @@ describe('src/tui/domain/app-reducer.ts', () => {
       });
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: { events: [click(10)], pendingDialog: null, isClosed: false },
+        update: recordingUpdateView({
+          events: [click(10)],
+          pendingDialog: null,
+          isClosed: false,
+        }),
       });
       expect((updated.screen as RecordingScreen).events).toHaveLength(1);
+    });
+
+    it('replaces profile warnings with the renewed plan warnings', () => {
+      const update = {
+        ...recordingUpdateView(),
+        warnings: ['Brave is running again'],
+      };
+      const renewed = reduce(started, {
+        type: 'recording-updated',
+        update,
+      });
+
+      expect((renewed.screen as RecordingScreen).warnings).toEqual([
+        'Brave is running again',
+      ]);
     });
 
     it('seeds the prompt text from the dialog default when a dialog opens', () => {
@@ -475,7 +500,11 @@ describe('src/tui/domain/app-reducer.ts', () => {
       } as const;
       const updated = reduce(started, {
         type: 'recording-updated',
-        update: { events: [], pendingDialog: dialog, isClosed: false },
+        update: recordingUpdateView({
+          events: [],
+          pendingDialog: dialog,
+          isClosed: false,
+        }),
       });
       const screen = updated.screen as RecordingScreen;
       expect(screen.pendingDialog).toEqual(dialog);
@@ -515,6 +544,36 @@ describe('src/tui/domain/app-reducer.ts', () => {
       const screen = state.screen as LibraryScreen;
       expect(screen.entries).toHaveLength(2);
       expect(screen.cursor.selected).toBe(1);
+    });
+
+    describe('loading', () => {
+      const isLoadingOf = (state: AppState): unknown =>
+        (state.screen as LibraryScreen).isLoading;
+      const opened = reduce(on({ kind: 'main-menu', selected: 0 }), {
+        type: 'navigate',
+        target: 'library',
+      });
+
+      it('opens loading and stops once the listing arrives or fails', () => {
+        expect(isLoadingOf(opened)).toBe(true);
+        const listed = reduce(opened, { type: 'library-loaded', entries: [] });
+        expect(isLoadingOf(listed)).toBe(false);
+        const failed = reduce(opened, {
+          type: 'library-listing-failed',
+          message: 'EACCES',
+        });
+        expect(isLoadingOf(failed)).toBe(false);
+      });
+
+      it('loads again when the library is opened again after a listing', () => {
+        const reopened = reduce(
+          opened,
+          { type: 'library-loaded', entries: [entry('a')] },
+          { type: 'navigate', target: 'main-menu' },
+          { type: 'navigate', target: 'library' },
+        );
+        expect(isLoadingOf(reopened)).toBe(true);
+      });
     });
 
     it('starts a rename with the current name and edits it', () => {
@@ -563,6 +622,51 @@ describe('src/tui/domain/app-reducer.ts', () => {
             .screen as LibraryScreen
         ).error,
       ).toBeNull();
+    });
+  });
+
+  describe('library notice', () => {
+    const noticeOf = (state: AppState): unknown =>
+      (state.screen as LibraryScreen).certificateNotice;
+
+    it('stores and clears the notice without touching the error', () => {
+      const failed = reduce(on(library(1)), {
+        type: 'library-error',
+        message: 'exists',
+      });
+      const noted = reduce(failed, {
+        type: 'library-notice',
+        message: 'https://c.test asked',
+      });
+      expect(noticeOf(noted)).toBe('https://c.test asked');
+      expect((noted.screen as LibraryScreen).error).toBe('exists');
+      const cleared = reduce(noted, { type: 'library-notice', message: null });
+      expect(noticeOf(cleared)).toBeNull();
+      expect((cleared.screen as LibraryScreen).error).toBe('exists');
+    });
+
+    it('returns the same state when the value does not change', () => {
+      const state = on(library(1));
+      expect(reduce(state, { type: 'library-notice', message: null })).toBe(
+        state,
+      );
+      const noted = reduce(state, { type: 'library-notice', message: 'x' });
+      expect(reduce(noted, { type: 'library-notice', message: 'x' })).toBe(
+        noted,
+      );
+    });
+
+    it('is dropped on a screen that is not the library', () => {
+      const menu = on({ kind: 'main-menu', selected: 0 });
+      expect(reduce(menu, { type: 'library-notice', message: 'x' })).toBe(menu);
+    });
+
+    it('starts empty on a freshly opened library', () => {
+      const opened = reduce(on({ kind: 'main-menu', selected: 0 }), {
+        type: 'navigate',
+        target: 'library',
+      });
+      expect(noticeOf(opened)).toBeNull();
     });
   });
 
@@ -630,6 +734,7 @@ describe('src/tui/domain/app-reducer.ts', () => {
         steps: [{ index: 0, status: 'done', driftMs: 4 }],
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
       };
       expect(
         (

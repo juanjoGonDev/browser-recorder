@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { assertSupportedNode } from '../../../src/environment-setup/domain/assert-supported-node.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const WORKFLOWS = path.join(ROOT, '.github', 'workflows');
@@ -270,12 +271,79 @@ describe('ci.yml test job', () => {
   });
 });
 
+const NODE_VERSION_LINE = /^ +node-version: (\S+)$/gm;
+
+const NODE_MATRIX_LINE = /^ +node: \[([^\]]+)\]$/gm;
+
+/** Every Node version a job pins, in a `node-version:` line or a `node:` matrix. */
+function nodeVersionsOf(block: string): string[] {
+  const lines = [...block.matchAll(NODE_VERSION_LINE)].map(
+    ([, version = '']) => version,
+  );
+  const matrix = [...block.matchAll(NODE_MATRIX_LINE)].flatMap(
+    ([, list = '']) => list.split(',').map((version) => version.trim()),
+  );
+  return [...lines, ...matrix];
+}
+
+const LATEST_MINOR = '999.0';
+
+/** A bare major means the latest release of that major. */
+function isSupportedPin(version: string): boolean {
+  const full = /^\d+$/.test(version) ? `${version}.${LATEST_MINOR}` : version;
+  try {
+    assertSupportedNode(full);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe('Node versions of the jobs that run package code', () => {
+  it('finds the Node versions each job pins', () => {
+    const jobs = ciJobs();
+    expect(nodeVersionsOf(jobs.quality)).toHaveLength(1);
+    expect(nodeVersionsOf(jobs.test)).toHaveLength(1);
+    expect(nodeVersionsOf(jobs.package)).toEqual(['22.19.0', '24.5.0']);
+  });
+
+  it.each(['22', '22.19.0', '24.5.0', '25'])(
+    'accepts %s as a supported pin',
+    (version) => {
+      expect(isSupportedPin(version)).toBe(true);
+    },
+  );
+
+  it.each(['20', '22.18.9', '23', '23.11.1', '24.1.0', '24.4.9'])(
+    'rejects %s as an unsupported pin',
+    (version) => {
+      expect(isSupportedPin(version)).toBe(false);
+    },
+  );
+
+  it('keeps every pinned version inside the supported Node range', () => {
+    const jobs = ciJobs();
+    const [validation = ''] = readWorkflow('publish-npm.workflow.yml').split(
+      '  publish:',
+    );
+    const versions = [
+      jobs.quality,
+      jobs.test,
+      jobs.package,
+      validation,
+    ].flatMap(nodeVersionsOf);
+    expect(versions).toHaveLength(5);
+    expect(versions.filter((version) => !isSupportedPin(version))).toEqual([]);
+  });
+});
+
 describe('ci.yml package job', () => {
   const packageBlock = ciJobs().package;
 
-  it('runs on Linux at the minimum supported Node version', () => {
+  it('runs on Linux at the lowest supported 22.x and 24.x versions', () => {
     expect(packageBlock).toContain('runs-on: ubuntu-latest');
-    expect(packageBlock).toContain('node-version: 22.13.0');
+    expect(packageBlock).toContain('node: [22.19.0, 24.5.0]');
+    expect(packageBlock).toContain('node-version: ${{ matrix.node }}');
     expect(packageBlock).toContain(REPOSITORY_GUARD);
   });
 
@@ -381,6 +449,15 @@ describe('publish-npm.workflow.yml', () => {
     );
     expect(publish).toContain('npm publish "$TARBALL" --access public');
     expect(publish).not.toContain('--provenance');
+  });
+
+  it('validates on the CA list Node and publishes on the OIDC Node', () => {
+    const publish = readWorkflow('publish-npm.workflow.yml');
+    const [validation = '', publishing = ''] = publish.split('  publish:');
+    expect(validation).toContain('node-version: 22.19.0');
+    expect(validation).not.toContain('22.13.0');
+    expect(publishing).toContain('node-version: 22.14.0');
+    expect(publishing).not.toContain('22.19.0');
   });
 
   it('requires the protected environment only for a real publication', () => {
@@ -588,6 +665,19 @@ describe('release.yml', () => {
 
   it('has no build or assemble jobs', () => {
     expect(release).not.toMatch(/^ {2}(build-[a-z]+|assemble):/m);
+  });
+});
+
+describe('opt-in real tests', () => {
+  it.each([
+    'BROWSER_RECORDER_REAL_KEYSTORE_TESTS',
+    'BROWSER_RECORDER_REAL_BROWSER_TESTS',
+    'BROWSER_RECORDER_HEADED_TESTS',
+  ])('no workflow turns %s on', (variable) => {
+    const offenders = workflowNames().filter((name) =>
+      readWorkflow(name).includes(variable),
+    );
+    expect(offenders).toEqual([]);
   });
 });
 

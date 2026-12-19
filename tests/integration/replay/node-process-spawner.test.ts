@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,11 +8,16 @@ import type {
   SpawnRequest,
 } from '../../../src/replay/application/ports/process-spawner.ts';
 import { nodeProcessSpawner } from '../../../src/replay/adapters/node-process-spawner.ts';
+import { removeDir } from '../../support/remove-dir.ts';
+import { stopProcess } from '../../support/stop-process.ts';
 
 const WAIT_MS = 10_000;
+/** Longer than the test waits, so only the forced pipe close can end it. */
+const GRANDCHILD_LIFETIME_MS = 60_000;
 
 let dir = '';
 const running: SpawnedProcess[] = [];
+const grandchildPids: number[] = [];
 
 interface Outcome {
   readonly stdout: string;
@@ -61,7 +66,10 @@ describe('nodeProcessSpawner', () => {
     running.splice(0).forEach((child) => {
       child.kill();
     });
-    await rm(dir, { recursive: true, force: true });
+    // The grandchild runs in `dir`, and Windows refuses to remove the current
+    // folder of a process that is still terminating.
+    await Promise.all(grandchildPids.splice(0).map(stopProcess));
+    await removeDir(dir);
   });
 
   it(
@@ -178,6 +186,54 @@ describe('nodeProcessSpawner', () => {
 
       const { child, outcome } = start(request(file));
       child.kill();
+
+      expect((await outcome).code).toBeNull();
+    },
+    WAIT_MS,
+  );
+
+  it(
+    'force-kills a child that ignores SIGTERM',
+    async () => {
+      const file = await script(
+        'stubborn.mjs',
+        "process.on('SIGTERM', () => undefined); process.stdout.write('ready\\n'); setInterval(() => undefined, 1000);",
+      );
+
+      const { child, outcome } = start(request(file));
+      await new Promise<void>((resolve) => {
+        child.onStdout(() => {
+          resolve();
+        });
+      });
+      child.kill(true);
+
+      expect((await outcome).code).toBeNull();
+    },
+    WAIT_MS,
+  );
+
+  it(
+    'reports the exit after a forced kill even when a grandchild holds the pipes',
+    async () => {
+      const file = await script(
+        'grandparent.mjs',
+        `import { spawn } from 'node:child_process';
+process.on('SIGTERM', () => undefined);
+const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => undefined, ${GRANDCHILD_LIFETIME_MS})'], { stdio: 'inherit', detached: true });
+process.stdout.write('pid ' + grandchild.pid + '\\n');
+setInterval(() => undefined, 1000);`,
+      );
+
+      const { child, outcome } = start(request(file));
+      const pid = await new Promise<number>((resolve) => {
+        child.onStdout((chunk) => {
+          const match = /pid (\d+)/u.exec(chunk);
+          if (match?.[1] !== undefined) resolve(Number(match[1]));
+        });
+      });
+      grandchildPids.push(pid);
+      child.kill(true);
 
       expect((await outcome).code).toBeNull();
     },

@@ -10,7 +10,8 @@ export interface SpawnedProcess {
   onStderr(listener: (chunk: string) => void): void;
   onExit(listener: (code: number | null) => void): void;
   writeStdin(text: string): void;
-  kill(): void;
+  /** Asks the child to stop; forced means it cannot be ignored. */
+  kill(isForced?: boolean): void;
 }
 
 /** Starts a child process without a shell; arguments are never interpreted. */

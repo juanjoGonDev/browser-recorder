@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import { RECORDED_TIMING } from '../../../src/shared/domain/replay-timing.ts';
 import type { AppState, Screen } from '../../../src/tui/domain/app-state.ts';
-import { initialState } from '../../../src/tui/domain/app-reducer.ts';
+import {
+  appReducer,
+  initialState,
+} from '../../../src/tui/domain/app-reducer.ts';
 import { cellWidth, stripAnsi } from '../../../src/tui/render/layout.ts';
 import { toFrameText } from '../../../src/tui/render/frame-text.ts';
 import { renderApp } from '../../../src/tui/render/render-app.ts';
 import {
+  certificateView,
+  clickAt,
   clicks,
   newRecordingScreen,
+  recordingWith,
   validEntry,
+  visibleIf,
 } from '../../support/tui-fixtures.ts';
 import { BRAVE_CHOICE } from '../../support/browser-fixtures.ts';
 
@@ -28,6 +35,7 @@ const library: Screen = {
   cursor: { selected: 0, top: 0 },
   mode: { kind: 'browse' },
   error: null,
+  certificateNotice: null,
   timing: RECORDED_TIMING,
 };
 
@@ -36,6 +44,13 @@ const everyScreen: Screen[] = [
   { kind: 'main-menu', selected: 0 },
   newRecordingScreen(),
   library,
+  {
+    kind: 'certificates',
+    entries: [certificateView('a', 'Alpha')],
+    cursor: { selected: 0, top: 0 },
+    mode: { kind: 'browse' },
+    error: null,
+  },
 ];
 
 describe('src/tui/render/render-app.ts', () => {
@@ -68,9 +83,9 @@ describe('src/tui/render/render-app.ts', () => {
       │                                                                              │
       │   ❯ New recording                                                            │
       │     Library                                                                  │
+      │     Certificates                                                             │
+      │     MCP                                                                      │
       │     Quit                                                                     │
-      │                                                                              │
-      │                                                                              │
       │                                                                              │
       │                                                                              │
       │                                                                              │
@@ -115,7 +130,7 @@ describe('src/tui/render/render-app.ts', () => {
         │                                                                              │
         │                                                                              │
         ╰──────────────────────────────────────────────────────────────────────────────╯
-         ↑↓ move enter replay h mode t steps r rename b browser d delete n new esc back "
+         enter play h mode t steps e edit r name b browser c cert d del n new esc back  "
       `);
   });
 
@@ -139,6 +154,7 @@ describe('src/tui/render/render-app.ts', () => {
         status: 'running',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [
           { index: 0, status: 'done', driftMs: 2 },
           { index: 1, status: 'done', driftMs: 5 },
@@ -176,9 +192,68 @@ describe('src/tui/render/render-app.ts', () => {
       `);
   });
 
+  it('renders a blocked replay with the block message and the run folder at 80x24', () => {
+    const screen: Screen = {
+      kind: 'replay',
+      browser: BRAVE_CHOICE,
+      warnings: [],
+      name: 'Checkout flow',
+      events: clicks(2),
+      startedAtMs: 0,
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'failed',
+        errorMessage:
+          'Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+        warnings: [],
+        runDirectory: '/library/checkout/runs/2026-03-05T14-07-09-123Z',
+        steps: [
+          { index: 0, status: 'running', driftMs: null },
+          { index: 1, status: 'pending', driftMs: null },
+        ],
+      },
+    };
+    const lines = renderApp(on(screen, 900), SIZE, false);
+    const text = lines.join('\n');
+    expect(lines).toHaveLength(SIZE.rows);
+    expect(text).toContain('✖ Blocked by F5 at https://shop.test/login');
+    expect(text).toContain('1234567890123)');
+    expect(text).not.toContain('…');
+    expect(text).toContain(
+      'Run log: /library/checkout/runs/2026-03-05T14-07-09-123Z',
+    );
+    expect(text).not.toContain('\u001b');
+  });
+
   it('is a pure function of state and size', () => {
     const state = on(library, 123);
     expect(renderApp(state, SIZE, true)).toEqual(renderApp(state, SIZE, true));
+  });
+
+  it('renders a replay with a run folder as a pure function of state and size', () => {
+    const replay: Screen = {
+      kind: 'replay',
+      browser: BRAVE_CHOICE,
+      warnings: [],
+      name: 'Checkout flow',
+      events: clicks(2),
+      startedAtMs: 0,
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'succeeded',
+        errorMessage: null,
+        warnings: [],
+        runDirectory: '/library/checkout/runs/2026-03-05T14-07-09-123Z',
+        steps: [
+          { index: 0, status: 'done', driftMs: 0 },
+          { index: 1, status: 'done', driftMs: 0 },
+        ],
+      },
+    };
+    const state = on(replay, 123);
+    const first = renderApp(state, SIZE, true);
+    expect(first).toEqual(renderApp(state, SIZE, true));
+    expect(first.join('\n')).toContain('2026-03-05T14-07-09-123Z');
   });
 
   it('fills exactly the terminal: one line per row, every line one terminal wide', () => {
@@ -244,6 +319,37 @@ describe('src/tui/render/render-app.ts', () => {
     );
     expect(lines.at(-1)).toContain('↑↓ move');
     expect(lines.at(-1)).toContain('q quit');
+  });
+
+  it('lists the steps of every branch of a replay in run order and marks skipped ones', () => {
+    const recording = recordingWith([
+      clickAt(0, 'First'),
+      visibleIf(1000, [clickAt(2000, 'Accept')], [clickAt(3000, 'Decline')]),
+    ]);
+    const state = appReducer(initialState(), {
+      type: 'replay-started',
+      recording,
+      warnings: [],
+      timing: RECORDED_TIMING,
+      view: {
+        status: 'running',
+        errorMessage: null,
+        warnings: [],
+        runDirectory: null,
+        steps: [
+          { index: 0, status: 'done', driftMs: 0 },
+          { index: 1, status: 'done', driftMs: 0 },
+          { index: 2, status: 'skipped', driftMs: null },
+          { index: 3, status: 'running', driftMs: null },
+        ],
+      },
+    });
+    const lines = renderApp(state, SIZE, false).map(stripAnsi);
+    expect(lines[1]).toContain('step 4/4');
+    expect(lines.find((line) => /click +Accept/u.test(line))).toMatch(
+      /│ – .*click .*Accept .*skipped │/u,
+    );
+    expect(lines.find((line) => /click +Decline/u.test(line))).toMatch(/│ ▶ /u);
   });
 });
 
