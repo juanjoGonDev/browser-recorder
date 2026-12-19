@@ -1,21 +1,24 @@
-# TUI editor extension
+# TUI
 
 ## ADDED Requirements
 
-### Requirement: Guided and advanced editing
-The library MUST offer an editor with typed forms, nested branch navigation, add/edit/delete/move/duplicate/disable, undo/redo, validation, explicit save/discard and source preview. Advanced editing MUST use validated JSON; standalone JavaScript export MUST be separate from the generated artifact.
+### Requirement: Authoring results
+The editor MUST offer typed forms to add and edit `assert` and `extract` steps (name, target, source, transforms, type, required, window), validated through the loader with inline errors. Results MUST be labelled in the step tree and listed in the recording summary, and edits MUST use the existing history, undo and Save.
 
-#### Scenario: Save a new extraction
-- GIVEN a recording opened in the editor
-- WHEN the user adds a typed extraction and saves a valid draft
-- THEN the definition and regenerated script reflect that extraction
+#### Scenario: Add a price extraction
+- GIVEN a recording open in the editor
+- WHEN the user adds an extract with a money transform and saves
+- THEN the saved recording holds the step as version 4
 
-#### Scenario: Cancel editing
-- GIVEN unsaved edits
-- WHEN the user discards the draft
-- THEN the persisted workflow is unchanged
+#### Scenario: Invalid form
+- GIVEN a duplicate result name
+- WHEN the user confirms
+- THEN an inline error shows and the draft is unchanged
 
-#### Scenario: Invalid external JSON
-- GIVEN an invalid JSON edit
-- WHEN the external editor closes
-- THEN the TUI reports validation errors and retains the previous valid draft
+### Requirement: Try a result
+The editor MUST offer a preview of one result step in an isolated session that shows its status and redacted value and never touches a real profile.
+
+#### Scenario: Preview
+- GIVEN an extract step selected
+- WHEN the user chooses preview
+- THEN status and masked value are shown and no profile is modified

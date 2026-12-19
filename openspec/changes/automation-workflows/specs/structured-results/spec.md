@@ -1,29 +1,102 @@
-# Structured execution results
+# Structured results
 
 ## ADDED Requirements
 
-### Requirement: Generic result contract
-All execution surfaces MUST expose the same versioned terminal result envelope with status, run ID, slug, duration, output, warnings and sanitized error. Output MUST conform to the declared JSON schema; failed or cancelled runs MUST return null output.
+### Requirement: Result steps
+A recording MAY hold `assert` and `extract` steps anywhere in its step tree. Each MUST have a unique name, MUST NOT change the page and MUST be validated strictly by the loader. A recording with at least one result step MUST be schema version 4; one without MUST keep its version and its bytes.
 
-#### Scenario: No stock
-- GIVEN a successful product check with available false
-- WHEN the run finishes
-- THEN status is succeeded and output.available is false
+#### Scenario: Declare results
+- GIVEN a v3 recording and an added `extract` step named `price`
+- WHEN it is saved
+- THEN it is written as version 4 with the step in place
+- AND a recording without result steps is byte-identical to before
 
-#### Scenario: Technical failure
-- GIVEN a required selector no longer resolves
-- WHEN extraction fails
-- THEN status is failed, output is null and error has a stable code
+#### Scenario: Duplicate or invalid
+- GIVEN two result steps named `price`, or an invalid transform pattern
+- WHEN the recording is validated
+- THEN validation fails with the step position and nothing is written
 
-### Requirement: Machine-readable CLI
-The replay command MUST support --json and typed input. In JSON mode stdout MUST contain exactly one JSON document for controlled outcomes; logs MUST go to stderr and existing exit codes MUST remain compatible.
+### Requirement: Assertions
+An `assert` step MUST evaluate an existing `Condition` within its window and report `passed` or `false`. `false` MUST mean the page was healthy and the state was absent after the whole window. A page or navigation error MUST be `error`, never `false`.
 
-#### Scenario: JSON pipeline
-- GIVEN a successful replay with JSON mode
-- WHEN stdout is parsed
-- THEN parsing succeeds without stripping progress or ANSI text
+#### Scenario: Element appears
+- GIVEN an assert that an add-to-cart button is visible within 5000 ms
+- WHEN the button appears after 2 s
+- THEN the result is `passed`
 
-#### Scenario: Invalid protocol
-- GIVEN malformed or duplicate final output from the child
-- WHEN the observer settles
-- THEN the run is failed and partial output is discarded
+#### Scenario: Business false
+- GIVEN the same assert and a sold-out page without the button
+- WHEN the window ends
+- THEN the result is `false` and the run status is `succeeded`
+
+#### Scenario: Closed page
+- GIVEN the page closes while the assert is waiting
+- WHEN it is evaluated
+- THEN the result is `error` with code `page-closed` and the run fails
+
+### Requirement: Extractions
+An `extract` step MUST read a text, value, attribute, count or existence from a target, apply its ordered transforms and return a value of its declared type, or a list when `multiple` is set. An absent required element after the window MUST be `not-found`; an absent optional one MUST be `missing` with a null value; text that does not parse MUST be `error` with code `parse-failed`.
+
+#### Scenario: Price with locale
+- GIVEN an extract with a `money` transform (decimal `,`, group `.`) on the text `1.234,56 €`
+- WHEN it runs
+- THEN the value is `{ "amount": 1234.56, "currency": "EUR" }`
+
+#### Scenario: Ambiguous currency
+- GIVEN the text `$1,299.00` and no declared currency
+- WHEN it runs
+- THEN the result is `error` with code `ambiguous-currency`
+- AND with a declared currency `USD` the value is `{ "amount": 1299, "currency": "USD" }`
+
+#### Scenario: List
+- GIVEN an extract with `multiple.maxItems` 20 over a list of sizes
+- WHEN it runs
+- THEN the value is the array of trimmed texts in page order
+- AND one unparseable item fails the whole result
+
+#### Scenario: Unreadable text
+- GIVEN the element text `N/A` and a `number` transform
+- WHEN it runs
+- THEN the result is `error` with code `parse-failed`, not `missing`
+
+### Requirement: Branch-aware evaluation
+Results MUST be evaluated at their step position on that step's page. A result in a branch not taken MUST be `skipped` with a null value.
+
+#### Scenario: Untaken branch
+- GIVEN an extract inside the `else` branch of an `if`
+- WHEN the `then` branch runs
+- THEN the extract is `skipped`
+
+### Requirement: Result envelope
+The system MUST build one versioned envelope (`resultsVersion` 1) with run ID, slug, status, duration, ordered `results`, a flat `output` map and a sanitised `error`, from the run log, for the CLI, MCP and HTTP alike. Output MUST be null-valued for skipped, missing and errored results.
+
+#### Scenario: Same data everywhere
+- GIVEN a run that extracted a price
+- WHEN read through `--json`, `replay_recording` and the HTTP route
+- THEN the three carry the same `results` and `output`
+
+### Requirement: Results stay private
+Every returned string MUST pass the run log redactor with the run's typed values, and URL-like strings MUST lose their query and fragment. A password field or a sensitive input MUST NOT be extractable. Results MUST NOT include page HTML or raw stderr.
+
+#### Scenario: Typed value on the page
+- GIVEN an input `pin` with value `4821` and a page that echoes it
+- WHEN an extract reads that text
+- THEN the returned value shows the masked placeholder, not `4821`
+
+#### Scenario: URL query
+- GIVEN an extract of a link href `https://shop.test/p?token=abc`
+- WHEN it is returned
+- THEN the value is `https://shop.test/p`
+
+#### Scenario: Password field
+- GIVEN an extract over a password input
+- WHEN it runs
+- THEN the result is `error` with code `sensitive-source`
+
+### Requirement: Bounded results
+A string result MUST NOT exceed 2000 characters, a list 100 items and the whole result set 16 KiB. Excess MUST be `error` with code `limit-exceeded`.
+
+#### Scenario: Oversized list
+- GIVEN an extract with `maxItems` 100 over 150 matching elements
+- WHEN it runs
+- THEN the value holds the first 100 only if `maxItems` says so, and a larger request is rejected by validation

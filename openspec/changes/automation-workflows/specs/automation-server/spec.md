@@ -2,42 +2,49 @@
 
 ## ADDED Requirements
 
-### Requirement: Dedicated HTTP execution
-The system MUST expose an opt-in REST server with /health, versioned script list/describe/run and run status/cancel routes. The server MUST reuse the shared runner and default to loopback and headless execution.
+### Requirement: Local HTTP server
+`browser-recorder serve` MUST run as a plain foreground process on loopback by default, with no Docker or other container needed. It MUST expose `/health`, `/v1/scripts`, `/v1/scripts/:slug` and `POST /v1/scripts/:slug/run`, reuse the shared replay service, run headless and return the result envelope.
 
 #### Scenario: n8n scheduled run
-- GIVEN an authenticated n8n HTTP request for a published workflow and valid inputs
-- WHEN the workflow returns available false
-- THEN HTTP returns a terminal succeeded result with false in output
+- GIVEN an authenticated request for a published recording with valid inputs
+- WHEN its availability assertion is false
+- THEN HTTP 200 returns the envelope with status `succeeded` and `output.isAvailable` false
 
-#### Scenario: Async polling
-- GIVEN an accepted asynchronous run
-- WHEN the caller polls its run ID
-- THEN the API reports queued/running or the same terminal result
-- AND cancellation is idempotent and releases the profile
+#### Scenario: Technical failure
+- GIVEN a required extract whose element is gone
+- WHEN the route is called
+- THEN HTTP 200 returns status `failed` and a stable error code
 
-### Requirement: Secure bounded execution
-The server MUST authenticate protected endpoints, restrict published workflows and enforce schema, egress, concurrency, timeout and resource policies. It MUST NOT accept arbitrary source or paths or expose secrets.
+### Requirement: Authenticated and bounded
+Protected routes MUST require a bearer token read from the environment or a file, compared in constant time, and the server MUST refuse to start without one. Only published slugs MUST run, a client MUST NOT supply source, paths, a browser or a profile, and body size, result size, rate, concurrency and run duration MUST be bounded.
 
-#### Scenario: Unauthorized execution
-- GIVEN missing or invalid credentials
+#### Scenario: No credentials
+- GIVEN a missing or wrong token
 - WHEN a protected route is called
-- THEN HTTP returns 401 without spawning a browser
+- THEN HTTP 401 is returned and no browser starts
 
-#### Scenario: Disallowed target
-- GIVEN a URL or redirect outside the configured policy
-- WHEN a remote run attempts navigation
-- THEN the run is rejected or terminated without exposing protected network content
+#### Scenario: Unpublished
+- GIVEN a recording not passed to `--publish`
+- WHEN its run route is called
+- THEN HTTP 404 is returned
 
-#### Scenario: Contended profile
-- GIVEN two concurrent requests sharing a managed profile
-- WHEN both are submitted
-- THEN only one uses the profile at once and the queue or conflict is bounded
+#### Scenario: Busy
+- GIVEN a run in progress and no free capacity
+- WHEN another request waits past the bound
+- THEN it gets HTTP 409 or 429 and the first run is unaffected
 
-### Requirement: Container delivery
-The system MUST document a private-network Compose deployment, healthcheck, non-root execution and secret handling. ARM64 and AMD64 support MUST be claimed only after successful browser smoke tests.
+### Requirement: Private output
+Responses MUST NOT contain typed values, URL queries, page HTML or raw stderr, and logs MUST NOT contain the token.
 
-#### Scenario: Separate containers
-- GIVEN browser-recorder and n8n on a private Docker network
-- WHEN n8n invokes the run endpoint
-- THEN n8n does not need browser dependencies or shell execution
+#### Scenario: Redaction
+- GIVEN a run whose page echoes a typed input
+- WHEN the response is returned
+- THEN the value is masked
+
+### Requirement: Docker is optional
+A container image and Compose example MAY be provided as convenience. No requirement, test or document step MAY depend on Docker, and platform support MUST be claimed only after a smoke test on that platform.
+
+#### Scenario: No Docker
+- GIVEN a machine without Docker
+- WHEN `serve` is started
+- THEN every route works the same

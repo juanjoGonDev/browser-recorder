@@ -2,28 +2,28 @@
 
 ## ADDED Requirements
 
-### Requirement: Approved workflow tools
-The MCP server MUST expose discover, describe, run, status, cancel and validate tools through stdio using shared services and the published allowlist. It MUST reserve stdout for protocol messages and expose typed input and structured result schemas.
+### Requirement: Results over MCP
+`replay_recording` and `get_last_run` MUST return the result envelope fields, and their output schemas MUST declare them. `describe_recording` MUST list result names, kinds and types without compared literals. A false assertion, a missing or not-found result MUST be a successful call.
 
-#### Scenario: Discover and execute
-- GIVEN a connected MCP client
-- WHEN it lists approved workflows and invokes one with valid input
-- THEN it receives the common result envelope with no secret values
+#### Scenario: Extracted price
+- GIVEN a granted client and a recording with a price extraction
+- WHEN `replay_recording` runs it
+- THEN the call succeeds with `output.price` as amount and currency and no typed value anywhere
 
-#### Scenario: Business false
-- GIVEN a workflow succeeds with available false
-- WHEN invoked as a tool
-- THEN the result is successful rather than a protocol error
+#### Scenario: Describe
+- GIVEN a recording with results
+- WHEN `describe_recording` is called
+- THEN it lists each name, kind and type and no literal
 
-#### Scenario: Arbitrary code
-- GIVEN a tool call attempting to execute custom JavaScript or an unpublished workflow
+### Requirement: Editing results
+`validate_recording` and `update_recording` MUST accept `assert` and `extract` steps under the existing `edit` permission, strict validation and revision check, and `get_editing_guide` MUST document both with examples.
+
+#### Scenario: Add an extraction
+- GIVEN an edit-granted client and a valid `extract` step
+- WHEN `update_recording` is called with the current revision
+- THEN the step is saved and `undo_last_change` removes it
+
+#### Scenario: Invalid result step
+- GIVEN a duplicate result name
 - WHEN validated
-- THEN execution is refused
-
-### Requirement: Optional future transport and editing
-Remote MCP transport and create/update tools MUST NOT be enabled until authentication, authorization, schema validation and revision controls have dedicated tests.
-
-#### Scenario: Default setup
-- GIVEN the initial MCP server
-- WHEN connected over stdio
-- THEN no remote listener or editing tool is enabled by default
+- THEN the call is a tool error naming the step and writes nothing
