@@ -27,7 +27,7 @@ export interface DescribedStep extends StepView, Omit<StepPlace, 'index'> {
 export interface RecordingDescription {
   readonly slug: string;
   readonly name: string;
-  readonly schemaVersion: 2 | 3;
+  readonly schemaVersion: 2 | 3 | 4;
   readonly startUrl: string | null;
   /** What `replay_recording` takes; no default or option of a sensitive one. */
   readonly inputs: readonly InputDeclaration[];

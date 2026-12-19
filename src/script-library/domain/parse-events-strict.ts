@@ -1,3 +1,4 @@
+import { RESULT_TYPES } from '../../shared/domain/result-step.ts';
 import {
   isFields,
   missingKey,
@@ -10,6 +11,8 @@ import {
   PAGE_ID,
   checks,
   nullableOneOf,
+  list,
+  nullableObject,
   nullableText,
   object,
   ofType,
@@ -146,6 +149,35 @@ const KINDS: Readonly<Record<string, StepSpec>> = {
       ofType('maxIterations', 'number', 'a number'),
       oneOf('ifExhausted', ['fail', 'continue']),
       steps('body'),
+    ),
+  },
+  assert: {
+    keys: ['name', 'condition', 'onFalse'],
+    checks: checks(
+      textOf('name', 1),
+      object('condition'),
+      oneOf('onFalse', ['continue', 'stop']),
+    ),
+  },
+  extract: {
+    keys: [
+      'name',
+      'target',
+      'source',
+      'multiple',
+      'transforms',
+      'type',
+      'isRequired',
+      'windowMs',
+    ],
+    optionalKeys: ['isRequired', 'windowMs'],
+    checks: checks(
+      textOf('name', 1),
+      target('target'),
+      object('source'),
+      nullableObject('multiple'),
+      list('transforms'),
+      oneOf('type', RESULT_TYPES),
     ),
   },
 };

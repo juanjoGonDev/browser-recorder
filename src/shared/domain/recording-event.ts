@@ -1,6 +1,7 @@
 import type { CandidateCheck, Condition } from './condition.ts';
 import type { Target } from './locator.ts';
 import type { FillValue, UrlValue } from './recording-inputs.ts';
+import type { AssertStepFields, ExtractStepFields } from './result-step.ts';
 
 export type PageId = `page${number}`;
 export type Modifier = 'Alt' | 'Control' | 'Meta' | 'Shift';
@@ -113,7 +114,9 @@ export type RecordingEvent =
       readonly maxIterations: number;
       readonly ifExhausted: 'fail' | 'continue';
       readonly body: readonly RecordingEvent[];
-    });
+    })
+  | (Base<'assert'> & AssertStepFields)
+  | (Base<'extract'> & ExtractStepFields);
 
 export type RecordingEventKind = RecordingEvent['kind'];
 
@@ -143,6 +146,24 @@ const WORKFLOW_KINDS: ReadonlySet<RecordingEventKind> = new Set([
 /** Whether any step is an `if`, a `repeat` or a `pick-first`: version 3. */
 export function containsCondition(events: readonly RecordingEvent[]): boolean {
   return events.some((event) => WORKFLOW_KINDS.has(event.kind));
+}
+
+const RESULT_KINDS: ReadonlySet<RecordingEventKind> = new Set([
+  'assert',
+  'extract',
+]);
+
+export function isResultStep(
+  event: RecordingEvent,
+): event is Extract<RecordingEvent, { kind: 'assert' | 'extract' }> {
+  return RESULT_KINDS.has(event.kind);
+}
+
+/** The result steps of a tree in run order. */
+export function resultSteps(
+  events: readonly RecordingEvent[],
+): readonly Extract<RecordingEvent, { kind: 'assert' | 'extract' }>[] {
+  return flattenSteps(events).filter(isResultStep);
 }
 
 /** The last recorded offset of a step and, for an `if`, both its branches. */

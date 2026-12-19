@@ -45,8 +45,8 @@ describe('parseRecording', () => {
   });
 
   it('names an unsupported schema version and says to update', () => {
-    expect(() => parseRecording(withField('schemaVersion', 4))).toThrow(
-      /unsupported schemaVersion 4.*reads 1 to 3.*update browser-recorder/i,
+    expect(() => parseRecording(withField('schemaVersion', 5))).toThrow(
+      /unsupported schemaVersion 5.*reads 1 to 4.*update browser-recorder/i,
     );
   });
 

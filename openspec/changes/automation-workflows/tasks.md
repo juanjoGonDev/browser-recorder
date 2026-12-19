@@ -8,10 +8,10 @@ pick-first, repeat, editing, MCP, certificates) is not listed; see the
 proposal.
 
 ## 1. Result contract (shared domain)
-- [ ] Add `assert` and `extract` to `RecordingEvent`, `flattenSteps`, `describe-step` and `step-kinds`; unique names across the tree.
-- [ ] Widen `RecorderTools.schemaVersion` (`recorder-tools.ts`, `recording-view.ts`) to `2 | 3 | 4` and update `step-schemas.ts`, `condition-schemas.ts`, `insight-tools.ts`, `tool-catalog.ts`; `ResultName` reuses `INPUT_NAME_PATTERN` from shared, and `inputs-prelude.ts` gets it from the shared value.
-- [ ] Strict parsing in `script-library` (`parse-recording` and friends): transforms, windows, limits, regex length; schema version 4 only when results exist; byte-identical otherwise.
-- [ ] Evaluate-edit and tab-order rules accept the new steps; `recording-summary` lists results.
+- [x] Add `assert` and `extract` to `RecordingEvent`, `flattenSteps`, `describe-step` and `step-kinds`; unique names across the tree.
+- [x] Widen `RecorderTools.schemaVersion` (`recorder-tools.ts`, `recording-view.ts`) to `2 | 3 | 4` and update `step-schemas.ts`, `condition-schemas.ts`, `insight-tools.ts`, `tool-catalog.ts`; `ResultName` reuses `INPUT_NAME_PATTERN` from shared, and `inputs-prelude.ts` gets it from the shared value.
+- [x] Strict parsing in `script-library` (`parse-recording` and friends): transforms, windows, limits, regex length; schema version 4 only when results exist; byte-identical otherwise.
+- [x] Evaluate-edit and tab-order rules accept the new steps; `recording-summary` lists results.
 
 ## 2. Evaluation in the script
 - [ ] RED/GREEN: multiple matches with `multiple: null` is `ambiguous-locator`; `assert` over a result reference; boolean and ISO date parsing; `count` single window; repeat last iteration.

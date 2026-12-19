@@ -42,6 +42,8 @@ export const EDITING_GUIDE: string = [
   '- `{ "kind": "if", "condition": CONDITION, "then": [STEPS], "else": [STEPS] }`',
   '- `{ "kind": "pick-first", "target": TARGET, "where": CHECK, "action": { "kind": "click" }, "windowMs": 5000, "maxCandidates": 100, "ifNone": "fail" }`',
   '- `{ "kind": "repeat", "until": CONDITION, "maxIterations": 12, "ifExhausted": "fail", "body": [STEPS] }`',
+  '- `{ "kind": "assert", "name": "isAvailable", "condition": CONDITION, "onFalse": "continue" }`: a result that is `passed` or `false`; `name` is unique in the recording.',
+  '- `{ "kind": "extract", "name": "price", "target": TARGET, "source": { "kind": "text" }, "multiple": null, "transforms": [{ "kind": "money", "decimal": ",", "group": "." }], "type": "money", "isRequired": true, "windowMs": 5000 }`: a result read from the page; the last transform must produce `type`.',
   '',
   'Do not reorder or renumber steps by hand: every step number in a run log or an inspection refers to the order above. Steps opened in a tab (`page2`) must come after the `page-opened` step that creates it.',
   '',

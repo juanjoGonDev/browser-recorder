@@ -1,5 +1,11 @@
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 
+export interface DeclaredResult {
+  readonly name: string;
+  readonly kind: 'assert' | 'extract';
+  readonly type: string;
+}
+
 /** What the library list shows about one valid recording. */
 export interface RecordingSummary {
   readonly slug: string;
@@ -14,4 +20,6 @@ export interface RecordingSummary {
   readonly certificateId?: string;
   /** The origins the certificate is offered to; never a secret. */
   readonly certificateOrigins?: readonly string[];
+  /** The results a replay returns, never their values; absent when none. */
+  readonly results?: readonly DeclaredResult[];
 }

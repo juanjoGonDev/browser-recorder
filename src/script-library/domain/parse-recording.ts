@@ -8,6 +8,7 @@ import type { Display, Recording } from '../../shared/domain/recording.ts';
 import { MAX_BRANCH_DEPTH } from '../../shared/domain/condition.ts';
 import {
   containsCondition,
+  resultSteps,
   flattenSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
@@ -21,6 +22,11 @@ import { parseCertificateAssignment } from './parse-certificate-assignment.ts';
 import { parseCertificateRequests } from './parse-certificate-requests.ts';
 import { parseCondition } from './parse-condition.ts';
 import { numberDialogs, readDialog } from './parse-dialogs.ts';
+import {
+  checkResultNames,
+  readAssert,
+  readExtract,
+} from './parse-result-steps.ts';
 import { readPickFirst, readRepeat } from './parse-workflow-steps.ts';
 import { parseInputs } from './parse-inputs.ts';
 import {
@@ -36,10 +42,13 @@ const LINEAR_SCHEMA_VERSION = 2;
  * older releases refuse it.
  */
 const CONDITIONS_SCHEMA_VERSION = 3;
+/** Written only when a step is an `assert` or an `extract`. */
+const RESULTS_SCHEMA_VERSION = 4;
 const SUPPORTED_VERSIONS: ReadonlySet<unknown> = new Set([
   LEGACY_SCHEMA_VERSION,
   LINEAR_SCHEMA_VERSION,
   CONDITIONS_SCHEMA_VERSION,
+  RESULTS_SCHEMA_VERSION,
 ]);
 const STATUSES: ReadonlySet<unknown> = new Set(['recording', 'complete']);
 const DISPLAY_KINDS: ReadonlySet<unknown> = new Set(['window', 'emulated']);
@@ -190,6 +199,22 @@ function readValues(fields: Fields, field: string): RecordingEvent {
 
 const PAGE_ID = /^page\d+$/u;
 
+type StepReader = (
+  fields: Fields,
+  field: string,
+  depth: number,
+) => RecordingEvent;
+
+const STEP_READERS: Readonly<Record<string, StepReader>> = {
+  if: readIf,
+  repeat: (fields, field, depth) =>
+    readRepeat(fields, field, { depth, readBody: readSteps }),
+  'pick-first': readPickFirst,
+  dialog: readDialog,
+  assert: readAssert,
+  extract: readExtract,
+};
+
 // Other kinds keep the loose check they always had: generating the script
 // refuses a kind it does not know.
 function readStep(
@@ -208,18 +233,10 @@ function readStep(
   if (!PAGE_ID.test(value['pageId'] as string)) {
     return fail(`${field}.pageId`, "a page id like 'page1'");
   }
-  switch (value['kind']) {
-    case 'if':
-      return readIf(value, field, depth);
-    case 'repeat':
-      return readRepeat(value, field, { depth, readBody: readSteps });
-    case 'pick-first':
-      return readPickFirst(value, field);
-    case 'dialog':
-      return readDialog(value, field);
-    default:
-      return readValues(value, field);
-  }
+  const read = STEP_READERS[value['kind'] as string];
+  return read === undefined
+    ? readValues(value, field)
+    : read(value, field, depth);
 }
 
 function readSteps(
@@ -263,6 +280,7 @@ function schemaVersionOf(
   events: readonly RecordingEvent[],
   inputs: readonly InputDeclaration[],
 ): Recording['schemaVersion'] {
+  if (resultSteps(events).length > 0) return RESULTS_SCHEMA_VERSION;
   const isExtended =
     containsCondition(events) || inputs.length > 0 || hasValueSource(events);
   return isExtended ? CONDITIONS_SCHEMA_VERSION : LINEAR_SCHEMA_VERSION;
@@ -278,12 +296,13 @@ export function parseRecording(raw: unknown): Recording {
   const version = raw['schemaVersion'];
   if (!SUPPORTED_VERSIONS.has(version)) {
     throw new Error(
-      `Unsupported schemaVersion ${JSON.stringify(version)}; this version reads ${String(LEGACY_SCHEMA_VERSION)} to ${String(CONDITIONS_SCHEMA_VERSION)}. Update browser-recorder to open it.`,
+      `Unsupported schemaVersion ${JSON.stringify(version)}; this version reads ${String(LEGACY_SCHEMA_VERSION)} to ${String(RESULTS_SCHEMA_VERSION)}. Update browser-recorder to open it.`,
     );
   }
   const inputs = parseInputs(raw['inputs']);
   const events = numberDialogs(readSteps(raw['events'], 'events', 0));
   checkReferences(events, inputs);
+  checkResultNames(events);
   refuseBranchOnlyTabs(events);
   return {
     schemaVersion: schemaVersionOf(events, inputs),
