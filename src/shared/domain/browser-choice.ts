@@ -1,15 +1,16 @@
 /**
  * Every browser the recorder can drive, in the order the picker shows them.
- * The bundled Chromium is last: it is always available, so it is the fallback.
+ * The bundled Chromium is first: it ships with the tool, so it is the default
+ * and the fallback.
  */
 export const BROWSER_IDS = [
+  'bundled',
   'brave',
   'chrome',
   'edge',
   'chromium',
   'vivaldi',
   'opera',
-  'bundled',
 ] as const;
 
 export type BrowserId = (typeof BROWSER_IDS)[number];

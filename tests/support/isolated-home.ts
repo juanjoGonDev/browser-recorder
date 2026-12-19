@@ -49,14 +49,49 @@ export function isolatedEnvironment(root: string): Record<string, string> {
 }
 
 /**
- * Vitest `globalSetup`: no test can read or write the developer's real home.
- * Pins the browser cache first (it is derived from the home), then points every
+ * What `git rev-parse --local-env-vars` prints: the variables git reads to find
+ * a repository. A git hook exports them, so a test that runs git in a temporary
+ * folder would otherwise commit, tag and reconfigure the repository running the
+ * hook.
+ */
+const GIT_REPOSITORY_VARIABLES = [
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_CONFIG',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_GRAFT_FILE',
+  'GIT_INDEX_FILE',
+  'GIT_NO_REPLACE_OBJECTS',
+  'GIT_REPLACE_REF_BASE',
+  'GIT_PREFIX',
+  'GIT_SHALLOW_FILE',
+  'GIT_COMMON_DIR',
+];
+
+/** The git repository variables set in an environment. */
+export function gitRepositoryVariables(environment: Environment): string[] {
+  return GIT_REPOSITORY_VARIABLES.filter(
+    (name) => environment[name] !== undefined,
+  );
+}
+
+/**
+ * Vitest `globalSetup`: no test can read or write the developer's real home or
+ * the repository whose git hook runs the suite. Drops the git repository
+ * variables, pins the browser cache (it is derived from the home), then points every
  * home variable at a temporary directory that is deleted afterwards. Workers
  * and the replay scripts they spawn inherit this environment.
  */
 export default function isolateHome(): () => void {
   // Several projects run this setup in one process: isolate only once.
   if (process.env[ISOLATED_ROOT_VARIABLE] !== undefined) return () => undefined;
+  for (const name of gitRepositoryVariables(process.env)) {
+    Reflect.deleteProperty(process.env, name);
+  }
   process.env[BROWSERS_PATH_VARIABLE] = defaultBrowsersPath(
     process.platform,
     process.env,

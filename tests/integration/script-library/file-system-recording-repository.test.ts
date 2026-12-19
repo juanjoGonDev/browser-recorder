@@ -145,6 +145,34 @@ describe('FileSystemRecordingRepository', () => {
     expect(await readdir(root)).toEqual([]);
   });
 
+  it('exposes the runs folder of a slug inside the root, and rejects unsafe slugs', () => {
+    expect(repository.runsPath('demo')).toBe(join(root, 'demo', 'runs'));
+    expect(() => repository.runsPath('../demo')).toThrow(/slug/i);
+    expect(() => repository.runsPath('a/b')).toThrow(/slug/i);
+  });
+
+  it('carries runs/ along when a recording moves and drops it on remove', async () => {
+    await repository.write('old', { recordingJson: '{}', scriptMjs: 's' });
+    const run = join('runs', '2026-03-05T14-07-09-123Z');
+    await mkdir(join(root, 'old', run), { recursive: true });
+    await writeFile(join(root, 'old', run, 'run.json'), '{"version":1}');
+    await repository.move('old', 'new');
+    expect(
+      await readFile(
+        join(
+          repository.runsPath('new'),
+          '2026-03-05T14-07-09-123Z',
+          'run.json',
+        ),
+        'utf8',
+      ),
+    ).toBe('{"version":1}');
+    expect(await exists(join(root, 'old'))).toBe(false);
+    await repository.remove('new');
+    expect(await exists(repository.runsPath('new'))).toBe(false);
+    expect(await readdir(root)).toEqual([]);
+  });
+
   it('removes a slug that does not exist without failing', async () => {
     await repository.remove('never-existed');
     expect(await repository.listSlugs()).toEqual([]);

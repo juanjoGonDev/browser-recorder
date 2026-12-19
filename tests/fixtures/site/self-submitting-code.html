@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Self-submitting code</title>
+    <style>
+      input {
+        display: block;
+        margin: 40px;
+        width: 200px;
+      }
+    </style>
+  </head>
+  <body>
+    <input
+      id="leaves"
+      type="text"
+      maxlength="6"
+      aria-label="Code that leaves"
+    />
+    <input
+      id="vanishes"
+      type="text"
+      maxlength="6"
+      aria-label="Code that vanishes"
+    />
+    <button id="next" type="button">Next</button>
+    <script>
+      // A complete code submits itself, as one-time code fields do: one field
+      // makes the page navigate, the other removes itself from the page.
+      const CODE_LENGTH = 6;
+      document.getElementById('leaves').addEventListener('input', (event) => {
+        if (event.target.value.length === CODE_LENGTH) {
+          location.href = 'nav-b.html';
+        }
+      });
+      document.getElementById('vanishes').addEventListener('input', (event) => {
+        if (event.target.value.length === CODE_LENGTH) event.target.remove();
+      });
+    </script>
+  </body>
+</html>

@@ -11,6 +11,7 @@ import type {
 import type { ReplayView } from '../../../src/tui/domain/app-views.ts';
 import { renderReplayScreen } from '../../../src/tui/render/screens/replay-screen.ts';
 import { renderTimelineScreen } from '../../../src/tui/render/screens/timeline-screen.ts';
+import { cellWidth } from '../../../src/tui/render/layout.ts';
 import { createStyle } from '../../../src/tui/render/ansi.ts';
 import { plainContext } from '../../support/render-context.ts';
 import { clicks, recordingWith } from '../../support/tui-fixtures.ts';
@@ -37,10 +38,13 @@ function replay(view: ReplayView, count = 5): ReplayScreen {
   };
 }
 
+const FOLDER = '/library/checkout/runs/2026-03-05T14-07-09-123Z';
+
 const running: ReplayView = {
   status: 'running',
   errorMessage: null,
   warnings: [],
+  runDirectory: null,
   steps: [
     { index: 0, status: 'done', driftMs: 4 },
     { index: 1, status: 'done', driftMs: -3 },
@@ -224,6 +228,7 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
       status: 'failed',
       errorMessage: 'locator not found',
       warnings: [],
+      runDirectory: null,
     };
     const view = renderReplayScreen(replay(failed), plainContext());
     expect(view.body.join('\n')).toContain('Failed');
@@ -236,6 +241,7 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
       status: 'succeeded',
       errorMessage: null,
       warnings: [],
+      runDirectory: null,
       steps: running.steps.map((step) => ({
         ...step,
         status: 'done',
@@ -271,7 +277,13 @@ describe('src/tui/render/screens/replay-screen.ts', () => {
     );
     const long: ReplayScreen = {
       ...replay(
-        { status: 'running', errorMessage: null, warnings: [], steps },
+        {
+          status: 'running',
+          errorMessage: null,
+          warnings: [],
+          runDirectory: null,
+          steps,
+        },
         60,
       ),
     };
@@ -319,5 +331,133 @@ describe('src/tui/render/screens/replay-screen.ts (timing)', () => {
     );
     expect(recorded.body.join('\n')).toContain('+4ms');
     expect(human.body.join('\n')).not.toMatch(/[+-]\d+ms/u);
+  });
+});
+
+describe('src/tui/render/screens/replay-screen.ts (block message)', () => {
+  const blocked = (message: string): ReplayView => ({
+    ...running,
+    status: 'failed',
+    errorMessage: message,
+    runDirectory: FOLDER,
+  });
+
+  it('shows an F5 block with its vendor, status and support ID', () => {
+    const text = renderReplayScreen(
+      replay(
+        blocked(
+          'Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+        ),
+      ),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain('Failed');
+    expect(text).toContain(
+      '✖ Blocked by F5 at https://shop.test/login (HTTP 200, support ID 1234567890123)',
+    );
+    expect(text).toContain(`Run log: ${FOLDER}`);
+  });
+
+  it('shows a block of an unknown vendor without inventing one', () => {
+    const text = renderReplayScreen(
+      replay(
+        blocked(
+          'Blocked at https://shop.test/login (HTTP 429, vendor unknown)',
+        ),
+      ),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain('Blocked at https://shop.test/login');
+    expect(text).toContain('HTTP 429, vendor unknown');
+    expect(text).not.toContain('Blocked by');
+  });
+
+  it('shortens a long URL instead of cutting the support ID, within the height and width', () => {
+    const message = `Blocked by F5 at https://shop.test/${'a'.repeat(50)} (HTTP 200, support ID 1234567890123)`;
+    const body = renderReplayScreen(
+      replay(blocked(message), 40),
+      plainContext({ width: 60, height: 14 }),
+    ).body;
+    expect(body.join('\n')).toContain('Blocked by F5');
+    expect(body.join('\n')).toContain('support ID 1234567890123)');
+    expect(body.join('\n')).not.toContain('a'.repeat(50));
+    expect(body.length).toBeLessThanOrEqual(14);
+    for (const line of body) expect(cellWidth(line)).toBeLessThanOrEqual(60);
+  });
+
+  it('reserves exactly the rows the header takes for the step rows', () => {
+    const height = 24;
+    const context = plainContext({ width: 80, height });
+    const stepRows = (view: ReplayView): number =>
+      renderReplayScreen(replay(view, 40), context).body.filter((line) =>
+        /^[✓▶·] \+/u.test(line),
+      ).length;
+    const twoRows = `boom ${'word '.repeat(20)}`;
+    expect(stepRows(running)).toBe(height - 3);
+    expect(stepRows(blocked('short'))).toBe(height - 4);
+    expect(stepRows(blocked(twoRows))).toBe(height - 5);
+  });
+
+  it('strips control sequences from a block message', () => {
+    const body = renderReplayScreen(
+      replay(blocked('Blocked at https://shop.test/\u001b[2J (HTTP 403)')),
+      plainContext({ width: 100 }),
+    ).body;
+    expect(body.join('')).not.toContain('\u001b');
+    expect(body.join('\n')).toContain('HTTP 403');
+  });
+});
+
+describe('src/tui/render/screens/replay-screen.ts (run folder)', () => {
+  const outcomes = ['succeeded', 'failed', 'cancelled'] as const;
+
+  it.each(outcomes)('shows the run folder when the replay %s', (status) => {
+    const view: ReplayView = { ...running, status, runDirectory: FOLDER };
+    const text = renderReplayScreen(
+      replay(view),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(text).toContain(`Run log: ${FOLDER}`);
+  });
+
+  it('shows nothing about a folder while the replay runs or when there is none', () => {
+    const whileRunning = renderReplayScreen(
+      replay({ ...running, runDirectory: FOLDER }),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    const without = renderReplayScreen(
+      replay({ ...running, status: 'succeeded' }),
+      plainContext({ width: 100 }),
+    ).body.join('\n');
+    expect(whileRunning).not.toContain('Run log');
+    expect(without).not.toContain('Run log');
+  });
+
+  it('wraps a long folder path and strips control characters from it', () => {
+    const long = `/library/${'a'.repeat(60)}/runs/${'b'.repeat(60)}\u001b[2J`;
+    const view: ReplayView = {
+      ...running,
+      status: 'failed',
+      runDirectory: long,
+    };
+    const body = renderReplayScreen(replay(view), plainContext()).body;
+    expect(body.join('')).not.toContain('\u001b');
+    expect(
+      body.filter((line) => line.includes('b'.repeat(10))).length,
+    ).toBeGreaterThan(0);
+    expect(body.join('\n')).toContain('Run log:');
+  });
+
+  it('keeps the screen within its height with the folder lines present', () => {
+    const view: ReplayView = {
+      ...running,
+      status: 'succeeded',
+      runDirectory: FOLDER,
+      steps: running.steps.map((step) => ({ ...step, status: 'done' })),
+    };
+    const context = plainContext({ height: 12 });
+    expect(
+      renderReplayScreen(replay(view, 40), context).body.length,
+    ).toBeLessThanOrEqual(12);
   });
 });

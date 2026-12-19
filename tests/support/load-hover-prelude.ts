@@ -2,6 +2,7 @@ import { hoverPrelude } from '../../src/script-generation/domain/hover-prelude.t
 
 export interface HoverOptions {
   readonly timeout: number;
+  readonly position?: { readonly x: number; readonly y: number };
 }
 
 export interface FakeLocator {
@@ -9,7 +10,10 @@ export interface FakeLocator {
 }
 
 export interface Hovering {
-  readonly hover: (locator: FakeLocator | null) => Promise<void>;
+  readonly hover: (
+    locator: FakeLocator | null,
+    position?: { readonly x: number; readonly y: number } | null,
+  ) => Promise<void>;
 }
 
 interface HoverModule {

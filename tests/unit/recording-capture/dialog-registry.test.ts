@@ -12,6 +12,7 @@ interface DialogOptions {
   readonly page?: Page;
   readonly type?: string;
   readonly message?: string;
+  readonly defaultValue?: string;
 }
 
 function fakeDialog(options: DialogOptions = {}): FakeDialog {
@@ -23,6 +24,7 @@ function fakeDialog(options: DialogOptions = {}): FakeDialog {
     page: () => options.page,
     type: () => options.type ?? 'prompt',
     message: () => options.message ?? 'Name?',
+    defaultValue: () => options.defaultValue ?? '',
   } as unknown as Dialog;
   return { dialog, accept, dismiss };
 }
@@ -91,6 +93,30 @@ describe('src/recording-capture/adapters/dialog-registry.ts', () => {
     expect(stale.dismiss).toHaveBeenCalledOnce();
   });
 
+  describe('ordinals', () => {
+    it('counts the dialogs of each page from one, answered or not', async () => {
+      const registry = createDialogRegistry();
+      expect(registry.add(fakeDialog({ page: pageOne }).dialog)).toBe(1);
+      await registry.respond({ action: 'dismiss', promptText: null });
+      expect(registry.add(fakeDialog({ page: pageTwo }).dialog)).toBe(1);
+      expect(registry.add(fakeDialog({ page: pageOne }).dialog)).toBe(2);
+    });
+
+    it('reports the number and default value of a natively settled dialog', () => {
+      const registry = createDialogRegistry();
+      registry.add(fakeDialog({ page: pageOne }).dialog);
+      registry.add(fakeDialog({ page: pageTwo, defaultValue: 'x' }).dialog);
+      registry.add(fakeDialog({ page: pageOne, defaultValue: 'y' }).dialog);
+      registry.settleNatively(pageOne, { isAccepted: true, userInput: '' });
+      expect(
+        registry.settleNatively(pageOne, { isAccepted: true, userInput: '' }),
+      ).toMatchObject({ ordinal: 2, defaultValue: 'y' });
+      expect(
+        registry.settleNatively(pageTwo, { isAccepted: true, userInput: '' }),
+      ).toMatchObject({ ordinal: 1, defaultValue: 'x' });
+    });
+  });
+
   describe('answered in the browser itself', () => {
     it('describes the answer of a dialog nobody answered through the recorder', () => {
       const registry = createDialogRegistry();
@@ -103,6 +129,8 @@ describe('src/recording-capture/adapters/dialog-registry.ts', () => {
       ).toEqual({
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'abc',
       });
@@ -118,6 +146,8 @@ describe('src/recording-capture/adapters/dialog-registry.ts', () => {
       ).toEqual({
         dialogType: 'confirm',
         message: 'Sure?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'dismiss',
         promptText: null,
       });

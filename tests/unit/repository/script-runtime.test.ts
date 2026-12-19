@@ -1,10 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +8,7 @@ import {
   absoluteEnvDir,
   isEntrypoint,
 } from '../../../scripts/lib/script-runtime.ts';
+import { createDirectorySymlink } from '../../support/directory-symlink.ts';
 
 const temporaryDirectories: string[] = [];
 
@@ -140,7 +135,7 @@ describe('scripts/lib/script-runtime.ts', () => {
       mkdirSync(realDirectory);
       const script = path.join(realDirectory, 'script.ts');
       writeFileSync(script, '', 'utf8');
-      symlinkSync(realDirectory, linkDirectory, 'dir');
+      createDirectorySymlink(realDirectory, linkDirectory);
 
       withArgv1(path.join(linkDirectory, 'script.ts'), () => {
         expect(isEntrypoint(pathToFileURL(script).href)).toBe(true);

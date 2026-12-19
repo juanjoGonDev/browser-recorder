@@ -11,13 +11,11 @@ function renderDialogQueue(
   const entries = events.flatMap((event, index) =>
     event.kind === 'dialog' && event.pageId === page
       ? [
-          `{ index: ${jsNumber(index)}, action: ${jsString(event.action)}, promptText: ${event.promptText === null ? 'null' : jsString(event.promptText)} }`,
+          `{ index: ${jsNumber(index)}, ordinal: ${jsNumber(event.ordinal)}, action: ${event.action === null ? 'null' : jsString(event.action)}, promptText: ${event.promptText === null ? 'null' : jsString(event.promptText)} }`,
         ]
       : [],
   );
-  return entries.length === 0
-    ? []
-    : [`rt.expectDialogs(${page}, [${entries.join(', ')}]);`];
+  return [`rt.expectDialogs(${page}, [${entries.join(', ')}]);`];
 }
 
 function renderFileQueue(

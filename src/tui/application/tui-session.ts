@@ -5,7 +5,7 @@ import {
   type FrameScheduler,
 } from './frame-scheduler.ts';
 import type { AppServices } from './ports/app-services.ts';
-import type { Terminal } from './ports/terminal.ts';
+import type { Terminal, TerminalSize } from './ports/terminal.ts';
 import type { Timers } from './ports/timers.ts';
 import { createTuiController, type TuiController } from './tui-controller.ts';
 import type { AppState } from '../domain/app-state.ts';
@@ -19,11 +19,37 @@ export type RenderFrame = (
   size: { readonly columns: number; readonly rows: number },
 ) => string;
 
+/** Whether a frame of this state and size shows the certificate notice. */
+export type NoticeProbe = (
+  state: AppState,
+  size: { readonly columns: number; readonly rows: number },
+) => boolean;
+
 export interface TuiSessionDeps {
   readonly services: AppServices;
   readonly terminal: Terminal;
   readonly timers: Timers;
   readonly renderFrame: RenderFrame;
+  readonly isNoticeDrawn: NoticeProbe;
+}
+
+/**
+ * A notice stays on screen until a frame has drawn it; only then may a key
+ * close it, so the user never loses one they could not see.
+ */
+function markNoticeDrawn(
+  deps: TuiSessionDeps,
+  store: AppStore,
+  frame: { readonly state: AppState; readonly size: TerminalSize },
+): void {
+  const { screen } = frame.state;
+  const isPending =
+    screen.kind === 'library' &&
+    screen.certificateNotice !== null &&
+    screen.isNoticeDrawn !== true;
+  if (isPending && deps.isNoticeDrawn(frame.state, frame.size)) {
+    store.dispatch({ type: 'library-notice-drawn' });
+  }
 }
 
 function createScheduler(
@@ -35,9 +61,10 @@ function createScheduler(
     timers: deps.timers,
     store,
     draw: () => {
-      deps.terminal.write(
-        deps.renderFrame(store.getState(), deps.terminal.size()),
-      );
+      const state = store.getState();
+      const size = deps.terminal.size();
+      deps.terminal.write(deps.renderFrame(state, size));
+      markNoticeDrawn(deps, store, { state, size });
     },
     refreshLibrary: () => {
       void controller.refreshLibrary();

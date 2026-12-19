@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Conditions</title>
+  </head>
+  <body>
+    <!-- `?banner=0` is a later visit: the cookie banner is not shown. -->
+    <div id="banner" role="region" aria-label="Cookies" hidden>
+      <p>Usamos cookies.</p>
+      <button type="button" id="accept">Accept</button>
+    </div>
+    <button type="button" id="continue">Continue</button>
+    <button type="button" id="ask">Ask</button>
+    <button type="button" id="off" disabled>Off</button>
+    <button type="button" class="twin">Twin</button>
+    <button type="button" class="twin">Twin</button>
+    <time id="slot" datetime="2026-12-12T09:30:00Z"
+      >12 de diciembre de 2026</time
+    >
+    <span id="day-first">12/03/2026</span>
+    <span id="price">Total: 1.234,50 €</span>
+    <input id="quantity" aria-label="Quantity" value="3" />
+    <!-- The total loads late; the pending value never does. -->
+    <span id="total">Loading…</span>
+    <span id="pending">Loading…</span>
+    <ul>
+      <li class="item">One</li>
+      <li class="item">Two</li>
+      <li class="item">Three</li>
+    </ul>
+    <script>
+      const LATE_MS = 300;
+      const LATER_MS = 600;
+      const report = (state) =>
+        fetch('/__report?state=' + encodeURIComponent(state), {
+          method: 'POST',
+        });
+      const params = new URLSearchParams(location.search);
+      const banner = document.getElementById('banner');
+      // `?banner=late` shows the banner only after the total has loaded.
+      const isLate = params.get('banner') === 'late';
+      banner.hidden = isLate || params.get('banner') === '0';
+      document.getElementById('accept').addEventListener('click', () => {
+        banner.hidden = true;
+        report('accepted');
+      });
+      document.getElementById('continue').addEventListener('click', () => {
+        report('continued');
+      });
+      document.getElementById('ask').addEventListener('click', () => {
+        report('confirm:' + String(confirm('Sure?')));
+      });
+      setTimeout(() => {
+        const late = document.createElement('p');
+        late.id = 'late';
+        late.textContent = 'Arrived';
+        document.body.append(late);
+        document.getElementById('total').textContent = '150';
+      }, LATE_MS);
+      if (isLate) {
+        setTimeout(() => {
+          banner.hidden = false;
+        }, LATER_MS);
+      }
+    </script>
+  </body>
+</html>

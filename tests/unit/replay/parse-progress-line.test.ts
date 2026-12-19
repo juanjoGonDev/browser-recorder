@@ -93,3 +93,140 @@ describe('parseProgressLine', () => {
     });
   });
 });
+
+describe('parseProgressLine run markers', () => {
+  it('parses a navigation marker into a navigation message', () => {
+    expect(
+      parseProgressLine(
+        '::nav {"step":1,"tab":1,"status":200,"method":"GET","url":"https://h.test/a?x=1","ms":5}',
+      ),
+    ).toEqual({
+      kind: 'navigation',
+      step: 1,
+      tab: 1,
+      status: 200,
+      method: 'GET',
+      url: 'https://h.test/a?x=1',
+      atMs: 5,
+    });
+  });
+
+  it('parses block and evidence markers', () => {
+    expect(
+      parseProgressLine(
+        '::block {"step":1,"tab":1,"reason":"status","status":403,"vendor":null,"supportId":null,"url":"https://h.test/","ms":5}',
+      ),
+    ).toMatchObject({ kind: 'block', status: 403 });
+    expect(
+      parseProgressLine(
+        '::evidence {"tab":1,"screenshot":"page-1.png","html":null,"isHtmlTruncated":false}',
+      ),
+    ).toMatchObject({ kind: 'evidence', screenshot: 'page-1.png' });
+  });
+
+  it('turns an invalid marker payload into a log line', () => {
+    expect(parseProgressLine('::nav {not json')).toEqual({
+      kind: 'log',
+      text: '::nav {not json',
+    });
+    expect(
+      parseProgressLine(
+        '::evidence {"tab":1,"screenshot":"../x.png","html":null,"isHtmlTruncated":false}',
+      ).kind,
+    ).toBe('log');
+  });
+
+  it('parses the start of an iteration with the body it runs', () => {
+    expect(parseProgressLine('::iter 4 2 5 6')).toEqual({
+      kind: 'iteration',
+      step: 4,
+      iteration: 2,
+      first: 5,
+      last: 6,
+    });
+  });
+
+  it('parses pause and resume handoff markers', () => {
+    expect(parseProgressLine('::pause 4')).toEqual({
+      kind: 'pause',
+      step: 4,
+    });
+    expect(parseProgressLine('::resume 4')).toEqual({
+      kind: 'resume',
+      step: 4,
+    });
+  });
+
+  it('parses the candidate a pick chose, counted from one', () => {
+    expect(parseProgressLine('::pick 7 3 12')).toEqual({
+      kind: 'pick',
+      step: 7,
+      position: 3,
+      scanned: 12,
+    });
+  });
+
+  it('parses both reasons for a not-found outcome', () => {
+    expect(parseProgressLine('::none 7 none-found')).toEqual({
+      kind: 'none',
+      step: 7,
+      reason: 'none-found',
+    });
+    expect(parseProgressLine('::none 4 exhausted')).toEqual({
+      kind: 'none',
+      step: 4,
+      reason: 'exhausted',
+    });
+  });
+
+  it.each([
+    '::iter 4 2 5',
+    '::pick 7 x 12',
+    '::none 7 gone',
+    '::none x exhausted',
+  ])('treats %s as noise', (line) => {
+    expect(parseProgressLine(line)).toEqual({ kind: 'log', text: line });
+  });
+
+  it('keeps the JSON of an inspection verbatim, spaces included', () => {
+    const json = '{"url":"https://x.test/a b","groups":[]}';
+
+    expect(parseProgressLine(`::inspect ${json}`)).toEqual({
+      kind: 'inspection',
+      json,
+    });
+  });
+
+  it('does not take a bare ::inspect for an inspection', () => {
+    expect(parseProgressLine('::inspect')).toEqual({
+      kind: 'log',
+      text: '::inspect',
+    });
+  });
+
+  describe('dialog asks', () => {
+    it('reads the id, type, text and default value of a dialog', () => {
+      const json = JSON.stringify({
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: 'Ana',
+      });
+      expect(parseProgressLine(`::dialog 3 ${json}`)).toEqual({
+        kind: 'dialog',
+        id: 3,
+        dialogType: 'prompt',
+        message: 'Name?',
+        defaultValue: 'Ana',
+      });
+    });
+
+    it.each([
+      '::dialog x {}',
+      '::dialog 1 not-json',
+      '::dialog 1 {"dialogType":"toast","message":"m","defaultValue":""}',
+      '::dialog 1 {"dialogType":"alert","message":3,"defaultValue":""}',
+    ])('treats %s as noise', (line) => {
+      expect(parseProgressLine(line)).toEqual({ kind: 'log', text: line });
+    });
+  });
+});

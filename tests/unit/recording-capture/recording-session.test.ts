@@ -1,107 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  BrowserSession,
-  LaunchOptions,
-  SessionSignal,
-} from '../../../src/recording-capture/application/ports/browser-launcher.ts';
-import type {
-  LiveRecording,
-  RecordingUpdate,
-} from '../../../src/recording-capture/application/recording-session.ts';
+import type { SessionSignal } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { RecordingUpdate } from '../../../src/recording-capture/application/recording-session.ts';
 import { startRecording } from '../../../src/recording-capture/application/recording-session.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
 import { ProfileLockedAtLaunchError } from '../../../src/recording-capture/domain/is-profile-in-use-error.ts';
 import { BRAVE_CHOICE, BRAVE_TARGET } from '../../support/browser-fixtures.ts';
 import { createFakeClock } from '../../support/fake-clock.ts';
-import type { FakeClock } from '../../support/fake-clock.ts';
+import {
+  DEBOUNCE_MS,
+  START_MS,
+  begin,
+  createFakeBrowser,
+  createFakeRenewer,
+} from '../../support/recording-run-rig.ts';
+import type { Harness } from '../../support/recording-run-rig.ts';
 import {
   clickPayload,
   domSignal,
   inputPayload,
+  navigationSignal,
   pageClosedSignal,
   pageOpenedSignal,
 } from '../../support/session-signals.ts';
-
-const START_MS = 5000;
-const DEBOUNCE_MS = 250;
-
-interface FakeBrowser extends BrowserSession {
-  emit(signal: SessionSignal): void;
-  readonly respond: ReturnType<typeof vi.fn<BrowserSession['respondToDialog']>>;
-  readonly close: ReturnType<typeof vi.fn<() => Promise<void>>>;
-}
-
-function createFakeBrowser(): FakeBrowser {
-  let listener: (signal: SessionSignal) => void = () => undefined;
-  const respond = vi.fn<BrowserSession['respondToDialog']>(() =>
-    Promise.resolve(),
-  );
-  return {
-    onSignal: (next) => {
-      listener = next;
-    },
-    emit: (signal) => {
-      listener(signal);
-    },
-    respond,
-    respondToDialog: respond,
-    close: vi.fn(() => Promise.resolve()),
-  };
-}
-
-interface Harness {
-  readonly browser: FakeBrowser;
-  readonly clock: FakeClock;
-  readonly saves: Recording[];
-  readonly launches: LaunchOptions[];
-  readonly failures: { didFailNext: boolean };
-  readonly updates: RecordingUpdate[];
-  readonly live: LiveRecording;
-}
-
-async function begin(
-  startUrl: string | null = null,
-  isHeadless?: boolean,
-): Promise<Harness> {
-  const browser = createFakeBrowser();
-  const clock = createFakeClock(START_MS);
-  const saves: Recording[] = [];
-  const launches: LaunchOptions[] = [];
-  const failures = { didFailNext: false };
-  const live = await startRecording(
-    {
-      launcher: {
-        launch: (options) => {
-          launches.push(options);
-          return Promise.resolve(browser);
-        },
-      },
-      clock,
-      sink: {
-        save: (recording) => {
-          if (failures.didFailNext) {
-            failures.didFailNext = false;
-            return Promise.reject(new Error('disk full'));
-          }
-          saves.push(recording);
-          return Promise.resolve();
-        },
-      },
-      now: () => new Date('2026-03-04T05:06:07.000Z'),
-      ...(isHeadless === undefined ? {} : { isHeadless }),
-    },
-    {
-      name: 'Checkout flow',
-      slug: 'checkout-flow',
-      startUrl,
-      browser: BRAVE_CHOICE,
-      target: BRAVE_TARGET,
-    },
-  );
-  const updates: RecordingUpdate[] = [];
-  live.subscribe((update) => updates.push(update));
-  return { browser, clock, saves, launches, failures, updates, live };
-}
 
 function click(harness: Harness, afterMs: number): void {
   harness.browser.emit(domSignal(START_MS + afterMs, clickPayload()));
@@ -139,6 +59,23 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       expect(harness.launches[0]?.isHeadless).toBe(true);
     });
 
+    it('offers the client certificate to the launcher when one is prepared', async () => {
+      const handoff = {
+        label: 'Work',
+        pfxBase64: 'UEZY',
+        passphrase: 'pw',
+        origins: ['https://a.test'],
+        extraCaCertificates: [],
+      };
+      const harness = await begin('https://a.test/', undefined, handoff);
+      expect(harness.launches[0]?.clientCertificate).toBe(handoff);
+    });
+
+    it('launches with no client certificate key when none is prepared', async () => {
+      const harness = await begin('https://a.test/');
+      expect('clientCertificate' in (harness.launches[0] ?? {})).toBe(false);
+    });
+
     it('launches with no start URL when there is none', async () => {
       const harness = await begin();
       expect(harness.launches[0]?.startUrl).toBeNull();
@@ -153,6 +90,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         {
           launcher: { launch: () => Promise.reject(lockError) },
           clock: createFakeClock(START_MS),
+          renewer: createFakeRenewer(),
           sink: {
             save: (recording) => {
               saves.push(recording);
@@ -192,6 +130,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         {
           launcher: { launch: () => Promise.resolve(createFakeBrowser()) },
           clock: createFakeClock(START_MS),
+          renewer: createFakeRenewer(),
           sink: {
             save: (recording) => {
               saves.push(recording);
@@ -256,6 +195,88 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       unsubscribe();
       click(harness, 900);
       expect(received).toHaveLength(1);
+    });
+  });
+
+  describe('resuming pending navigation reports', () => {
+    it('reconciles delayed pause-time navigations before capture resumes', async () => {
+      const harness = await begin();
+      harness.browser.emit(
+        navigationSignal(START_MS + 10, 'https://a.test/start'),
+      );
+      harness.clock.advance(1000);
+      harness.live.pause();
+      let finishHistoryReads: () => void = () => {};
+      harness.browser.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishHistoryReads = () => {
+              harness.browser.emit(
+                navigationSignal(START_MS + 1200, 'https://a.test/next'),
+              );
+              harness.browser.emit(
+                navigationSignal(START_MS + 1300, 'https://a.test/final'),
+              );
+              resolve();
+            };
+          }),
+      );
+
+      const resuming = harness.live.resume();
+      await Promise.resolve();
+      expect(harness.updates.at(-1)?.isPaused).toBe(true);
+      // The reports arrive inside a pause that has already lasted 400 ms.
+      harness.clock.advance(400);
+      finishHistoryReads();
+      await resuming;
+
+      expect(harness.updates.at(-1)?.events).toMatchObject([
+        { kind: 'goto', url: 'https://a.test/start' },
+        { kind: 'goto', url: 'https://a.test/final', offsetMs: 1000 },
+      ]);
+      expect(harness.updates.at(-1)?.events).not.toContainEqual(
+        expect.objectContaining({ url: 'https://a.test/next' }),
+      );
+    });
+
+    it('does not let an old resume block the restarted capture', async () => {
+      const harness = await begin();
+      harness.live.pause();
+      let finishOldFlush: () => void = () => undefined;
+      harness.browser.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishOldFlush = resolve;
+          }),
+      );
+      const oldResume = harness.live.resume();
+      await Promise.resolve();
+
+      await harness.live.restart();
+      harness.live.pause();
+      const replacement = harness.fake.browsers[1];
+
+      let finishNewFlush: () => void = () => undefined;
+      replacement.flushPendingSignals.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishNewFlush = resolve;
+          }),
+      );
+      const newResume = harness.live.resume();
+      await Promise.resolve();
+      const didFlushReplacement =
+        replacement.flushPendingSignals.mock.calls.length === 1;
+
+      finishOldFlush();
+      await oldResume;
+      const isPausedAfterOldFlush = harness.updates.at(-1)?.isPaused;
+      finishNewFlush();
+      await newResume;
+
+      expect(didFlushReplacement).toBe(true);
+      expect(isPausedAfterOldFlush).toBe(true);
+      expect(harness.updates.at(-1)?.isPaused).toBe(false);
     });
   });
 
@@ -395,6 +416,121 @@ describe('src/recording-capture/application/recording-session.ts', () => {
     });
   });
 
+  describe('client certificate requests', () => {
+    const requested = (origin: string): SessionSignal => ({
+      kind: 'certificate-requested',
+      origin,
+    });
+
+    it('adds no event and moves no offset', async () => {
+      const plain = await begin();
+      const noisy = await begin();
+      for (const harness of [plain, noisy]) click(harness, 10);
+      noisy.browser.emit(requested('https://secure.test'));
+      for (const harness of [plain, noisy]) {
+        click(harness, 30);
+        click(harness, 70);
+      }
+      const [withoutRequest, withRequest] = await Promise.all([
+        plain.live.stop(),
+        noisy.live.stop(),
+      ]);
+      expect(withRequest.events).toHaveLength(3);
+      expect(withRequest.events).toEqual(withoutRequest.events);
+    });
+
+    it('saves the origins in first-seen order without repeats', async () => {
+      const harness = await begin();
+      for (const origin of [
+        'https://secure.test',
+        'https://secure.test',
+        'https://other.test',
+        'https://secure.test',
+      ]) {
+        harness.browser.emit(requested(origin));
+      }
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual([
+        'https://secure.test',
+        'https://other.test',
+      ]);
+      expect(harness.saves.at(-1)?.certificateRequests).toEqual([
+        'https://secure.test',
+        'https://other.test',
+      ]);
+    });
+
+    it('writes no key at all when no site asked, like before the feature', async () => {
+      const harness = await begin();
+      click(harness, 10);
+      const recording = await harness.live.stop();
+      expect('certificateRequests' in recording).toBe(false);
+      expect('certificateRequests' in (harness.saves.at(-1) ?? {})).toBe(false);
+    });
+
+    it('does not collect an origin the launch certificate covers', async () => {
+      const handoff = {
+        label: 'Work',
+        pfxBase64: 'UEZY',
+        passphrase: 'pw',
+        origins: ['https://a.test', 'https://b.test'],
+        extraCaCertificates: [],
+      };
+      const harness = await begin('https://a.test/', undefined, handoff);
+      harness.browser.emit(requested('https://a.test'));
+      harness.browser.emit(requested('https://c.test'));
+      harness.browser.emit(requested('https://b.test'));
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual(['https://c.test']);
+    });
+
+    it('collects covered-looking origins when no certificate was handed over', async () => {
+      const harness = await begin('https://a.test/');
+      harness.browser.emit(requested('https://a.test'));
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toEqual(['https://a.test']);
+    });
+
+    it('keeps up to 64 distinct origins so covered ones can be dropped later', async () => {
+      const harness = await begin();
+      for (let index = 0; index < 70; index += 1) {
+        harness.browser.emit(requested(`https://site${String(index)}.test`));
+      }
+      const recording = await harness.live.stop();
+      expect(recording.certificateRequests).toHaveLength(64);
+      expect(recording.certificateRequests?.[63]).toBe('https://site63.test');
+    });
+
+    it('saves a new origin on its own after the debounce, and a repeat adds no save', async () => {
+      const harness = await begin();
+      harness.browser.emit(requested('https://secure.test'));
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(harness.saves).toHaveLength(1);
+      expect(harness.saves[0]).toMatchObject({
+        status: 'recording',
+        certificateRequests: ['https://secure.test'],
+      });
+      harness.browser.emit(requested('https://secure.test'));
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
+      expect(harness.saves).toHaveLength(1);
+    });
+
+    it('keeps the origin when the user closes the browser', async () => {
+      const harness = await begin();
+      harness.browser.emit(requested('https://secure.test'));
+      harness.browser.emit({
+        kind: 'browser-closed',
+        receivedAt: START_MS + 20,
+        pageId: 'page1',
+      });
+      await harness.live.stop();
+      expect(harness.saves.at(-1)).toMatchObject({
+        status: 'complete',
+        certificateRequests: ['https://secure.test'],
+      });
+    });
+  });
+
   describe('dialogs', () => {
     const opened: SessionSignal = {
       kind: 'dialog-opened',
@@ -402,6 +538,7 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       pageId: 'page1',
       dialogType: 'prompt',
       message: 'Name?',
+      ordinal: 1,
       defaultValue: '',
     };
 
@@ -430,6 +567,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         kind: 'dialog',
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'abc',
         offsetMs: 900,
@@ -453,6 +592,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
         pageId: 'page1',
         dialogType: 'prompt',
         message: 'Name?',
+        defaultValue: '',
+        ordinal: 1,
         action: 'accept',
         promptText: 'native',
       };
@@ -470,6 +611,8 @@ describe('src/recording-capture/application/recording-session.ts', () => {
             pageId: 'page1',
             dialogType: 'prompt',
             message: 'Name?',
+            defaultValue: '',
+            ordinal: 1,
             action: 'accept',
             promptText: 'native',
           },
@@ -507,6 +650,36 @@ describe('src/recording-capture/application/recording-session.ts', () => {
       });
       expect(harness.browser.respond).toHaveBeenCalledTimes(1);
       expect(harness.updates).toEqual([]);
+    });
+
+    it('ignores a dialog response from the browser replaced during its await', async () => {
+      const harness = await begin();
+      harness.browser.emit(opened);
+      let finishResponse: (() => void) | undefined;
+      harness.browser.respond.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishResponse = resolve;
+          }),
+      );
+      const response = harness.live.respondToDialog({
+        action: 'accept',
+        promptText: 'old answer',
+      });
+      await harness.live.restart();
+      const replacementDialog = {
+        ...opened,
+        receivedAt: START_MS + 200,
+        message: 'New browser?',
+      };
+      harness.fake.browsers[1]?.emit(replacementDialog);
+      finishResponse?.();
+      await response;
+
+      expect(harness.updates.at(-1)).toMatchObject({
+        events: [],
+        pendingDialog: replacementDialog,
+      });
     });
   });
 

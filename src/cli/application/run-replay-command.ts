@@ -1,23 +1,28 @@
-import { describeStep } from '../domain/describe-step.ts';
 import { exitCodeFor, type InterruptSignal } from '../domain/exit-code.ts';
 import { findRecording } from '../domain/find-recording.ts';
 import {
   createPainter,
   formatCancelled,
   formatFailure,
+  formatRunLog,
   formatSuccess,
   formatWarning,
-  type Painter,
 } from '../domain/format-result.ts';
-import { formatStepLine } from '../domain/format-step-line.ts';
+
 import type { CliCommand } from '../domain/interpret-arguments.ts';
 import type { CommandOutput } from './ports/command-output.ts';
+import type { DialogAsker } from './ports/dialog-asker.ts';
 import type { InterruptSignals } from './ports/interrupt-signals.ts';
 import type {
   ReplayCommandServices,
   ReplayRun,
   RunView,
+  StartOptions,
 } from './ports/replay-command-services.ts';
+import { createDialogResponder } from './replay-dialog-answers.ts';
+import { reportFailure } from './replay-failure-report.ts';
+import { prepareInputs } from './replay-inputs.ts';
+import { createStepPrinter } from './replay-step-printer.ts';
 
 export type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -25,16 +30,19 @@ export interface ReplayCommandDeps {
   readonly services: ReplayCommandServices;
   readonly output: CommandOutput;
   readonly signals: InterruptSignals;
+  readonly dialogAsker?: DialogAsker;
 }
 
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
 const EXIT_FAILURE = exitCodeFor({ kind: 'failure' });
 const EXIT_SUCCESS = exitCodeFor({ kind: 'success' });
-const FALLBACK_STEP_KIND = 'step';
+const EXIT_NOT_FOUND = exitCodeFor({ kind: 'not-found' });
 
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
 interface InterruptWatch {
   received(): InterruptSignal | null;
+  /** Settles with the first signal, so a pending read can be abandoned. */
+  whenInterrupted(): Promise<InterruptSignal>;
   /** Cancels at once when a signal already arrived. */
   attach(run: ReplayRun): void;
   dispose(): void;
@@ -47,13 +55,19 @@ function cancelQuietly(run: ReplayRun): void {
 function watchInterrupts(signals: InterruptSignals): InterruptWatch {
   let signal: InterruptSignal | null = null;
   let attached: ReplayRun | null = null;
+  let notify: (received: InterruptSignal) => void = () => undefined;
+  const interrupted = new Promise<InterruptSignal>((resolve) => {
+    notify = resolve;
+  });
   const stop = signals.listen((received) => {
     if (signal !== null) return;
     signal = received;
+    notify(received);
     if (attached !== null) cancelQuietly(attached);
   });
   return {
     received: () => signal,
+    whenInterrupted: () => interrupted,
     attach(run) {
       attached = run;
       if (signal !== null) cancelQuietly(run);
@@ -89,84 +103,6 @@ async function resolveRecording(
   return { kind: 'exit', exitCode: EXIT_USAGE };
 }
 
-/** Prints each step once, the moment the script reports it. */
-function createStepPrinter(
-  run: ReplayRun,
-  output: CommandOutput,
-): (view: RunView) => void {
-  let printed = -1;
-  return (view) => {
-    const reached = view.lastStepIndex ?? -1;
-    for (let index = printed + 1; index <= reached; index += 1) {
-      const event = run.events[index];
-      if (event === undefined) continue;
-      const step = describeStep(event);
-      output.out(
-        `${formatStepLine({
-          index,
-          total: run.events.length,
-          kind: step.kind,
-          target: step.target,
-          elapsedMs: view.steps[index]?.elapsedMs ?? null,
-        })}\n`,
-      );
-    }
-    printed = Math.max(printed, reached);
-  };
-}
-
-const GENERIC_EXIT = /^The replay exited with code /u;
-const ERROR_LINE = /error/iu;
-
-/**
- * A script that dies before any step says why on stderr; the generic
- * "exited with code" summary hides that behind the tail.
- */
-function explainEarlyExit(
-  message: string,
-  tail: readonly string[],
-): { readonly message: string; readonly tail: readonly string[] } {
-  const at = tail.findIndex((line) => ERROR_LINE.test(line));
-  const found = tail[at];
-  if (!GENERIC_EXIT.test(message) || found === undefined) {
-    return { message, tail };
-  }
-  return { message: found.trim(), tail: tail.filter((_, i) => i !== at) };
-}
-
-function reportFailure(
-  run: ReplayRun,
-  view: RunView,
-  painter: Painter,
-): string[] {
-  const index = view.lastStepIndex;
-  const message = view.errorMessage ?? 'The replay failed.';
-  const [first = message, ...moreMessage] = message.split('\n');
-  const tail = [...moreMessage, ...view.stderrTail];
-  if (index === null) {
-    const early = explainEarlyExit(first, tail);
-    return formatFailure(
-      {
-        name: run.name,
-        step: null,
-        message: early.message,
-        stderrTail: early.tail,
-      },
-      painter,
-    );
-  }
-  const kind = run.events[index]?.kind ?? FALLBACK_STEP_KIND;
-  return formatFailure(
-    {
-      name: run.name,
-      step: { index, kind },
-      message: first,
-      stderrTail: tail,
-    },
-    painter,
-  );
-}
-
 function conclude(
   run: ReplayRun,
   view: RunView,
@@ -190,21 +126,23 @@ function conclude(
     (text) => {
       output.err(text);
     },
-    reportFailure(run, view, errPainter),
+    [
+      ...reportFailure(run, view, errPainter),
+      ...(view.runDirectory === null
+        ? []
+        : [formatRunLog(view.runDirectory, errPainter)]),
+    ],
   );
-  return EXIT_FAILURE;
+  return view.notFound == null ? EXIT_FAILURE : EXIT_NOT_FOUND;
 }
 
 async function startOrReport(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   deps: ReplayCommandDeps,
 ): Promise<ReplayRun | null> {
   try {
-    return await deps.services.startReplay(slug, {
-      timing: command.timing,
-      isHeadless: command.isHeadless,
-    });
+    return await deps.services.startReplay(slug, options);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const [, ...rest] = message.split('\n');
@@ -221,9 +159,62 @@ async function startOrReport(
   }
 }
 
+interface RunDialogs {
+  readonly onView: (view: RunView) => void;
+  readonly stop: () => void;
+  readonly failure: () => string | null;
+}
+
+function createRunDialogs(
+  print: (view: RunView) => void,
+  run: ReplayRun,
+  asker: DialogAsker | undefined,
+): RunDialogs {
+  let failure: string | null = null;
+  if (asker === undefined) {
+    return { onView: print, stop: () => undefined, failure: () => null };
+  }
+  const responder = createDialogResponder(asker, {
+    send: (reply) => {
+      run.answerDialog(reply);
+    },
+    fail: (message) => {
+      failure = message;
+      cancelQuietly(run);
+    },
+  });
+  return {
+    onView: (view) => {
+      print(view);
+      responder.respond(view);
+    },
+    stop: () => {
+      responder.stop();
+    },
+    failure: () => failure,
+  };
+}
+
+function reportDialogFailure(
+  run: ReplayRun,
+  message: string,
+  deps: ReplayCommandDeps,
+): number {
+  writeLines(
+    (text) => {
+      deps.output.err(text);
+    },
+    formatFailure(
+      { name: run.name, step: null, message, stderrTail: [] },
+      createPainter(deps.output.hasErrColor),
+    ),
+  );
+  return EXIT_FAILURE;
+}
+
 async function runResolved(
-  command: ReplayCommand,
   slug: string,
+  options: StartOptions,
   context: {
     readonly deps: ReplayCommandDeps;
     readonly watch: InterruptWatch;
@@ -231,16 +222,19 @@ async function runResolved(
 ): Promise<number> {
   const { deps, watch } = context;
   const startedAtMs = deps.services.now();
-  const run = await startOrReport(command, slug, deps);
+  const run = await startOrReport(slug, options, deps);
   if (run === null) return interruptedOr(watch, EXIT_FAILURE);
   watch.attach(run);
   run.warnings.forEach((warning) => {
     deps.output.err(`${formatWarning(warning)}\n`);
   });
   const print = createStepPrinter(run, deps.output);
-  const unsubscribe = run.subscribe(print);
+  const dialogs = createRunDialogs(print, run, deps.dialogAsker);
+  const unsubscribe = run.subscribe(dialogs.onView);
   const view = await run.finished;
   unsubscribe();
+  dialogs.stop();
+  deps.dialogAsker?.close();
   print(view);
   await run.released;
   const signal = watch.received();
@@ -249,6 +243,8 @@ async function runResolved(
     deps.output.err(`${formatCancelled(run.name, painter)}\n`);
     return exitCodeFor({ kind: 'interrupted', signal });
   }
+  const failure = dialogs.failure();
+  if (failure !== null) return reportDialogFailure(run, failure, deps);
   const elapsedMs = deps.services.now() - startedAtMs;
   return conclude(run, view, { deps, elapsedMs });
 }
@@ -273,8 +269,26 @@ export async function runReplayCommand(
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
+    // An open stdin pipe can hold the read forever: a signal abandons it, and
+    // the process exit closes the stream.
+    const prepared = await Promise.race([
+      prepareInputs(command.inputs, resolution.slug, deps),
+      watch.whenInterrupted(),
+    ]);
+    if (typeof prepared === 'string') return interruptedOr(watch, EXIT_FAILURE);
+    if (prepared.kind === 'exit') {
+      return interruptedOr(watch, prepared.exitCode);
+    }
     if (watch.received() !== null) return interruptedOr(watch, EXIT_FAILURE);
-    return await runResolved(command, resolution.slug, { deps, watch });
+    const { timing, isHeadless } = command;
+    const { inputs } = prepared;
+    const options = {
+      timing,
+      isHeadless,
+      canAskDialogs: deps.dialogAsker !== undefined,
+      ...(inputs === null ? {} : { inputs }),
+    };
+    return await runResolved(resolution.slug, options, { deps, watch });
   } finally {
     watch.dispose();
   }

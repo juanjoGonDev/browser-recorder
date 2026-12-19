@@ -78,6 +78,8 @@ const ALT_SCREEN_ON = '\u001b[?1049h';
 const ALT_SCREEN_OFF = '\u001b[?1049l';
 const HIDE_CURSOR = '\u001b[?25l';
 const SHOW_CURSOR = '\u001b[?25h';
+const BRACKETED_PASTE_ON = '\u001b[?2004h';
+const BRACKETED_PASTE_OFF = '\u001b[?2004l';
 
 describe('src/tui/adapters/node-terminal.ts', () => {
   describe('lifecycle', () => {
@@ -87,6 +89,7 @@ describe('src/tui/adapters/node-terminal.ts', () => {
       const written = output.written.join('');
       expect(written).toContain(ALT_SCREEN_ON);
       expect(written).toContain(HIDE_CURSOR);
+      expect(written).toContain(BRACKETED_PASTE_ON);
       expect(input.rawModes).toEqual([true]);
       expect(input.resumeCount).toBe(1);
     });
@@ -99,6 +102,7 @@ describe('src/tui/adapters/node-terminal.ts', () => {
       const written = output.written.join('');
       expect(written).toContain(SHOW_CURSOR);
       expect(written).toContain(ALT_SCREEN_OFF);
+      expect(written).toContain(BRACKETED_PASTE_OFF);
       expect(input.rawModes).toEqual([true, false]);
       expect(input.pauseCount).toBe(1);
     });
@@ -239,6 +243,22 @@ describe('src/tui/adapters/node-terminal.ts', () => {
           shift: false,
         },
       ]);
+    });
+
+    it('passes the bracketed paste markers on by name', () => {
+      const { input, keys } = setup();
+      const marker = { ctrl: false, meta: false, shift: false };
+      input.emit('keypress', undefined, {
+        ...marker,
+        name: 'paste-start',
+        sequence: '\u001b[200~',
+      });
+      input.emit('keypress', undefined, {
+        ...marker,
+        name: 'paste-end',
+        sequence: '\u001b[201~',
+      });
+      expect(keys.map((key) => key.name)).toEqual(['paste-start', 'paste-end']);
     });
 
     it('reports printable characters without a name, whatever readline calls them', () => {

@@ -1,11 +1,14 @@
 import type { Locator, Target } from '../../shared/domain/locator.ts';
 import type {
+  DialogAnswer,
   DialogType,
   PageId,
   RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import type { CapturedEvent } from './captured-event.ts';
 import { normalizeKey } from './normalize-key.ts';
+
+export type { DialogAnswer };
 
 /** The part of a browser signal that describes one DOM interaction. */
 export interface DomSignalInput {
@@ -19,11 +22,8 @@ export interface DialogInput {
   readonly pageId: PageId;
   readonly dialogType: DialogType;
   readonly message: string;
-}
-
-export interface DialogAnswer {
-  readonly action: 'accept' | 'dismiss';
-  readonly promptText: string | null;
+  readonly defaultValue: string;
+  readonly ordinal: number;
 }
 
 function toTarget(
@@ -171,6 +171,8 @@ export function dialogToEvent(
     pageId: dialog.pageId,
     dialogType: dialog.dialogType,
     message: dialog.message,
+    defaultValue: dialog.defaultValue,
+    ordinal: dialog.ordinal,
     action: answer.action,
     promptText: hasText ? answer.promptText : null,
   };

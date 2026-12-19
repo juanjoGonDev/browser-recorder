@@ -2,6 +2,7 @@ import type { ArgumentTokenizer } from '../../src/cli/application/ports/argument
 import type { CommandOutput } from '../../src/cli/application/ports/command-output.ts';
 import type { InterruptSignals } from '../../src/cli/application/ports/interrupt-signals.ts';
 import type {
+  InputFileContent,
   ReplayCommandServices,
   ReplayRun,
   RunView,
@@ -10,6 +11,7 @@ import type {
 import type { InterruptSignal } from '../../src/cli/domain/exit-code.ts';
 import type { RecordingChoice } from '../../src/cli/domain/find-recording.ts';
 import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts';
+import type { InputDeclaration } from '../../src/shared/domain/recording-inputs.ts';
 
 export interface FakeOutput extends CommandOutput {
   readonly stdout: () => string;
@@ -81,6 +83,7 @@ export function stepView(
     errorMessage: null,
     warnings: [],
     stderrTail: [],
+    runDirectory: null,
     ...extra,
   };
 }
@@ -90,6 +93,7 @@ export interface FakeRun extends ReplayRun {
   finish(view: RunView): void;
   release(): void;
   readonly cancelCount: () => number;
+  readonly answers: Parameters<ReplayRun['answerDialog']>[0][];
 }
 
 export function createFakeRun(
@@ -100,7 +104,12 @@ export function createFakeRun(
   let settle: (view: RunView) => void = () => undefined;
   let releaseNow: () => void = () => undefined;
   let cancels = 0;
+  const answers: FakeRun['answers'] = [];
   return {
+    answers,
+    answerDialog: (answer) => {
+      answers.push(answer);
+    },
     name: options.name ?? 'Demo',
     events,
     warnings: options.warnings ?? [],
@@ -140,17 +149,28 @@ export function createFakeRun(
 
 export interface FakeServices extends ReplayCommandServices {
   readonly starts: { slug: string; options: StartOptions }[];
+  /** Every path `--input-file` was read from. */
+  readonly inputFiles: string[];
   clock: { nowMs: number };
+}
+
+export interface FakeInputs {
+  readonly declarations?: readonly InputDeclaration[];
+  readonly file?: InputFileContent;
+  readonly today?: string;
 }
 
 export function createFakeServices(
   choices: readonly RecordingChoice[],
   start: (slug: string) => Promise<ReplayRun>,
+  inputs: FakeInputs = {},
 ): FakeServices {
   const starts: { slug: string; options: StartOptions }[] = [];
+  const inputFiles: string[] = [];
   const clock = { nowMs: 0 };
   return {
     starts,
+    inputFiles,
     clock,
     listRecordings: () => Promise.resolve(choices),
     startReplay: (slug, options) => {
@@ -158,6 +178,12 @@ export function createFakeServices(
       return start(slug);
     },
     now: () => clock.nowMs,
+    inputsOf: () => Promise.resolve(inputs.declarations ?? []),
+    readInputFile: (path) => {
+      inputFiles.push(path);
+      return Promise.resolve(inputs.file ?? { kind: 'read', values: {} });
+    },
+    today: () => inputs.today ?? '2027-01-14',
   };
 }
 
