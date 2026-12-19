@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import { cellWidth } from '../../../src/tui/render/layout.ts';
-import { wrapText } from '../../../src/tui/render/wrap-text.ts';
+import {
+  WRAP_START,
+  rowsAt,
+  wrapText,
+  wrapWord,
+} from '../../../src/tui/render/wrap-text.ts';
+import { randomFrom } from '../../support/fit-body-checks.ts';
+
+const WORDS = [
+  'a',
+  'origin',
+  'https://portal.example.gob.es,',
+  '日本語',
+  'x'.repeat(50),
+];
 
 describe('src/tui/render/wrap-text.ts', () => {
   it('breaks a long sentence at word boundaries within the width', () => {
@@ -36,5 +50,21 @@ describe('src/tui/render/wrap-text.ts', () => {
 
   it('returns no lines when there is no room', () => {
     expect(wrapText('hello', 0)).toEqual([]);
+  });
+
+  it('counts the rows of a text word by word exactly as it wraps it', () => {
+    const random = randomFrom(11);
+    for (let run = 0; run < 300; run += 1) {
+      const words = Array.from(
+        { length: Math.floor(random() * 40) },
+        () => WORDS[Math.floor(random() * WORDS.length)] ?? 'a',
+      );
+      const width = 1 + Math.floor(random() * 60);
+      const point = words.reduce(
+        (at, word) => wrapWord(at, word, width),
+        WRAP_START,
+      );
+      expect(rowsAt(point)).toBe(wrapText(words.join(' '), width).length);
+    }
   });
 });

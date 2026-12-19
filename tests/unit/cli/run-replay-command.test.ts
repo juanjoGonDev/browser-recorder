@@ -7,6 +7,7 @@ import {
   humanTiming,
 } from '../../../src/shared/domain/replay-timing.ts';
 import type { RecordingEvent } from '../../../src/shared/domain/recording-event.ts';
+import { visibleIf } from '../../support/tui-fixtures.ts';
 import {
   createFakeOutput,
   createFakeRun,
@@ -15,6 +16,7 @@ import {
   stepView,
   type FakeRun,
 } from '../../support/cli-fakes.ts';
+import type { RunView } from '../../../src/cli/application/ports/replay-command-services.ts';
 
 type ReplayCommand = Extract<CliCommand, { kind: 'replay' }>;
 
@@ -57,6 +59,7 @@ function command(overrides: Partial<ReplayCommand> = {}): ReplayCommand {
     query: 'demo',
     timing: RECORDED_TIMING,
     isHeadless: false,
+    inputs: { pairs: [], file: null },
     ...overrides,
   };
 }
@@ -101,6 +104,99 @@ function succeed(run: FakeRun): void {
 }
 
 describe('src/cli/application/run-replay-command.ts', () => {
+  describe('inputs', () => {
+    const peopleInput = {
+      name: 'people',
+      type: 'number',
+      isRequired: true,
+    } as const;
+
+    function inputsRig() {
+      const run = createFakeRun(EVENTS);
+      const services = createFakeServices(CHOICES, () => Promise.resolve(run), {
+        declarations: [peopleInput],
+      });
+      const output = createFakeOutput();
+      const execute = (replay: ReplayCommand) =>
+        runReplayCommand(replay, {
+          services,
+          output,
+          signals: createFakeSignals(),
+        });
+      return { run, services, output, execute };
+    }
+
+    it('starts the replay with the resolved inputs, listed before the steps', async () => {
+      const { run, services, output, execute } = inputsRig();
+      const done = execute(
+        command({
+          inputs: { pairs: [{ name: 'people', value: '2' }], file: null },
+        }),
+      );
+      await tick();
+      succeed(run);
+      expect(await done).toBe(0);
+      expect(services.starts[0]?.options.inputs).toStrictEqual({
+        values: { people: 2 },
+        today: '2027-01-14',
+      });
+      expect(output.stdout().split('\n')[0]).toBe('inputs  people=2');
+    });
+
+    it('exits 130 at once when Ctrl+C arrives while the inputs file is read', async () => {
+      const signals = createFakeSignals();
+      const services = createFakeServices(CHOICES, () => {
+        throw new Error('must not start');
+      });
+      const pending = new Promise<never>(() => undefined);
+      const inputs = { pairs: [], file: '-' };
+      const done = runReplayCommand(command({ inputs }), {
+        services: { ...services, readInputFile: () => pending },
+        output: createFakeOutput(),
+        signals,
+      });
+      await tick();
+      signals.emit('SIGINT');
+      expect(await done).toBe(130);
+    });
+
+    it('keeps the signal exit code when the interrupted read then ends as invalid', async () => {
+      const signals = createFakeSignals();
+      const services = createFakeServices(CHOICES, () => {
+        throw new Error('must not start');
+      });
+      const empty = {
+        kind: 'invalid',
+        message: 'The inputs file must hold one JSON object.',
+      } as const;
+      let finish: () => void = () => undefined;
+      const read = new Promise<typeof empty>((resolve) => {
+        finish = () => {
+          resolve(empty);
+        };
+      });
+      const done = runReplayCommand(
+        command({ inputs: { pairs: [], file: '-' } }),
+        {
+          services: { ...services, readInputFile: () => read },
+          output: createFakeOutput(),
+          signals,
+        },
+      );
+      await tick();
+      signals.emit('SIGTERM');
+      finish();
+      expect(await done).toBe(143);
+    });
+
+    it('exits 2 without starting when an input is missing', async () => {
+      const { services, output, execute } = inputsRig();
+      expect(await execute(command())).toBe(2);
+      expect(services.starts).toStrictEqual([]);
+      expect(output.stderr()).toBe('Input "people" is required.\n');
+    });
+  });
+
   it('prints one line per step, then the success line, and exits 0', async () => {
     const { run, services, output, execute } = rig();
     services.clock.nowMs = 0;
@@ -161,6 +257,64 @@ describe('src/cli/application/run-replay-command.ts', () => {
     );
     expect(output.stdout()).toContain('[2/3] click Save button');
     expect(output.stdout()).not.toContain('✔');
+  });
+
+  it('points at the run log on stderr after a failure', async () => {
+    const { run, output, execute } = rig();
+    const done = execute();
+    await tick();
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'failed',
+      errorMessage: 'locator not found',
+      runDirectory: '/library/demo/runs/2026-03-05T14-07-09-123Z',
+    });
+    run.release();
+    expect(await done).toBe(1);
+    expect(output.stderr()).toBe(
+      '✖ Demo failed at step 2 (click): locator not found\n' +
+        'Run log: /library/demo/runs/2026-03-05T14-07-09-123Z\n',
+    );
+    expect(output.stdout()).not.toContain('Run log');
+  });
+
+  it('stays silent about the run log on success and cancellation', async () => {
+    const ok = rig();
+    const okDone = ok.execute();
+    await tick();
+    ok.run.finish({
+      ...stepView(['done', 'done', 'done']),
+      status: 'succeeded',
+      runDirectory: '/library/demo/runs/x',
+    });
+    ok.run.release();
+    await okDone;
+    const stopped = rig();
+    const stoppedDone = stopped.execute();
+    await tick();
+    stopped.run.finish({
+      ...stepView(['done', 'pending', 'pending']),
+      status: 'cancelled',
+      runDirectory: '/library/demo/runs/x',
+    });
+    stopped.run.release();
+    await stoppedDone;
+    expect(ok.output.stderr() + ok.output.stdout()).not.toContain('Run log');
+    expect(stopped.output.stderr()).not.toContain('Run log');
+  });
+
+  it('prints no run log line when the failed run kept none', async () => {
+    const { run, output, execute } = rig();
+    const done = execute();
+    await tick();
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'failed',
+      errorMessage: 'x',
+    });
+    run.release();
+    await done;
+    expect(output.stderr()).not.toContain('Run log');
   });
 
   it('reports a failure before any step without a step number', async () => {
@@ -322,6 +476,7 @@ describe('src/cli/application/run-replay-command.ts', () => {
         options: {
           timing: humanTiming({ minMs: 10, maxMs: 20 }),
           isHeadless: true,
+          canAskDialogs: false,
         },
       },
     ]);
@@ -382,8 +537,8 @@ describe('src/cli/application/run-replay-command.ts', () => {
     expect(output.stdout()).not.toContain('✔');
   });
 
-  it('exits 143 on SIGTERM', async () => {
-    const { run, signals, execute } = rig();
+  it('exits 143 on SIGTERM and prints the cancel notice', async () => {
+    const { run, output, signals, execute } = rig();
     const done = execute();
     await tick();
     signals.emit('SIGTERM');
@@ -393,6 +548,22 @@ describe('src/cli/application/run-replay-command.ts', () => {
     });
     run.release();
     expect(await done).toBe(143);
+    expect(output.stderr()).toBe('■ Demo cancelled\n');
+  });
+
+  it('exits 129 on SIGHUP and prints the cancel notice', async () => {
+    const { run, output, signals, execute } = rig();
+    const done = execute();
+    await tick();
+    signals.emit('SIGHUP');
+    expect(run.cancelCount()).toBe(1);
+    run.finish({
+      ...stepView(['done', 'running', 'pending']),
+      status: 'cancelled',
+    });
+    run.release();
+    expect(await done).toBe(129);
+    expect(output.stderr()).toBe('■ Demo cancelled\n');
   });
 
   it('cancels at once when the signal arrived while the replay was starting', async () => {
@@ -445,5 +616,99 @@ describe('src/cli/application/run-replay-command.ts', () => {
     await coloredDone;
     expect(plain.output.stdout()).not.toContain('\u001b[');
     expect(colored.output.stdout()).toContain('\u001b[32m✔ Demo replayed');
+  });
+
+  describe('conditions', () => {
+    const [gotoStep, saveStep, passwordStep] = EVENTS as [
+      RecordingEvent,
+      RecordingEvent,
+      RecordingEvent,
+    ];
+
+    function view(
+      statuses: readonly RunView['steps'][number]['status'][],
+      lastStepIndex: number,
+    ): RunView {
+      return {
+        ...stepView([]),
+        steps: statuses.map((status, index) => ({
+          index,
+          status,
+          elapsedMs: status === 'done' ? (index + 1) * 100 : null,
+        })),
+        lastStepIndex,
+      };
+    }
+
+    async function replay(
+      events: readonly RecordingEvent[],
+      views: readonly RunView[],
+    ): Promise<string> {
+      const run = createFakeRun(events);
+      const services = createFakeServices(CHOICES, () => Promise.resolve(run));
+      const output = createFakeOutput({ hasOutColor: false });
+      const done = runReplayCommand(command(), {
+        services,
+        output,
+        signals: createFakeSignals(),
+      });
+      await tick();
+      for (const each of views) run.emit(each);
+      const last = views.at(-1) ?? stepView([]);
+      run.finish({ ...last, status: 'succeeded' });
+      run.release();
+      expect(await done).toBe(0);
+      return output.stdout();
+    }
+
+    it('numbers branch steps in run order and prints skipped ones without a time', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep]), passwordStep],
+        [
+          view(['done', 'done', 'skipped', 'running'], 3),
+          view(['done', 'done', 'skipped', 'done'], 3),
+        ],
+      );
+      expect(stdout).toContain(
+        [
+          '[1/4] goto https://example.com/ (100ms)',
+          '[2/4] if button "Accept" is visible within 5 s (200ms)',
+          '[3/4] click Save button (skipped)',
+          '[4/4] fill Password',
+        ].join('\n'),
+      );
+    });
+
+    it('prints a taken then branch in order, before the skipped else branch', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep], [passwordStep])],
+        [
+          view(['done', 'running', 'pending', 'pending'], 1),
+          view(['done', 'done', 'pending', 'skipped'], 1),
+          view(['done', 'done', 'done', 'skipped'], 2),
+        ],
+      );
+      expect(stdout).toContain(
+        [
+          '[1/4] goto https://example.com/ (100ms)',
+          '[2/4] if button "Accept" is visible within 5 s',
+          '[3/4] click Save button (300ms)',
+          '[4/4] fill Password (skipped)',
+        ].join('\n'),
+      );
+      expect(stdout.match(/\[3\/4\]/gu)).toHaveLength(1);
+    });
+
+    it('prints skipped steps at the end of the run, after the last marker', async () => {
+      const stdout = await replay(
+        [gotoStep, visibleIf(200, [saveStep])],
+        [
+          view(['done', 'running', 'pending'], 1),
+          view(['done', 'done', 'skipped'], 1),
+        ],
+      );
+      expect(stdout).toContain('[3/3] click Save button (skipped)\n');
+      expect(stdout.match(/\[3\/3\]/gu)).toHaveLength(1);
+    });
   });
 });

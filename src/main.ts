@@ -1,14 +1,20 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createProcessInterruptSignals } from './cli/adapters/process-interrupt-signals.ts';
+import { createReadlineDialogAsker } from './cli/adapters/readline-dialog-asker.ts';
 import { createStreamOutput } from './cli/adapters/stream-output.ts';
 import {
   createProductionReplayCommandServices,
   createProductionServices,
   resolveProductionPaths,
+  serveProductionMcp,
 } from './composition/create-production-services.ts';
+import { dialogAskerOption } from './composition/dialog-asker-option.ts';
+import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
 import { runCliApp } from './composition/run-cli-app.ts';
+import { relaunchTui } from './composition/relaunch-tui.ts';
 import { runTuiApp } from './composition/run-tui-app.ts';
 import { runTui } from './tui/application/tui-session.ts';
 
@@ -29,12 +35,28 @@ function runTuiFromProcess(): Promise<number> {
     output: process.stdout,
     process,
     env: process.env,
-    createServices: () => createProductionServices(productionOptions()),
+    createServices: ({ notice }) =>
+      createProductionServices({
+        ...productionOptions(),
+        relaunchNotice: notice,
+      }),
+    relaunch: () => relaunchTui({ spawn, process }),
     runSession: runTui,
   });
 }
 
+function packageVersion(): string {
+  return readPackageVersion(import.meta.url, {
+    readText: (file) => readFileSync(file, 'utf8'),
+    exists: existsSync,
+  });
+}
+
 function runCliFromProcess(argv: readonly string[]): Promise<number> {
+  const signals = createProcessInterruptSignals({
+    source: process,
+    platform: process.platform,
+  });
   return runCliApp(argv, {
     nodeVersion: process.versions.node,
     output: createStreamOutput({
@@ -42,24 +64,31 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
       stderr: process.stderr,
       env: process.env,
     }),
-    signals: createProcessInterruptSignals({
-      source: process,
-      platform: process.platform,
-    }),
-    version: () =>
-      readPackageVersion(import.meta.url, {
-        readText: (file) => readFileSync(file, 'utf8'),
-        exists: existsSync,
+    signals,
+    ...dialogAskerOption(process, () =>
+      createReadlineDialogAsker({
+        input: process.stdin,
+        output: process.stderr,
       }),
+    ),
+    version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),
+    serveMcp: () =>
+      serveProductionMcp(productionOptions(), {
+        serverVersion: packageVersion(),
+        input: process.stdin,
+        output: process.stdout,
+        signals,
+      }),
   });
 }
 
-/** No arguments open the interactive recorder; any argument is a command. */
 function run(): Promise<number> {
-  const argv = process.argv.slice(FIRST_ARGUMENT);
-  return argv.length === 0 ? runTuiFromProcess() : runCliFromProcess(argv);
+  return dispatchEntry(process.argv.slice(FIRST_ARGUMENT), {
+    runTui: runTuiFromProcess,
+    runCli: runCliFromProcess,
+  });
 }
 
 const exitCode = await run().catch((error: unknown) => {

@@ -1,15 +1,25 @@
 import type { AppState, Screen } from '../domain/app-state.ts';
+import type { ScreenOf } from '../domain/screen-update.ts';
 import { MIN_COLUMNS, MIN_ROWS } from '../domain/viewport.ts';
 import { createStyle } from './ansi.ts';
 import { box, center, padEnd } from './layout.ts';
+import { renderCertificatesScreen } from './screens/certificates-screen.ts';
+import { renderEditorScreen } from './screens/editor-screen.ts';
 import { renderLibraryScreen } from './screens/library-screen.ts';
 import { renderMainMenuScreen } from './screens/main-menu-screen.ts';
+import { renderChangesScreen } from './screens/changes-screen.ts';
+import { renderMcpScreen } from './screens/mcp-screen.ts';
 import { renderNewRecordingScreen } from './screens/new-recording-screen.ts';
 import { renderRecordingScreen } from './screens/recording-screen.ts';
 import { renderReplayScreen } from './screens/replay-screen.ts';
+import { renderRunInputsScreen } from './screens/run-inputs-screen.ts';
 import { renderSetupScreen } from './screens/setup-screen.ts';
 import { renderTimelineScreen } from './screens/timeline-screen.ts';
-import type { RenderContext, ScreenView } from './screen-view.ts';
+import {
+  BORDER_COLUMNS,
+  type RenderContext,
+  type ScreenView,
+} from './screen-view.ts';
 import { renderStatusBar } from './status-bar.ts';
 
 /** Structurally the terminal port's size; render never imports a port. */
@@ -19,26 +29,34 @@ export interface FrameSize {
 }
 
 /** Border (2 columns, 2 rows) and the status bar row. */
-const BORDER_COLUMNS = 4;
 const CHROME_ROWS = 3;
 
+type ScreenRenderer<K extends Screen['kind']> = (
+  screen: ScreenOf<K>,
+  context: RenderContext,
+) => ScreenView;
+
+/** One renderer per screen kind; a table keeps adding a screen to one line. */
+const RENDERERS: { readonly [K in Screen['kind']]: ScreenRenderer<K> } = {
+  setup: renderSetupScreen,
+  'main-menu': renderMainMenuScreen,
+  'new-recording': renderNewRecordingScreen,
+  recording: renderRecordingScreen,
+  library: renderLibraryScreen,
+  certificates: renderCertificatesScreen,
+  mcp: renderMcpScreen,
+  changes: renderChangesScreen,
+  timeline: renderTimelineScreen,
+  editor: renderEditorScreen,
+  'run-inputs': renderRunInputsScreen,
+  replay: renderReplayScreen,
+};
+
 function renderScreen(screen: Screen, context: RenderContext): ScreenView {
-  switch (screen.kind) {
-    case 'setup':
-      return renderSetupScreen(screen, context);
-    case 'main-menu':
-      return renderMainMenuScreen(screen, context);
-    case 'new-recording':
-      return renderNewRecordingScreen(screen, context);
-    case 'recording':
-      return renderRecordingScreen(screen, context);
-    case 'library':
-      return renderLibraryScreen(screen, context);
-    case 'timeline':
-      return renderTimelineScreen(screen, context);
-    case 'replay':
-      return renderReplayScreen(screen, context);
-  }
+  // The table pairs each kind with its renderer; TypeScript cannot correlate
+  // the union on its own.
+  const render = RENDERERS[screen.kind] as ScreenRenderer<Screen['kind']>;
+  return render(screen, context);
 }
 
 function tooSmall(size: FrameSize): string[] {
@@ -47,6 +65,44 @@ function tooSmall(size: FrameSize): string[] {
   return Array.from({ length: size.rows }, (_, row) =>
     row === middle ? center(message, size.columns) : ' '.repeat(size.columns),
   );
+}
+
+function isTooSmall(size: FrameSize): boolean {
+  return size.columns < MIN_COLUMNS || size.rows < MIN_ROWS;
+}
+
+function contextOf(
+  state: AppState,
+  size: FrameSize,
+  hasColor: boolean,
+): RenderContext {
+  const style = createStyle(hasColor);
+  return {
+    width: size.columns - BORDER_COLUMNS,
+    height: size.rows - CHROME_ROWS,
+    style,
+    nowMs: state.nowMs,
+    linuxHint: state.linuxHint,
+    isBrowserAvailable: state.isBrowserAvailable,
+    detectedBrowsers: state.detectedBrowsers,
+  };
+}
+
+/**
+ * Whether a frame of `size` shows the certificate notice, so the app can keep
+ * the notice until the user has had a chance to read it.
+ */
+export function isNoticeDrawn(
+  state: AppState,
+  size: FrameSize,
+  hasColor: boolean,
+): boolean {
+  if (isTooSmall(size) || state.screen.kind !== 'library') return false;
+  const view = renderLibraryScreen(
+    state.screen,
+    contextOf(state, size, hasColor),
+  );
+  return view.isNoticeDrawn === true;
 }
 
 /**
@@ -58,18 +114,9 @@ export function renderApp(
   size: FrameSize,
   hasColor: boolean,
 ): string[] {
-  if (size.columns < MIN_COLUMNS || size.rows < MIN_ROWS) return tooSmall(size);
+  if (isTooSmall(size)) return tooSmall(size);
   const style = createStyle(hasColor);
-  const context: RenderContext = {
-    width: size.columns - BORDER_COLUMNS,
-    height: size.rows - CHROME_ROWS,
-    style,
-    nowMs: state.nowMs,
-    linuxHint: state.linuxHint,
-    isBrowserAvailable: state.isBrowserAvailable,
-    detectedBrowsers: state.detectedBrowsers,
-  };
-  const view = renderScreen(state.screen, context);
+  const view = renderScreen(state.screen, contextOf(state, size, hasColor));
   const framed = box({
     title: view.title,
     body: view.body,

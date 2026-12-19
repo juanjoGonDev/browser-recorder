@@ -76,13 +76,13 @@ async function detect(
   };
 }
 
-/** Browsers found on this machine in table order, then the bundled one. */
+/** The bundled browser first, then those found on this machine in table order. */
 export function createBrowserCatalog(deps: BrowserCatalogDeps): BrowserCatalog {
   async function list(): Promise<readonly InstalledBrowser[]> {
     const found = await Promise.all(
       tableFor(deps.platform).map((candidate) => detect(candidate, deps)),
     );
-    return [...found.filter((b) => b !== null), bundledBrowser];
+    return [bundledBrowser, ...found.filter((b) => b !== null)];
   }
   return {
     list,

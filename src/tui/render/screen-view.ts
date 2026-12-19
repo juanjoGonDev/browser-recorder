@@ -1,6 +1,9 @@
 import type { Style } from './ansi.ts';
 import type { KeyHint } from './status-bar.ts';
 
+/** The columns the frame's border takes from the terminal's width. */
+export const BORDER_COLUMNS = 4;
+
 /** What a screen renderer may know about the terminal besides its own state. */
 export interface RenderContext {
   /** Cells available inside the frame border. */
@@ -21,6 +24,8 @@ export interface ScreenView {
   readonly title: string;
   readonly body: readonly string[];
   readonly hints: readonly KeyHint[];
+  /** True when the body shows the certificate notice; Library only. */
+  readonly isNoticeDrawn?: boolean;
 }
 
 /** Rows a list may use: the body minus the two header rows of a list screen. */

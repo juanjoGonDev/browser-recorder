@@ -4,6 +4,7 @@ import {
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
 import { parseDelayRange } from './parse-delay-range.ts';
+import { parseInputPairs, type InputPair } from './parse-input-pairs.ts';
 
 export interface RawFlags {
   readonly isRandom: boolean;
@@ -12,6 +13,16 @@ export interface RawFlags {
   readonly isHeadless: boolean;
   readonly isHelp: boolean;
   readonly isVersion: boolean;
+  /** Every `--input` in order, as written. */
+  readonly inputs: readonly string[];
+  /** The `--input-file` path, `-` for standard input; `null` without one. */
+  readonly inputFile: string | null;
+}
+
+/** What a replay was given for its inputs; the recording types them later. */
+export interface SuppliedInputs {
+  readonly pairs: readonly InputPair[];
+  readonly file: string | null;
 }
 
 /** What the tokenizer made of argv: tokens, or the reason it refused them. */
@@ -27,14 +38,17 @@ export type CliCommand =
   | { readonly kind: 'help' }
   | { readonly kind: 'version' }
   | { readonly kind: 'usage-error'; readonly message: string }
+  | { readonly kind: 'mcp' }
   | {
       readonly kind: 'replay';
       readonly query: string;
       readonly timing: ReplayTiming;
       readonly isHeadless: boolean;
+      readonly inputs: SuppliedInputs;
     };
 
 const REPLAY_COMMAND = 'replay';
+const MCP_COMMAND = 'mcp';
 
 function usageError(message: string): CliCommand {
   return { kind: 'usage-error', message };
@@ -66,7 +80,29 @@ function interpretReplay(
   if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
   const timing = timingOf(flags);
   if (!isTiming(timing)) return timing;
-  return { kind: 'replay', query, timing, isHeadless: flags.isHeadless };
+  const pairs = parseInputPairs(flags.inputs);
+  if (pairs.kind === 'invalid') return usageError(pairs.message);
+  return {
+    kind: 'replay',
+    query,
+    timing,
+    isHeadless: flags.isHeadless,
+    inputs: { pairs: pairs.pairs, file: flags.inputFile },
+  };
+}
+
+/** Replay options would be silently ignored: refuse them instead. */
+function interpretMcp(
+  positionals: readonly string[],
+  flags: RawFlags,
+): CliCommand {
+  const [, extra] = positionals;
+  if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
+  const hasReplayOption =
+    flags.isRandom || flags.delay !== null || flags.isHeadless;
+  return hasReplayOption
+    ? usageError('mcp takes no options: each replay call says how to run.')
+    : { kind: 'mcp' };
 }
 
 /** Turns tokens into one command; every mistake is a usage error. */
@@ -77,8 +113,9 @@ export function interpretArguments(parsed: ParsedArguments): CliCommand {
   if (flags.isVersion) return { kind: 'version' };
   const [command] = positionals;
   if (command === undefined) {
-    return usageError('Missing command: use "replay <name|slug>".');
+    return usageError('Missing command: use "replay <name|slug>" or "mcp".');
   }
+  if (command === MCP_COMMAND) return interpretMcp(positionals, flags);
   if (command !== REPLAY_COMMAND) {
     return usageError(`Unknown command "${command}".`);
   }

@@ -20,6 +20,7 @@ import {
   BROWSER_VIEWS,
   clickAt,
   validEntry,
+  recordingUpdateView,
 } from '../../support/tui-fixtures.ts';
 
 function setup() {
@@ -288,6 +289,8 @@ describe('src/tui/application/tui-controller.ts', () => {
         named('escape'),
         named('down'),
         named('down'),
+        named('down'),
+        named('down'),
         named('return'),
       );
       expect(harness.store.getState().isQuitting).toBe(true);
@@ -502,16 +505,16 @@ describe('src/tui/application/tui-controller.ts', () => {
     it('shows each captured event as it streams in', async () => {
       const harness = setup();
       await startRecording(harness);
-      harness.fake.live.emit({
-        events: [clickAt(10)],
-        pendingDialog: null,
-        isClosed: false,
-      });
-      harness.fake.live.emit({
-        events: [clickAt(10), clickAt(900)],
-        pendingDialog: null,
-        isClosed: false,
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(10)],
+        }),
+      );
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(10), clickAt(900)],
+        }),
+      );
       expect(
         (harness.store.getState().screen as RecordingScreen).events,
       ).toHaveLength(2);
@@ -525,17 +528,17 @@ describe('src/tui/application/tui-controller.ts', () => {
         message: 'Sure?',
         defaultValue: '',
       } as const;
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.press(char('a'));
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.press(char('d'));
       expect(harness.fake.live.responses).toEqual([
         { action: 'accept', promptText: null },
@@ -551,11 +554,11 @@ describe('src/tui/application/tui-controller.ts', () => {
         message: 'Name?',
         defaultValue: '',
       } as const;
-      harness.fake.live.emit({
-        events: [],
-        pendingDialog: dialog,
-        isClosed: false,
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          pendingDialog: dialog,
+        }),
+      );
       await harness.type('Bob');
       await harness.press(named('return'));
       expect(harness.fake.live.responses).toEqual([
@@ -584,11 +587,12 @@ describe('src/tui/application/tui-controller.ts', () => {
     it('returns to the library when the browser is closed, without stopping twice', async () => {
       const harness = setup();
       await startRecording(harness);
-      harness.fake.live.emit({
-        events: [clickAt(1)],
-        pendingDialog: null,
-        isClosed: true,
-      });
+      harness.fake.live.emit(
+        recordingUpdateView({
+          events: [clickAt(1)],
+          isClosed: true,
+        }),
+      );
       await Promise.resolve();
       await Promise.resolve();
       expect(harness.store.getState().screen.kind).toBe('library');
@@ -792,6 +796,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'running',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [
           { index: 0, status: 'done', driftMs: 3 },
           { index: 1, status: 'done', driftMs: -2 },
@@ -813,6 +818,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'succeeded',
         errorMessage: null,
         warnings: [],
+        runDirectory: null,
         steps: [{ index: 0, status: 'done', driftMs: 1 }],
       });
       await Promise.resolve();
@@ -836,6 +842,7 @@ describe('src/tui/application/tui-controller.ts', () => {
         status: 'failed',
         errorMessage: 'boom',
         warnings: [],
+        runDirectory: null,
         steps: [],
       });
       await harness.press(named('escape'));

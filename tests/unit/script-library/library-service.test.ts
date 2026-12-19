@@ -93,6 +93,44 @@ describe('createLibraryService', () => {
     });
   });
 
+  describe('clone', () => {
+    it('copies a recording under a new identity without changing its source', async () => {
+      const { repository, service } = setup();
+      const source = recordingOf(BASIC_RECORDING.events, {
+        name: 'Cita Huella',
+        slug: 'cita-huella',
+      });
+      await seed(service, source);
+      const originalDocument = repository.files.get(source.slug)?.recordingJson;
+
+      const cloned = await service.clone(source.slug, 'Cita Huella auto');
+
+      expect(cloned).toEqual({
+        ...source,
+        name: 'Cita Huella auto',
+        slug: 'cita-huella-auto',
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      });
+      expect(repository.files.get(source.slug)?.recordingJson).toBe(
+        originalDocument,
+      );
+      expect(repository.files.get(cloned.slug)?.scriptMjs).toBe(
+        '// script for cita-huella-auto\n',
+      );
+    });
+
+    it('allocates another slug when the clone name is already taken', async () => {
+      const { service } = setup();
+      await seed(service, BASIC_RECORDING);
+      await service.clone(BASIC_RECORDING.slug, 'Copy');
+
+      expect((await service.clone(BASIC_RECORDING.slug, 'Copy')).slug).toBe(
+        'copy-2',
+      );
+    });
+  });
+
   describe('save and load', () => {
     it('round trips a recording and stamps updatedAt from the clock', async () => {
       const { service } = setup();
@@ -253,13 +291,13 @@ describe('createLibraryService', () => {
     it('lists an unsupported schema version as invalid with its reason', async () => {
       const { repository, service } = setup();
       repository.files.set('future', {
-        recordingJson: '{"schemaVersion":3}',
+        recordingJson: '{"schemaVersion":4}',
         scriptMjs: '',
       });
       const [entry, ...rest] = await service.list();
       expect(rest).toEqual([]);
       expect(entry).toMatchObject({ kind: 'invalid', slug: 'future' });
-      expect(JSON.stringify(entry)).toMatch(/schemaVersion 3/);
+      expect(JSON.stringify(entry)).toMatch(/schemaVersion 4/);
     });
   });
 

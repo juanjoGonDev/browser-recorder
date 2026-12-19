@@ -45,6 +45,7 @@ function createFakeSession(): FakeSession {
       responses.push(response);
       return Promise.resolve();
     },
+    flushPendingSignals: () => Promise.resolve(),
     close,
     closeCount: () => close.mock.calls.length,
   };

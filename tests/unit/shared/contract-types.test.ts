@@ -2,12 +2,18 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type { CapturedEvent } from '../../../src/recording-capture/domain/captured-event.ts';
 import type {
   BrowserLauncher,
+  CertificateRequestSignal,
+  LaunchTarget,
+  PageSignal,
   SessionSignal,
 } from '../../../src/recording-capture/application/ports/browser-launcher.ts';
+import type { LaunchTargetRenewer } from '../../../src/recording-capture/application/ports/launch-target-renewer.ts';
 import type { MonotonicClock } from '../../../src/recording-capture/application/ports/monotonic-clock.ts';
 import type { RecordingSink } from '../../../src/recording-capture/application/ports/recording-sink.ts';
 import type {
   LiveRecording,
+  RecordingUpdate,
+  StartRecordingDeps,
   startRecording,
 } from '../../../src/recording-capture/application/recording-session.ts';
 import type { BrowserInstallation } from '../../../src/environment-setup/application/ports/browser-installation.ts';
@@ -28,6 +34,15 @@ import type {
   LibraryService,
 } from '../../../src/script-library/application/library-service.ts';
 import type { RecordingSummary } from '../../../src/script-library/domain/recording-summary.ts';
+import type {
+  Condition,
+  DateValue,
+  NumberValue,
+  Predicate,
+  PredicateKind,
+  TextValue,
+  ValueSource,
+} from '../../../src/shared/domain/condition.ts';
 import type { Locator } from '../../../src/shared/domain/locator.ts';
 import type { RecordingEventKind } from '../../../src/shared/domain/recording-event.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
@@ -35,7 +50,16 @@ import type { AppServices } from '../../../src/tui/application/ports/app-service
 import type { Terminal } from '../../../src/tui/application/ports/terminal.ts';
 import type { Timers } from '../../../src/tui/application/ports/timers.ts';
 import type { AppAction } from '../../../src/tui/domain/app-action.ts';
-import type { AppState } from '../../../src/tui/domain/app-state.ts';
+import type {
+  AppState,
+  LibraryScreen,
+  RecordingScreen,
+} from '../../../src/tui/domain/app-state.ts';
+import type {
+  LiveRecordingView,
+  RecordingUpdateView,
+  SavedRecordingView,
+} from '../../../src/tui/domain/app-views.ts';
 import type { Intent } from '../../../src/tui/domain/intent.ts';
 
 // These are compile-time checks: `pnpm typecheck` fails when a frozen contract
@@ -61,11 +85,42 @@ describe('frozen contracts', () => {
       | 'set-input-files'
       | 'dialog'
       | 'page-opened'
+      | 'if'
+      | 'pick-first'
+      | 'repeat'
     >();
   });
 
+  it('keeps the predicate kinds and the value references', () => {
+    expectTypeOf<PredicateKind>().toEqualTypeOf<
+      | 'element'
+      | 'text'
+      | 'url'
+      | 'count'
+      | 'number'
+      | 'date'
+      | 'input-is-true'
+      | 'some'
+      | 'not'
+      | 'all'
+      | 'any'
+    >();
+    expectTypeOf<TextValue['kind']>().toEqualTypeOf<'literal' | 'input'>();
+    expectTypeOf<NumberValue['kind']>().toEqualTypeOf<'literal' | 'input'>();
+    expectTypeOf<DateValue['kind']>().toEqualTypeOf<
+      'absolute' | 'relative' | 'input'
+    >();
+    expectTypeOf<ValueSource['kind']>().toEqualTypeOf<
+      'text' | 'value' | 'attribute'
+    >();
+    expectTypeOf<Condition>().toEqualTypeOf<{
+      readonly predicate: Predicate;
+      readonly windowMs: number;
+    }>();
+  });
+
   it('keeps the recording schema version literal', () => {
-    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2>();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
     expectTypeOf<Recording['status']>().toEqualTypeOf<
       'recording' | 'complete'
     >();
@@ -98,16 +153,51 @@ describe('frozen contracts', () => {
       | 'browser-closed'
       | 'dialog-opened'
       | 'dialog-closed'
+      | 'certificate-requested'
+      | 'page-crashed'
     >();
+    expectTypeOf<PageSignal['kind']>().toEqualTypeOf<
+      Exclude<SessionSignal['kind'], 'certificate-requested' | 'page-crashed'>
+    >();
+    expectTypeOf<
+      Extract<SessionSignal, { kind: 'certificate-requested' }>
+    >().toEqualTypeOf<CertificateRequestSignal>();
+    expectTypeOf<CertificateRequestSignal['origin']>().toBeString();
+  });
+
+  it('keeps certificate requests optional on the recording', () => {
+    expectTypeOf<Recording['certificateRequests']>().toEqualTypeOf<
+      readonly string[] | undefined
+    >();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
+  });
+
+  it('reports saved certificate requests to the TUI', () => {
+    expectTypeOf<SavedRecordingView['certificateRequests']>().toEqualTypeOf<
+      readonly string[]
+    >();
+    expectTypeOf<RecordingUpdateView['certificateRequests']>().toEqualTypeOf<
+      readonly string[]
+    >();
+    expectTypeOf<
+      LiveRecordingView['stop']
+    >().returns.resolves.toEqualTypeOf<SavedRecordingView>();
+    expectTypeOf<LibraryScreen['certificateNotice']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      Extract<AppAction, { type: 'library-notice' }>['message']
+    >().toEqualTypeOf<string | null>();
   });
 
   it('declares the use case signatures', () => {
     expectTypeOf<
       typeof startRecording
     >().returns.resolves.toEqualTypeOf<LiveRecording>();
-    expectTypeOf<typeof generateScript>().toEqualTypeOf<
-      (recording: Recording) => string
-    >();
+    expectTypeOf<typeof generateScript>()
+      .parameter(0)
+      .toEqualTypeOf<Recording>();
+    expectTypeOf<typeof generateScript>().returns.toBeString();
     expectTypeOf<typeof startReplay>().returns.toEqualTypeOf<LiveReplay>();
     expectTypeOf<
       typeof createLibraryService
@@ -150,10 +240,44 @@ describe('frozen contracts', () => {
       | 'new-recording'
       | 'recording'
       | 'library'
+      | 'certificates'
+      | 'mcp'
+      | 'changes'
       | 'timeline'
+      | 'editor'
+      | 'run-inputs'
       | 'replay'
     >();
+    expectTypeOf<
+      AppServices['library']['saveSteps']
+    >().returns.resolves.toHaveProperty('folder');
     expectTypeOf<Intent>().toHaveProperty('kind');
     expectTypeOf<AppAction>().toHaveProperty('type');
+  });
+
+  it('declares the restart and pause contracts', () => {
+    expectTypeOf<
+      LaunchTargetRenewer['renew']
+    >().returns.resolves.toEqualTypeOf<{
+      readonly target: LaunchTarget;
+      readonly warnings: readonly string[];
+    }>();
+    expectTypeOf<LaunchTargetRenewer['release']>().returns.resolves.toBeVoid();
+    expectTypeOf<LiveRecording['restart']>().returns.resolves.toBeVoid();
+    expectTypeOf<LiveRecording['pause']>().returns.toBeVoid();
+    expectTypeOf<LiveRecording['resume']>().returns.resolves.toBeVoid();
+    expectTypeOf<RecordingUpdate['isPaused']>().toBeBoolean();
+    expectTypeOf<RecordingUpdate['hasCrashedPage']>().toBeBoolean();
+    expectTypeOf<LiveRecordingView['restart']>().returns.resolves.toBeVoid();
+    expectTypeOf<RecordingUpdateView['isPaused']>().toBeBoolean();
+    expectTypeOf<RecordingScreen['pausedAtMs']>().toEqualTypeOf<
+      number | null
+    >();
+    expectTypeOf<RecordingScreen['restartError']>().toEqualTypeOf<
+      string | null
+    >();
+    expectTypeOf<
+      StartRecordingDeps['renewer']
+    >().toEqualTypeOf<LaunchTargetRenewer>();
   });
 });

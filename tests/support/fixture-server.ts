@@ -23,6 +23,8 @@ export interface FixtureServer {
   /** The `state` query of every `/__report` call, oldest first. */
   reports(): readonly string[];
   clearReports(): void;
+  /** Changes the delay of every page requested from now on. */
+  setPageDelayMs(delayMs: number): void;
   close(): Promise<void>;
 }
 
@@ -91,6 +93,11 @@ export interface FixtureServerOptions {
    * answered, only after this delay. Stands in for a slow machine.
    */
   readonly reportDelayMs?: number;
+  /**
+   * How long every page and frame takes to arrive. Stands in for a runner whose
+   * first navigation is slow (a new renderer process on Windows CI).
+   */
+  readonly pageDelayMs?: number;
 }
 
 /** Serves `tests/fixtures/site` on an ephemeral loopback port. */
@@ -98,6 +105,7 @@ export async function startFixtureServer(
   options: FixtureServerOptions = {},
 ): Promise<FixtureServer> {
   const reports: string[] = [];
+  let pageDelayMs = options.pageDelayMs ?? 0;
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');
     if (url.pathname === REPORT_PATH) {
@@ -112,7 +120,9 @@ export async function startFixtureServer(
       else record();
       return;
     }
-    void serve(request.url ?? '/', response);
+    const answer = (): void => void serve(request.url ?? '/', response);
+    if (pageDelayMs > 0) setTimeout(answer, pageDelayMs);
+    else answer();
   });
   const port = await listen(server);
   const baseUrl = `http://${LOOPBACK}:${String(port)}`;
@@ -123,6 +133,9 @@ export async function startFixtureServer(
     reports: () => [...reports],
     clearReports() {
       reports.length = 0;
+    },
+    setPageDelayMs(delayMs) {
+      pageDelayMs = delayMs;
     },
     close() {
       closing ??= new Promise((resolve, reject) => {

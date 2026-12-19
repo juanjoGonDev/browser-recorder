@@ -1,3 +1,8 @@
+import {
+  isSensitiveInput,
+  type InputDeclaration,
+  type InputValues,
+} from '../../shared/domain/recording-inputs.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
 
 export type Paint = (text: string) => string;
@@ -78,6 +83,29 @@ export function formatCancelled(name: string, painter: Painter): string {
   return painter.danger(`■ ${sanitize(name)} cancelled`);
 }
 
+/** Points at the folder with the run's log; the path is data, so it is cleaned. */
+export function formatRunLog(directory: string, painter: Painter): string {
+  return painter.muted(`Run log: ${sanitize(directory)}`);
+}
+
 export function formatWarning(text: string): string {
   return `! ${sanitize(text)}`;
+}
+
+const MASKED_INPUT = '•••';
+
+/** `inputs  from=2027-01-17  people=2  pin=•••`, in declaration order. */
+export function formatInputs(
+  values: InputValues,
+  declarations: readonly InputDeclaration[],
+): string {
+  const shown = declarations
+    .filter((input) => Object.hasOwn(values, input.name))
+    .map((input) => {
+      const value = isSensitiveInput(input)
+        ? MASKED_INPUT
+        : sanitize(String(values[input.name]));
+      return `${input.name}=${value}`;
+    });
+  return `inputs  ${shown.join('  ')}`;
 }
