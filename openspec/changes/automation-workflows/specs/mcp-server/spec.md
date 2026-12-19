@@ -15,6 +15,14 @@
 - WHEN `describe_recording` is called
 - THEN it lists each name, kind and type and no literal
 
+### Requirement: Schema version 4
+`RecorderTools.schemaVersion` and the MCP step and condition schemas MUST accept version 4 recordings with result steps.
+
+#### Scenario: Read a v4 recording
+- GIVEN a version 4 recording
+- WHEN `get_recording` is called
+- THEN it succeeds with `schemaVersion` 4
+
 ### Requirement: Editing results
 `validate_recording` and `update_recording` MUST accept `assert` and `extract` steps under the existing `edit` permission, strict validation and revision check, and `get_editing_guide` MUST document both with examples.
 

@@ -26,7 +26,7 @@ Two new `RecordingEvent` kinds, observational and side-effect free:
 
 ```ts
 type AssertStep = Base<'assert'> & {
-  name: ResultName;            // INPUT_NAME_PATTERN, unique in the recording
+  name: ResultName;            // INPUT_NAME_PATTERN (shared), unique in the recording
   condition: Condition;        // existing predicate + windowMs
   onFalse: 'continue' | 'stop';
 };
@@ -43,12 +43,27 @@ type ExtractStep = Base<'extract'> & {
 type Transform =
   | { kind: 'trim' } | { kind: 'collapse-whitespace' } | { kind: 'lowercase' }
   | { kind: 'match'; pattern: string; group: number }  // MAX_PATTERN_LENGTH
-  | { kind: 'number'; decimal: '.' | ','; group: '.' | ',' | ' ' | "'" | '' }
-  | { kind: 'money'; decimal: '.' | ','; group: string;
+  | { kind: 'number'; locale: NumberLocale }
+  | { kind: 'money'; locale: NumberLocale;
       currency?: IsoCurrency; symbols?: Record<string, IsoCurrency> }
+  | { kind: 'boolean' }
   | { kind: 'date'; formats: readonly DateFormat[] };
+
+type NumberLocale = {
+  decimal: '.' | ',';
+  group: '.' | ',' | ' ' | "'" | '';   // same enum for number and money
+};
 ```
 
+- `ResultName` reuses the exported `INPUT_NAME_PATTERN` of
+  `src/shared/domain/recording-inputs.ts`. The private copy in
+  `src/script-generation/domain/inputs-prelude.ts` must not be duplicated a
+  third time: that module (and the result prelude) receive the pattern source
+  from the shared value when the script is generated.
+- `boolean` accepts, after trim and lowercase, `true|yes|on|1` and
+  `false|no|off|0`; anything else is `parse-failed`.
+- `date` outputs ISO 8601 `YYYY-MM-DD` (date only; a format with time gives
+  `YYYY-MM-DDTHH:mm:ss` without zone).
 - Primitive set = locator target + predicate/source + transforms + wait. Any
   site is described by data; there is no per-site code and no `eval`.
 - `count` and `exists` sources and `onFalse` cover "check it appears".
@@ -61,7 +76,7 @@ type Transform =
   Recordings without results keep their version and are byte-identical.
   Reading stays backward compatible (2, 3, 4); unknown future versions are
   refused by the existing loader.
-- Money rules: `1.234,56 €` with `decimal ','`, `group '.'` gives
+- Money rules use `locale`: `1.234,56 €` with `decimal ','`, `group '.'` gives
   `{ amount: 1234.56, currency: 'EUR' }`. The currency comes from the declared
   `currency`, else from the symbol map (defaults `€`→EUR, `£`→GBP, `¥`→JPY; `$`
   has no default because it is ambiguous), else the transform fails with
@@ -76,7 +91,9 @@ type Transform =
 - An `assert` or `extract` runs at its position, on its step's page, after the
   previous step settled. It never clicks, types, scrolls or navigates.
 - Wait: poll every `CONDITION_POLL_MS` until the element exists (extract) or
-  the condition is decided (assert), at most `windowMs`. `isVisible`-style
+  the condition is decided (assert), at most `windowMs`. For `count` the
+  window is a single wait for the target to be attached or the window to end;
+  the count is then read once, so a still-growing list is not awaited. `isVisible`-style
   immediate checks are not a wait: the window is explicit.
 - Outcomes per result (frozen):
 
@@ -86,15 +103,25 @@ type Transform =
 | assert | `false` | healthy page, expected state absent after the window | run succeeds; `stop` skips the remaining steps |
 | extract | `ok` | value read and parsed | none |
 | extract | `missing` | optional extract, element absent after the window | value `null`, run succeeds |
-| extract | `not-found` | required extract, element absent after the window | run fails, exit 3 |
+| extract | `not-found` | required extract, element absent after the window | run fails, exit 1 (`error.code` `not-found`) |
 | any | `error` | page closed, ambiguous locator, password field, parse or limit failure | run fails, exit 1, stable `code` |
 | any | `skipped` | step did not run | value `null` |
 
+- `multiple: null` with more than one match is `error` `ambiguous-locator`; it
+  never picks the first silently.
+- A result's name inside a `repeat` is reported once: the last iteration that
+  ran wins; a repeat that never ran gives `skipped`.
+- To assert on an extracted value, use an `assert` whose `number`/`text`
+  `Condition` predicate takes a result reference `{ result: name }` as its
+  subject (evaluated in the script from the already settled result; a
+  `skipped` or null subject makes the assertion `error` `missing-subject`).
+  Example: price below 1500 -> `predicate: { kind: 'number', subject: { result: 'price' }, op: 'lt', value: 1500 }`.
 - A false assertion is a business answer, not a technical error. A closed page
   or a navigation error is never `false`. A text that is found but does not
   parse (`N/A`) is `error` with code `parse-failed`, never `missing`.
 - Error codes: `parse-failed`, `ambiguous-currency`, `ambiguous-locator`,
-  `sensitive-source`, `limit-exceeded`, `page-closed`.
+  `sensitive-source`, `limit-exceeded`, `page-closed`, `missing-subject`,
+  `not-found`.
 - Limits: string 2000 chars, list `maxItems` at most 100, the whole result set
   16 KiB (`MAX_RESULTS_JSON_BYTES`); excess is `limit-exceeded`.
 
@@ -107,14 +134,17 @@ type Transform =
   status/code, value matching the declared `type`. Anything else is dropped and
   logged as a warning; a page's own output is never trusted as a marker.
 - Results fold into `RunObservations` (pure `observe`), then into the run log
-  (`run.json`, `RUN_LOG_VERSION` 2, `results` optional; version 1 stays
+  (`run.json`; `RUN_LOG_VERSION` goes from 1 to 2, which widens the `version`
+  literal type and the reader, with `results` optional; version 1 stays
   readable). Cancelled and failed runs keep the results already settled, marked
   `partial`.
 
 ## Result envelope (version 1)
 
-One shape for CLI `--json`, MCP and HTTP, built by one pure function in the
-`replay` domain from the run log:
+One shape for CLI `--json`, MCP and HTTP. The envelope type and its pure
+builder live in `src/shared/domain/` (shared kernel); features never import
+each other, so the builder is not in `replay`. The run log feature persists
+the settled results; composition feeds them to the builder:
 
 ```json
 {
@@ -124,9 +154,9 @@ One shape for CLI `--json`, MCP and HTTP, built by one pure function in the
   "status": "succeeded",
   "durationMs": 4230,
   "results": [
-    { "name": "isAvailable", "kind": "assertion", "stepIndex": 7,
+    { "name": "isAvailable", "kind": "assert", "stepIndex": 7,
       "status": "passed", "value": true },
-    { "name": "price", "kind": "extraction", "stepIndex": 8,
+    { "name": "price", "kind": "extract", "stepIndex": 8,
       "status": "ok", "type": "money",
       "value": { "amount": 1234.56, "currency": "EUR" } },
     { "name": "sizes", "kind": "extraction", "stepIndex": 9,
@@ -157,8 +187,20 @@ One shape for CLI `--json`, MCP and HTTP, built by one pure function in the
 - Every string in a result, in the envelope and in the log, goes through the
   run log redactor with the run's typed values: a match is replaced by the
   masked placeholder. URL-looking strings lose their query and fragment.
+  `error.message` passes through the same redactor.
+- The redactor stays in `replay-run-log`; the automation server and the MCP
+  feature reuse it through a `ResultRedactor` port implemented in
+  `src/composition/`, never by importing that feature.
+- Coincidental matches: only string values are masked, and only when they
+  contain a typed value flagged secret (password or `isSensitive`) of length at
+  least `MIN_REDACTED_LENGTH` (4). A number or money amount equal to a typed PIN
+  is not masked (the digits are a business value, and masking a number would
+  break its type); the rule is documented as a known limit. Short typed values
+  never mask.
+- A parsed `number`/`money`/`boolean`/`date` value is never rewritten: it is
+  validated by type, so it cannot carry free text.
 - An extract whose element is a password field, or whose `value` source reads a
-  field the recording flagged `isSensitive`, is `error` `sensitive-source`.
+  field the recording flagged `isSensitive`, is `error` `sensitive-source`; password-field values are never extractable by any source.
 - Result names, types and declared step shapes are safe to describe; compared
   literals and typed values never appear in `describe_recording`, errors,
   stderr or the HTTP body, as today.
@@ -170,13 +212,20 @@ One shape for CLI `--json`, MCP and HTTP, built by one pure function in the
   envelope for any controlled outcome (success, failure, not-found, cancel);
   step lines, warnings and the failure summary go to stderr. Human output stays
   the default and gains a `results` block (`price  1234.56 EUR`).
-- Exit codes: 0, 1, 2, 3, 129, 130 and 143 keep their meaning. New: **4** when
-  the run succeeded but at least one assertion is `false`. Failure wins over 4.
-  `--json` never changes an exit code. The help text lists 4.
+- Exit codes: 0, 1, 2, 3 (recording or pick-first not found, see
+  `src/cli/domain/exit-code.ts`), 129, 130 and 143 keep their meaning. A required
+  extract that is not found is a result failure and exits 1, never 3. New: **4**
+  when the run succeeded but at least one assertion is `false`; add it as a
+  `CliOutcome` kind `assertion-false`. Failure wins over 4. `--json` never
+  changes an exit code, so `--json` with `onFalse: 'stop'` still exits 4. The help text lists 4.
 - Typed inputs keep their existing path (`--input`, `--input-file`/stdin).
 
 ## MCP
 
+- `RecorderTools.schemaVersion` (`recorder-tools.ts`, `recording-view.ts`) and
+  the schemas in `step-schemas.ts`, `condition-schemas.ts`, `insight-tools.ts`
+  and `tool-catalog.ts` widen from `2 | 3` to `2 | 3 | 4` and gain the two
+  step kinds.
 - Existing tools gain data, no new tool needed for reading:
   `replay_recording` and `get_last_run` return the envelope fields next to the
   existing replay result; `describe_recording` lists result names, kinds and

@@ -35,7 +35,7 @@ An `assert` step MUST evaluate an existing `Condition` within its window and rep
 - THEN the result is `error` with code `page-closed` and the run fails
 
 ### Requirement: Extractions
-An `extract` step MUST read a text, value, attribute, count or existence from a target, apply its ordered transforms and return a value of its declared type, or a list when `multiple` is set. An absent required element after the window MUST be `not-found`; an absent optional one MUST be `missing` with a null value; text that does not parse MUST be `error` with code `parse-failed`.
+An `extract` step MUST read a text, value, attribute, count or existence from a target, apply its ordered transforms and return a value of its declared type, or a list when `multiple` is set. An absent required element after the window MUST be `not-found` (a failed run, exit 1); an absent optional one MUST be `missing` with a null value; text that does not parse MUST be `error` with code `parse-failed`.
 
 #### Scenario: Price with locale
 - GIVEN an extract with a `money` transform (decimal `,`, group `.`) on the text `1.234,56 €`
@@ -54,6 +54,26 @@ An `extract` step MUST read a text, value, attribute, count or existence from a 
 - THEN the value is the array of trimmed texts in page order
 - AND one unparseable item fails the whole result
 
+#### Scenario: Ambiguous locator
+- GIVEN an extract with `multiple: null` whose target matches 3 elements
+- WHEN it runs
+- THEN the result is `error` with code `ambiguous-locator`
+
+#### Scenario: Boolean and date
+- GIVEN texts `Yes` with a `boolean` transform and `19/12/2026` with a `date` format `DD/MM/YYYY`
+- WHEN they run
+- THEN the values are `true` and `2026-12-19`
+
+#### Scenario: Assert on an extracted value
+- GIVEN an extract `price` and an assert with a `number` condition `lt 1500` over `{ result: price }`
+- WHEN the price is 1299
+- THEN the assertion is `passed`
+
+#### Scenario: Repeat
+- GIVEN an extract inside a repeat that ran 3 times
+- WHEN the run ends
+- THEN the result holds the last iteration value
+
 #### Scenario: Unreadable text
 - GIVEN the element text `N/A` and a `number` transform
 - WHEN it runs
@@ -68,7 +88,7 @@ Results MUST be evaluated at their step position on that step's page. A result i
 - THEN the extract is `skipped`
 
 ### Requirement: Result envelope
-The system MUST build one versioned envelope (`resultsVersion` 1) with run ID, slug, status, duration, ordered `results`, a flat `output` map and a sanitised `error`, from the run log, for the CLI, MCP and HTTP alike. Output MUST be null-valued for skipped, missing and errored results.
+The system MUST build one versioned envelope (`resultsVersion` 1) with run ID, slug, status, duration, ordered `results`, a flat `output` map and a sanitised `error`, built in the shared kernel from the persisted run log, for the CLI, MCP and HTTP alike. Output MUST be null-valued for skipped, missing and errored results.
 
 #### Scenario: Same data everywhere
 - GIVEN a run that extracted a price
@@ -87,6 +107,16 @@ Every returned string MUST pass the run log redactor with the run's typed values
 - GIVEN an extract of a link href `https://shop.test/p?token=abc`
 - WHEN it is returned
 - THEN the value is `https://shop.test/p`
+
+#### Scenario: Coincidental number
+- GIVEN a typed secret `4821` and an extract that parses the number 4821
+- WHEN it is returned
+- THEN the number is not masked, while a string containing `4821` is masked
+
+#### Scenario: Error message
+- GIVEN a failure message that contains a typed secret
+- WHEN the envelope is built
+- THEN `error.message` shows the masked placeholder
 
 #### Scenario: Password field
 - GIVEN an extract over a password input

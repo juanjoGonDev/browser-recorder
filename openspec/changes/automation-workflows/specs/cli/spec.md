@@ -23,6 +23,16 @@ The CLI MUST exit 4 when the run succeeded and at least one assertion is `false`
 - WHEN `replay check-product` runs
 - THEN the run succeeds, the results block shows the false assertion and the exit code is 4
 
+#### Scenario: JSON with stop
+- GIVEN a false assertion with `onFalse` `stop`
+- WHEN replayed with `--json`
+- THEN stdout holds the envelope and the exit code is still 4
+
+#### Scenario: Required extract missing
+- GIVEN a required extract whose element never appears
+- WHEN replayed
+- THEN the exit code is 1, never 3 (reserved for recording not found)
+
 #### Scenario: Failure wins
 - GIVEN a false assertion followed by a failing step
 - WHEN replayed
