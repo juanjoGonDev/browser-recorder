@@ -102,6 +102,7 @@ describe('frozen contracts', () => {
       | 'number'
       | 'date'
       | 'input-is-true'
+      | 'result'
       | 'some'
       | 'not'
       | 'all'

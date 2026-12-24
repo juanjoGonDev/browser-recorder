@@ -206,6 +206,7 @@ const predicateDescribers: PredicateDescribers = {
   number: (p) =>
     `number in ${readText(p.source, p.target)} ${p.comparison} ${numberText(p.value)}`,
   date: (p) => `date in ${readText(p.source, p.target)} ${rangeText(p.range)}`,
+  result: (p) => `result ${p.name} ${p.comparison} ${numberText(p.value)}`,
   'input-is-true': (p) => `${inputText(p.name)} is true`,
   some: (p) => `some of ${targetText(p.target)} where ${checkText(p.where)}`,
   not: (p, place) => `not (${predicateText(p.predicate, place)})`,

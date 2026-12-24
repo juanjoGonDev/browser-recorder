@@ -100,4 +100,39 @@ describe('src/script-library/domain/parse-result-steps.ts', () => {
     );
     expect(() => parse(...many)).toThrow(/at most 20/u);
   });
+
+  describe('result references', () => {
+    const below = (name: string) =>
+      assertStep(5, {
+        name: 'isCheap',
+        condition: {
+          windowMs: 0,
+          predicate: {
+            kind: 'result',
+            name,
+            comparison: '<',
+            value: { kind: 'literal', number: 1500 },
+          },
+        },
+      });
+    const numeric = extractStep(1, {
+      type: 'number',
+      transforms: [{ kind: 'number', decimal: '.', group: ',' }],
+    });
+
+    it('accepts an assertion over an earlier number result', () => {
+      expect(parse(numeric, below('price')).schemaVersion).toBe(4);
+    });
+
+    it('refuses an unknown name, a later result and a string result', () => {
+      expect(() => parse(numeric, below('other'))).toThrow(/other/u);
+      expect(() => parse(below('price'), numeric)).toThrow(/price/u);
+      expect(() => parse(extractStep(1), below('price'))).toThrow(/number/u);
+    });
+
+    it('refuses a list as the subject of a comparison', () => {
+      const list = { ...numeric, multiple: { maxItems: 3 } };
+      expect(() => parse(list, below('price'))).toThrow(/list/u);
+    });
+  });
 });

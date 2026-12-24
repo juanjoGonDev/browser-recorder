@@ -24,6 +24,7 @@ import { parseCondition } from './parse-condition.ts';
 import { numberDialogs, readDialog } from './parse-dialogs.ts';
 import {
   checkResultNames,
+  checkResultReferences,
   readAssert,
   readExtract,
 } from './parse-result-steps.ts';
@@ -303,6 +304,7 @@ export function parseRecording(raw: unknown): Recording {
   const events = numberDialogs(readSteps(raw['events'], 'events', 0));
   checkReferences(events, inputs);
   checkResultNames(events);
+  checkResultReferences(events);
   refuseBranchOnlyTabs(events);
   return {
     schemaVersion: schemaVersionOf(events, inputs),

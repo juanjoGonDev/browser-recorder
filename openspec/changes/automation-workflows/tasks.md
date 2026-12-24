@@ -14,11 +14,11 @@ proposal.
 - [x] Evaluate-edit and tab-order rules accept the new steps; `recording-summary` lists results.
 
 ## 2. Evaluation in the script
-- [ ] RED/GREEN: multiple matches with `multiple: null` is `ambiguous-locator`; `assert` over a result reference; boolean and ISO date parsing; `count` single window; repeat last iteration.
-- [ ] `result-prelude`: element wait, sources (text, value, attribute, count, exists), `multiple`, required/optional, sensitive-source guard.
-- [ ] Transforms (trim, collapse-whitespace, lowercase, match, number, money, date) with the shared conformance table run against the prelude.
-- [ ] Render `assert` through the existing condition observation and `extract` through the prelude; `onFalse: stop`; untaken branches emit `skipped`.
-- [ ] Print `::result` markers; recording without results generates byte-identical scripts.
+- [x] RED/GREEN: multiple matches with `multiple: null` is `ambiguous-locator`; `assert` over a result reference; boolean and ISO date parsing; `count` single window; repeat last iteration.
+- [x] `result-prelude`: element wait, sources (text, value, attribute, count, exists), `multiple`, required/optional, sensitive-source guard.
+- [x] Transforms (trim, collapse-whitespace, lowercase, match, number, money, date) with the shared conformance table run against the prelude.
+- [x] Render `assert` through the existing condition observation and `extract` through the prelude; `onFalse: stop`; untaken branches emit `skipped`.
+- [x] Print `::result` markers; recording without results generates byte-identical scripts.
 
 ## 3. Parent protocol and run log
 - [ ] Parse `::result` in `run-markers`: bounds, declared names, duplicates, type match; fold into `RunObservations`.

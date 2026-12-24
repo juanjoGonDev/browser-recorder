@@ -1,11 +1,14 @@
 import {
   DEFAULT_WINDOW_MS,
+  type Condition,
+  type Predicate,
   MAX_ATTRIBUTE_NAME_LENGTH,
   isAttributeName,
   isSafePattern,
 } from '../../shared/domain/condition.ts';
 import { failRecording as fail } from '../../shared/domain/recording-format-error.ts';
 import {
+  flattenSteps,
   resultSteps,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
@@ -18,7 +21,6 @@ import {
   MAX_LIST_ITEMS,
   MAX_RESULTS,
   MAX_TRANSFORMS,
-  RESULT_NAME_PATTERN,
   RESULT_TYPES,
   TRANSFORM_KINDS,
   type ExtractSource,
@@ -26,6 +28,7 @@ import {
   type Transform,
 } from '../../shared/domain/result-step.ts';
 import { parseCondition } from './parse-condition.ts';
+import { readResultName } from './parse-result-name.ts';
 import {
   child,
   itemsOf,
@@ -52,13 +55,6 @@ const TYPE_OF_TRANSFORM: Readonly<Record<string, ResultType>> = {
   boolean: 'boolean',
   date: 'date',
 };
-
-function readName(node: Node): string {
-  const value = node.fields['name'];
-  return typeof value === 'string' && RESULT_NAME_PATTERN.test(value)
-    ? value
-    : fail(pathOf(node, 'name'), 'a result name such as price or isAvailable');
-}
 
 function readSource(node: Node): ExtractSource {
   const kind = pick(node, 'kind', EXTRACT_SOURCE_KINDS);
@@ -229,7 +225,7 @@ export function readExtract(fields: Fields, field: string): ExtractStep {
   }
   return {
     ...(fields as unknown as ExtractStep),
-    name: readName(node),
+    name: readResultName(node),
     target: readTarget(child(node, 'target')),
     source,
     multiple: readMultiple(node),
@@ -245,7 +241,7 @@ export function readAssert(fields: Fields, field: string): AssertStep {
   const node = nodeOf(fields, field);
   return {
     ...(fields as unknown as AssertStep),
-    name: readName(node),
+    name: readResultName(node),
     condition: parseCondition(fields['condition'], pathOf(node, 'condition')),
     onFalse: pickOr(node, 'onFalse', {
       allowed: ['continue', 'stop'],
@@ -266,5 +262,56 @@ export function checkResultNames(events: readonly RecordingEvent[]): void {
       fail('events', `result names that are unique; ${step.name} repeats`);
     }
     seen.add(step.name);
+  }
+}
+
+function leavesOf(predicate: Predicate): readonly Predicate[] {
+  if (predicate.kind === 'not') return leavesOf(predicate.predicate);
+  if (predicate.kind === 'all' || predicate.kind === 'any') {
+    return predicate.predicates.flatMap(leavesOf);
+  }
+  return [predicate];
+}
+
+function conditionsOf(step: RecordingEvent): readonly Condition[] {
+  if (step.kind === 'if' || step.kind === 'assert') return [step.condition];
+  if (step.kind !== 'repeat') return [];
+  return step.retryWhen === undefined
+    ? [step.until]
+    : [step.until, step.retryWhen];
+}
+
+function checkSubject(
+  name: string,
+  numbers: ReadonlyMap<string, boolean>,
+): void {
+  const isList = numbers.get(name);
+  if (isList === undefined) {
+    fail(
+      'events',
+      `a result reference to an earlier number result; ${name} is not one`,
+    );
+  }
+  if (isList)
+    fail(
+      'events',
+      `a result reference to a single value, not the list ${name}`,
+    );
+}
+
+function subjectsOf(step: RecordingEvent): readonly string[] {
+  return conditionsOf(step)
+    .flatMap((condition) => leavesOf(condition.predicate))
+    .flatMap((leaf) => (leaf.kind === 'result' ? [leaf.name] : []));
+}
+
+/** A comparison reads a number or money result that ran earlier and is not a list. */
+export function checkResultReferences(events: readonly RecordingEvent[]): void {
+  const numbers = new Map<string, boolean>();
+  for (const step of flattenSteps(events)) {
+    for (const name of subjectsOf(step)) checkSubject(name, numbers);
+    if (step.kind !== 'extract') continue;
+    if (step.type !== 'number' && step.type !== 'money') continue;
+    numbers.set(step.name, step.multiple !== null);
   }
 }
