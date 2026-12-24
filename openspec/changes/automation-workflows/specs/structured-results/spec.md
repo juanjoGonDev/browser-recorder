@@ -96,7 +96,7 @@ The system MUST build one versioned envelope (`resultsVersion` 1) with run ID, s
 - THEN the three carry the same `results` and `output`
 
 ### Requirement: Results stay private
-Every returned string MUST pass the run log redactor with the run's typed values, and URL-like strings MUST lose their query and fragment. A password field or a sensitive input MUST NOT be extractable. Results MUST NOT include page HTML or raw stderr.
+Every returned string MUST pass the run log redactor with the run's typed values, and URL-like strings MUST lose their query and fragment. A password field, and the value (or `value` attribute) of a field filled as sensitive, MUST NOT be extractable; any other echo of a sensitive input MUST be masked. Results MUST NOT include page HTML or raw stderr.
 
 #### Scenario: Typed value on the page
 - GIVEN an input `pin` with value `4821` and a page that echoes it

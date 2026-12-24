@@ -60,8 +60,9 @@ Reconciliations:
 Reconciliation:
 
 - No `ResultRedactor` port was added: values are redacted once, when the run
-  log is built, and every consumer reads that output. Add the port only if a
-  consumer has to read unredacted results.
+  log is built, and every consumer reads that output. design.md says so now.
+- Envelope entries use `step` and the error is `{ step, message }` (no `code`);
+  design.md was updated.
 
 ## Group 4: CLI (done)
 
@@ -75,3 +76,18 @@ Reconciliation:
 - The end-to-end cancel test is skipped on Windows, which cannot deliver
   SIGINT to a child; a unit test covers the cancelled envelope there.
 - `openspec/specs/cli` is updated when the change is archived.
+
+## Review fixes (done)
+
+- Number and currency reading moved to `number-prelude.ts` and made strict: one
+  number per text, signs kept, ambiguous text refused.
+- Every evaluation failure settles the result with a code; the password check
+  has a timeout; only the first message line decides `page-closed`.
+- A cancel prints settled results first (`withResults` wraps `rt.onAbort`).
+- `multiple` is refused for `count` and `exists`; URL attributes lose query and
+  fragment; the `value` attribute of a sensitive field is refused; inputs
+  referenced by sensitive fills are secrets; `--json` writes its envelope even
+  when the command throws.
+- Known limit: a field is treated as sensitive when its rendered target equals
+  that of a sensitive fill.
+

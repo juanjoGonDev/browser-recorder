@@ -121,7 +121,17 @@ type NumberLocale = {
   parse (`N/A`) is `error` with code `parse-failed`, never `missing`.
 - Error codes: `parse-failed`, `ambiguous-currency`, `ambiguous-locator`,
   `sensitive-source`, `limit-exceeded`, `page-closed`, `missing-subject`,
-  `not-found`.
+  `not-found`. A failure with no specific cause still settles the result: a
+  read timeout is `not-found`, anything else is `parse-failed`.
+- A number text must hold exactly one number. A sign before it (or before its
+  currency symbol) is kept, a leading decimal mark and U+2019 as apostrophe
+  group mark are accepted; parentheses, trailing or ambiguous dashes and
+  several numbers are `parse-failed`. Two different currency symbols without a
+  declared `currency` are `ambiguous-currency`.
+- `multiple` is refused with a `count` or `exists` source.
+- URL attributes (`href`, `src`, `action` and similar) lose query and fragment
+  even when the address is relative.
+- A cancelled run prints the results already settled before closing.
 - Limits: string 2000 chars, list `maxItems` at most 100, the whole result set
   16 KiB (`MAX_RESULTS_JSON_BYTES`); excess is `limit-exceeded`.
 
@@ -154,12 +164,12 @@ the settled results; composition feeds them to the builder:
   "status": "succeeded",
   "durationMs": 4230,
   "results": [
-    { "name": "isAvailable", "kind": "assert", "stepIndex": 7,
+    { "name": "isAvailable", "kind": "assert", "step": 7,
       "status": "passed", "value": true },
-    { "name": "price", "kind": "extract", "stepIndex": 8,
+    { "name": "price", "kind": "extract", "step": 8,
       "status": "ok", "type": "money",
       "value": { "amount": 1234.56, "currency": "EUR" } },
-    { "name": "sizes", "kind": "extraction", "stepIndex": 9,
+    { "name": "sizes", "kind": "extract", "step": 9,
       "status": "ok", "type": "string", "value": ["S", "M", "L"] }
   ],
   "output": { "isAvailable": true, "price": { "amount": 1234.56, "currency": "EUR" }, "sizes": ["S", "M", "L"] },
@@ -169,7 +179,7 @@ the settled results; composition feeds them to the builder:
 
 - `status` is the existing `succeeded | failed | cancelled`. `output` is the
   flat `name → value` map (null for skipped, missing and errored). `error` is
-  `{ code, stepIndex, message }` with the existing sanitised failure text.
+  `{ step, message }` with the existing sanitised failure text.
 - A list is an array of the declared `type`; one unparseable item fails the
   result, it is never silently dropped.
 - Examples of steps (data, not code):
@@ -188,9 +198,13 @@ the settled results; composition feeds them to the builder:
   run log redactor with the run's typed values: a match is replaced by the
   masked placeholder. URL-looking strings lose their query and fragment.
   `error.message` passes through the same redactor.
-- The redactor stays in `replay-run-log`; the automation server and the MCP
-  feature reuse it through a `ResultRedactor` port implemented in
-  `src/composition/`, never by importing that feature.
+- The redactor stays in `replay-run-log` and runs once, when the run log is
+  built. CLI, MCP and HTTP read that redacted output (handed over by
+  `src/composition/`), so there is no `ResultRedactor` port and no feature
+  imports another.
+- Secret values for result strings are the literal text of sensitive fills,
+  the values of inputs declared sensitive and the values (supplied or default)
+  of inputs a sensitive fill references, directly or through a template.
 - Coincidental matches: only string values are masked, and only when they
   contain a typed value flagged secret (password or `isSensitive`) of length at
   least `MIN_REDACTED_LENGTH` (4). A number or money amount equal to a typed PIN
@@ -200,7 +214,7 @@ the settled results; composition feeds them to the builder:
 - A parsed `number`/`money`/`boolean`/`date` value is never rewritten: it is
   validated by type, so it cannot carry free text.
 - An extract whose element is a password field, or whose `value` source reads a
-  field the recording flagged `isSensitive`, is `error` `sensitive-source`; password-field values are never extractable by any source.
+  field the recording flagged `isSensitive` (or its `value` attribute), is `error` `sensitive-source`; password-field values are never extractable by any source.
 - Result names, types and declared step shapes are safe to describe; compared
   literals and typed values never appear in `describe_recording`, errors,
   stderr or the HTTP body, as today.
