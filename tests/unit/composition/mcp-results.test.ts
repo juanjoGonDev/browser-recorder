@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { recordingViewCall } from '../../../src/mcp-server/application/insight-handlers.ts';
+import { runResult } from '../../../src/mcp-server/application/run-result.ts';
 import { TOOLS } from '../../../src/mcp-server/domain/tool-catalog.ts';
 import { summarizeRunLog } from '../../../src/replay-run-log/domain/summarize-run-log.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
@@ -92,6 +94,82 @@ describe('src/composition/mcp-recorder-tools.ts results', () => {
     };
 
     expect(summarizeRunLog(log)?.results).toStrictEqual([ECHO]);
+  });
+
+  it('views a recording without passwords or URL queries', async () => {
+    const leaking: Recording = {
+      ...RECORDING,
+      startUrl: 'https://shop.test/start?token=t0ken',
+      events: [
+        {
+          kind: 'goto',
+          offsetMs: 0,
+          pageId: 'page1',
+          url: `https://shop.test/a?token=t0ken&q=${PASSWORD}`,
+        },
+        ...RECORDING.events,
+        assertStep(3, {
+          name: 'echoed',
+          condition: {
+            windowMs: 0,
+            predicate: {
+              kind: 'url',
+              operator: 'contains',
+              value: { kind: 'literal', text: PASSWORD },
+              isCaseSensitive: false,
+            },
+          },
+        }),
+      ],
+    };
+    const rig = tools({ load: () => Promise.resolve(leaking) });
+
+    const text = JSON.stringify(await rig.tools.viewRecording('checkout-flow'));
+
+    expect(text).toContain('echoed');
+    expect(text).not.toContain(PASSWORD);
+    expect(text).not.toContain('t0ken');
+  });
+
+  it('redacts the errors of a failed replay', async () => {
+    const fake = fakeLaunch();
+    const rig = tools({
+      launch: () => Promise.resolve({ ...fake.launched, recording: RECORDING }),
+      load: () => Promise.resolve(RECORDING),
+    });
+    const pending = rig.tools.replay('checkout-flow', {
+      isHeadless: true,
+      timing: 'recorded',
+      inputs: {},
+      signal: SIGNAL,
+    });
+    const message = `No ${PASSWORD} at https://shop.test/a?token=t0ken`;
+    fake.finish({
+      status: 'failed',
+      exitCode: 1,
+      errorMessage: message,
+      errorStepIndex: 1,
+      stderrTail: [message],
+      results: [{ ...ECHO, status: 'error', value: null, message }],
+    });
+
+    const text = JSON.stringify(runResult(await pending));
+
+    expect(text).toContain('[redacted]');
+    expect(text).not.toContain(PASSWORD);
+    expect(text).not.toContain('t0ken');
+  });
+
+  it('does not echo an unreadable recording file in an error', async () => {
+    const rig = tools({
+      load: () => Promise.reject(new SyntaxError(`bad ${PASSWORD}`)),
+    });
+
+    const call = recordingViewCall(rig.tools, 'checkout-flow');
+
+    await expect(call).rejects.toThrow(
+      'The recording "checkout-flow" could not be read.',
+    );
   });
 
   it('declares the result fields of both run tools', () => {
