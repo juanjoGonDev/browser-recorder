@@ -42,3 +42,23 @@ Reconciliations:
   non-list `number` or `money` extract; text subjects are not supported.
 - A `date` extract yields `YYYY-MM-DD` only: no accepted format carries a time.
 - A null attribute counts as an absent element (`missing` or `not-found`).
+
+## Group 3: parent protocol and run log (done)
+
+- `::result` is decoded by `replay/domain/result-marker.ts`; a refused line
+  adds a warning without its text. `build-results.ts` keeps the first report
+  of each declared name with the declared kind, type and shape, redacts it and
+  holds the set to 16 KiB.
+- Run log version 2: `results` only for recordings that declare them, and
+  `isPartial` when the run did not succeed. Version 1 is still read.
+- `shared/domain/result-envelope.ts` builds the envelope from the redacted
+  log data.
+- Secrets for string results are the literal text of sensitive fills and the
+  values of inputs declared sensitive; `error.message` goes through the full
+  run log redactor.
+
+Reconciliation:
+
+- No `ResultRedactor` port was added: values are redacted once, when the run
+  log is built, and every consumer reads that output. Add the port only if a
+  consumer has to read unredacted results.

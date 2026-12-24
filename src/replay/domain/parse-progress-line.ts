@@ -205,6 +205,13 @@ function readDialog(line: string): ProgressMessage | null {
   };
 }
 
+/** A result line the decoder refused: worth a note, never its text. */
+function readDroppedResult(line: string): ProgressMessage | null {
+  return line.startsWith('::result ')
+    ? { kind: 'warning', message: 'A result marker was dropped.' }
+    : null;
+}
+
 const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readStep,
   readSkip,
@@ -219,6 +226,7 @@ const READERS: readonly ((line: string) => ProgressMessage | null)[] = [
   readInspection,
   readDialog,
   decodeRunMarker,
+  readDroppedResult,
 ];
 
 /** Reads one stdout line of a generated script; anything else is a log. */

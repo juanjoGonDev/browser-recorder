@@ -229,6 +229,7 @@ const FOLDERS: Folders = {
   request: observe,
   block: observe,
   evidence: observe,
+  result: observe,
 };
 
 /** Folds one parsed stdout line into the snapshot. */

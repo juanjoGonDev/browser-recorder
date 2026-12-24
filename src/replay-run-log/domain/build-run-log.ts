@@ -1,17 +1,21 @@
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
 import {
   flattenSteps,
+  isResultStep,
   type RecordingEvent,
 } from '../../shared/domain/recording-event.ts';
 import {
   findInput,
+  isSensitiveInput,
   type InputValue,
 } from '../../shared/domain/recording-inputs.ts';
 import { sanitize } from '../../shared/domain/terminal-text.ts';
+import { buildResults } from './build-results.ts';
 import { cleanLogText, cleanLogUrl } from './clean-log-text.ts';
 import {
   collectTypedValues,
   createRedactor,
+  createValueRedactor,
   prepareValues,
   type ValueRedactor,
 } from './redact-values.ts';
@@ -25,7 +29,7 @@ import {
   type CappedEntries,
   type RunBlock,
   type RunLogInput,
-  type RunLogV1,
+  type RunLog,
   type RunOutcome,
   type RunStep,
   type RunStepStatus,
@@ -57,6 +61,8 @@ interface Cleaners {
   readonly text: Clean;
   /** A field that holds one URL as it came. */
   readonly url: Clean;
+  /** A string a result read from the page. */
+  readonly resultText: Clean;
   /** What a step acts on. */
   readonly target: (event: RecordingEvent) => string;
 }
@@ -66,9 +72,15 @@ interface Cleaners {
  * cleaned as a URL field after its page tag, so a value across the two is
  * found; any other target, a URL template included, is free text.
  */
-function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
+function cleanersOf(
+  free: { readonly text: Clean; readonly resultText: Clean },
+  url: Clean,
+  address: CleanAddress,
+): Cleaners {
+  const { text, resultText } = free;
   return {
     text,
+    resultText,
     url,
     target: (event) =>
       'url' in event && typeof event.url === 'string'
@@ -77,9 +89,15 @@ function cleanersOf(text: Clean, url: Clean, address: CleanAddress): Cleaners {
   };
 }
 
-function redactingCleaners(redactor: ValueRedactor): Cleaners {
+function redactingCleaners(
+  redactor: ValueRedactor,
+  secrets: ValueRedactor,
+): Cleaners {
   return cleanersOf(
-    (value) => cleanLogText(value, redactor),
+    {
+      text: (value) => cleanLogText(value, redactor),
+      resultText: (value) => secrets.blank(value),
+    },
     (value) => cleanLogUrl(value, redactor),
     (tag, value) => cleanLogUrl(value, redactor, tag),
   );
@@ -110,7 +128,7 @@ function firstLine(text: string): string {
   return text.split('\n')[0] ?? '';
 }
 
-function buildError(input: RunLogInput, clean: Clean): RunLogV1['error'] {
+function buildError(input: RunLogInput, clean: Clean): RunLog['error'] {
   if (input.errorMessage === null && input.outcome !== 'failed') return null;
   const message =
     input.errorMessage === null
@@ -146,7 +164,7 @@ function isMasked(input: RunLogInput, name: string, value: InputValue) {
   return findInput(input.recording.inputs ?? [], name)?.type !== 'date';
 }
 
-function maskedInputs(input: RunLogInput): Pick<RunLogV1, 'inputs'> {
+function maskedInputs(input: RunLogInput): Pick<RunLog, 'inputs'> {
   const entries = Object.entries(input.inputs ?? {});
   if (entries.length === 0) return {};
   return {
@@ -169,7 +187,40 @@ function recordedValues(input: RunLogInput): readonly string[] {
   return collectTypedValues(flattenSteps(input.recording.events));
 }
 
-function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
+function resultFields(
+  input: RunLogInput,
+  cleaners: Cleaners,
+): Pick<RunLog, 'results' | 'isPartial' | 'warnings'> {
+  const warnings = input.warnings.map(cleaners.text);
+  const events = flattenSteps(input.recording.events);
+  if (!events.some(isResultStep)) return { warnings };
+  const built = buildResults(input, {
+    value: cleaners.resultText,
+    message: cleaners.text,
+  });
+  return {
+    results: built.results,
+    ...(input.outcome === 'succeeded' ? {} : { isPartial: true }),
+    warnings: [...warnings, ...built.warnings],
+  };
+}
+
+/** What a result may never echo: sensitive fills and sensitive inputs. */
+function secretValues(input: RunLogInput): readonly string[] {
+  const events = flattenSteps(input.recording.events);
+  const filled = collectTypedValues(
+    events.filter((event) => event.kind === 'fill' && event.isSensitive),
+  );
+  const declarations = input.recording.inputs ?? [];
+  const given = Object.entries(input.inputs ?? {}).flatMap(([name, value]) => {
+    const declared = findInput(declarations, name);
+    const isSecret = declared !== undefined && isSensitiveInput(declared);
+    return isSecret ? [String(value)] : [];
+  });
+  return [...filled, ...given];
+}
+
+function assemble(input: RunLogInput, cleaners: Cleaners): RunLog {
   const { text, url } = cleaners;
   return {
     version: RUN_LOG_VERSION,
@@ -191,7 +242,7 @@ function assemble(input: RunLogInput, cleaners: Cleaners): RunLogV1 {
     block: cleanBlock(input.block, url),
     ...(input.notFound == null ? {} : { notFound: input.notFound }),
     steps: buildSteps(input, cleaners),
-    warnings: input.warnings.map(text),
+    ...resultFields(input, cleaners),
     navigations: cleanUrls(input.navigations, url),
     requests: cleanUrls(input.requests, url),
     evidence: input.evidence,
@@ -213,7 +264,8 @@ function freeTextWork(input: RunLogInput, limit: number): number {
     };
   const address: CleanAddress = (tag, url) =>
     count(textWork)(tag) + count(urlWork)(url);
-  assemble(input, cleanersOf(count(textWork), count(urlWork), address));
+  const free = { text: count(textWork), resultText: count(textWork) };
+  assemble(input, cleanersOf(free, count(urlWork), address));
   return work;
 }
 
@@ -221,11 +273,13 @@ function freeTextWork(input: RunLogInput, limit: number): number {
  * The structured fields and a placeholder for each free-text field: what a
  * run too large to redact in time is logged as. No text of the run is in it.
  */
-function degrade(input: RunLogInput): RunLogV1 {
+function degrade(input: RunLogInput): RunLog {
   const withheld: Clean = () => DEGRADED_TEXT;
   const log = assemble(
     input,
-    cleanersOf(withheld, withheld, (tag) => sanitize(tag + DEGRADED_TEXT)),
+    cleanersOf({ text: withheld, resultText: withheld }, withheld, (tag) =>
+      sanitize(tag + DEGRADED_TEXT),
+    ),
   );
   return { ...log, warnings: [DEGRADED_WARNING, ...log.warnings] };
 }
@@ -269,11 +323,12 @@ function redactorWithin(
 export function buildRunLog(
   input: RunLogInput,
   options: BuildOptions = {},
-): RunLogV1 {
+): RunLog {
   const redactor = redactorWithin(
     input,
     options.workBudget ?? REDACTION_WORK_BUDGET,
   );
   if (redactor === null) return degrade(input);
-  return assemble(input, redactingCleaners(redactor));
+  const secrets = createValueRedactor(secretValues(input));
+  return assemble(input, redactingCleaners(redactor, secrets));
 }

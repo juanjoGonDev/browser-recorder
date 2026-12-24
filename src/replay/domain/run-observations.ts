@@ -1,3 +1,5 @@
+import type { ResultRecord } from '../../shared/domain/result-record.ts';
+import { MAX_RESULTS } from '../../shared/domain/result-step.ts';
 import type {
   BlockMarker,
   EvidenceMarker,
@@ -24,12 +26,15 @@ export interface RunObservations {
   readonly navigations: CappedList<NavigationEntry>;
   readonly requests: CappedList<RequestEntry>;
   readonly evidence: readonly EvidenceEntry[];
+  /** As reported: the run log checks them against the recording. */
+  readonly results: readonly ResultRecord[];
 }
 
 export const MAX_NAVIGATIONS = 200;
 export const MAX_REQUESTS = 100;
 // The script captures at most eight tabs; the parent never trusts that.
 export const MAX_EVIDENCE_ENTRIES = 8;
+const MAX_RESULT_ENTRIES = MAX_RESULTS * 2;
 
 export function createObservations(): RunObservations {
   return {
@@ -37,6 +42,7 @@ export function createObservations(): RunObservations {
     navigations: { entries: [], droppedCount: 0 },
     requests: { entries: [], droppedCount: 0 },
     evidence: [],
+    results: [],
   };
 }
 
@@ -84,6 +90,10 @@ export function observe<T extends RunObservations>(
       };
     case 'block':
       return { ...state, block: state.block ?? withoutKind(marker) };
+    case 'result':
+      return state.results.length >= MAX_RESULT_ENTRIES
+        ? state
+        : { ...state, results: [...state.results, marker.result] };
     case 'evidence':
       return state.evidence.length >= MAX_EVIDENCE_ENTRIES
         ? state

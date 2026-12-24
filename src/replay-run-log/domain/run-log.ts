@@ -1,8 +1,14 @@
+import type { ResultRecord } from '../../shared/domain/result-record.ts';
 import type { BrowserChoice } from '../../shared/domain/browser-choice.ts';
 import type { Recording } from '../../shared/domain/recording.ts';
 import type { InputValues } from '../../shared/domain/recording-inputs.ts';
 
-export const RUN_LOG_VERSION = 1;
+export const RUN_LOG_VERSION = 2;
+/** Logs still read: version 1 has no results. */
+export const READABLE_RUN_LOG_VERSIONS: readonly number[] = [
+  1,
+  RUN_LOG_VERSION,
+];
 export const RUN_FILE_NAME = 'run.json';
 
 export type RunOutcome = 'succeeded' | 'failed' | 'cancelled';
@@ -77,8 +83,8 @@ export interface RunStep {
   readonly pick?: RunPick;
 }
 
-/** What `run.json` holds, schema version 1. No typed value, no raw URL. */
-export interface RunLogV1 {
+/** What `run.json` holds, schema version 2. No typed value, no raw URL. */
+export interface RunLog {
   readonly version: typeof RUN_LOG_VERSION;
   readonly recording: { readonly slug: string; readonly name: string };
   readonly browser: {
@@ -100,6 +106,10 @@ export interface RunLogV1 {
   /** Present only when a pick-first or a repeat found nothing. */
   readonly notFound?: RunNotFound;
   readonly steps: readonly RunStep[];
+  /** Present only when the recording declares results. */
+  readonly results?: readonly ResultRecord[];
+  /** The run did not succeed: the results are those settled by then. */
+  readonly isPartial?: boolean;
   readonly warnings: readonly string[];
   readonly navigations: CappedEntries<RunNavigation>;
   readonly requests: CappedEntries<RunRequest>;
@@ -136,6 +146,7 @@ export interface RunLogInput {
     readonly pick?: RunPick | null;
   }[];
   readonly notFound?: RunNotFound | null;
+  readonly results?: readonly ResultRecord[];
   readonly block: RunBlock | null;
   readonly navigations: CappedEntries<RunNavigation>;
   readonly requests: CappedEntries<RunRequest>;

@@ -44,6 +44,7 @@ export function toFinishedRun(
     notFound: progress.notFound,
     steps: progress.steps,
     block: progress.block,
+    results: progress.results,
     navigations: progress.navigations,
     requests: progress.requests,
     evidence: progress.evidence,

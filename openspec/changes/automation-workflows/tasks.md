@@ -21,10 +21,10 @@ proposal.
 - [x] Print `::result` markers; recording without results generates byte-identical scripts.
 
 ## 3. Parent protocol and run log
-- [ ] Parse `::result` in `run-markers`: bounds, declared names, duplicates, type match; fold into `RunObservations`.
-- [ ] Run log version 2 with redacted results and partial marking; v1 still readable.
-- [ ] Envelope type and pure builder (`resultsVersion` 1, `kind` `assert`/`extract`) in `src/shared/domain/`; redaction reused through a `ResultRedactor` port wired in `src/composition/`; typed values, URL queries and `error.message`; coincidental-match rules; size limits.
-- [ ] Bump `RUN_LOG_VERSION` to 2 and widen its reader and types.
+- [x] Parse `::result` in `run-markers`: bounds, declared names, duplicates, type match; fold into `RunObservations`.
+- [x] Run log version 2 with redacted results and partial marking; v1 still readable.
+- [x] Envelope type and pure builder (`resultsVersion` 1, `kind` `assert`/`extract`) in `src/shared/domain/`; redaction reused through a `ResultRedactor` port wired in `src/composition/`; typed values, URL queries and `error.message`; coincidental-match rules; size limits.
+- [x] Bump `RUN_LOG_VERSION` to 2 and widen its reader and types.
 
 ## 4. CLI
 - [ ] Human `results` block after the summary.

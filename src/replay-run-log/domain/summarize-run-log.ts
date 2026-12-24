@@ -1,6 +1,6 @@
 import type { InputValues } from '../../shared/domain/recording-inputs.ts';
 import {
-  RUN_LOG_VERSION,
+  READABLE_RUN_LOG_VERSIONS,
   type RunNotFound,
   type RunOutcome,
   type RunStep,
@@ -133,10 +133,14 @@ function readHeader(raw: Fields): Header | null {
 
 /**
  * Reads a `run.json` that was parsed, or a log just built. Anything that is
- * not a version 1 log is `null`: the file is the user's and may be edited.
+ * not a version 1 or 2 log is `null`: the file is the user's and may be edited.
  */
 export function summarizeRunLog(raw: unknown): RunLogSummary | null {
-  if (!isFields(raw) || raw['version'] !== RUN_LOG_VERSION) return null;
+  if (
+    !isFields(raw) ||
+    !READABLE_RUN_LOG_VERSIONS.includes(raw['version'] as number)
+  )
+    return null;
   const header = readHeader(raw);
   const error = readError(raw['error']);
   if (header === null || error === undefined) return null;
