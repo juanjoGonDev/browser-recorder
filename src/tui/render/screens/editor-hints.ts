@@ -5,6 +5,9 @@ import { cellWidth } from '../layout.ts';
 import type { KeyHint } from '../status-bar.ts';
 import { stepRows } from './editor-rows.ts';
 
+const RESULT: KeyHint = { key: 'r', label: 'result' };
+const TRY: KeyHint = { key: 'v', label: 'preview' };
+const RESULT_KINDS: ReadonlySet<string> = new Set(['assert', 'extract']);
 /** The key hints of the editor: browsing, and one set per other mode. */
 export const SELECT: KeyHint = { key: '↑↓', label: 'select' };
 const PAUSE: KeyHint = { key: 'p', label: 'pause' };
@@ -20,6 +23,7 @@ const GAP = 1;
 const LEAD = 1;
 /** What gives way first when the hints are wider than the bar. */
 const DROP_ORDER: readonly KeyHint[] = [
+  RESULT,
   SELECT,
   PAUSE,
   INPUTS,
@@ -77,6 +81,7 @@ export const HINTS: Readonly<Record<ModeKind, readonly KeyHint[]>> = {
   'input-form': FORM_HINTS,
   'bind-form': FORM_HINTS,
   'pick-form': FORM_HINTS,
+  'result-form': FORM_HINTS,
   'dialog-answer': [
     { key: 'a', label: 'accept' },
     { key: 'd', label: 'dismiss' },
@@ -134,6 +139,7 @@ function stepHints(step: RecordingEvent | undefined, depth: number) {
     bind: whenKind(BIND_KINDS, kind, BIND),
     pick: whenKind(PICK_KINDS, kind, FIRST),
     unwrap: whenKind(HOST_KINDS, kind, UNWRAP),
+    preview: whenKind(RESULT_KINDS, kind, TRY),
     other: depth > 0 ? [OTHER] : [],
   };
 }
@@ -159,6 +165,8 @@ export function browseHints(
     ...own.pick,
     { key: 'i', label: 'if' },
     REPEAT,
+    RESULT,
+    ...own.preview,
     ...own.unwrap,
     ...own.other,
     INPUTS,

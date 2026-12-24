@@ -88,6 +88,8 @@ describe('frozen contracts', () => {
       | 'if'
       | 'pick-first'
       | 'repeat'
+      | 'assert'
+      | 'extract'
     >();
   });
 
@@ -100,6 +102,7 @@ describe('frozen contracts', () => {
       | 'number'
       | 'date'
       | 'input-is-true'
+      | 'result'
       | 'some'
       | 'not'
       | 'all'
@@ -120,7 +123,7 @@ describe('frozen contracts', () => {
   });
 
   it('keeps the recording schema version literal', () => {
-    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3 | 4>();
     expectTypeOf<Recording['status']>().toEqualTypeOf<
       'recording' | 'complete'
     >();
@@ -169,7 +172,7 @@ describe('frozen contracts', () => {
     expectTypeOf<Recording['certificateRequests']>().toEqualTypeOf<
       readonly string[] | undefined
     >();
-    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3>();
+    expectTypeOf<Recording['schemaVersion']>().toEqualTypeOf<2 | 3 | 4>();
   });
 
   it('reports saved certificate requests to the TUI', () => {

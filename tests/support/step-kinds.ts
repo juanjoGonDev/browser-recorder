@@ -22,6 +22,8 @@ const KINDS: Readonly<Record<RecordingEventKind, true>> = {
   if: true,
   'pick-first': true,
   repeat: true,
+  assert: true,
+  extract: true,
 };
 
 /** Every step kind of the model; adding one without a line here fails to compile. */

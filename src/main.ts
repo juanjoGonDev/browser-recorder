@@ -15,6 +15,7 @@ import { dispatchEntry } from './composition/dispatch-entry.ts';
 import { readPackageVersion } from './composition/package-version.ts';
 import { runCliApp } from './composition/run-cli-app.ts';
 import { relaunchTui } from './composition/relaunch-tui.ts';
+import { serveProductionAutomation } from './composition/serve-production-automation.ts';
 import { runTuiApp } from './composition/run-tui-app.ts';
 import { runTui } from './tui/application/tui-session.ts';
 
@@ -74,6 +75,15 @@ function runCliFromProcess(argv: readonly string[]): Promise<number> {
     version: packageVersion,
     createServices: () =>
       createProductionReplayCommandServices(productionOptions()),
+    serve: (command) =>
+      serveProductionAutomation(command, productionOptions(), {
+        output: createStreamOutput({
+          stdout: process.stdout,
+          stderr: process.stderr,
+          env: process.env,
+        }),
+        signals,
+      }),
     serveMcp: () =>
       serveProductionMcp(productionOptions(), {
         serverVersion: packageVersion(),

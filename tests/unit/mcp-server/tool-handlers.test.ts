@@ -102,6 +102,7 @@ function fakeTools(overrides: Partial<RecorderTools> = {}): FakeTools {
           },
         ],
         isTruncated: false,
+        results: [],
       }),
     viewRecording: (slug) =>
       Promise.resolve({
@@ -280,6 +281,37 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
       inputs: { from: '2027-02-01', pin: 'secret-pin' },
     } as const;
 
+    it('returns the envelope results and the output map', async () => {
+      const tools = fakeTools();
+      const pending = createToolHandlers(tools, unusedEditor).run(
+        replayArgs,
+        SIGNAL,
+        CALLER,
+      );
+      await tools.finishReplay(
+        summary({
+          results: [
+            {
+              name: 'price',
+              kind: 'extract',
+              step: 1,
+              type: 'money',
+              status: 'ok',
+              value: { amount: 5, currency: 'EUR' },
+            },
+          ],
+        }),
+      );
+
+      const handled = await pending;
+
+      expect(handled.structured).toMatchObject({
+        resultsVersion: 1,
+        results: [{ name: 'price', stepIndex: 1, status: 'ok' }],
+        output: { price: { amount: 5, currency: 'EUR' } },
+      });
+    });
+
     it('returns the shared run result of a successful run', async () => {
       const tools = fakeTools();
       const pending = createToolHandlers(tools, unusedEditor).run(
@@ -300,6 +332,8 @@ describe('src/mcp-server/application/tool-handlers.ts', () => {
         startedAt: '2026-12-09T10:00:00.000Z',
         durationMs: 1200,
         output: {},
+        resultsVersion: 1,
+        results: [],
         warnings: [],
         error: null,
         runFolder: '/runs/2026-12-09T10-00-00-000Z',

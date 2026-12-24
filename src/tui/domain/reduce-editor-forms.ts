@@ -1,3 +1,4 @@
+import { blockEndMs } from '../../shared/domain/recording-event.ts';
 import type { EditorMode, EditorScreen } from './app-state.ts';
 import {
   bindFormOf,
@@ -5,6 +6,9 @@ import {
   buildBinding,
   type BindableStep,
 } from './bind-form.ts';
+import { insertStep } from './insert-step.ts';
+import { blankResultForm } from './result-form-values.ts';
+import { buildResult, resultRows } from './result-form.ts';
 import { addInput, deleteInput, replaceInput } from './edit-inputs.ts';
 import {
   PICK_NOT_EDITABLE,
@@ -28,19 +32,21 @@ import { cycleChoice, isTyping, moveFocus, typeInto } from './values-form.ts';
 import type { RowsOf, ValuesForm } from './values-form-types.ts';
 
 const NO_INPUT = 'No input is selected.';
+const NO_HOST = 'Select a step to add it after.';
 const NO_BINDING = 'Select a fill or a goto to bind its value.';
 
 /** A form that holds typed values and cycles choices, not a condition. */
 type ValuesMode = Extract<
   EditorMode,
-  { kind: 'input-form' | 'bind-form' | 'pick-form' }
+  { kind: 'input-form' | 'bind-form' | 'pick-form' | 'result-form' }
 >;
 
 export function isValuesMode(mode: EditorMode): mode is ValuesMode {
   return (
     mode.kind === 'input-form' ||
     mode.kind === 'bind-form' ||
-    mode.kind === 'pick-form'
+    mode.kind === 'pick-form' ||
+    mode.kind === 'result-form'
   );
 }
 
@@ -54,6 +60,7 @@ export function valuesRows(screen: EditorScreen): RowsOf | null {
   const { mode } = screen;
   if (mode.kind === 'input-form') return inputRows;
   if (mode.kind === 'pick-form') return pickRows;
+  if (mode.kind === 'result-form') return resultRows(mode.isNew);
   const step = mode.kind === 'bind-form' ? bindable(screen) : null;
   return step === null ? null : bindRows(step, screen.draft.inputs);
 }
@@ -217,6 +224,43 @@ function pickDraft(
   return { isValid: true, value };
 }
 
+export function beginResult(screen: EditorScreen): EditorScreen {
+  if (screen.mode.kind !== 'browse') return screen;
+  if (stepAt(screen.draft.events, screen.cursor.selected) === undefined) {
+    return { ...screen, error: NO_HOST, notice: null };
+  }
+  const mode = {
+    kind: 'result-form',
+    form: blankResultForm(),
+    isNew: true,
+  } as const;
+  return { ...screen, mode, ...CLEAN };
+}
+
+function resultDraft(
+  screen: EditorScreen,
+  mode: Extract<EditorMode, { kind: 'result-form' }>,
+): Checked<StepDraft> | null {
+  const { draft, cursor } = screen;
+  const host = stepAt(draft.events, cursor.selected);
+  if (host === undefined) return null;
+  const isEdit =
+    !mode.isNew && (host.kind === 'assert' || host.kind === 'extract');
+  const base = isEdit
+    ? host
+    : { offsetMs: blockEndMs(host), pageId: host.pageId };
+  const built = buildResult(mode.form.values, base);
+  if (!built.isValid) return built;
+  if (isEdit) {
+    const value = isSame(built.value, host)
+      ? draft
+      : replaceStep(draft, cursor.selected, built.value);
+    return { isValid: true, value };
+  }
+  const edit = insertStep(draft, cursor.selected, built.value);
+  return edit === null ? null : { isValid: true, value: edit.draft };
+}
+
 /** Opens the form of the selected pick-first, if it can be edited. */
 export function openPick(screen: EditorScreen, pick: PickFirst): EditorScreen {
   const form = pickFormOf(pick);
@@ -230,6 +274,7 @@ export function appliedValues(screen: EditorScreen): Checked<StepDraft> | null {
   const { mode } = screen;
   if (mode.kind === 'input-form') return inputDraft(screen, mode);
   if (mode.kind === 'pick-form') return pickDraft(screen, mode.form);
+  if (mode.kind === 'result-form') return resultDraft(screen, mode);
   const step = mode.kind === 'bind-form' ? bindable(screen) : null;
   return step === null || mode.kind !== 'bind-form'
     ? null

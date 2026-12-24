@@ -15,10 +15,14 @@ const NO_FLAGS = {
   isRandom: false,
   delay: null,
   isHeadless: false,
+  isJson: false,
   isHelp: false,
   isVersion: false,
   inputs: [],
   inputFile: null,
+  host: null,
+  port: null,
+  publish: [],
 } as const;
 
 function setup(

@@ -7,6 +7,10 @@ const OPTIONS = {
   random: { type: 'boolean', short: 'r' },
   delay: { type: 'string', short: 'd' },
   headless: { type: 'boolean' },
+  json: { type: 'boolean' },
+  host: { type: 'string' },
+  port: { type: 'string' },
+  publish: { type: 'string', multiple: true },
   help: { type: 'boolean', short: 'h' },
   version: { type: 'boolean', short: 'v' },
   input: { type: 'string', multiple: true },
@@ -46,6 +50,15 @@ function ambiguousDelay(
   return `${reason}; write it as --delay=${value} if you meant that value.`;
 }
 
+function serveFlagsOf(values: {
+  readonly host?: string | undefined;
+  readonly port?: string | undefined;
+  readonly publish?: string[] | undefined;
+}) {
+  const { host = null, port = null, publish = [] } = values;
+  return { host, port, publish };
+}
+
 /** Wraps `node:util` `parseArgs`; a refusal becomes a value, never a throw. */
 export function tokenizeArgv(argv: readonly string[]): ParsedArguments {
   try {
@@ -64,10 +77,12 @@ export function tokenizeArgv(argv: readonly string[]): ParsedArguments {
         isRandom: values.random === true,
         delay: values.delay ?? null,
         isHeadless: values.headless === true,
+        isJson: values.json === true,
         isHelp: values.help === true,
         isVersion: values.version === true,
         inputs: values.input ?? [],
         inputFile: files[0] ?? null,
+        ...serveFlagsOf(values),
       },
     };
   } catch (error) {

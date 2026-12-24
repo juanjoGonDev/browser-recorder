@@ -58,7 +58,7 @@ function locatorKindOf(values: Values): LocatorKind {
   return LOCATORS.find((kind) => kind === values['locator']) ?? 'css';
 }
 
-function locatorTexts(locator: Locator): Record<string, string> {
+export function locatorTexts(locator: Locator): Record<string, string> {
   const { kind } = locator;
   if (kind === 'test-id') return { locator: kind, text: locator.testId };
   if (kind === 'role') {
@@ -94,8 +94,7 @@ function checkRows(values: Values): readonly FieldSpec[] {
   });
 }
 
-/** The rows of the pick-first form: where to look, what to ask, what to do. */
-export function pickRows(values: Values): readonly FieldSpec[] {
+export function locatorRows(values: Values): readonly FieldSpec[] {
   const kind = locatorKindOf(values);
   return [
     { id: 'locator', label: 'Locator', kind: 'choice', options: LOCATORS },
@@ -103,6 +102,13 @@ export function pickRows(values: Values): readonly FieldSpec[] {
       ? [{ id: 'role', label: 'Role', kind: 'text' } satisfies FieldSpec]
       : []),
     textRow(kind),
+  ];
+}
+
+/** The rows of the pick-first form: where to look, what to ask, what to do. */
+export function pickRows(values: Values): readonly FieldSpec[] {
+  return [
+    ...locatorRows(values),
     { id: 'check', label: 'Check', kind: 'choice', options: CANDIDATE_KINDS },
     ...checkRows(values),
     { id: 'action', label: 'Action', kind: 'choice', options: ACTIONS },
@@ -146,7 +152,7 @@ export function settlePick(form: ValuesForm): ValuesForm {
   return { ...form, values: { ...form.values, operator: first } };
 }
 
-function locatorOf(values: Values): Locator {
+export function locatorOf(values: Values): Locator {
   const kind = locatorKindOf(values);
   const text = values['text'] ?? '';
   if (text.trim() === '') {

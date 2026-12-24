@@ -59,6 +59,7 @@ function rig() {
         query: 'demo',
         timing: RECORDED_TIMING,
         isHeadless: false,
+        isJson: false,
         inputs: { pairs: [], file: null },
       },
       { services, output, signals: createFakeSignals() },

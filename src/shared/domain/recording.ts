@@ -17,10 +17,10 @@ export interface Display {
 /** The persisted source of truth for one recorded session. */
 export interface Recording {
   /**
-   * 3 when a step holds a condition or the recording uses inputs, so older
-   * releases refuse the file.
+   * 3 when a step holds a condition or the recording uses inputs, 4 when it
+   * holds a result step, so older releases refuse the file.
    */
-  readonly schemaVersion: 2 | 3;
+  readonly schemaVersion: 2 | 3 | 4;
   readonly name: string;
   readonly slug: string;
   readonly startUrl: string | null;

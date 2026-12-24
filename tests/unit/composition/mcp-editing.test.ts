@@ -12,12 +12,22 @@ import { createFileSystemRecordingRepository } from '../../../src/script-library
 import { createLibraryService } from '../../../src/script-library/application/library-service.ts';
 import { createRecordingEdits } from '../../../src/script-library/application/recording-edits.ts';
 import type { Recording } from '../../../src/shared/domain/recording.ts';
+import { assertStep, extractStep } from '../../support/result-steps.ts';
 import { createScratchDir } from '../../support/scratch-root.ts';
 import { MemoryRepository } from '../../support/logging-recording-repository.ts';
 import { MemoryHistory } from '../../support/edit-fakes.ts';
 import { loginRecording, SECRET } from '../../support/edit-fakes.ts';
 
 const SLUG = 'golden';
+
+function addedStep(
+  events: readonly Record<string, unknown>[],
+  step: object,
+): Record<string, unknown> {
+  const offsetMs =
+    Math.max(0, ...events.map((event) => Number(event['offsetMs']))) + 1;
+  return { ...step, offsetMs, index: events.length };
+}
 const ME = 'claude-code';
 
 async function setup() {
@@ -303,5 +313,50 @@ describe('src/composition/mcp-editing.ts', () => {
 
     expect(result.kind).toBe('updated');
     expect((await library.load(SLUG)).events).toHaveLength(2);
+  });
+
+  it('adds an extract as version 4 and undoes it', async () => {
+    const { editor, view, library } = await setup();
+    const proposal = await proposalFrom(view, (events) => [
+      ...events,
+      addedStep(events, extractStep(0)),
+    ]);
+
+    await expect(
+      editor.update(SLUG, { ...proposal, client: ME, note: 'add' }),
+    ).resolves.toMatchObject({
+      kind: 'updated',
+    });
+    expect((await library.load(SLUG)).schemaVersion).toBe(4);
+
+    await expect(editor.undo(SLUG, ME)).resolves.toMatchObject({
+      kind: 'undone',
+    });
+    expect((await library.load(SLUG)).schemaVersion).not.toBe(4);
+  });
+
+  it('refuses a repeated result name and a stale revision without writing', async () => {
+    const { editor, view, repository } = await setup();
+    const proposal = await proposalFrom(view, (events) => {
+      const first = addedStep(events, extractStep(0));
+      return [
+        ...events,
+        first,
+        addedStep([...events, first], assertStep(0, { name: 'price' })),
+      ];
+    });
+    repository.writeLog.length = 0;
+    const signed = { ...proposal, client: ME, note: 'check' };
+
+    const checked = await editor.validate(SLUG, signed);
+    const stale = await editor.update(SLUG, {
+      ...signed,
+      revision: '0000000000000000',
+    });
+
+    expect(JSON.stringify(checked)).toContain('price repeats');
+    expect(checked).toMatchObject({ isValid: false });
+    expect(stale).not.toMatchObject({ kind: 'updated' });
+    expect(repository.writeLog).toStrictEqual([]);
   });
 });

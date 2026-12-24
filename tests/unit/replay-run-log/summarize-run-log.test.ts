@@ -115,11 +115,11 @@ describe('src/replay-run-log/domain/summarize-run-log.ts', () => {
     ).toMatchObject({ failedStep: null });
   });
 
-  it('reads anything that is not a version 1 log as nothing', () => {
+  it('reads anything that is not a version 1 or 2 log as nothing', () => {
     for (const raw of [
       null,
       'run',
-      log({ version: 2 }),
+      log({ version: 3 }),
       log({ recording: { slug: 3 } }),
       log({ outcome: 'exploded' }),
       log({ durationMs: 'long' }),

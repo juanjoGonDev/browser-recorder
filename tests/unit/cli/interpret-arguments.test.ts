@@ -14,10 +14,14 @@ const NO_FLAGS: RawFlags = {
   isRandom: false,
   delay: null,
   isHeadless: false,
+  isJson: false,
   isHelp: false,
   isVersion: false,
   inputs: [],
   inputFile: null,
+  host: null,
+  port: null,
+  publish: [],
 };
 
 function parsed(
@@ -38,6 +42,7 @@ describe('src/cli/domain/interpret-arguments.ts', () => {
       query: 'demo',
       timing: RECORDED_TIMING,
       isHeadless: false,
+      isJson: false,
       inputs: { pairs: [], file: null },
     });
   });

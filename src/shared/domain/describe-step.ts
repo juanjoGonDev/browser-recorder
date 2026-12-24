@@ -206,6 +206,7 @@ const predicateDescribers: PredicateDescribers = {
   number: (p) =>
     `number in ${readText(p.source, p.target)} ${p.comparison} ${numberText(p.value)}`,
   date: (p) => `date in ${readText(p.source, p.target)} ${rangeText(p.range)}`,
+  result: (p) => `result ${p.name} ${p.comparison} ${numberText(p.value)}`,
   'input-is-true': (p) => `${inputText(p.name)} is true`,
   some: (p) => `some of ${targetText(p.target)} where ${checkText(p.where)}`,
   not: (p, place) => `not (${predicateText(p.predicate, place)})`,
@@ -277,6 +278,11 @@ const describers: Describers = {
     `${describeCondition(event.condition, place)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
   'pick-first': describePick,
   repeat: describeRepeat,
+  assert: (event) => {
+    const stop = event.onFalse === 'stop' ? ', stop when false' : '';
+    return `${event.name}: ${event.condition.predicate.kind}${stop}`;
+  },
+  extract: describeExtract,
 };
 
 export function describePick(event: Of<'pick-first'>): string {
@@ -295,6 +301,19 @@ export function describeRepeat(event: Of<'repeat'>, place: PlaceOf): string {
   const { until } = event;
   const seconds = String(until.windowMs / MS_PER_SECOND);
   return `until ${describeCondition(until, place)} within ${seconds} s, at most ${String(event.maxIterations)} times`;
+}
+
+export function describeAssert(event: Of<'assert'>, place: PlaceOf): string {
+  const seconds = String(event.condition.windowMs / MS_PER_SECOND);
+  const stop = event.onFalse === 'stop' ? ', stop when false' : '';
+  return `${event.name}: ${describeCondition(event.condition, place)} within ${seconds} s${stop}`;
+}
+
+export function describeExtract(event: Of<'extract'>): string {
+  const list = event.multiple === null ? '' : ' list';
+  const source =
+    event.source.kind === 'attribute' ? event.source.name : event.source.kind;
+  return `${event.name} (${event.type}${list}): ${source} of ${targetText(event.target)}`;
 }
 
 /** The page a step runs on, before its target; nothing for the first page. */

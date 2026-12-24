@@ -1,4 +1,11 @@
 import { DATE_FORMATS } from '../../shared/domain/condition.ts';
+import {
+  DECIMAL_MARKS,
+  EXTRACT_SOURCE_KINDS,
+  GROUP_MARKS,
+  RESULT_TYPES,
+  TRANSFORM_KINDS,
+} from '../../shared/domain/result-step.ts';
 import { CONDITION_ENTRIES } from './condition-schemas.ts';
 import {
   BOOLEAN,
@@ -90,8 +97,53 @@ const WORKFLOW_STEPS: Readonly<Record<string, Schema>> = {
   },
 };
 
+const RESULT_STEPS: Readonly<Record<string, Schema>> = {
+  assert: {
+    name: { ...TEXT, description: 'Unique result name, like an input name.' },
+    condition: ref('Condition'),
+    onFalse: { enum: ['continue', 'stop'] },
+  },
+  extract: {
+    name: { ...TEXT, description: 'Unique result name, like an input name.' },
+    target: ref('Target'),
+    source: ref('ExtractSource'),
+    multiple: nullable(object({ maxItems: INTEGER }, ['maxItems'])),
+    transforms: { type: 'array', items: ref('Transform') },
+    type: { enum: [...RESULT_TYPES] },
+    isRequired: BOOLEAN,
+    windowMs: INTEGER,
+  },
+};
+
+const RESULT_ENTRIES: readonly (readonly [string, Schema])[] = [
+  [
+    'ExtractSource',
+    object({ kind: { enum: [...EXTRACT_SOURCE_KINDS] }, name: TEXT }, ['kind']),
+  ],
+  [
+    'Transform',
+    object(
+      {
+        kind: { enum: [...TRANSFORM_KINDS] },
+        pattern: TEXT,
+        group: {
+          anyOf: [INTEGER, { enum: [...GROUP_MARKS] }],
+          description:
+            'A capture group index (match) or a group mark (number, money).',
+        },
+        decimal: { enum: [...DECIMAL_MARKS] },
+        currency: TEXT,
+        symbols: { type: 'object', additionalProperties: TEXT },
+        formats: { type: 'array', items: { enum: [...DATE_FORMATS] } },
+      },
+      ['kind'],
+    ),
+  ],
+];
+
 const OPTIONAL_FIELDS: Readonly<Record<string, readonly string[]>> = {
   repeat: ['retryWhen'],
+  extract: ['isRequired', 'windowMs'],
 };
 
 function stepSchema([kind, fields]: readonly [string, Schema]): Schema {
@@ -205,9 +257,11 @@ const ENTRIES: readonly (readonly [string, Schema])[] = [
         ...OTHER_STEPS,
         ...TARGET_STEPS,
         ...WORKFLOW_STEPS,
+        ...RESULT_STEPS,
       }).map(stepSchema),
     },
   ],
+  ...RESULT_ENTRIES,
   ...CONDITION_ENTRIES,
 ];
 

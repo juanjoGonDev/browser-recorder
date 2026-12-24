@@ -9,6 +9,8 @@ const FOLLOW_UP_KINDS: ReadonlySet<RecordingEventKind> = new Set([
   // A condition only looks at the page; its window is its own wait.
   'if',
   'repeat',
+  'assert',
+  'extract',
 ]);
 
 /**

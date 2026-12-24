@@ -176,6 +176,7 @@ function leafFields(
   }
   if (predicate.kind === 'some') return someFields(predicate, targets);
   if (predicate.kind === 'all' || predicate.kind === 'any') return null;
+  if (predicate.kind === 'result') return null;
   return predicate.kind === 'not' ? null : fieldsOf(predicate, targets);
 }
 

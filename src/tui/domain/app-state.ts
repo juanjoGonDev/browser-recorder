@@ -251,6 +251,11 @@ export type EditorMode =
   /** The selected pick-first, open in its form. */
   | { readonly kind: 'pick-form'; readonly form: ValuesForm }
   | {
+      readonly kind: 'result-form';
+      readonly form: ValuesForm;
+      readonly isNew: boolean;
+    }
+  | {
       readonly kind: 'dialog-answer';
       readonly index: number;
       readonly dialogType: DialogType;

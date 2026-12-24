@@ -31,6 +31,10 @@ import {
 } from './recording-launch.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
 import { launchReplay, replayDay, type ReplayDeps } from './launch-replay.ts';
+import { launchInspection, type InspectLaunch } from './inspect-launch.ts';
+import { createNodeScriptFiles } from './node-script-files.ts';
+import { createPreviewRuns } from './preview-result.ts';
+import { abortableSpawner } from './mcp-one-shot-replay.ts';
 import { toLiveReplayView } from './replay-views.ts';
 import type { ServerTrust } from './server-trust-wiring.ts';
 
@@ -107,6 +111,9 @@ class Composition {
   private readonly certificateServices: CertificateServices;
   private active: LiveRecording | null = null;
   private activeReplay: LiveReplay | null = null;
+  private readonly previews = createPreviewRuns((run, signal) =>
+    this.inspectPreview(run, signal),
+  );
 
   constructor(deps: AppServicesDeps) {
     this.deps = deps;
@@ -152,6 +159,8 @@ class Composition {
       },
       replay: {
         start: (slug, timing, inputs) => this.startReplay(slug, timing, inputs),
+        preview: (recording, index, signal) =>
+          this.previews.run(recording, index, signal),
         today: () => replayDay(this.deps.replay.parentEnv),
       },
       mcp: this.deps.mcp,
@@ -173,6 +182,30 @@ class Composition {
         ? { ...result, browsers: await this.deps.browserViews.labels() }
         : result,
     );
+  }
+
+  private launchDeps(): Parameters<typeof launchReplay>[0] {
+    const { library, planner, installation, replay, certificates } = this.deps;
+    return {
+      library,
+      planner,
+      installation,
+      replay,
+      certificates: createClientCertificateSource({
+        vault: certificates.vault,
+        platform: certificates.platform,
+        vaultFolder: certificates.vaultFolder,
+        completeChains: this.deps.serverTrust.complete,
+      }),
+    };
+  }
+
+  private inspectPreview(run: InspectLaunch, signal: AbortSignal) {
+    const deps = this.launchDeps();
+    const spawner = abortableSpawner(deps.replay.spawner, signal);
+    const replay = { ...deps.replay, spawner };
+    const files = createNodeScriptFiles(this.deps.now);
+    return launchInspection({ ...deps, replay }, run, files);
   }
 
   private async listEntries(): Promise<readonly LibraryEntryView[]> {
@@ -203,21 +236,9 @@ class Composition {
     timing: ReplayTiming,
     inputs?: ResolvedInputs,
   ) {
-    const { library, replay, isHeadless, planner, installation } = this.deps;
-    const { certificates } = this.deps;
+    const { isHeadless } = this.deps;
     const { live, warnings, runDirectory } = await launchReplay(
-      {
-        library,
-        planner,
-        installation,
-        replay,
-        certificates: createClientCertificateSource({
-          vault: certificates.vault,
-          platform: certificates.platform,
-          vaultFolder: certificates.vaultFolder,
-          completeChains: this.deps.serverTrust.complete,
-        }),
-      },
+      this.launchDeps(),
       slug,
       {
         timing,
@@ -246,6 +267,7 @@ class Composition {
     await Promise.all([
       recording?.stop().catch(() => undefined),
       replay?.cancel().catch(() => undefined),
+      this.previews.stop(),
     ]);
   }
 }
