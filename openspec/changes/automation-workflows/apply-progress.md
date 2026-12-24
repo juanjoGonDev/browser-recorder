@@ -62,3 +62,16 @@ Reconciliation:
 - No `ResultRedactor` port was added: values are redacted once, when the run
   log is built, and every consumer reads that output. Add the port only if a
   consumer has to read unredacted results.
+
+## Group 4: CLI (done)
+
+- `--json` moves all human output to stderr and writes one envelope on stdout
+  for every outcome after argument parsing, including a recording that was not
+  found or refused inputs (empty `runId`, no results, status `failed`).
+  Usage errors from argument parsing print no envelope.
+- Exit 4 when a successful run holds a `false` assertion; other codes win.
+- The `results` block follows the summary; on a failure it shows what settled.
+- The envelope's facts come from the run log builder, so they are redacted.
+- The end-to-end cancel test is skipped on Windows, which cannot deliver
+  SIGINT to a child; a unit test covers the cancelled envelope there.
+- `openspec/specs/cli` is updated when the change is archived.

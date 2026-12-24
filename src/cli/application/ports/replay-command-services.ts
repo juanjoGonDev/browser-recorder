@@ -7,6 +7,7 @@ import type {
   InputDeclaration,
   ResolvedInputs,
 } from '../../../shared/domain/recording-inputs.ts';
+import type { EnvelopeSource } from '../../../shared/domain/result-envelope.ts';
 import type { ReplayTiming } from '../../../shared/domain/replay-timing.ts';
 import type { RecordingChoice } from '../../domain/find-recording.ts';
 
@@ -45,6 +46,8 @@ export interface RunView {
   readonly stderrTail: readonly string[];
   /** Folder holding this run's log, `null` when none was kept. */
   readonly runDirectory: string | null;
+  /** The redacted facts of a finished run; absent while it runs. */
+  readonly record?: EnvelopeSource;
   readonly pendingDialog?: IdentifiedDialog | null;
 }
 

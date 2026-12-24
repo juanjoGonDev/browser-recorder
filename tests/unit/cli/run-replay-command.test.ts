@@ -59,6 +59,7 @@ function command(overrides: Partial<ReplayCommand> = {}): ReplayCommand {
     query: 'demo',
     timing: RECORDED_TIMING,
     isHeadless: false,
+    isJson: false,
     inputs: { pairs: [], file: null },
     ...overrides,
   };
@@ -465,6 +466,7 @@ describe('src/cli/application/run-replay-command.ts', () => {
       command({
         timing: humanTiming({ minMs: 10, maxMs: 20 }),
         isHeadless: true,
+        isJson: false,
       }),
     );
     await tick();

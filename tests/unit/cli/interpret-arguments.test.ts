@@ -14,6 +14,7 @@ const NO_FLAGS: RawFlags = {
   isRandom: false,
   delay: null,
   isHeadless: false,
+  isJson: false,
   isHelp: false,
   isVersion: false,
   inputs: [],
@@ -38,6 +39,7 @@ describe('src/cli/domain/interpret-arguments.ts', () => {
       query: 'demo',
       timing: RECORDED_TIMING,
       isHeadless: false,
+      isJson: false,
       inputs: { pairs: [], file: null },
     });
   });

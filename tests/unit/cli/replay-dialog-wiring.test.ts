@@ -22,6 +22,7 @@ const COMMAND = {
   query: 'demo',
   timing: RECORDED_TIMING,
   isHeadless: true,
+  isJson: false,
   inputs: { pairs: [], file: null },
 };
 

@@ -11,6 +11,7 @@ export interface RawFlags {
   /** The text after `-d`/`--delay`, `null` when the flag was not given. */
   readonly delay: string | null;
   readonly isHeadless: boolean;
+  readonly isJson: boolean;
   readonly isHelp: boolean;
   readonly isVersion: boolean;
   /** Every `--input` in order, as written. */
@@ -44,6 +45,7 @@ export type CliCommand =
       readonly query: string;
       readonly timing: ReplayTiming;
       readonly isHeadless: boolean;
+      readonly isJson: boolean;
       readonly inputs: SuppliedInputs;
     };
 
@@ -87,6 +89,7 @@ function interpretReplay(
     query,
     timing,
     isHeadless: flags.isHeadless,
+    isJson: flags.isJson,
     inputs: { pairs: pairs.pairs, file: flags.inputFile },
   };
 }
@@ -99,7 +102,7 @@ function interpretMcp(
   const [, extra] = positionals;
   if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
   const hasReplayOption =
-    flags.isRandom || flags.delay !== null || flags.isHeadless;
+    flags.isRandom || flags.delay !== null || flags.isHeadless || flags.isJson;
   return hasReplayOption
     ? usageError('mcp takes no options: each replay call says how to run.')
     : { kind: 'mcp' };

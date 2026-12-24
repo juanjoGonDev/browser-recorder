@@ -166,7 +166,8 @@ describe('src/composition/create-replay-command-services.ts', () => {
     spawner.children[0]?.stderr('boom\n');
     spawner.children[0]?.stdout('::error 1 "locator gone"\n');
     spawner.children[0]?.exit(1);
-    const final = await run.finished;
+    const { record, ...final } = await run.finished;
+    expect(record).toMatchObject({ status: 'failed', results: [] });
     expect(final).toStrictEqual({
       status: 'failed',
       steps: [

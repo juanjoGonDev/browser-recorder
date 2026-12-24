@@ -8,6 +8,7 @@ const DEFAULT_FLAGS = {
   isHeadless: false,
   isHelp: false,
   isVersion: false,
+  isJson: false,
   inputs: [],
   inputFile: null,
 };

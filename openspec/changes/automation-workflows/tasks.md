@@ -27,11 +27,11 @@ proposal.
 - [x] Bump `RUN_LOG_VERSION` to 2 and widen its reader and types.
 
 ## 4. CLI
-- [ ] Human `results` block after the summary.
-- [ ] `--json`: one envelope on stdout, everything else on stderr; exit codes unchanged; help text.
-- [ ] RED: `--json` with `onFalse: 'stop'` and a false assertion exits 4; required not-found exits 1, never 3.
-- [ ] Exit code 4 for a false assertion, with failure and cancel precedence; update `openspec/specs/cli` on archive.
-- [ ] Headless fixture tests: pass, false, missing optional, required not-found, parse-failed, list, cancel.
+- [x] Human `results` block after the summary.
+- [x] `--json`: one envelope on stdout, everything else on stderr; exit codes unchanged; help text.
+- [x] RED: `--json` with `onFalse: 'stop'` and a false assertion exits 4; required not-found exits 1, never 3.
+- [x] Exit code 4 for a false assertion, with failure and cancel precedence; update `openspec/specs/cli` on archive.
+- [x] Headless fixture tests: pass, false, missing optional, required not-found, parse-failed, list, cancel.
 
 ## 5. MCP
 - [ ] Extend `replay_recording`, `get_last_run` and output schemas with the envelope; `describe_recording` lists results without literals.

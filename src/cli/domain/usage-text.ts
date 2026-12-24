@@ -17,6 +17,7 @@ export function usageText(): string {
     '  -r, --random              human-like pauses between steps',
     `  -d, --delay <min-max>     pause range in ms (default ${DEFAULT_RANGE}, max ${String(MAX_DELAY_MS)}); implies --random`,
     '      --headless            run without a visible browser window',
+    '      --json                one result envelope on stdout, the rest on stderr',
     '      --input <name>=<value>   value of one input; repeat for more',
     '      --input-file <path|->    inputs as one JSON object; - reads stdin',
     '                                (use it for a sensitive input)',
@@ -30,6 +31,7 @@ export function usageText(): string {
     '  1    the replay failed or could not start',
     '  2    usage error, recording not found or ambiguous, invalid input',
     '  3    nothing to act on: no candidate matched or a loop was exhausted',
+    '  4    the replay succeeded and an assertion is false',
     '  130  interrupted (Ctrl+C); 143 on SIGTERM',
     '',
   ].join('\n');
