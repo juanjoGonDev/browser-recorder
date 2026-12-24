@@ -199,6 +199,40 @@ describe('src/composition/create-replay-command-services.ts', () => {
     expect(seen.at(-1)).toStrictEqual(final);
   });
 
+  it.each(['none-found', 'exhausted'])(
+    'keeps %s as the error code of the recorded run',
+    async (reason) => {
+      const { services, spawner } = setup();
+      const run = await services.startReplay('demo', {
+        timing: RECORDED_TIMING,
+        isHeadless: true,
+      });
+      spawner.children[0]?.stdout(`::step 1 5\n::none 1 ${reason}\n`);
+      spawner.children[0]?.stdout('::error 1 "nothing matched"\n');
+      spawner.children[0]?.exit(3);
+      expect((await run.finished).record?.error).toMatchObject({
+        code: reason,
+        step: 1,
+      });
+    },
+  );
+
+  it('keeps blocked as the error code of the recorded run', async () => {
+    const { services, spawner } = setup();
+    const run = await services.startReplay('demo', {
+      timing: RECORDED_TIMING,
+      isHeadless: true,
+    });
+    spawner.children[0]?.stdout(
+      '::block {"step":1,"tab":1,"reason":"status","status":403,"vendor":null,"supportId":null,"url":"https://h.test/","ms":5}\n',
+    );
+    spawner.children[0]?.stdout('::error 1 "blocked by the site"\n');
+    spawner.children[0]?.exit(1);
+    expect((await run.finished).record?.error).toMatchObject({
+      code: 'blocked',
+    });
+  });
+
   it('carries the warnings the script printed into the view', async () => {
     const { services, spawner } = setup();
     const run = await services.startReplay('demo', {

@@ -22,6 +22,7 @@ import {
 import { toDialogView } from './replay-views.ts';
 import { toFinishedRun } from './run-log-wiring.ts';
 import { buildRunLog } from '../replay-run-log/domain/build-run-log.ts';
+import type { RunLog } from '../replay-run-log/domain/run-log.ts';
 import type { EnvelopeSource } from '../shared/domain/result-envelope.ts';
 
 export interface ReplayCommandServicesDeps {
@@ -70,6 +71,12 @@ interface RunContext {
   readonly elapsedMs: () => number;
 }
 
+function errorOf(log: RunLog): EnvelopeSource['error'] {
+  if (log.error === null || log.outcome === 'cancelled') return log.error;
+  const code = log.block === null ? log.notFound?.reason : 'blocked';
+  return code === undefined ? log.error : { ...log.error, code };
+}
+
 function recordOf(
   launched: LaunchedReplay,
   progress: ReplayProgress,
@@ -98,7 +105,7 @@ function recordOf(
     status: log.outcome,
     durationMs: log.durationMs,
     results: log.results ?? [],
-    error: log.error,
+    error: errorOf(log),
   };
 }
 
