@@ -138,3 +138,15 @@ Reconciliation:
 - TDD: the tests failed first only because the modules did not exist, except
   the CLI parsing and the rate limit order, which failed on behaviour.
 
+
+## Second review fixes and group 9 (done)
+
+- Result form: all eight decimal/group pairs; fields left as shown keep the stored target and transforms; later transform slots stay visible.
+- Server: caller and token checked before the body; unfinished bodies are dropped on close; unknown `--publish` fails at startup; port 80 Host; `blocked`, `none-found` and `exhausted` reach the HTTP envelope.
+- Preview: cancelled by Esc and on quit; the editor warns that earlier steps run again.
+- Redaction tests for `get_recording` and errors over MCP; they passed at once and were checked by breaking the redaction.
+- Real headless `serve` and preview tests. The `serve` success path passed at once.
+- Redirects are not restricted. Picking a target from other steps and a `TokenSource` port are not built.
+- Comments added by the branch removed; version 0.5.0.
+- Checks: typecheck, lint:strict, format:check, deadcode, deps:check pass; test:coverage 596 files and 7349 tests passed (35 skipped), lines 98.63%; build passes.
+- Left: asynchronous mode, group 8, CLI `--json` still reports `replay-failed` for blocked or nothing found.

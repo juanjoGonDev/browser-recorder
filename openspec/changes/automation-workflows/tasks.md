@@ -56,6 +56,6 @@ proposal.
 - [ ] Non-root image with bundled Chromium and a Compose example; smoke test headless on each platform before claiming support. Skip freely.
 
 ## 9. Reconciliation and quality
-- [ ] Reconcile specs, design and apply-progress; update README, SECURITY and `.dependency-cruiser.json` only to add the new feature, never to weaken it.
-- [ ] Run `pnpm quality`, `pnpm test:coverage` and `pnpm build`; record results.
-- [ ] Bump `package.json` per `scripts/release-impact-policy.ts` (minor, runtime feature).
+- [x] Reconcile specs, design and apply-progress; update README, SECURITY and `.dependency-cruiser.json` only to add the new feature, never to weaken it.
+- [x] Run `pnpm quality`, `pnpm test:coverage` and `pnpm build`; record results.
+- [x] Bump `package.json` per `scripts/release-impact-policy.ts` (minor, runtime feature).
