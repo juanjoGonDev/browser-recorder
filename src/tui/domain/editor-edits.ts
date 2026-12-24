@@ -1,3 +1,4 @@
+import { resultFormOf } from './result-form-values.ts';
 import {
   DEFAULT_WINDOW_MS,
   type Condition,
@@ -188,6 +189,21 @@ function opened(
   };
 }
 
+/** The form a step's value opens, or `null` when it is a plain field. */
+function openForm(
+  screen: EditorScreen,
+  event: RecordingEvent,
+): EditorScreen | null {
+  if (event.kind === 'if' || event.kind === 'repeat') {
+    return openCondition(screen, event);
+  }
+  if (event.kind === 'pick-first') return openPick(screen, event);
+  if (event.kind !== 'assert' && event.kind !== 'extract') return null;
+  const form = resultFormOf(event);
+  const mode = { kind: 'result-form', form, isNew: false } as const;
+  return { ...screen, mode, error: null, notice: null };
+}
+
 /** Opens the field `target` names on the selected step, prefilled. */
 export function beginEdit(
   screen: EditorScreen,
@@ -196,12 +212,8 @@ export function beginEdit(
   const index = screen.cursor.selected;
   const event = stepAt(screen.draft.events, index);
   if (screen.mode.kind !== 'browse' || event === undefined) return screen;
-  if ((event.kind === 'if' || event.kind === 'repeat') && target === 'value') {
-    return openCondition(screen, event);
-  }
-  if (event.kind === 'pick-first' && target === 'value') {
-    return openPick(screen, event);
-  }
+  const form = target === 'value' ? openForm(screen, event) : null;
+  if (form !== null) return form;
   if (target === 'pause') {
     const pause = pauseBefore(screen.draft.events, index);
     return opened(screen, 'pause', formatSeconds(pause));

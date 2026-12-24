@@ -1,4 +1,7 @@
-import { flattenSteps } from '../../../shared/domain/recording-event.ts';
+import {
+  flattenSteps,
+  resultSteps,
+} from '../../../shared/domain/recording-event.ts';
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
 import { maskEventJson } from '../mask-event-json.ts';
@@ -59,6 +62,17 @@ function summaryLine({ screen, context }: EditorView): string {
   const position =
     count === 0 ? '' : `${String(screen.cursor.selected + 1)}/${String(count)}`;
   return spread(parts.join(' · '), style.muted(position), context.width);
+}
+
+function resultBlocks({ screen, context }: EditorView): BodyBlock[] {
+  const names = resultSteps(screen.draft.events).map(
+    (step) =>
+      `${step.name} (${step.kind === 'assert' ? 'boolean' : step.type})`,
+  );
+  if (names.length === 0) return [];
+  const line = `Results: ${sanitize(names.join(', '))}`;
+  const clipped = context.style.muted(clip(line, context.width));
+  return [{ lines: [clipped], rank: DETAIL_RANK }];
 }
 
 function markerOf(screen: EditorScreen, index: number): StepMarker {
@@ -187,6 +201,7 @@ function editorBlocks(view: EditorView): BodyBlock[] {
   const assemble = (rows: number): BodyBlock[] => [
     { lines: [summaryLine(view)], rank: SUMMARY_RANK },
     { lines: [rule(context)], rank: RULE_RANK },
+    ...resultBlocks(view),
     ...stepBlocks(view, rows),
     ...detailBlocks(view),
     ...statusBlocks(view),

@@ -104,3 +104,19 @@ Reconciliation:
 - The editing and password-redaction tests cover behaviour that groups 1 to 4
   already had, so they never failed first.
 
+## Group 6: TUI authoring (done)
+
+- `r` adds an assert or extract after the selected step, `e` edits one and `v`
+  previews it. The form is `tui/domain/result-form.ts`; the loader validates it.
+- The type follows from the transforms, so the form has no type row. Transforms
+  are up to four choice rows (none removes one; changing rows reorders).
+- A typed assert checks an element state. An assert with another predicate keeps
+  it; only name, window and on-false are edited.
+- Number formats are presets; a date takes one format per edit.
+- The editor lists the declared results above the step tree.
+- Preview runs the recording headless in a throwaway session up to the
+  top-level step holding the result (`composition/preview-result.ts`). Required
+  inputs without a default cannot be asked there, so such a preview fails.
+- TDD: the form and preview tests were written with the code and not watched
+  failing first, except the empty-draft case.
+

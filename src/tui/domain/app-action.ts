@@ -52,6 +52,7 @@ export type EditorChange =
   | { readonly kind: 'open-inputs' }
   | { readonly kind: 'panel'; readonly action: PanelAction }
   | { readonly kind: 'begin-bind' }
+  | { readonly kind: 'begin-result' }
   | { readonly kind: 'ask-dialog'; readonly index: number }
   | { readonly kind: 'answer-dialog'; readonly action: 'accept' | 'dismiss' }
   | { readonly kind: 'workflow-step'; readonly action: WorkflowAction };

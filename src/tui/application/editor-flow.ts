@@ -1,6 +1,7 @@
 import type { EditorChange } from '../domain/app-action.ts';
 import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
+import { stepAt } from '../domain/edit-steps.ts';
 import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { firstUnansweredDialog } from '../domain/reduce-editor-dialog.ts';
@@ -10,6 +11,8 @@ import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
 const NO_CHANGES = 'No changes to save.';
+const NOT_A_RESULT = 'Select an assert or an extract to preview it.';
+const PREVIEWING = 'Running the preview...';
 
 /** A save that wrote `recording.json` only carries what the file now holds. */
 function failureChange(error: unknown): EditorChange {
@@ -26,6 +29,8 @@ export interface EditorFlow {
   open(): Promise<void>;
   save(): Promise<void>;
   answerDialog(action: 'accept' | 'dismiss'): Promise<void>;
+  /** Runs up to the selected assert or extract and shows its result. */
+  preview(): Promise<void>;
   /** Enter: applies the open field. */
   submit(): void;
   /** Esc: closes the open field, or leaves, asking first if unsaved. */
@@ -91,6 +96,28 @@ class StoreEditorFlow implements EditorFlow {
     if (this.screen()?.mode.kind !== 'dialog-answer') return;
     this.change({ kind: 'answer-dialog', action });
     await this.save();
+  }
+
+  async preview(): Promise<void> {
+    const screen = this.screen();
+    if (screen?.mode.kind !== 'browse') return;
+    const { selected } = screen.cursor;
+    const kind = stepAt(screen.draft.events, selected)?.kind;
+    if (kind !== 'assert' && kind !== 'extract') {
+      this.change({ kind: 'failed', message: NOT_A_RESULT });
+      return;
+    }
+    this.change({ kind: 'notice', message: PREVIEWING });
+    const recording = { ...screen.opened.recording, ...screen.draft };
+    try {
+      const message = await this.deps.services.replay.preview(
+        recording,
+        selected,
+      );
+      this.change({ kind: 'notice', message });
+    } catch (error) {
+      this.change({ kind: 'failed', message: messageOf(error) });
+    }
   }
 
   /** The loader's verdict comes first: a refused form stays open. */

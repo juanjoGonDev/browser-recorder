@@ -109,6 +109,8 @@ export interface AppServices {
       timing: ReplayTiming,
       inputs?: ResolvedInputs,
     ): Promise<LiveReplayView>;
+    /** One result of a draft, run headless in a throwaway copy, redacted. */
+    preview(recording: Recording, stepIndex: number): Promise<string>;
     /** The day a replay reads relative dates on, as `yyyy-MM-dd`. */
     today(): string;
   };

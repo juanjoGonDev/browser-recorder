@@ -31,6 +31,9 @@ import {
 } from './recording-launch.ts';
 import type { RelaunchNotice } from './relaunch-tui.ts';
 import { launchReplay, replayDay, type ReplayDeps } from './launch-replay.ts';
+import { launchInspection } from './inspect-launch.ts';
+import { createNodeScriptFiles } from './node-script-files.ts';
+import { previewResult } from './preview-result.ts';
 import { toLiveReplayView } from './replay-views.ts';
 import type { ServerTrust } from './server-trust-wiring.ts';
 
@@ -152,6 +155,7 @@ class Composition {
       },
       replay: {
         start: (slug, timing, inputs) => this.startReplay(slug, timing, inputs),
+        preview: (recording, index) => this.preview(recording, index),
         today: () => replayDay(this.deps.replay.parentEnv),
       },
       mcp: this.deps.mcp,
@@ -172,6 +176,31 @@ class Composition {
       result.kind === 'ready'
         ? { ...result, browsers: await this.deps.browserViews.labels() }
         : result,
+    );
+  }
+
+  private launchDeps(): Parameters<typeof launchReplay>[0] {
+    const { library, planner, installation, replay, certificates } = this.deps;
+    return {
+      library,
+      planner,
+      installation,
+      replay,
+      certificates: createClientCertificateSource({
+        vault: certificates.vault,
+        platform: certificates.platform,
+        vaultFolder: certificates.vaultFolder,
+        completeChains: this.deps.serverTrust.complete,
+      }),
+    };
+  }
+
+  private preview(recording: Recording, index: number): Promise<string> {
+    const files = createNodeScriptFiles(this.deps.now);
+    return previewResult(
+      (run) => launchInspection(this.launchDeps(), run, files),
+      recording,
+      index,
     );
   }
 
@@ -203,21 +232,9 @@ class Composition {
     timing: ReplayTiming,
     inputs?: ResolvedInputs,
   ) {
-    const { library, replay, isHeadless, planner, installation } = this.deps;
-    const { certificates } = this.deps;
+    const { isHeadless } = this.deps;
     const { live, warnings, runDirectory } = await launchReplay(
-      {
-        library,
-        planner,
-        installation,
-        replay,
-        certificates: createClientCertificateSource({
-          vault: certificates.vault,
-          platform: certificates.platform,
-          vaultFolder: certificates.vaultFolder,
-          completeChains: this.deps.serverTrust.complete,
-        }),
-      },
+      this.launchDeps(),
       slug,
       {
         timing,

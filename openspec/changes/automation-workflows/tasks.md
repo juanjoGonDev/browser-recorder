@@ -39,9 +39,9 @@ proposal.
 - [x] Redaction regression test across `describe`, `get_recording`, replay results and errors.
 
 ## 6. TUI authoring
-- [ ] Tree labels and recording summary for results.
-- [ ] Typed forms for assert and extract (target pick, source, transform list with locale presets, type, required, window), validated through the loader.
-- [ ] Single-step preview in an isolated session showing status and redacted value.
+- [x] Tree labels and recording summary for results.
+- [x] Typed forms for assert and extract (target pick, source, transform list with locale presets, type, required, window), validated through the loader.
+- [x] Single-step preview in an isolated session showing status and redacted value.
 
 ## 7. Local automation server
 - [ ] New `automation-server` feature: pure routes, request/response validation, auth decision; ports `PublishedRuns`, `TokenSource`, `Clock`.
