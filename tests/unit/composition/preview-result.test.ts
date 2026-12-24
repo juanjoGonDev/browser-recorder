@@ -27,8 +27,8 @@ describe('src/composition/preview-result.ts', () => {
         runs.push(run);
         return Promise.resolve(fake.launched);
       },
-      RECORDING,
-      1,
+      { recording: RECORDING, index: 1 },
+      new AbortController().signal,
     );
     fake.finish({
       status: 'succeeded',
@@ -43,7 +43,11 @@ describe('src/composition/preview-result.ts', () => {
 
   it('refuses a step that is not a result', async () => {
     await expect(
-      previewResult(() => Promise.reject(new Error('no')), RECORDING, 2),
+      previewResult(
+        () => Promise.reject(new Error('no')),
+        { recording: RECORDING, index: 2 },
+        new AbortController().signal,
+      ),
     ).rejects.toThrow(/preview/u);
   });
 });

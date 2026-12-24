@@ -99,7 +99,7 @@ function toRunSummary(
   };
 }
 
-async function settled(
+export async function settled(
   launched: LaunchedReplay,
   signal: AbortSignal,
 ): Promise<ReplayProgress> {

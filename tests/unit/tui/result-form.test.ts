@@ -32,7 +32,23 @@ function loaderVerdict(recording: Recording): string | null {
   }
 }
 
-async function openEditor(events: Recording['events'] = clicks(2)) {
+type Preview = (signal: AbortSignal) => Promise<string>;
+
+/** Runs until it is cancelled, then settles the way the real one does. */
+function endless(signals: AbortSignal[]): Preview {
+  return (signal) =>
+    new Promise((_resolve, reject) => {
+      signals.push(signal);
+      signal.addEventListener('abort', () => {
+        reject(new Error('Preview cancelled.'));
+      });
+    });
+}
+
+async function openEditor(
+  events: Recording['events'] = clicks(2),
+  preview: Preview = () => Promise.resolve('price  ok 12.5 EUR'),
+) {
   const fake = createFakeServices();
   fake.entries = [validEntry('checkout-flow', 'Checkout flow')];
   fake.recording = recordingWith(events);
@@ -42,9 +58,9 @@ async function openEditor(events: Recording['events'] = clicks(2)) {
     library: { ...fake.services.library, check: loaderVerdict },
     replay: {
       ...fake.services.replay,
-      preview: (_recording: Recording, index: number) => {
+      preview: (_recording: Recording, index: number, signal: AbortSignal) => {
         previews.push(index);
-        return Promise.resolve('price  ok 12.5 EUR');
+        return preview(signal);
       },
     },
   };
@@ -64,7 +80,8 @@ async function openEditor(events: Recording['events'] = clicks(2)) {
     if (screen.kind !== 'editor') throw new Error(screen.kind);
     return screen;
   };
-  return { press, editor, previews };
+  const isQuitting = () => store.getState().isQuitting;
+  return { press, editor, previews, isQuitting, controller };
 }
 
 const times = (count: number, key: KeyPress): KeyPress[] =>
@@ -188,6 +205,44 @@ describe('src/tui/domain/result-form.ts', () => {
 
     expect(previews).toStrictEqual([0]);
     expect(editor().notice).toBe('price  ok 12.5 EUR');
+  });
+
+  it('cancels a running preview on esc and stays on the editor', async () => {
+    const signals: AbortSignal[] = [];
+    const { controller, press, editor } = await openEditor(
+      [extractStep(0)],
+      endless(signals),
+    );
+
+    const running = controller.handleKey(char('v'));
+    await press(named('escape'));
+    await running;
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(editor().notice).toBe('Preview cancelled.');
+  });
+
+  it('cancels and awaits a running preview when it quits', async () => {
+    const signals: AbortSignal[] = [];
+    const { controller, press, isQuitting } = await openEditor(
+      [extractStep(0)],
+      endless(signals),
+    );
+
+    const running = controller.handleKey(char('v'));
+    await press(named('c', { ctrl: true }));
+    await running;
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(isQuitting()).toBe(true);
+  });
+
+  it('says a preview reruns the earlier steps before it is run', async () => {
+    const { editor } = await openEditor([extractStep(0)]);
+
+    const view = renderEditorScreen(editor(), plainContext());
+
+    expect(view.body.join('\n')).toContain('side effects');
   });
 
   it('lists the declared results on the editor screen', async () => {

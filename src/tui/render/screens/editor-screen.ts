@@ -5,6 +5,7 @@ import {
 import { sanitize } from '../../../shared/domain/terminal-text.ts';
 import type { EditorField, EditorScreen } from '../../domain/app-state.ts';
 import { maskEventJson } from '../mask-event-json.ts';
+import { stepAt } from '../../domain/edit-steps.ts';
 import { isSensitiveAt } from '../../domain/editor-edits.ts';
 import { visibleRange } from '../../domain/list-window.ts';
 import { isDirty } from '../../domain/reduce-editor.ts';
@@ -64,6 +65,8 @@ function summaryLine({ screen, context }: EditorView): string {
   return spread(parts.join(' · '), style.muted(position), context.width);
 }
 
+const PREVIEW_WARNING = 'v reruns the earlier steps, with their side effects.';
+
 function resultBlocks({ screen, context }: EditorView): BodyBlock[] {
   const names = resultSteps(screen.draft.events).map(
     (step) =>
@@ -71,8 +74,12 @@ function resultBlocks({ screen, context }: EditorView): BodyBlock[] {
   );
   if (names.length === 0) return [];
   const line = `Results: ${sanitize(names.join(', '))}`;
-  const clipped = context.style.muted(clip(line, context.width));
-  return [{ lines: [clipped], rank: DETAIL_RANK }];
+  const kind = stepAt(screen.draft.events, screen.cursor.selected)?.kind;
+  const isPreviewable = kind === 'assert' || kind === 'extract';
+  const lines = (isPreviewable ? [line, PREVIEW_WARNING] : [line]).map((each) =>
+    context.style.muted(clip(each, context.width)),
+  );
+  return [{ lines, rank: DETAIL_RANK }];
 }
 
 function markerOf(screen: EditorScreen, index: number): StepMarker {
