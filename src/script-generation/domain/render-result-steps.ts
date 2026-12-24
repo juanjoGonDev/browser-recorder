@@ -13,7 +13,6 @@ export function hasResults(flat: readonly RecordingEvent[]): boolean {
   return flat.some((step) => step.kind === 'assert' || step.kind === 'extract');
 }
 
-/** The targets a fill flagged sensitive, as the script renders them. */
 export function sensitiveTargets(
   flat: readonly RecordingEvent[],
 ): ReadonlySet<string> {

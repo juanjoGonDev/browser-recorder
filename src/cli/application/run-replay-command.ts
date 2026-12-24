@@ -266,7 +266,6 @@ function interruptedOr(watch: InterruptWatch, exitCode: number): number {
     : exitCodeFor({ kind: 'interrupted', signal });
 }
 
-/** What a command learned on its way, for the envelope. */
 interface Trace {
   slug: string;
   record: RunView['record'];
@@ -313,8 +312,7 @@ async function execute(
 
 /**
  * Replays one recording and returns the exit code. Output goes through the
- * port and the process ends only after the profile copy was deleted. With
- * `--json`, stdout holds the envelope alone.
+ * port and the process ends only after the profile copy was deleted.
  */
 export async function runReplayCommand(
   command: ReplayCommand,
@@ -322,9 +320,11 @@ export async function runReplayCommand(
 ): Promise<number> {
   const trace: Trace = { slug: command.query, record: undefined };
   const human = command.isJson ? toStderrOnly(deps.output) : deps.output;
-  const exitCode = await execute(command, { ...deps, output: human }, trace);
-  if (command.isJson) {
-    writeEnvelope({ ...trace, exitCode }, deps.output);
+  let exitCode = exitCodeFor({ kind: 'failure' });
+  try {
+    exitCode = await execute(command, { ...deps, output: human }, trace);
+    return exitCode;
+  } finally {
+    if (command.isJson) writeEnvelope({ ...trace, exitCode }, deps.output);
   }
-  return exitCode;
 }

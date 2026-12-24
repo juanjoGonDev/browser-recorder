@@ -82,6 +82,26 @@ describe('src/cli/application/run-replay-command.ts results', () => {
     );
   });
 
+  it('shows a list, an errored and a missing result', async () => {
+    const { output } = await replay({
+      record: record({
+        results: [
+          resultRecord({ name: 'sizes', value: ['S', 'M'] }),
+          resultRecord({
+            name: 'broken',
+            status: 'error',
+            value: null,
+            code: 'parse-failed',
+          }),
+          resultRecord({ name: 'gone', status: 'missing', value: null }),
+        ],
+      }),
+    });
+    expect(output.stdout()).toContain('sizes  S, M');
+    expect(output.stdout()).toContain('broken  (error: parse-failed)');
+    expect(output.stdout()).toContain('gone  (missing)');
+  });
+
   it('exits 4 for a false assertion and shows it', async () => {
     const { exitCode, output } = await replay({
       record: record({ results: [soldOut] }),
@@ -123,6 +143,28 @@ describe('src/cli/application/run-replay-command.ts results', () => {
       results: [],
       output: {},
     });
+  });
+
+  it('prints one failed envelope when the replay throws', async () => {
+    const output = createFakeOutput();
+    const services = {
+      ...createFakeServices([], () => Promise.reject(new Error('unused'))),
+      listRecordings: () => Promise.reject(new Error('boom')),
+    };
+    const running = runReplayCommand(
+      {
+        kind: 'replay',
+        query: 'demo',
+        timing: RECORDED_TIMING,
+        isHeadless: true,
+        isJson: true,
+        inputs: { pairs: [], file: null },
+      },
+      { services, output, signals: createFakeSignals() },
+    );
+    await expect(running).rejects.toThrow('boom');
+    expect(output.stdout().trim().split('\n')).toHaveLength(1);
+    expect(JSON.parse(output.stdout())).toMatchObject({ status: 'failed' });
   });
 
   it('prints a cancelled envelope for an interrupt', async () => {

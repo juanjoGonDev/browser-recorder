@@ -92,6 +92,63 @@ describe('src/replay-run-log/domain/build-results.ts', () => {
     expect(log.results?.[0]?.value).toBe('/p');
   });
 
+  it.each(['product.php?token=abc', '?token=abc', 'a/b#token=abc'])(
+    'strips the query of the URL attribute %s',
+    (value) => {
+      const href = extractStep(1, {
+        name: 'echo',
+        source: { kind: 'attribute', name: 'href' },
+      });
+      const log = buildRunLog({
+        ...input({ results: [{ ...echo, value }] }),
+        recording: { ...input().recording, events: [FILL, href] },
+      });
+      expect(log.results?.[0]?.value).not.toContain('token');
+    },
+  );
+
+  it.each([
+    ['a bound input', { value: { kind: 'input', name: 'code' } }],
+    ['a template', { value: { kind: 'template', text: 'u-{code}' } }],
+  ])('masks the value of %s filled into a sensitive field', (_title, bound) => {
+    const fill = { ...FILL, ...bound } as RecordingEvent;
+    const log = buildRunLog({
+      ...input({
+        results: [{ ...echo, value: 'saw zebra-77' }],
+        inputs: { code: 'zebra-77' },
+      }),
+      recording: {
+        ...input().recording,
+        inputs: [{ name: 'code', type: 'string', isRequired: true }],
+        events: [fill, ...EVENTS.slice(1)],
+      },
+    });
+    expect(JSON.stringify(log)).not.toContain('zebra-77');
+  });
+
+  it('masks the default of an input a sensitive field was filled from', () => {
+    const fill: RecordingEvent = {
+      ...FILL,
+      value: { kind: 'input', name: 'code' },
+    };
+    const log = buildRunLog({
+      ...input({ results: [{ ...echo, value: 'saw zebra-77' }] }),
+      recording: {
+        ...input().recording,
+        inputs: [
+          {
+            name: 'code',
+            type: 'string',
+            isRequired: false,
+            default: 'zebra-77',
+          },
+        ],
+        events: [fill, ...EVENTS.slice(1)],
+      },
+    });
+    expect(JSON.stringify(log.results)).not.toContain('zebra-77');
+  });
+
   it('drops an undeclared, mistyped or repeated result with one warning', () => {
     const log = buildRunLog(
       input({

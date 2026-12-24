@@ -1,7 +1,5 @@
-// Results at replay time: an assert or an extract is evaluated here, in the
-// script, and reported as one bounded ::result marker. It builds on the
-// condition prelude (its observation and its day reader). Plain JavaScript
-// inside a raw string, like every prelude: no backticks and no dollar-brace.
+import { numberPrelude } from './number-prelude.ts';
+
 export const resultPrelude = String.raw`const RESULT_MAX_STRING = 2000;
 const RESULT_MAX_JSON_BYTES = 16384;
 const RESULT_MAX_RAW = 20000;
@@ -21,37 +19,19 @@ class ResultError extends Error {
 
 class StopRun extends Error {}
 
-const GROUP_SPACES = /[ \u00a0\u202f\u2009]/u;
-
-function markPattern(mark) {
-  if (mark === ' ') return '[ \\u00a0\\u202f\\u2009]';
-  return mark === '.' ? '\\.' : mark;
-}
-
-function numberShape(locale) {
-  const grouped = locale.group === '' ? '' : '|\\d{1,3}(?:' + markPattern(locale.group) + '\\d{3})+';
-  return new RegExp('^[-+]?(?:\\d+' + grouped + ')(?:' + markPattern(locale.decimal) + '\\d+)?$', 'u');
-}
-
-function readNumberText(text, locale) {
-  const found = /[-+]?\d[\d.,' \u00a0\u202f\u2009]*/u.exec(text.replace(/\u2212/gu, '-'));
-  if (found === null) throw new ResultError('parse-failed', 'The text holds no number');
-  const trimmed = found[0].replace(/[.,' \u00a0\u202f\u2009]+$/u, '');
-  if (!numberShape(locale).test(trimmed) || trimmed.replace(/\D/gu, '').length > RESULT_MAX_DIGITS) {
-    throw new ResultError('parse-failed', 'The text is not a number written with this locale');
-  }
-  const ungrouped = locale.group === '' ? trimmed : trimmed.split(locale.group === ' ' ? GROUP_SPACES : locale.group).join('');
-  return Number(ungrouped.replace(locale.decimal, '.'));
-}
-
+${numberPrelude}
 function currencyOf(text, transform) {
   if (transform.currency !== undefined) return transform.currency;
   const symbols = { ...RESULT_DEFAULT_SYMBOLS, ...(transform.symbols ?? {}) };
-  const symbol = Object.keys(symbols)
-    .sort((a, b) => b.length - a.length)
-    .find((candidate) => text.includes(candidate));
-  if (symbol === undefined) throw new ResultError('ambiguous-currency', 'The currency of the amount is not declared');
-  return symbols[symbol];
+  const found = new Set();
+  let rest = text;
+  for (const symbol of Object.keys(symbols).sort((a, b) => b.length - a.length)) {
+    if (!rest.includes(symbol)) continue;
+    found.add(symbols[symbol]);
+    rest = rest.split(symbol).join(' ');
+  }
+  if (found.size !== 1) throw new ResultError('ambiguous-currency', 'The currency of the amount is not declared');
+  return [...found][0];
 }
 
 function readBooleanResult(text) {
@@ -104,13 +84,16 @@ function applyTransforms(text, transforms) {
   return value;
 }
 
+const RESULT_CLOSED = /\b(?:is|has been) closed\b/iu;
+
 function resultCodeOf(error) {
   if (error instanceof ResultError) return error.code;
   if (error instanceof UnreadableError) return 'parse-failed';
-  const message = String(error?.message ?? '');
-  if (/closed/iu.test(message)) return 'page-closed';
-  if (error instanceof ConditionError) return /matches \d+ elements/u.test(message) ? 'ambiguous-locator' : null;
-  return null;
+  const message = String(error?.message ?? '').split('\n')[0];
+  if (error instanceof ConditionError && /matches \d+ elements/u.test(message)) return 'ambiguous-locator';
+  if (error instanceof ConditionError && /took longer than/u.test(message)) return 'limit-exceeded';
+  if (error?.name === 'TimeoutError') return 'not-found';
+  return RESULT_CLOSED.test(message) ? 'page-closed' : 'parse-failed';
 }
 
 async function readExtractText(locator, source, timeout) {
@@ -120,8 +103,13 @@ async function readExtractText(locator, source, timeout) {
 }
 
 async function guardSensitive(locator, spec) {
-  const isPassword = await locator.evaluate((element) => element instanceof HTMLInputElement && element.type === 'password');
-  if (isPassword || (spec.isSensitiveField && spec.source.kind === 'value')) {
+  const isPassword = await locator.evaluate(
+    (element) => element instanceof HTMLInputElement && element.type === 'password',
+    undefined,
+    { timeout: RESULT_READ_TIMEOUT_MS },
+  );
+  const isValueRead = spec.source.kind === 'value' || spec.source.name?.toLowerCase() === 'value';
+  if (isPassword || (spec.isSensitiveField && isValueRead)) {
     throw new ResultError('sensitive-source', 'The element holds a value that is never extracted');
   }
 }
@@ -168,7 +156,6 @@ function withResults(rt, declared) {
 
   function fail(name, error) {
     const code = resultCodeOf(error);
-    if (code === null) throw error;
     const message = String(error.message).split('\n')[0].slice(0, RESULT_MAX_MESSAGE);
     settled.set(name, { name, kind: byName.get(name).kind, step: byName.get(name).step, type: byName.get(name).type, status: 'error', value: null, code, message });
     throw error;
@@ -187,7 +174,17 @@ function withResults(rt, declared) {
     return value === null ? outcomeOfAbsence(spec) : { status: 'ok', value };
   }
 
+  let isAborted = false;
+  const { onAbort } = rt;
+
   return Object.assign(rt, {
+    onAbort(handler) {
+      onAbort(() => {
+        rt.finishResults(false);
+        isAborted = true;
+        return handler();
+      });
+    },
     async extract(spec, locator) {
       let outcome;
       try {
@@ -215,6 +212,7 @@ function withResults(rt, declared) {
       return number;
     },
     finishResults(isComplete) {
+      if (isAborted) return;
       for (const each of declared) {
         const entry = settled.get(each.name) ?? (isComplete ? { ...each, status: 'skipped', value: null } : null);
         if (entry !== null) process.stdout.write('::result ' + JSON.stringify(entry) + '\n');

@@ -86,7 +86,6 @@ function readFailure(
   return message.length > MAX_MESSAGE_LENGTH ? null : { code, message };
 }
 
-/** A `::result` payload with every field checked; anything else is `null`. */
 export function readResultRecord(raw: Raw): ResultRecord | null {
   const identity = readIdentity(raw);
   if (identity === null) return null;

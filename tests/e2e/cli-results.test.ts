@@ -146,7 +146,6 @@ describe('node dist/main.js replay with results (headless)', () => {
     expect(envelope.output['isAvailable']).toBe(false);
   });
 
-  // Windows cannot deliver SIGINT to a child without killing it.
   it.skipIf(process.platform === 'win32')(
     'writes a cancelled envelope on an interrupt',
     async () => {

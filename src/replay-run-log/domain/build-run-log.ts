@@ -1,3 +1,4 @@
+import { inputNamesUsed } from '../../shared/domain/input-uses.ts';
 import { describeStep, pageTagOf } from '../../shared/domain/describe-step.ts';
 import {
   flattenSteps,
@@ -61,7 +62,6 @@ interface Cleaners {
   readonly text: Clean;
   /** A field that holds one URL as it came. */
   readonly url: Clean;
-  /** A string a result read from the page. */
   readonly resultText: Clean;
   /** What a step acts on. */
   readonly target: (event: RecordingEvent) => string;
@@ -205,19 +205,27 @@ function resultFields(
   };
 }
 
-/** What a result may never echo: sensitive fills and sensitive inputs. */
 function secretValues(input: RunLogInput): readonly string[] {
   const events = flattenSteps(input.recording.events);
-  const filled = collectTypedValues(
-    events.filter((event) => event.kind === 'fill' && event.isSensitive),
+  const fills = events.filter(
+    (event) => event.kind === 'fill' && event.isSensitive,
   );
+  const referenced = new Set(fills.flatMap(inputNamesUsed));
   const declarations = input.recording.inputs ?? [];
   const given = Object.entries(input.inputs ?? {}).flatMap(([name, value]) => {
     const declared = findInput(declarations, name);
-    const isSecret = declared !== undefined && isSensitiveInput(declared);
+    const isSecret =
+      referenced.has(name) ||
+      (declared !== undefined && isSensitiveInput(declared));
     return isSecret ? [String(value)] : [];
   });
-  return [...filled, ...given];
+  const defaults = declarations.flatMap(({ name, default: value }) =>
+    referenced.has(name) &&
+    (typeof value === 'string' || typeof value === 'number')
+      ? [String(value)]
+      : [],
+  );
+  return [...collectTypedValues(fills), ...given, ...defaults];
 }
 
 function assemble(input: RunLogInput, cleaners: Cleaners): RunLog {

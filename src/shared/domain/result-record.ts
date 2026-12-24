@@ -29,7 +29,6 @@ export interface Money {
 export type ScalarValue = string | number | boolean | Money;
 export type ResultValue = ScalarValue | readonly ScalarValue[] | null;
 
-/** One settled result, as the script reports it and the run log keeps it. */
 export interface ResultRecord {
   readonly name: string;
   readonly kind: keyof typeof STATUSES_BY_KIND;

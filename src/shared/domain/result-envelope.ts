@@ -20,7 +20,6 @@ export interface EnvelopeError {
   readonly message: string;
 }
 
-/** The one shape of a run's results, whoever asks for it. */
 export interface ResultEnvelope {
   readonly resultsVersion: typeof RESULTS_VERSION;
   readonly runId: string;
@@ -32,7 +31,6 @@ export interface ResultEnvelope {
   readonly error: EnvelopeError | null;
 }
 
-/** What a finished, already redacted run hands the builder. */
 export interface EnvelopeSource {
   readonly runId: string;
   readonly slug: string;

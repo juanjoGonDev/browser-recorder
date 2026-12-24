@@ -26,7 +26,6 @@ export interface RunObservations {
   readonly navigations: CappedList<NavigationEntry>;
   readonly requests: CappedList<RequestEntry>;
   readonly evidence: readonly EvidenceEntry[];
-  /** As reported: the run log checks them against the recording. */
   readonly results: readonly ResultRecord[];
 }
 

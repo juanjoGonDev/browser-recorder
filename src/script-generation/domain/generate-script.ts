@@ -59,7 +59,6 @@ interface Walk {
   readonly dayInputs: ReadonlySet<string>;
   /** Set when the script reads the page before a step instead of finishing. */
   readonly inspection: Inspection | undefined;
-  /** Rendered targets of fields a fill flagged sensitive. */
   readonly sensitive: ReadonlySet<string>;
 }
 
@@ -125,8 +124,8 @@ function renderHeader(
     ...renderReadInputs(inputs),
     ...renderOpenContext(recording),
     `const rt = ${inputs.length === 0 ? runtime : `withInputs(${runtime}, inputs)`};`,
-    'rt.onAbort(close);',
     ...(hasDeclared ? [`withResults(rt, ${jsJson(declared)});`] : []),
+    'rt.onAbort(close);',
   ];
 }
 

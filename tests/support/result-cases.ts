@@ -11,7 +11,6 @@ export interface TransformCase {
 const EUROPEAN = { decimal: ',', group: '.' } as const;
 const ENGLISH = { decimal: '.', group: ',' } as const;
 
-/** One table for the generated script: values and error codes alike. */
 export const TRANSFORM_CASES: readonly TransformCase[] = [
   {
     title: 'trims',
@@ -126,6 +125,119 @@ export const TRANSFORM_CASES: readonly TransformCase[] = [
     transforms: [{ kind: 'money', ...EUROPEAN }],
     expected: null,
     code: 'parse-failed',
+  },
+  {
+    title: 'keeps the sign before a currency',
+    text: '-$5.00',
+    transforms: [{ kind: 'money', ...ENGLISH, currency: 'USD' }],
+    expected: { amount: -5, currency: 'USD' },
+  },
+  {
+    title: 'keeps the sign before a euro symbol',
+    text: '-\u20ac12,50',
+    transforms: [{ kind: 'money', ...EUROPEAN }],
+    expected: { amount: -12.5, currency: 'EUR' },
+  },
+  {
+    title: 'keeps a spaced sign that leads the text',
+    text: '- 12,50 \u20ac',
+    transforms: [{ kind: 'number', ...EUROPEAN }],
+    expected: -12.5,
+  },
+  {
+    title: 'keeps a sign after the currency',
+    text: '$-5.00',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: -5,
+  },
+  {
+    title: 'reads a leading decimal mark',
+    text: '$.99',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: 0.99,
+  },
+  {
+    title: 'ignores the dot of an abbreviation',
+    text: 'Rs.500',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: 500,
+  },
+  {
+    title: 'reads a typographic apostrophe group',
+    text: '1\u2019234.50',
+    transforms: [{ kind: 'number', decimal: '.', group: "'" }],
+    expected: 1234.5,
+  },
+  {
+    title: 'refuses an apostrophe in another locale',
+    text: '1\u2019234',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses an amount in parentheses',
+    text: '(1,234.00)',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses a second number',
+    text: '10 - 20',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses a hyphen glued to a word',
+    text: 'SKU-123',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses a spaced dash after words',
+    text: 'Total - 12',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses a trailing minus',
+    text: '12,50 -',
+    transforms: [{ kind: 'number', ...EUROPEAN }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses a dash that is not a minus',
+    text: '\u2013 12',
+    transforms: [{ kind: 'number', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses two amounts in two currencies',
+    text: '\u00a34.00 (5 \u20ac)',
+    transforms: [{ kind: 'money', ...ENGLISH }],
+    expected: null,
+    code: 'parse-failed',
+  },
+  {
+    title: 'refuses two currencies around one amount',
+    text: '\u00a34.00 \u20ac',
+    transforms: [{ kind: 'money', ...ENGLISH }],
+    expected: null,
+    code: 'ambiguous-currency',
+  },
+  {
+    title: 'prefers the longest symbol',
+    text: 'C$5',
+    transforms: [
+      { kind: 'money', ...ENGLISH, symbols: { $: 'USD', C$: 'CAD' } },
+    ],
+    expected: { amount: 5, currency: 'CAD' },
   },
   {
     title: 'reads yes as true',

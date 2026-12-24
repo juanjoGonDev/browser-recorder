@@ -21,12 +21,34 @@ const EMBEDDED_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/giu;
 const RELATIVE_URL = /^(?:\/|\.{1,2}\/)[^\s?#]*[?#]\S*$/u;
 const DROPPED_WARNING = 'A result the recording does not declare was dropped.';
 
-/** A URL keeps where it points and loses what it carries. */
+const URL_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'action',
+  'cite',
+  'data',
+  'data-href',
+  'data-src',
+  'data-url',
+  'formaction',
+  'href',
+  'poster',
+  'src',
+  'srcset',
+]);
+const QUERY_OR_FRAGMENT = /[?#][^\s,]*/gu;
+
 function withoutUrlSecrets(text: string): string {
   const reduced = text.replace(EMBEDDED_URL, (url) => reduceUrl(url));
   return RELATIVE_URL.test(reduced)
     ? (reduced.split(/[?#]/u)[0] ?? '')
     : reduced;
+}
+
+function isUrlAttribute(step: RecordingEvent | undefined): boolean {
+  return (
+    step?.kind === 'extract' &&
+    step.source.kind === 'attribute' &&
+    URL_ATTRIBUTES.has(step.source.name.toLowerCase())
+  );
 }
 
 function isDeclared(
@@ -44,12 +66,20 @@ function isDeclared(
   return step.name === result.name && step.type === result.type && isShaped;
 }
 
-/** Only text is masked: a parsed number, day or flag carries no free text. */
-function cleanValue(result: ResultRecord, clean: Clean): ResultRecord {
+function reduceValue(text: string, isUrl: boolean): string {
+  const reduced = withoutUrlSecrets(text);
+  return isUrl ? reduced.replace(QUERY_OR_FRAGMENT, '') : reduced;
+}
+
+function cleanValue(
+  result: ResultRecord,
+  clean: Clean,
+  isUrl: boolean,
+): ResultRecord {
   const { type, value } = result;
   if (type !== 'string' || value === null) return result;
   const scrub = (item: ScalarValue): ScalarValue =>
-    typeof item === 'string' ? clean(withoutUrlSecrets(item)) : item;
+    typeof item === 'string' ? clean(reduceValue(item, isUrl)) : item;
   const cleaned = Array.isArray(value)
     ? value.map(scrub)
     : scrub(value as ScalarValue);
@@ -59,8 +89,9 @@ function cleanValue(result: ResultRecord, clean: Clean): ResultRecord {
 function cleanResult(
   result: ResultRecord,
   cleaners: { readonly value: Clean; readonly message: Clean },
+  isUrl: boolean,
 ): ResultRecord {
-  const cleaned = cleanValue(result, cleaners.value);
+  const cleaned = cleanValue(result, cleaners.value, isUrl);
   return cleaned.message === undefined
     ? cleaned
     : { ...cleaned, message: cleaners.message(cleaned.message) };
@@ -72,10 +103,6 @@ function isWithinLimit(results: readonly ResultRecord[]): boolean {
   return new TextEncoder().encode(json).length <= MAX_RESULTS_JSON_BYTES;
 }
 
-/**
- * The results of the declared steps, first report of each name, cleaned and
- * within the size limit. The script's lines are checked, never trusted.
- */
 export function buildResults(
   input: RunLogInput,
   cleaners: { readonly value: Clean; readonly message: Clean },
@@ -86,7 +113,8 @@ export function buildResults(
   let isDropped = false;
   for (const result of input.results ?? []) {
     const isNew = !names.has(result.name) && isDeclared(events, result);
-    const candidate = isNew ? cleanResult(result, cleaners) : null;
+    const isUrl = isUrlAttribute(events[result.step]);
+    const candidate = isNew ? cleanResult(result, cleaners, isUrl) : null;
     if (candidate === null || !isWithinLimit([...kept, candidate])) {
       isDropped = true;
       continue;

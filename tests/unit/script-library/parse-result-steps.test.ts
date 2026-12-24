@@ -70,6 +70,80 @@ describe('src/script-library/domain/parse-result-steps.ts', () => {
     );
   });
 
+  it.each(['count', 'exists'] as const)(
+    'refuses multiple with a %s source',
+    (kind) => {
+      const bad = extractStep(1, {
+        source: { kind },
+        type: kind === 'count' ? 'number' : 'boolean',
+        multiple: { maxItems: 2 },
+      });
+      expect(() => parse(bad)).toThrow(/multiple/u);
+    },
+  );
+
+  it('reads money and match transforms with their options', () => {
+    const step = extractStep(1, {
+      type: 'money',
+      transforms: [
+        { kind: 'match', pattern: '(\\d+)', group: 1 },
+        {
+          kind: 'money',
+          decimal: '.',
+          group: ',',
+          currency: 'USD',
+          symbols: { US$: 'USD' },
+        },
+      ],
+    });
+    expect(parse(step).events).toEqual([step]);
+  });
+
+  it.each([
+    ['currency', { currency: 'euro' }],
+    ['symbols', { symbols: { '€': 'euro' } }],
+  ])('refuses a money transform with a bad %s', (field, extra) => {
+    const bad = extractStep(1, {
+      type: 'money',
+      transforms: [
+        { kind: 'money', decimal: '.', group: ',', ...extra } as never,
+      ],
+    });
+    expect(() => parse(bad)).toThrow(new RegExp(field, 'u'));
+  });
+
+  it('refuses a match group out of range', () => {
+    const bad = extractStep(1, {
+      transforms: [{ kind: 'match', pattern: 'a', group: 99 }],
+    });
+    expect(() => parse(bad)).toThrow(/group/u);
+  });
+
+  it('reads a comparison over an earlier number and refuses a list', () => {
+    const number = {
+      type: 'number',
+      transforms: [{ kind: 'number', decimal: '.', group: '' }],
+    } as const;
+    const compare = assertStep(2, {
+      condition: {
+        windowMs: 0,
+        predicate: {
+          kind: 'not',
+          predicate: {
+            kind: 'result',
+            name: 'price',
+            comparison: '<',
+            value: { kind: 'literal', number: 1 },
+          },
+        },
+      },
+    });
+    expect(parse(extractStep(1, number), compare).events).toHaveLength(2);
+    const list = extractStep(1, { ...number, multiple: { maxItems: 2 } });
+    expect(() => parse(list, compare)).toThrow(/list price/u);
+    expect(() => parse(compare)).toThrow(/price is not one/u);
+  });
+
   it('refuses a number transform without a known decimal mark', () => {
     const bad = extractStep(1, {
       type: 'number',

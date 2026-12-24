@@ -6,7 +6,6 @@ export type CliOutcome =
   | { readonly kind: 'usage' }
   /** A pick-first matched nothing or a repeat ran out of iterations. */
   | { readonly kind: 'not-found' }
-  /** The run succeeded and at least one assertion is `false`. */
   | { readonly kind: 'assertion-false' }
   | { readonly kind: 'interrupted'; readonly signal: InterruptSignal };
 

@@ -19,7 +19,6 @@ function valueText(result: ResultRecord): string {
     : scalarText(value as ScalarValue);
 }
 
-/** The `results` block: one `name  value` line per result, in step order. */
 export function formatResults(results: readonly ResultRecord[]): string[] {
   if (results.length === 0) return [];
   return [

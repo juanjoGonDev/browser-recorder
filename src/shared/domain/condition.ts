@@ -130,7 +130,6 @@ export type Predicate =
       readonly comparison: NumberComparison;
       readonly value: NumberValue;
     }
-  /** Compares the number (or money amount) an earlier `extract` settled. */
   | {
       readonly kind: 'result';
       readonly name: string;

@@ -70,7 +70,6 @@ interface RunContext {
   readonly elapsedMs: () => number;
 }
 
-/** The finished run as the run log sees it: redacted once, there. */
 function recordOf(
   launched: LaunchedReplay,
   progress: ReplayProgress,

@@ -30,7 +30,6 @@ export function successExitCode(record: EnvelopeSource | undefined): number {
   return isFalse === true ? EXIT_ASSERTION_FALSE : EXIT_SUCCESS;
 }
 
-/** Everything a person reads moves to stderr; stdout is left for the envelope. */
 export function toStderrOnly(output: CommandOutput): CommandOutput {
   return {
     out: (text) => {
@@ -52,7 +51,6 @@ function statusOf(exitCode: number): EnvelopeStatus {
   return CANCEL_EXIT_CODES.has(exitCode) ? 'cancelled' : 'failed';
 }
 
-/** One envelope for any outcome, with or without a run behind it. */
 export function writeEnvelope(
   outcome: {
     readonly record: EnvelopeSource | undefined;

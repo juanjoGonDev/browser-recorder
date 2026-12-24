@@ -65,7 +65,6 @@ interface Rig {
 const DEFAULT_WAIT_MS = 10_000;
 
 export function loadResultRig(): Rig {
-  // The prelude is source text for a script: evaluating it is the point.
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   const factory = new Function(
     'vm',

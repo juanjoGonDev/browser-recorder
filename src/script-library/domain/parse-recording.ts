@@ -43,7 +43,6 @@ const LINEAR_SCHEMA_VERSION = 2;
  * older releases refuse it.
  */
 const CONDITIONS_SCHEMA_VERSION = 3;
-/** Written only when a step is an `assert` or an `extract`. */
 const RESULTS_SCHEMA_VERSION = 4;
 const SUPPORTED_VERSIONS: ReadonlySet<unknown> = new Set([
   LEGACY_SCHEMA_VERSION,

@@ -208,11 +208,13 @@ function checkType(
   if (isFixedSource && transforms.length > 0) {
     fail(pathOf(node, 'transforms'), `empty for a ${source.kind} source`);
   }
+  if (isFixedSource && node.fields['multiple'] !== null) {
+    fail(pathOf(node, 'multiple'), `null for a ${source.kind} source`);
+  }
   const expected = expectedType(source, transforms, field);
   if (expected !== type) fail(field, `${expected}, as the transforms produce`);
 }
 
-/** An `extract` step read to its last field; omitted limits take defaults. */
 export function readExtract(fields: Fields, field: string): ExtractStep {
   const node = nodeOf(fields, field);
   const source = readSource(child(node, 'source'));
@@ -236,7 +238,6 @@ export function readExtract(fields: Fields, field: string): ExtractStep {
   };
 }
 
-/** An `assert` step read to its last field. */
 export function readAssert(fields: Fields, field: string): AssertStep {
   const node = nodeOf(fields, field);
   return {
@@ -250,7 +251,6 @@ export function readAssert(fields: Fields, field: string): AssertStep {
   };
 }
 
-/** Result names are unique across the whole tree: one stable key each. */
 export function checkResultNames(events: readonly RecordingEvent[]): void {
   const seen = new Set<string>();
   const steps = resultSteps(events);
@@ -305,7 +305,6 @@ function subjectsOf(step: RecordingEvent): readonly string[] {
     .flatMap((leaf) => (leaf.kind === 'result' ? [leaf.name] : []));
 }
 
-/** A comparison reads a number or money result that ran earlier and is not a list. */
 export function checkResultReferences(events: readonly RecordingEvent[]): void {
   const numbers = new Map<string, boolean>();
   for (const step of flattenSteps(events)) {

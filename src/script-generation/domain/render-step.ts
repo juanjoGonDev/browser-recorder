@@ -59,7 +59,6 @@ function performPlan(_event: RecordingEvent, context: StepContext): string[] {
 
 type BlockKind = 'if' | 'repeat' | 'pick-first' | 'assert' | 'extract';
 
-/** A block kind is rendered by `generate-script`. */
 const RENDERERS: {
   readonly [K in Exclude<RecordingEventKind, BlockKind>]: Renderer<K>;
 } = {

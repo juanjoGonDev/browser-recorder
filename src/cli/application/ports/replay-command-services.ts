@@ -46,7 +46,6 @@ export interface RunView {
   readonly stderrTail: readonly string[];
   /** Folder holding this run's log, `null` when none was kept. */
   readonly runDirectory: string | null;
-  /** The redacted facts of a finished run; absent while it runs. */
   readonly record?: EnvelopeSource;
   readonly pendingDialog?: IdentifiedDialog | null;
 }

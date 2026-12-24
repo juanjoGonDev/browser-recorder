@@ -159,7 +159,6 @@ export function isResultStep(
   return RESULT_KINDS.has(event.kind);
 }
 
-/** The result steps of a tree in run order. */
 export function resultSteps(
   events: readonly RecordingEvent[],
 ): readonly Extract<RecordingEvent, { kind: 'assert' | 'extract' }>[] {

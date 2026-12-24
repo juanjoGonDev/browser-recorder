@@ -153,6 +153,27 @@ describe('generated script with result steps', () => {
     expect(run.stdout).not.toContain('hunter2');
   });
 
+  it('keeps the settled results when the run is cancelled', async () => {
+    const recording = resultRecording(server.urlFor('results.html'), [
+      PRICE,
+      extractStep(OFFSET_MS, {
+        name: 'gone',
+        target: cssTarget('#gone'),
+        windowMs: 20_000,
+      }),
+    ]);
+    const run = await runNodeModule(generateScript(recording), {
+      directory: scratch,
+      env: BASE_ENV,
+      shouldCloseStdin: false,
+      reply: { afterOutput: '::step 3', text: 'abort\n' },
+    });
+    expect(run.exitCode).not.toBe(0);
+    expect(
+      markersOf(run).map((each) => [each['name'], each['status']]),
+    ).toEqual([['price', 'ok']]);
+  });
+
   it('adds no result code to a recording without results', () => {
     expect(generateScript(BASIC_RECORDING)).not.toContain('withResults');
   });

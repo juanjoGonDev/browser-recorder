@@ -20,6 +20,5 @@ export interface RecordingSummary {
   readonly certificateId?: string;
   /** The origins the certificate is offered to; never a secret. */
   readonly certificateOrigins?: readonly string[];
-  /** The results a replay returns, never their values; absent when none. */
   readonly results?: readonly DeclaredResult[];
 }

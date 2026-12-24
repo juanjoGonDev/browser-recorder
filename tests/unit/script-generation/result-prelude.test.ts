@@ -410,4 +410,59 @@ describe('src/script-generation/domain/result-prelude.ts', () => {
       });
     });
   });
+
+  describe('failures without a specific cause', () => {
+    const failing = (error: Error): FakeLocator => ({
+      ...locatorOf(),
+      innerText: () => Promise.reject(error),
+    });
+    const timeout = Object.assign(
+      new Error(
+        'locator.innerText: Timeout 1000ms exceeded.\n  waiting for .closed-banner',
+      ),
+      { name: 'TimeoutError' },
+    );
+
+    it.each([
+      ['a timeout that mentions closed', timeout, 'not-found'],
+      ['an unknown error', new Error('Node is not an element'), 'parse-failed'],
+      [
+        'a closed target',
+        new Error('locator.innerText: Target page has been closed'),
+        'page-closed',
+      ],
+    ])('records %s', async (_title, failure, code) => {
+      const { rt, lines, restore } = setup([PRICE]);
+      await run(rt, () => rt.extract(extractSpec(), failing(failure)));
+      rt.finishResults(false);
+      restore();
+      expect(markers(lines)[0]).toMatchObject({ status: 'error', code });
+    });
+
+    it('bounds the password check with a timeout', async () => {
+      const { rt, restore } = setup([PRICE]);
+      const evaluate = vi.fn(() => Promise.resolve(false));
+      await rt.extract(extractSpec(), { ...locatorOf(), evaluate });
+      restore();
+      expect(evaluate).toHaveBeenCalledWith(expect.any(Function), undefined, {
+        timeout: 1000,
+      });
+    });
+
+    it('refuses the value attribute of a sensitive field', async () => {
+      const { rt, lines, restore } = setup([PRICE]);
+      await run(rt, () =>
+        rt.extract(
+          extractSpec({
+            source: { kind: 'attribute', name: 'VALUE' },
+            isSensitiveField: true,
+          }),
+          locatorOf({ attribute: 'secret' }),
+        ),
+      );
+      rt.finishResults(false);
+      restore();
+      expect(markers(lines)[0]).toMatchObject({ code: 'sensitive-source' });
+    });
+  });
 });
