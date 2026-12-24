@@ -1,6 +1,7 @@
 import type {
   DescribedStep,
   RecordingDescription,
+  DescribedResult,
 } from '../mcp-server/application/ports/recorder-tools.ts';
 import {
   inputSchemaOf,
@@ -90,6 +91,19 @@ function describedSteps(
   });
 }
 
+function describedResults(
+  events: readonly RecordingEvent[],
+): RecordingDescription['results'] {
+  return events.flatMap<DescribedResult>((event, step) => {
+    if (event.kind === 'assert') {
+      return [{ name: event.name, kind: event.kind, type: 'boolean', step }];
+    }
+    return event.kind === 'extract'
+      ? [{ name: event.name, kind: event.kind, type: event.type, step }]
+      : [];
+  });
+}
+
 export function describeRecording(recording: Recording): RecordingDescription {
   const steps = flattenSteps(recording.events);
   const shown = steps.slice(0, MAX_DESCRIBED_STEPS);
@@ -106,5 +120,6 @@ export function describeRecording(recording: Recording): RecordingDescription {
     stepCount: steps.length,
     steps: describedSteps(recording, shown),
     isTruncated: steps.length > shown.length,
+    results: describedResults(steps),
   };
 }

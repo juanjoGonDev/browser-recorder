@@ -1,3 +1,5 @@
+import { readResultRecord } from '../../shared/domain/read-result-record.ts';
+import type { ResultRecord } from '../../shared/domain/result-record.ts';
 import type { InputValues } from '../../shared/domain/recording-inputs.ts';
 import {
   READABLE_RUN_LOG_VERSIONS,
@@ -33,6 +35,7 @@ export interface RunLogSummary {
   readonly steps: StepCounts;
   readonly skippedSteps: readonly number[];
   readonly notFound: RunNotFound['reason'] | null;
+  readonly results?: readonly ResultRecord[];
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -88,6 +91,15 @@ function readInputs(value: unknown): InputValues | null {
 function readNotFound(value: unknown): RunNotFound['reason'] | null {
   const reason = isFields(value) ? value['reason'] : undefined;
   return NOT_FOUND_REASONS.find((known) => known === reason) ?? null;
+}
+
+function readResults(value: unknown): Pick<RunLogSummary, 'results'> {
+  const list: readonly unknown[] = Array.isArray(value) ? value : [];
+  const results = list.flatMap((item) => {
+    const record = isFields(item) ? readResultRecord(item) : null;
+    return record === null ? [] : [record];
+  });
+  return results.length === 0 ? {} : { results };
 }
 
 function statusOf(step: unknown): unknown {
@@ -153,5 +165,6 @@ export function summarizeRunLog(raw: unknown): RunLogSummary | null {
     inputs: readInputs(raw['inputs']),
     ...countSteps(raw['steps']),
     notFound: readNotFound(raw['notFound']),
+    ...readResults(raw['results']),
   };
 }

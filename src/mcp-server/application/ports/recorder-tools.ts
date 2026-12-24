@@ -2,6 +2,8 @@ import type {
   InputDeclaration,
   InputValues,
 } from '../../../shared/domain/recording-inputs.ts';
+import type { ResultRecord } from '../../../shared/domain/result-record.ts';
+import type { ResultType } from '../../../shared/domain/result-step.ts';
 import type { RecordingView } from '../../domain/recording-view.ts';
 import type { InspectRequest, PageInspection } from './page-inspection.ts';
 import type { StepView } from './step-view.ts';
@@ -35,6 +37,14 @@ export interface RecordingDescription {
   readonly stepCount: number;
   readonly steps: readonly DescribedStep[];
   readonly isTruncated: boolean;
+  readonly results: readonly DescribedResult[];
+}
+
+export interface DescribedResult {
+  readonly name: string;
+  readonly kind: ResultRecord['kind'];
+  readonly type: ResultType;
+  readonly step: number;
 }
 
 export type RecordingLookup =
@@ -98,6 +108,7 @@ export interface RunSummary {
   readonly skippedSteps: readonly number[];
   /** Nothing matched a pick-first, or a repeat ran out. */
   readonly notFound: 'none-found' | 'exhausted' | null;
+  readonly results?: readonly ResultRecord[];
 }
 
 export interface ReplayRequest {

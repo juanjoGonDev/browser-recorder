@@ -34,9 +34,9 @@ proposal.
 - [x] Headless fixture tests: pass, false, missing optional, required not-found, parse-failed, list, cancel.
 
 ## 5. MCP
-- [ ] Extend `replay_recording`, `get_last_run` and output schemas with the envelope; `describe_recording` lists results without literals.
-- [ ] Strict validation and editing guide for `assert` and `extract`, with examples; edit permission, revision check and undo covered by tests.
-- [ ] Redaction regression test across `describe`, `get_recording`, replay results and errors.
+- [x] Extend `replay_recording`, `get_last_run` and output schemas with the envelope; `describe_recording` lists results without literals.
+- [x] Strict validation and editing guide for `assert` and `extract`, with examples; edit permission, revision check and undo covered by tests.
+- [x] Redaction regression test across `describe`, `get_recording`, replay results and errors.
 
 ## 6. TUI authoring
 - [ ] Tree labels and recording summary for results.

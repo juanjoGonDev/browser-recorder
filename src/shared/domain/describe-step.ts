@@ -278,7 +278,10 @@ const describers: Describers = {
     `${describeCondition(event.condition, place)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
   'pick-first': describePick,
   repeat: describeRepeat,
-  assert: describeAssert,
+  assert: (event) => {
+    const stop = event.onFalse === 'stop' ? ', stop when false' : '';
+    return `${event.name}: ${event.condition.predicate.kind}${stop}`;
+  },
   extract: describeExtract,
 };
 

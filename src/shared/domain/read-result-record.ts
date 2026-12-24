@@ -4,13 +4,13 @@ import {
   STATUSES_BY_KIND,
   type ResultRecord,
   type ResultStatus,
-} from '../../shared/domain/result-record.ts';
+} from './result-record.ts';
 import {
   MAX_LIST_ITEMS,
   RESULT_NAME_PATTERN,
   RESULT_TYPES,
   type ResultType,
-} from '../../shared/domain/result-step.ts';
+} from './result-step.ts';
 
 type Raw = Readonly<Record<string, unknown>>;
 type Check = (value: unknown) => boolean;

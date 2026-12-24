@@ -61,8 +61,8 @@ Reconciliation:
 
 - No `ResultRedactor` port was added: values are redacted once, when the run
   log is built, and every consumer reads that output. design.md says so now.
-- Envelope entries use `step` and the error is `{ step, message }` (no `code`);
-  design.md was updated.
+- Correction: the envelope uses `stepIndex` and `{ code, stepIndex, message }`,
+  as design.md first said; only the persisted record uses `step`.
 
 ## Group 4: CLI (done)
 
@@ -90,4 +90,17 @@ Reconciliation:
   when the command throws.
 - Known limit: a field is treated as sensitive when its rendered target equals
   that of a sensitive fill.
+
+## Group 5: MCP (done)
+
+- `replay_recording` and `get_last_run` add `resultsVersion` and `results`;
+  `output` is the envelope map when there are results, else unchanged.
+- The result marker reader moved to `shared/domain/read-result-record.ts` so a
+  saved `run.json` is read with the same checks.
+- `describe_recording` lists `results`; the run log and MCP describe an assert
+  by name and predicate kind, the TUI still shows the compared literal.
+- `get_recording` (Edit permission) keeps assert literals: a client needs them
+  to edit the step.
+- The editing and password-redaction tests cover behaviour that groups 1 to 4
+  already had, so they never failed first.
 

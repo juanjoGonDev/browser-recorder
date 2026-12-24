@@ -1,5 +1,5 @@
 import type { ResultRecord } from '../../shared/domain/result-record.ts';
-import { readResultRecord } from './result-marker.ts';
+import { readResultRecord } from '../../shared/domain/read-result-record.ts';
 
 export interface NavigationMarker {
   readonly kind: 'navigation';

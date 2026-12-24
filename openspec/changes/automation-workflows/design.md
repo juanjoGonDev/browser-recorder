@@ -164,12 +164,12 @@ the settled results; composition feeds them to the builder:
   "status": "succeeded",
   "durationMs": 4230,
   "results": [
-    { "name": "isAvailable", "kind": "assert", "step": 7,
+    { "name": "isAvailable", "kind": "assert", "stepIndex": 7,
       "status": "passed", "value": true },
-    { "name": "price", "kind": "extract", "step": 8,
+    { "name": "price", "kind": "extract", "stepIndex": 8,
       "status": "ok", "type": "money",
       "value": { "amount": 1234.56, "currency": "EUR" } },
-    { "name": "sizes", "kind": "extract", "step": 9,
+    { "name": "sizes", "kind": "extract", "stepIndex": 9,
       "status": "ok", "type": "string", "value": ["S", "M", "L"] }
   ],
   "output": { "isAvailable": true, "price": { "amount": 1234.56, "currency": "EUR" }, "sizes": ["S", "M", "L"] },
@@ -179,7 +179,7 @@ the settled results; composition feeds them to the builder:
 
 - `status` is the existing `succeeded | failed | cancelled`. `output` is the
   flat `name → value` map (null for skipped, missing and errored). `error` is
-  `{ step, message }` with the existing sanitised failure text.
+  `{ code, stepIndex, message }` with the existing sanitised failure text.
 - A list is an array of the declared `type`; one unparseable item fails the
   result, it is never silently dropped.
 - Examples of steps (data, not code):

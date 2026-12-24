@@ -95,6 +95,7 @@ function toRunSummary(
     steps: summary.steps,
     skippedSteps: summary.skippedSteps,
     notFound: summary.notFound,
+    ...(summary.results === undefined ? {} : { results: summary.results }),
   };
 }
 

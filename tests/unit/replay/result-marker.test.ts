@@ -6,7 +6,7 @@ import { resultRecord } from '../../support/result-records.ts';
 
 const lineOf = (payload: unknown) => `::result ${JSON.stringify(payload)}`;
 
-describe('src/replay/domain/result-marker.ts', () => {
+describe('../../../src/shared/domain/read-result-record.ts', () => {
   it('reads a result of each declared shape', () => {
     const money = resultRecord({
       type: 'money',
