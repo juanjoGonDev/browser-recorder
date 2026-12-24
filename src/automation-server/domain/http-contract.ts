@@ -74,3 +74,16 @@ export function parseRunBody(
 export function errorResponse(status: number, error: string): HttpResponse {
   return { status, body: { error } };
 }
+
+const HTTP_PORT = 80;
+
+/** The `Host` values of this server; clients leave the default port out. */
+export function allowedHosts(
+  names: readonly string[],
+  port: number,
+): readonly string[] {
+  return names.flatMap((name) => {
+    const full = `${name}:${String(port)}`;
+    return port === HTTP_PORT ? [full, name] : [full];
+  });
+}

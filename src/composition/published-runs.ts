@@ -11,6 +11,7 @@ import type {
 import type { Recording } from '../shared/domain/recording.ts';
 import {
   buildResultEnvelope,
+  type EnvelopeSource,
   type ResultEnvelope,
 } from '../shared/domain/result-envelope.ts';
 import { resolveMcpReplayInputs } from './mcp-replay-inputs.ts';
@@ -22,6 +23,22 @@ export interface PublishedRunsDeps {
   readonly today: () => string;
 }
 
+/** A cause the results cannot show, reported with MCP's code for it. */
+function runCause(summary: RunSummary): string | null {
+  if (summary.outcome === 'cancelled') return null;
+  return summary.isBlocked ? 'blocked' : summary.notFound;
+}
+
+function errorOf(summary: RunSummary): EnvelopeSource['error'] {
+  const code = runCause(summary);
+  if (code === null && summary.errorMessage === null) return null;
+  return {
+    ...(code === null ? {} : { code }),
+    step: summary.failedStep?.index ?? null,
+    message: summary.errorMessage ?? 'The replay did not finish.',
+  };
+}
+
 function envelopeOf(summary: RunSummary): ResultEnvelope {
   return buildResultEnvelope({
     runId: summary.runId ?? '',
@@ -29,13 +46,7 @@ function envelopeOf(summary: RunSummary): ResultEnvelope {
     status: summary.outcome,
     durationMs: summary.durationMs,
     results: summary.results ?? [],
-    error:
-      summary.errorMessage === null
-        ? null
-        : {
-            step: summary.failedStep?.index ?? null,
-            message: summary.errorMessage,
-          },
+    error: errorOf(summary),
   });
 }
 

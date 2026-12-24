@@ -38,6 +38,7 @@ export interface EnvelopeSource {
   readonly durationMs: number;
   readonly results: readonly ResultRecord[];
   readonly error: {
+    readonly code?: string;
     readonly step: number | null;
     readonly message: string;
   } | null;
@@ -67,7 +68,7 @@ function failureCode(source: EnvelopeSource): string {
 function envelopeError(source: EnvelopeSource): EnvelopeError | null {
   if (source.status === 'succeeded') return null;
   return {
-    code: failureCode(source),
+    code: source.error?.code ?? failureCode(source),
     stepIndex: source.error?.step ?? null,
     message: source.error?.message ?? 'The replay did not finish.',
   };

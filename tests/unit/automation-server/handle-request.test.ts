@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { createRequestHandler } from '../../../src/automation-server/application/handle-request.ts';
 import type { PublishedRuns } from '../../../src/automation-server/application/ports/published-runs.ts';
-import { parseRunBody } from '../../../src/automation-server/domain/http-contract.ts';
+import {
+  allowedHosts,
+  parseRunBody,
+} from '../../../src/automation-server/domain/http-contract.ts';
 
 const TOKEN = randomBytes(24).toString('hex');
 const VIEW = { slug: 'shop', name: 'Shop', inputs: [], results: [] };
@@ -194,6 +197,14 @@ describe('src/automation-server/application/handle-request.ts', () => {
     }
 
     await expect(handle(request())).resolves.toMatchObject({ status: 200 });
+  });
+
+  it('accepts the Host a client sends to port 80, which has no port', () => {
+    expect(allowedHosts(['127.0.0.1'], 80)).toStrictEqual([
+      '127.0.0.1:80',
+      '127.0.0.1',
+    ]);
+    expect(allowedHosts(['127.0.0.1'], 3030)).toStrictEqual(['127.0.0.1:3030']);
   });
 
   it('accepts only an input object in a run body', () => {

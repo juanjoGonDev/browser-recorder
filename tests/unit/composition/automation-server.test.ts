@@ -95,6 +95,31 @@ describe('src/composition/published-runs.ts', () => {
   });
 });
 
+describe('src/composition/published-runs.ts error codes', () => {
+  const blocked = {
+    step: 0,
+    tab: 0,
+    reason: 'status' as const,
+    status: 403,
+    vendor: null,
+    supportId: null,
+    url: 'https://shop.test/',
+  };
+
+  it.each([
+    ['blocked', { block: blocked }],
+    ['none-found', { notFound: { step: 1, reason: 'none-found' as const } }],
+  ])('reports %s the way MCP does', async (code, progress) => {
+    const { runs, fake } = published();
+    const pending = runs.run('checkout-flow', { code: 'x' }, SIGNAL);
+    fake.finish({ status: 'failed', exitCode: 4, ...progress });
+
+    await expect(pending).resolves.toMatchObject({
+      envelope: { status: 'failed', error: { code } },
+    });
+  });
+});
+
 describe('src/composition/automation-server-wiring.ts', () => {
   const command = { host: '127.0.0.1', port: 0, publish: ['checkout-flow'] };
 
@@ -106,6 +131,23 @@ describe('src/composition/automation-server-wiring.ts', () => {
       runs: published().runs,
     };
   }
+
+  it('refuses to publish a recording it cannot serve', async () => {
+    const env = {
+      BROWSER_RECORDER_SERVER_TOKEN: randomBytes(24).toString('hex'),
+    };
+    const running = deps(env);
+    const unknown = { ...command, publish: ['no-such-recording'] };
+
+    const exit = serveAutomation(unknown, running);
+    setTimeout(() => {
+      running.signals.emit('SIGINT');
+    }, 500);
+
+    await expect(exit).resolves.toBe(1);
+    expect(running.output.stderr()).toContain('"no-such-recording"');
+    expect(running.output.stdout()).toBe('');
+  });
 
   it('refuses to start without a token and exits non-zero', async () => {
     const without = deps({});
