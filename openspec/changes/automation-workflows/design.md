@@ -259,13 +259,16 @@ the settled results; composition feeds them to the builder:
 - The step composer (`a`) already accepts any event JSON through the loader; it
   gains `assert` and `extract` for free once the loader knows them.
 - Add typed forms next to the condition form: kind picker (assert/extract),
-  name, target pick (existing target selection), source, transform list
-  (add/remove/reorder, with a money/number preset by locale), type, required,
-  window. The form validates through the loader and shows an inline error.
+  name, target locator typed by hand (picking from the targets of other steps
+  is not built), source, transform slots (with a money/number preset by
+  locale), required, window; the type follows the last transform. A field left
+  as shown keeps the stored data, including what the form cannot express. The form validates through the loader and shows an inline error.
 - The step tree labels results (`extract price (money)`); the recording
   summary lists declared results. History/undo and Save already apply.
-- A "try it" preview uses the existing isolated replay of a single step; it
-  prints the status and a redacted value, never changes a profile.
+- A "try it" preview replays the steps before the selected one, with their
+  side effects, in an isolated headless session, and prints the status and a
+  redacted value. It never changes a real profile, and Esc or quitting cancels
+  it and waits for its browser and files to be removed.
 
 ## Local automation server
 
@@ -274,8 +277,8 @@ is a plain foreground process (Ctrl+C or SIGTERM to stop). Docker is never
 required.
 
 - New feature `src/automation-server/`: `domain/` (routes, request and response
-  validation, auth decision), `application/` (use cases, ports `PublishedRuns`,
-  `TokenSource`, `Clock`), `adapters/` (`node:http`). Composition implements
+  validation, auth decision), `application/` (use cases, ports `PublishedRuns`
+  and `Clock`), `adapters/` (`node:http` and the environment token reader). Composition implements
   `PublishedRuns` over the same replay service as the CLI and MCP; one runner,
   no fork.
 - Auth: a bearer token read from `BROWSER_RECORDER_SERVER_TOKEN` or a token
@@ -301,9 +304,12 @@ required.
 - Asynchronous mode (`202`, `GET /v1/runs/:id`, `POST /v1/runs/:id/cancel`) is
   a later task with bounded retention; cancel and shutdown call the same runner
   and settle exactly once.
-- Hardening: body and result caps, request rate limit, deadline per run, URL
-  inputs checked against an allowlist of origins (including redirects) in the
-  recording policy, no secrets in logs. TLS is the reverse proxy's job.
+- Hardening: Host, Origin and token are checked before any body is read; body
+  and result caps, request rate limit, deadline per run, no secrets in logs.
+  A caller input cannot change the origin of a URL, because a URL template
+  writes its origin literally and it is checked again once filled. Redirects
+  are not restricted: recordings legitimately follow them (sign-in). TLS is the
+  reverse proxy's job.
 - n8n: Schedule Trigger → HTTP Request to `http://127.0.0.1:3030/v1/scripts/
   check-product/run` with the bearer credential → IF on `output.isAvailable`
   or Switch on `status`. n8n needs neither Chromium nor Execute Command when the

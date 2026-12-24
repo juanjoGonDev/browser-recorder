@@ -45,11 +45,18 @@ start.
 - A run is cancelled after 10 minutes. 60 authorised requests per minute.
 - Runs are headless. A recording that copies a real browser profile is never
   served.
-- A redirect to another origin is not blocked: publish only recordings for
-  sites you trust.
+- Redirects are not restricted, because recordings follow them (sign-in). Your
+  inputs cannot change the origin of a URL, but the site can send the browser
+  elsewhere: publish only recordings for sites you trust.
 - The `Host` header must be `127.0.0.1`, `localhost`, `[::1]` or the `--host`
-  value, with the port. Behind a reverse proxy, forward one of those. To listen
-  beyond loopback, put TLS in front.
+  value, with the port (which may be left out on port 80). Behind a reverse
+  proxy, forward one of those. The check stays strict with `--host 0.0.0.0`:
+  another machine asking by this machine's address gets 403, so put a reverse
+  proxy with TLS in front that sends an accepted `Host`.
+- The token, `Host` and `Origin` are checked before any body is read.
+- `serve` does not start when a `--publish` slug has no recording it can serve.
+- A failed run carries `error.code`: the code of the failed result, or
+  `blocked`, `none-found`, `exhausted`, `cancelled` or `replay-failed`.
 
 ## n8n
 

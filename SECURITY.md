@@ -253,6 +253,23 @@ child process. What it does and does not protect:
   during that recording to its site again. Grant Replay only to a client you
   would let run `browser-recorder replay`.
 
+## Results and the local server
+
+- **Results are page data.** An extracted value is redacted against the typed
+  values of the run and loses its URL query before it is printed, logged or
+  returned, but other page content, such as account data, is returned as read.
+  A password field cannot be extracted.
+- **A preview repeats real actions.** Previewing a result replays the steps
+  before it on the real site, with their side effects.
+- **`serve` runs recordings for whoever holds the token.** The token comes from
+  the environment or a file, never an argument, and is compared in constant
+  time. Host, Origin and token are checked before a body is read. Only the
+  `--publish` slugs run, headless, and never with a copy of a real profile. It
+  listens on loopback unless told otherwise and speaks plain HTTP: put TLS in
+  front of anything else.
+- **Redirects are not restricted.** A caller input cannot change the origin of
+  a URL, but recordings follow the redirects of the site, such as to sign in.
+
 ## Client certificates and the vault
 
 A client certificate (`.p12` / `.pfx`) is a private key plus its password. It

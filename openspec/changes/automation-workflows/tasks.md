@@ -40,15 +40,15 @@ proposal.
 
 ## 6. TUI authoring
 - [x] Tree labels and recording summary for results.
-- [x] Typed forms for assert and extract (target pick, source, transform list with locale presets, type, required, window), validated through the loader.
+- [x] Typed forms for assert and extract (locator typed by hand, source, transform slots with locale presets, required, window; type follows the transforms), validated through the loader. Picking from existing targets is not built.
 - [x] Single-step preview in an isolated session showing status and redacted value.
 
 ## 7. Local automation server
-- [x] New `automation-server` feature: pure routes, request/response validation, auth decision; ports `PublishedRuns`, `TokenSource`, `Clock`.
+- [x] New `automation-server` feature: pure routes, request/response validation, auth decision; ports `PublishedRuns` and `Clock` (the token is read by an adapter, with no port).
 - [x] RED: `serve` refuses to start without a token (env or file) and exits non-zero.
 - [x] `node:http` adapter and `serve` command (`--host`, `--port`, `--publish`); token from env or file; refuse to start without one; loopback default.
 - [x] `/health`, list, describe and synchronous run with the status contract (200, 400, 401, 404, 409, 413, 429, 503); tests on a real loopback server on port 0.
-- [x] Deadlines, one run at a time with bounded wait, body/result caps, rate limit, URL origin policy; clean shutdown and cancellation settle exactly once.
+- [x] Deadlines, one run at a time with bounded wait, body/result caps, rate limit; inputs cannot change a URL origin and redirects are not restricted; clean shutdown and cancellation settle exactly once.
 - [x] Documentation: running `serve` locally and calling it from n8n (Schedule Trigger, HTTP Request, IF on `output`), no Docker needed.
 - [ ] Asynchronous mode (`202`, poll, cancel, bounded retention), only if the owner asks.
 
