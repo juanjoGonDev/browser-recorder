@@ -29,12 +29,81 @@ function call(port: number, body: string): Promise<[number, string]> {
   });
 }
 
+/** Promises 50 bytes, sends `sent` and leaves the request open. */
+function unfinished(port: number, sent: string) {
+  const outgoing = request({
+    host: '127.0.0.1',
+    port,
+    method: 'POST',
+    path: '/x',
+    headers: { 'content-length': '50' },
+  });
+  const status = new Promise<number>((resolve) => {
+    outgoing.on('response', (response) => {
+      response.resume();
+      resolve(response.statusCode ?? 0);
+    });
+    outgoing.on('error', () => {
+      resolve(0);
+    });
+  });
+  outgoing.write(sent);
+  return { status, drop: () => outgoing.destroy() };
+}
+
+const REFUSED = { status: 401, body: { error: 'No.' } };
+
 describe('src/automation-server/adapters/node-http-server.ts', () => {
+  it('answers a refusal without waiting for the body', async () => {
+    const server = await startHttpServer(
+      () => Promise.resolve(REFUSED),
+      LIMITS,
+    );
+    const pending = unfinished(server.port, 'hi');
+
+    await expect(pending.status).resolves.toBe(401);
+    await server.close();
+  });
+
+  it('closes while a body it is reading never ends', async () => {
+    let started: () => void = () => undefined;
+    const isStarted = new Promise<void>((resolve) => (started = resolve));
+    const server = await startHttpServer(async (incoming) => {
+      started();
+      await incoming.readBody();
+      return REFUSED;
+    }, LIMITS);
+    const pending = unfinished(server.port, 'hi');
+    await isStarted;
+
+    await server.close();
+
+    await expect(pending.status).resolves.toBeGreaterThanOrEqual(0);
+    pending.drop();
+  });
+
+  it('refuses a body past the cap without waiting for its end', async () => {
+    const server = await startHttpServer(
+      async (incoming) => ({
+        status: (await incoming.readBody()) === null ? 413 : 200,
+        body: {},
+      }),
+      { ...LIMITS, maxBodyBytes: 1 },
+    );
+    const pending = unfinished(server.port, 'hi');
+
+    await expect(pending.status).resolves.toBe(413);
+    await server.close();
+    pending.drop();
+  });
+
   it('serves the handler on loopback and caps the body', async () => {
     const seen: HttpRequest[] = [];
-    const server = await startHttpServer((incoming) => {
+    const server = await startHttpServer(async (incoming) => {
+      const body = await incoming.readBody();
+      if (body === null) return { status: 413, body: {} };
       seen.push(incoming);
-      return Promise.resolve({ status: 200, body: { ok: true } });
+      return { status: 200, body: { ok: true } };
     }, LIMITS);
 
     await expect(call(server.port, 'hi')).resolves.toStrictEqual([

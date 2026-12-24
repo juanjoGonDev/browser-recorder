@@ -4,7 +4,8 @@ export interface HttpRequest {
   readonly host: string | undefined;
   readonly origin: string | undefined;
   readonly authorization: string | undefined;
-  readonly body: string;
+  /** Read only once the caller is authorized; `null` past the cap. */
+  readonly readBody: () => Promise<string | null>;
   /** Aborted when the client leaves or the server stops. */
   readonly signal: AbortSignal;
 }

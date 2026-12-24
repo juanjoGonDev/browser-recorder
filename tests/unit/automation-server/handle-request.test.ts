@@ -36,13 +36,32 @@ function request(overrides: Record<string, unknown> = {}) {
     host: '127.0.0.1:3030',
     origin: undefined,
     authorization: `Bearer ${TOKEN}`,
-    body: '{"input":{}}',
+    readBody: () => Promise.resolve('{"input":{}}'),
     signal: new AbortController().signal,
     ...overrides,
   };
 }
 
+const sending = (body: string | null) => ({
+  readBody: () => Promise.resolve(body),
+});
+
 describe('src/automation-server/application/handle-request.ts', () => {
+  it.each([
+    ['a foreign host', { host: 'evil.test' }],
+    ['a wrong token', { authorization: 'Bearer nope' }],
+  ])('never reads the body of %s', async (_title, headers) => {
+    let reads = 0;
+    const readBody = () => {
+      reads += 1;
+      return Promise.resolve('');
+    };
+
+    await setup()(request({ ...headers, readBody }));
+
+    expect(reads).toBe(0);
+  });
+
   it('answers health without a token and nothing else', async () => {
     const handle = setup();
     const health = { method: 'GET', authorization: undefined };
@@ -122,8 +141,11 @@ describe('src/automation-server/application/handle-request.ts', () => {
       body: { error: 'pin: no' },
     });
     await expect(
-      handle(request({ body: '{"script":"x"}' })),
+      handle(request(sending('{"script":"x"}'))),
     ).resolves.toMatchObject({ status: 400 });
+    await expect(handle(request(sending(null)))).resolves.toMatchObject({
+      status: 413,
+    });
     await expect(
       handle(request({ path: '/v1/scripts/shop' })),
     ).resolves.toMatchObject({ status: 405 });

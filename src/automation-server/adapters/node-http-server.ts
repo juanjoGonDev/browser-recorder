@@ -20,7 +20,7 @@ export interface ServerOptions {
 
 export interface RunningServer {
   readonly port: number;
-  /** Aborts what runs, waits for it to settle and stops listening. */
+  /** Aborts what runs, drops unfinished requests and stops listening. */
   close(): Promise<void>;
 }
 
@@ -29,18 +29,29 @@ export function isSameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
-/** `null` once the body passes the cap. */
-async function readBody(
+/** `null` once the body passes the cap, without reading any further. */
+function readBody(
   incoming: IncomingMessage,
   maxBytes: number,
 ): Promise<string | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of incoming as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size <= maxBytes) chunks.push(chunk);
-  }
-  return size > maxBytes ? null : Buffer.concat(chunks).toString('utf8');
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    incoming.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      chunks.push(chunk);
+      if (size <= maxBytes) return;
+      incoming.pause();
+      resolve(null);
+    });
+    incoming.on('end', () => {
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    incoming.on('error', reject);
+    incoming.on('close', () => {
+      reject(new Error('The request ended early.'));
+    });
+  });
 }
 
 function send(outgoing: ServerResponse, { status, body }: HttpResponse): void {
@@ -53,6 +64,7 @@ function send(outgoing: ServerResponse, { status, body }: HttpResponse): void {
   outgoing.writeHead(code, {
     'content-type': 'application/json',
     'cache-control': 'no-store',
+    ...(outgoing.req.complete ? {} : { connection: 'close' }),
   });
   outgoing.end(text);
 }
@@ -68,16 +80,19 @@ async function respond(
     readonly signal: AbortSignal;
   },
 ): Promise<void> {
-  const body = await readBody(incoming, context.maxBodyBytes);
-  if (body === null) {
-    send(outgoing, { status: 413, body: { error: 'The body is too large.' } });
-    return;
-  }
   const { host, origin, authorization } = incoming.headers;
   const [path = ''] = (incoming.url ?? '').split('?');
   const method = incoming.method ?? '';
-  const { signal } = context;
-  const request = { method, path, host, origin, authorization, body, signal };
+  const { signal, maxBodyBytes } = context;
+  const request = {
+    method,
+    path,
+    host,
+    origin,
+    authorization,
+    readBody: () => readBody(incoming, maxBodyBytes),
+    signal,
+  };
   send(outgoing, await context.handler(request));
 }
 
@@ -88,12 +103,19 @@ function listen(server: Server, port: number, host: string): Promise<void> {
   });
 }
 
+/** A body that never ends would keep its request running for ever. */
+function dropIncomplete(requests: Iterable<IncomingMessage>): void {
+  for (const incoming of requests) {
+    if (!incoming.complete) incoming.destroy();
+  }
+}
+
 export async function startHttpServer(
   handler: Handler,
   { host, port, maxBodyBytes }: ServerOptions,
 ): Promise<RunningServer> {
   const stopping = new AbortController();
-  const running = new Set<Promise<void>>();
+  const running = new Map<Promise<void>, IncomingMessage>();
   const server = createServer((incoming, outgoing) => {
     const gone = new AbortController();
     outgoing.on('close', () => {
@@ -109,7 +131,7 @@ export async function startHttpServer(
         send(outgoing, { status: 500, body: { error: 'Internal error.' } });
       }
     });
-    running.add(work);
+    running.set(work, incoming);
     void work.finally(() => running.delete(work));
   });
   server.headersTimeout = HEADERS_TIMEOUT_MS;
@@ -121,7 +143,8 @@ export async function startHttpServer(
     close: async () => {
       const closed = new Promise((resolve) => server.close(resolve));
       stopping.abort();
-      await Promise.all(running);
+      dropIncomplete(running.values());
+      await Promise.all(running.keys());
       server.closeAllConnections();
       await closed;
     },

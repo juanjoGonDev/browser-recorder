@@ -13,6 +13,8 @@ import { createRateLimit } from '../domain/rate-limit.ts';
 import type { Clock, PublishedRuns, RunReply } from './ports/published-runs.ts';
 import { createRunGate, type GateLimits } from './run-gate.ts';
 
+type RunGate = ReturnType<typeof createRunGate>;
+
 export interface RequestLimits extends GateLimits {
   readonly requestsPerMinute: number;
   /** The deadline of one run. */
@@ -61,26 +63,34 @@ function refusal(
     : errorResponse(405, 'Method not allowed.');
 }
 
+async function runScript(
+  { deps, gate }: { deps: RequestHandlerDeps; gate: RunGate },
+  slug: string,
+  request: HttpRequest,
+): Promise<HttpResponse> {
+  if ((await deps.runs.describe(slug)) === null) return NOT_FOUND;
+  const body = await request.readBody();
+  if (body === null) return errorResponse(413, 'The body is too large.');
+  const input = parseRunBody(body);
+  if (input === null) {
+    return errorResponse(400, 'The body must be { "input": { ... } }.');
+  }
+  return gate(async () => {
+    const deadline = AbortSignal.timeout(deps.limits.runMs);
+    const signal = AbortSignal.any([request.signal, deadline]);
+    return replyResponse(await deps.runs.run(slug, input, signal));
+  });
+}
+
 export function createRequestHandler(deps: RequestHandlerDeps): RequestHandler {
   const { runs, limits } = deps;
   const isWithinRate = createRateLimit(limits.requestsPerMinute);
   const gate = createRunGate(limits);
 
-  async function run(slug: string, request: HttpRequest) {
-    if ((await runs.describe(slug)) === null) return NOT_FOUND;
-    const input = parseRunBody(request.body);
-    if (input === null) {
-      return errorResponse(400, 'The body must be { "input": { ... } }.');
-    }
-    return gate(async () => {
-      const deadline = AbortSignal.timeout(limits.runMs);
-      const signal = AbortSignal.any([request.signal, deadline]);
-      return replyResponse(await runs.run(slug, input, signal));
-    });
-  }
-
   async function answer(route: Route, request: HttpRequest) {
-    if (route.kind === 'run') return run(route.slug, request);
+    if (route.kind === 'run') {
+      return runScript({ deps, gate }, route.slug, request);
+    }
     if (route.kind !== 'describe') {
       return { status: 200, body: { scripts: await runs.list() } };
     }
