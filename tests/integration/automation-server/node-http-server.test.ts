@@ -29,7 +29,6 @@ function call(port: number, body: string): Promise<[number, string]> {
   });
 }
 
-/** Promises 50 bytes, sends `sent` and leaves the request open. */
 function unfinished(port: number, sent: string) {
   const outgoing = request({
     host: '127.0.0.1',

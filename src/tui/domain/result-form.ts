@@ -96,7 +96,6 @@ function extractRows(values: Values): FieldSpec[] {
   ];
 }
 
-/** The rows of the assert and extract form; a new step also picks its kind. */
 export function resultRows(isNew: boolean): RowsOf {
   return (values) => {
     const isAssert = values['kind'] === 'assert';
@@ -240,7 +239,6 @@ function extractOf({ values, base, previous, windowMs }: Draft): ResultStep {
   };
 }
 
-/** The step the form describes; the loader has the last word on it. */
 export function buildResult(
   values: Values,
   base: ResultBase,

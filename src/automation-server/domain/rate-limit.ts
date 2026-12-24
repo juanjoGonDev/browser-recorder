@@ -1,6 +1,5 @@
 const WINDOW_MS = 60_000;
 
-/** A sliding minute: whether one more request fits at `now`. */
 export function createRateLimit(
   maxPerMinute: number,
 ): (now: number) => boolean {

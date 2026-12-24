@@ -23,7 +23,6 @@ export interface PublishedRunsDeps {
   readonly today: () => string;
 }
 
-/** A cause the results cannot show, reported with MCP's code for it. */
 function runCause(summary: RunSummary): string | null {
   if (summary.outcome === 'cancelled') return null;
   return summary.isBlocked ? 'blocked' : summary.notFound;
@@ -50,7 +49,6 @@ function envelopeOf(summary: RunSummary): ResultEnvelope {
   });
 }
 
-/** A published recording that never copies a real profile, or `null`. */
 async function served(
   deps: PublishedRunsDeps,
   slug: string,

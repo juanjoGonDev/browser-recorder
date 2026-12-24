@@ -29,7 +29,6 @@ const LOOPBACK_NAMES = ['127.0.0.1', 'localhost', '[::1]'];
 const NO_TOKEN = `serve needs a token of at least ${String(MIN_TOKEN_LENGTH)} characters in ${TOKEN_ENV}, or a file named by ${TOKEN_FILE_ENV}.\n`;
 
 export interface ServeDeps {
-  /** The token is removed from it, so no replay inherits it. */
   readonly env: Record<string, string | undefined>;
   readonly output: CommandOutput;
   readonly signals: InterruptSignals;
@@ -52,7 +51,6 @@ async function publishRefusal(
   return null;
 }
 
-/** Serves until a signal; then cancels what runs and returns the exit code. */
 export async function serveAutomation(
   command: ServeCommand,
   { env, output, signals, runs }: ServeDeps,

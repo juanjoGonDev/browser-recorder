@@ -12,7 +12,6 @@ function fileToken(path: string, readText: (path: string) => string): string {
   }
 }
 
-/** From the environment or a file, never argv; `null` when unusable. */
 export function readServerToken(
   env: Readonly<Record<string, string | undefined>>,
   readText: (path: string) => string = (path) => readFileSync(path, 'utf8'),

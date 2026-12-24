@@ -34,7 +34,6 @@ function loaderVerdict(recording: Recording): string | null {
 
 type Preview = (signal: AbortSignal) => Promise<string>;
 
-/** Runs until it is cancelled, then settles the way the real one does. */
 function endless(signals: AbortSignal[]): Preview {
   return (signal) =>
     new Promise((_resolve, reject) => {
@@ -87,7 +86,6 @@ async function openEditor(
 const times = (count: number, key: KeyPress): KeyPress[] =>
   Array.from({ length: count }, () => key);
 
-/** From the kind row: name, then the selector, then a money transform. */
 const PRICE_KEYS: KeyPress[] = [
   named('down'),
   ...Array.from('price', char),

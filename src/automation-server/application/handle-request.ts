@@ -17,17 +17,14 @@ type RunGate = ReturnType<typeof createRunGate>;
 
 export interface RequestLimits extends GateLimits {
   readonly requestsPerMinute: number;
-  /** The deadline of one run. */
   readonly runMs: number;
 }
 
 export interface RequestHandlerDeps {
   readonly runs: PublishedRuns;
   readonly token: string;
-  /** The `host:port` names a client may use. */
   readonly hosts: readonly string[];
   readonly clock: Clock;
-  /** A constant-time comparison. */
   readonly isSameSecret: (given: string, expected: string) => boolean;
   readonly limits: RequestLimits;
 }

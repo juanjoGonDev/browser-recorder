@@ -24,9 +24,7 @@ export interface ScreenRouter {
   submit(): Promise<void>;
   /** Esc: leaves the open mode or screen. */
   cancel(): Promise<void> | undefined;
-  /** The one key that still acts while busy: Esc stops a preview. */
   halt(intent: Intent): Promise<void> | undefined;
-  /** Stops the replay and the preview, and settles once both cleaned up. */
   stopRuns(): Promise<void>;
   /** An answer to the open yes/no prompt. */
   answerConfirm(isYes: boolean): Promise<void>;

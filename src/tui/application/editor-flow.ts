@@ -31,13 +31,11 @@ export interface EditorFlow {
   open(): Promise<void>;
   save(): Promise<void>;
   answerDialog(action: 'accept' | 'dismiss'): Promise<void>;
-  /** Runs up to the selected assert or extract and shows its result. */
   preview(): Promise<void>;
   /** Enter: applies the open field. */
   submit(): void;
   /** Esc: closes the open field, or leaves, asking first if unsaved. */
   cancel(): Promise<void> | undefined;
-  /** Cancels a running preview and settles once it cleaned up. */
   stopPreview(): Promise<void> | undefined;
   answerDiscard(isYes: boolean): Promise<void> | undefined;
   /** Any EditorChange the reducer handles on its own. */

@@ -6,12 +6,10 @@ export interface PublishedScript {
 }
 
 export type RunReply =
-  /** Any terminal run; the envelope says how it went. */
   | { readonly kind: 'done'; readonly envelope: unknown }
   | { readonly kind: 'invalid'; readonly message: string }
   | { readonly kind: 'unknown' | 'unavailable' };
 
-/** The recordings the operator published, and nothing else. */
 export interface PublishedRuns {
   list(): Promise<readonly PublishedScript[]>;
   describe(slug: string): Promise<PublishedScript | null>;

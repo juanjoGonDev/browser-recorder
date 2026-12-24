@@ -4,9 +4,7 @@ export interface HttpRequest {
   readonly host: string | undefined;
   readonly origin: string | undefined;
   readonly authorization: string | undefined;
-  /** Read only once the caller is authorized; `null` past the cap. */
   readonly readBody: () => Promise<string | null>;
-  /** Aborted when the client leaves or the server stops. */
   readonly signal: AbortSignal;
 }
 
@@ -38,7 +36,6 @@ export function bearerOf(authorization: string | undefined): string | null {
   return BEARER.exec(authorization ?? '')?.[1] ?? null;
 }
 
-/** A browser page reaching loopback through DNS rebinding keeps its own names. */
 export function isKnownCaller(
   { host, origin }: Pick<HttpRequest, 'host' | 'origin'>,
   hosts: readonly string[],
@@ -53,7 +50,6 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The `input` of a run body; `null` for anything but `{ "input": {...} }`. */
 export function parseRunBody(
   text: string,
 ): Readonly<Record<string, unknown>> | null {
@@ -77,7 +73,6 @@ export function errorResponse(status: number, error: string): HttpResponse {
 
 const HTTP_PORT = 80;
 
-/** The `Host` values of this server; clients leave the default port out. */
 export function allowedHosts(
   names: readonly string[],
   port: number,

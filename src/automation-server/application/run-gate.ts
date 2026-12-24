@@ -6,7 +6,6 @@ export interface GateLimits {
   readonly maxWaiting: number;
 }
 
-/** One run at a time; a few may wait their turn for a bounded while. */
 export function createRunGate({ waitMs, maxWaiting }: GateLimits) {
   let isRunning = false;
   const waiting: (() => void)[] = [];

@@ -11,7 +11,6 @@ import { logInput } from './mcp-describe.ts';
 import { settled } from './mcp-one-shot-replay.ts';
 import { toFinishedRun } from './run-log-wiring.ts';
 
-/** The recording cut after the top-level step that holds `index`. */
 function upTo(recording: Recording, index: number): Recording {
   let seen = 0;
   const last = recording.events.findIndex((event) => {
@@ -67,7 +66,6 @@ export interface PreviewRuns {
     index: number,
     signal: AbortSignal,
   ): Promise<string>;
-  /** Cancels what runs and settles once every browser and file is gone. */
   stop(): Promise<void>;
 }
 

@@ -31,7 +31,6 @@ function settingsOf(each: Transform): Record<string, string> {
     : { locale };
 }
 
-/** A setting shows the first transform that has it; later ones are kept. */
 function transformValues(transforms: readonly Transform[]): Values {
   const slots = transforms.map((each, at) => [SLOTS[at] ?? '', each.kind]);
   const settings = transforms.reduceRight<Record<string, string>[]>(

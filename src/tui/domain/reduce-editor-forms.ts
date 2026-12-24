@@ -224,7 +224,6 @@ function pickDraft(
   return { isValid: true, value };
 }
 
-/** A new step goes after the selected one, on its tab and at its time. */
 export function beginResult(screen: EditorScreen): EditorScreen {
   if (screen.mode.kind !== 'browse') return screen;
   if (stepAt(screen.draft.events, screen.cursor.selected) === undefined) {

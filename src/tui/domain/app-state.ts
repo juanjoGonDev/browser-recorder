@@ -250,7 +250,6 @@ export type EditorMode =
   | { readonly kind: 'bind-form'; readonly form: ValuesForm }
   /** The selected pick-first, open in its form. */
   | { readonly kind: 'pick-form'; readonly form: ValuesForm }
-  /** A new assert or extract, or the selected one, open in its form. */
   | {
       readonly kind: 'result-form';
       readonly form: ValuesForm;

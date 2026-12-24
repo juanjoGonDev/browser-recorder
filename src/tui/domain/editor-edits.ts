@@ -189,7 +189,6 @@ function opened(
   };
 }
 
-/** The form a step's value opens, or `null` when it is a plain field. */
 function openForm(
   screen: EditorScreen,
   event: RecordingEvent,

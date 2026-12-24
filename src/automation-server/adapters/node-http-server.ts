@@ -20,7 +20,6 @@ export interface ServerOptions {
 
 export interface RunningServer {
   readonly port: number;
-  /** Aborts what runs, drops unfinished requests and stops listening. */
   close(): Promise<void>;
 }
 
@@ -29,7 +28,6 @@ export function isSameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
-/** `null` once the body passes the cap, without reading any further. */
 function readBody(
   incoming: IncomingMessage,
   maxBytes: number,
@@ -103,7 +101,6 @@ function listen(server: Server, port: number, host: string): Promise<void> {
   });
 }
 
-/** A body that never ends would keep its request running for ever. */
 function dropIncomplete(requests: Iterable<IncomingMessage>): void {
   for (const incoming of requests) {
     if (!incoming.complete) incoming.destroy();
