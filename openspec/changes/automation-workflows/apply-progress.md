@@ -120,3 +120,21 @@ Reconciliation:
 - TDD: the form and preview tests were written with the code and not watched
   failing first, except the empty-draft case.
 
+## Group 7: local automation server (done, synchronous only)
+
+- `src/automation-server/` (domain, application, adapters), wired only in
+  `composition/{published-runs,automation-server-wiring,serve-production-automation}.ts`.
+  Runs go through the MCP `RecorderTools`, so there is one runner.
+- The dependency-cruiser rules are generic per feature, so the new feature is
+  already covered and `.dependency-cruiser.json` is unchanged.
+- The token also comes from `BROWSER_RECORDER_SERVER_TOKEN_FILE`, needs 16
+  characters and is removed from the environment before any replay.
+- `--publish` is required; the optional app-data config file is not built.
+- The rate limit counts authorised requests only, so a local process without
+  the token cannot lock the owner out.
+- Not built: an origin allowlist for redirects. URL inputs cannot change the
+  origin (templates keep it literal).
+- Docs: `docs/local-server.md`. README and SECURITY are left for group 9.
+- TDD: the tests failed first only because the modules did not exist, except
+  the CLI parsing and the rate limit order, which failed on behaviour.
+

@@ -20,6 +20,9 @@ const NO_FLAGS = {
   isVersion: false,
   inputs: [],
   inputFile: null,
+  host: null,
+  port: null,
+  publish: [],
 } as const;
 
 function setup(

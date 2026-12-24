@@ -1,3 +1,5 @@
+import type { RecorderTools } from '../mcp-server/application/ports/recorder-tools.ts';
+import type { Recording } from '../shared/domain/recording.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -252,11 +254,15 @@ export function createProductionReplayCommandServices(
   });
 }
 
-/** The stdio MCP server over the same launch path as the TUI and the CLI. */
-export function serveProductionMcp(
+export interface ProductionRecorderTools {
+  readonly tools: RecorderTools;
+  readonly load: (slug: string) => Promise<Recording>;
+  readonly today: () => string;
+}
+
+export function createProductionRecorderTools(
   options: ProductionOptions,
-  io: Omit<McpServerDeps, 'appDataRoot' | 'tools' | 'editor' | 'now'>,
-): Promise<number> {
+): ProductionRecorderTools {
   const deps = createProductionDeps(options);
   const launchDeps = {
     library: deps.library,
@@ -283,6 +289,19 @@ export function serveProductionMcp(
     now: () => new Date(),
     today: () => replayDay(deps.replay.parentEnv),
   });
+  return {
+    tools,
+    load: (slug: string) => deps.library.load(slug),
+    today: () => replayDay(deps.replay.parentEnv),
+  };
+}
+
+/** The stdio MCP server over the same launch path as the TUI and the CLI. */
+export function serveProductionMcp(
+  options: ProductionOptions,
+  io: Omit<McpServerDeps, 'appDataRoot' | 'tools' | 'editor' | 'now'>,
+): Promise<number> {
+  const { tools } = createProductionRecorderTools(options);
   const appDataRoot = options.paths.appDataRoot;
   const editor = createProductionMcpEditor(options.paths.recordingsRoot);
   return runMcpServer({

@@ -44,12 +44,12 @@ proposal.
 - [x] Single-step preview in an isolated session showing status and redacted value.
 
 ## 7. Local automation server
-- [ ] New `automation-server` feature: pure routes, request/response validation, auth decision; ports `PublishedRuns`, `TokenSource`, `Clock`.
-- [ ] RED: `serve` refuses to start without a token (env or file) and exits non-zero.
-- [ ] `node:http` adapter and `serve` command (`--host`, `--port`, `--publish`); token from env or file; refuse to start without one; loopback default.
-- [ ] `/health`, list, describe and synchronous run with the status contract (200, 400, 401, 404, 409, 413, 429, 503); tests on a real loopback server on port 0.
-- [ ] Deadlines, one run at a time with bounded wait, body/result caps, rate limit, URL origin policy; clean shutdown and cancellation settle exactly once.
-- [ ] Documentation: running `serve` locally and calling it from n8n (Schedule Trigger, HTTP Request, IF on `output`), no Docker needed.
+- [x] New `automation-server` feature: pure routes, request/response validation, auth decision; ports `PublishedRuns`, `TokenSource`, `Clock`.
+- [x] RED: `serve` refuses to start without a token (env or file) and exits non-zero.
+- [x] `node:http` adapter and `serve` command (`--host`, `--port`, `--publish`); token from env or file; refuse to start without one; loopback default.
+- [x] `/health`, list, describe and synchronous run with the status contract (200, 400, 401, 404, 409, 413, 429, 503); tests on a real loopback server on port 0.
+- [x] Deadlines, one run at a time with bounded wait, body/result caps, rate limit, URL origin policy; clean shutdown and cancellation settle exactly once.
+- [x] Documentation: running `serve` locally and calling it from n8n (Schedule Trigger, HTTP Request, IF on `output`), no Docker needed.
 - [ ] Asynchronous mode (`202`, poll, cancel, bounded retention), only if the owner asks.
 
 ## 8. Optional Docker packaging (never blocks the rest)

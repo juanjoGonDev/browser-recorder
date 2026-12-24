@@ -3,6 +3,7 @@ import {
   humanTiming,
   type ReplayTiming,
 } from '../../shared/domain/replay-timing.ts';
+import { interpretServeFlags, type ServeCommand } from './interpret-serve.ts';
 import { parseDelayRange } from './parse-delay-range.ts';
 import { parseInputPairs, type InputPair } from './parse-input-pairs.ts';
 
@@ -18,6 +19,9 @@ export interface RawFlags {
   readonly inputs: readonly string[];
   /** The `--input-file` path, `-` for standard input; `null` without one. */
   readonly inputFile: string | null;
+  readonly host: string | null;
+  readonly port: string | null;
+  readonly publish: readonly string[];
 }
 
 /** What a replay was given for its inputs; the recording types them later. */
@@ -40,6 +44,7 @@ export type CliCommand =
   | { readonly kind: 'version' }
   | { readonly kind: 'usage-error'; readonly message: string }
   | { readonly kind: 'mcp' }
+  | ({ readonly kind: 'serve' } & ServeCommand)
   | {
       readonly kind: 'replay';
       readonly query: string;
@@ -51,6 +56,7 @@ export type CliCommand =
 
 const REPLAY_COMMAND = 'replay';
 const MCP_COMMAND = 'mcp';
+const SERVE_COMMAND = 'serve';
 
 function usageError(message: string): CliCommand {
   return { kind: 'usage-error', message };
@@ -94,6 +100,36 @@ function interpretReplay(
   };
 }
 
+function hasServeOption(flags: RawFlags): boolean {
+  return flags.host !== null || flags.port !== null || flags.publish.length > 0;
+}
+
+function hasReplayOption(flags: RawFlags): boolean {
+  return (
+    flags.isRandom ||
+    flags.delay !== null ||
+    flags.isHeadless ||
+    flags.isJson ||
+    flags.inputs.length > 0 ||
+    flags.inputFile !== null
+  );
+}
+
+function interpretServe(
+  positionals: readonly string[],
+  flags: RawFlags,
+): CliCommand {
+  const [, extra] = positionals;
+  if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
+  if (hasReplayOption(flags)) {
+    return usageError('serve takes only --host, --port and --publish.');
+  }
+  const serve = interpretServeFlags(flags);
+  return 'error' in serve
+    ? usageError(serve.error)
+    : { kind: 'serve', ...serve };
+}
+
 /** Replay options would be silently ignored: refuse them instead. */
 function interpretMcp(
   positionals: readonly string[],
@@ -101,9 +137,7 @@ function interpretMcp(
 ): CliCommand {
   const [, extra] = positionals;
   if (extra !== undefined) return usageError(`Unexpected argument "${extra}".`);
-  const hasReplayOption =
-    flags.isRandom || flags.delay !== null || flags.isHeadless || flags.isJson;
-  return hasReplayOption
+  return hasReplayOption(flags) || hasServeOption(flags)
     ? usageError('mcp takes no options: each replay call says how to run.')
     : { kind: 'mcp' };
 }
@@ -119,8 +153,11 @@ export function interpretArguments(parsed: ParsedArguments): CliCommand {
     return usageError('Missing command: use "replay <name|slug>" or "mcp".');
   }
   if (command === MCP_COMMAND) return interpretMcp(positionals, flags);
+  if (command === SERVE_COMMAND) return interpretServe(positionals, flags);
   if (command !== REPLAY_COMMAND) {
     return usageError(`Unknown command "${command}".`);
   }
-  return interpretReplay(positionals, flags);
+  return hasServeOption(flags)
+    ? usageError('--host, --port and --publish belong to serve.')
+    : interpretReplay(positionals, flags);
 }

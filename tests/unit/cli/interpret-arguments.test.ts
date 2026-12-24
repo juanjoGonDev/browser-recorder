@@ -19,6 +19,9 @@ const NO_FLAGS: RawFlags = {
   isVersion: false,
   inputs: [],
   inputFile: null,
+  host: null,
+  port: null,
+  publish: [],
 };
 
 function parsed(
