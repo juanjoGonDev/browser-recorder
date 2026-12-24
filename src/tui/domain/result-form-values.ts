@@ -1,7 +1,8 @@
 import type { Transform } from '../../shared/domain/result-step.ts';
 import { formatSeconds } from './editor-input.ts';
 import { locatorTexts } from './pick-form.ts';
-import { BLANK, LOCALES, SLOTS, type ResultStep } from './result-form.ts';
+import { LOCALES, SLOTS } from './result-form-transforms.ts';
+import { BLANK, type ResultStep } from './result-form.ts';
 import type { ValuesForm } from './values-form-types.ts';
 import { startForm } from './values-form.ts';
 
@@ -18,20 +19,29 @@ function localeName(decimal: string, group: string): string {
   return found?.[0] ?? '1.234,56';
 }
 
+function settingsOf(each: Transform): Record<string, string> {
+  if (each.kind === 'match') {
+    return { pattern: each.pattern, group: String(each.group) };
+  }
+  if (each.kind === 'date') return { format: each.formats[0] ?? 'iso' };
+  if (each.kind !== 'number' && each.kind !== 'money') return {};
+  const locale = localeName(each.decimal, each.group);
+  return each.kind === 'money'
+    ? { locale, currency: each.currency ?? '' }
+    : { locale };
+}
+
+/** A setting shows the first transform that has it; later ones are kept. */
 function transformValues(transforms: readonly Transform[]): Values {
-  return transforms.reduce<Record<string, string>>((values, each, at) => {
-    values[SLOTS[at] ?? ''] = each.kind;
-    if (each.kind === 'match') {
-      values['pattern'] = each.pattern;
-      values['group'] = String(each.group);
-    }
-    if (each.kind === 'number' || each.kind === 'money') {
-      values['locale'] = localeName(each.decimal, each.group);
-    }
-    if (each.kind === 'money') values['currency'] = each.currency ?? '';
-    if (each.kind === 'date') values['format'] = each.formats[0] ?? 'iso';
-    return values;
-  }, {});
+  const slots = transforms.map((each, at) => [SLOTS[at] ?? '', each.kind]);
+  const settings = transforms.reduceRight<Record<string, string>[]>(
+    (all, each) => [...all, settingsOf(each)],
+    [],
+  );
+  return Object.fromEntries([
+    ...slots,
+    ...settings.flatMap((each) => Object.entries(each)),
+  ]) as Values;
 }
 
 function assertValues(step: Extract<ResultStep, { kind: 'assert' }>): Values {

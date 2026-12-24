@@ -3,12 +3,11 @@ import {
   DEFAULT_WINDOW_MS,
   type ElementState,
 } from '../../shared/domain/condition.ts';
-import type { Target } from '../../shared/domain/locator.ts';
+import type { Locator, Target } from '../../shared/domain/locator.ts';
 import type { RecordingEvent } from '../../shared/domain/recording-event.ts';
 import {
   EXTRACT_SOURCE_KINDS,
   MAX_LIST_ITEMS,
-  MAX_TRANSFORMS,
   TRANSFORM_KINDS,
   type ExtractSource,
   type ResultType,
@@ -16,7 +15,14 @@ import {
 } from '../../shared/domain/result-step.ts';
 import { FormError } from './clause-builders.ts';
 import { formatSeconds, parseWindow, type Checked } from './editor-input.ts';
-import { locatorOf, locatorRows } from './pick-form.ts';
+import {
+  chosenKinds,
+  LOCALES,
+  NONE,
+  SLOTS,
+  transformsOf,
+} from './result-form-transforms.ts';
+import { locatorOf, locatorRows, locatorTexts } from './pick-form.ts';
 import type { FieldSpec, RowsOf, ValuesForm } from './values-form-types.ts';
 
 export type ResultStep = Extract<
@@ -33,28 +39,14 @@ const STATES: readonly ElementState[] = [
   'enabled',
   'disabled',
 ];
-export const LOCALES: Readonly<Record<string, readonly [string, string]>> = {
-  '1.234,56': [',', '.'],
-  '1,234.56': ['.', ','],
-  '1 234,56': [',', ' '],
-  "1'234.56": ['.', "'"],
-  '1234.56': ['.', ''],
-  '1234,56': [',', ''],
-};
 const NO_YES = ['no', 'yes'];
 const YES_NO = ['yes', 'no'];
-const NONE = 'none';
 const TYPED_KINDS: ReadonlySet<string> = new Set([
   'number',
   'money',
   'boolean',
   'date',
 ]);
-export const SLOTS = Array.from(
-  { length: MAX_TRANSFORMS },
-  (_, at) => `transform${String(at + 1)}`,
-);
-
 function text(id: string, label: string): FieldSpec {
   return { id, label, kind: 'text' };
 }
@@ -67,20 +59,14 @@ function choice(
   return { id, label, kind: 'choice', options };
 }
 
-function chosenKinds(values: Values): string[] {
-  return SLOTS.map((slot) => values[slot] ?? NONE).filter(
-    (kind) => kind !== NONE,
-  );
-}
-
 function hasFixedValue(values: Values): boolean {
   return values['source'] === 'count' || values['source'] === 'exists';
 }
 
-/** A slot shows once the one before it holds a transform. */
 function slotRows(values: Values): FieldSpec[] {
-  const filled = SLOTS.findIndex((slot) => (values[slot] ?? NONE) === NONE);
-  const shown = filled === -1 ? SLOTS.length : filled + 1;
+  const isFilled = SLOTS.map((slot) => (values[slot] ?? NONE) !== NONE);
+  const last = isFilled.lastIndexOf(true);
+  const shown = Math.min(SLOTS.length, last + 2);
   return SLOTS.slice(0, shown).map((slot, at) =>
     choice(slot, `Transform ${String(at + 1)}`, [NONE, ...TRANSFORM_KINDS]),
   );
@@ -163,51 +149,6 @@ export const BLANK: Values = {
   window: formatSeconds(DEFAULT_WINDOW_MS),
 };
 
-function localeOf(values: Values) {
-  const [decimal, group] = LOCALES[values['locale'] ?? ''] ?? [',', '.'];
-  return { decimal, group } as Pick<
-    Extract<Transform, { kind: 'number' }>,
-    'decimal' | 'group'
-  >;
-}
-
-type Builder = (values: Values, kept: Transform | undefined) => Transform;
-
-const BUILDERS: Partial<Record<Transform['kind'], Builder>> = {
-  match: (values) => ({
-    kind: 'match',
-    pattern: values['pattern'] ?? '',
-    group: Number(values['group']),
-  }),
-  number: (values) => ({ kind: 'number', ...localeOf(values) }),
-  money: (values, kept) => {
-    const currency = (values['currency'] ?? '').trim();
-    const symbols = kept?.kind === 'money' ? kept.symbols : undefined;
-    return {
-      kind: 'money',
-      ...localeOf(values),
-      ...(currency === '' ? {} : { currency }),
-      ...(symbols === undefined ? {} : { symbols }),
-    };
-  },
-  date: (values, kept) => {
-    const format = values['format'] as (typeof DATE_FORMATS)[number];
-    const isKept = kept?.kind === 'date' && kept.formats[0] === format;
-    return { kind: 'date', formats: isKept ? kept.formats : [format] };
-  },
-};
-
-function transformsOf(
-  values: Values,
-  previous: readonly Transform[],
-): Transform[] {
-  return chosenKinds(values).map((name) => {
-    const kind = name as Transform['kind'];
-    const kept = previous.find((each) => each.kind === kind);
-    return BUILDERS[kind]?.(values, kept) ?? ({ kind } as Transform);
-  });
-}
-
 function typeOf(source: string, transforms: readonly Transform[]): ResultType {
   if (source === 'count') return 'number';
   if (source === 'exists') return 'boolean';
@@ -221,14 +162,17 @@ function targetBefore(previous: ResultStep | null): Target | null {
   return predicate?.kind === 'element' ? predicate.target : null;
 }
 
+function isShownAs(values: Values, locator: Locator): boolean {
+  return Object.entries(locatorTexts(locator)).every(
+    ([key, shown]) => values[key] === shown,
+  );
+}
+
 function targetOf(values: Values, previous: ResultStep | null): Target {
-  const locator = locatorOf(values);
   const kept = targetBefore(previous);
-  if (JSON.stringify(kept?.locator) === JSON.stringify(locator)) {
-    return kept as Target;
-  }
+  if (kept !== null && isShownAs(values, kept.locator)) return kept;
   return {
-    locator,
+    locator: locatorOf(values),
     nth: null,
     framePath: kept?.framePath ?? [],
     description: values['text'] ?? '',
