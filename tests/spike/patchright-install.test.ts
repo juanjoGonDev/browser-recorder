@@ -11,7 +11,7 @@ interface Manifest {
 }
 
 const requireFromHere = createRequire(import.meta.url);
-const PATCHRIGHT_VERSION = '1.63.0';
+const PATCHRIGHT_VERSION = '1.64.3';
 // The `ms-playwright` folder name is kept by the fork, so one browser cache
 // serves both libraries.
 const CACHE_FOLDER = 'ms-playwright';

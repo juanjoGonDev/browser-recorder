@@ -58,11 +58,11 @@ function readPnpmWorkspaceConfig(): Map<string, string> {
 describe('findInexactVersions', () => {
   it('reports caret, tilde and range specifiers with their section', () => {
     const offenders = findInexactVersions({
-      dependencies: { patchright: '^1.63.0' },
+      dependencies: { patchright: '^1.64.3' },
       devDependencies: { vitest: '~5.0.1', eslint: '>=10.0.0', knip: '6.37.0' },
     });
     expect(offenders).toEqual([
-      'dependencies:patchright@^1.63.0',
+      'dependencies:patchright@^1.64.3',
       'devDependencies:vitest@~5.0.1',
       'devDependencies:eslint@>=10.0.0',
     ]);
@@ -108,7 +108,7 @@ describe('package.json dependency hygiene', () => {
   );
 
   it('pins patchright to the audited version', () => {
-    expect(readManifest().dependencies?.['patchright']).toBe('1.63.0');
+    expect(readManifest().dependencies?.['patchright']).toBe('1.64.3');
   });
 
   it('allows only the minimal set of dependency build scripts', () => {

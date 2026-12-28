@@ -1,4 +1,4 @@
-export const PATCHRIGHT_VERSION = '1.63.0';
+export const PATCHRIGHT_VERSION = '1.64.3';
 
 const PATCHRIGHT_PACKAGE = `patchright@${PATCHRIGHT_VERSION}`;
 const PATCHRIGHT_EXEC = `npm exec -y --package=${PATCHRIGHT_PACKAGE} -- patchright`;
