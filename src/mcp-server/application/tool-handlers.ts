@@ -13,6 +13,7 @@ import type {
 } from './ports/recorder-tools.ts';
 import type { RecordingEditor } from './ports/recording-editor.ts';
 import type { StepView } from './ports/step-view.ts';
+import { runResult } from './run-result.ts';
 import { ManagedReplayHandlers } from './managed-replay-handlers.ts';
 import { cloneRecordingCall } from './clone-recording-handler.ts';
 
@@ -28,17 +29,6 @@ export interface ToolHandlers {
   ): Promise<HandledCall>;
 }
 
-type RunErrorCode =
-  | 'step-failed'
-  | 'blocked'
-  | 'replay-failed'
-  | 'cancelled'
-  | 'none-found'
-  | 'exhausted';
-
-const RUN_RESULT_VERSION = 1;
-const CANCELLED_MESSAGE = 'The replay was cancelled.';
-const FAILED_MESSAGE = 'The replay failed.';
 const BUSY_MESSAGE =
   'A replay is already running in this server process; wait for it to finish.';
 
@@ -62,45 +52,6 @@ interface RecordingContext {
   readonly slug: string;
   readonly signal: AbortSignal;
   readonly caller: string;
-}
-
-function errorCode(summary: RunSummary): RunErrorCode {
-  if (summary.outcome === 'cancelled') return 'cancelled';
-  if (summary.isBlocked) return 'blocked';
-  if (summary.notFound !== null) return summary.notFound;
-  return summary.failedStep === null ? 'replay-failed' : 'step-failed';
-}
-
-function runError(summary: RunSummary) {
-  if (summary.outcome === 'succeeded') return null;
-  const fallback =
-    summary.outcome === 'cancelled' ? CANCELLED_MESSAGE : FAILED_MESSAGE;
-  return {
-    code: errorCode(summary),
-    message: summary.errorMessage ?? fallback,
-    step: summary.failedStep,
-  };
-}
-
-/** The proposal's shared run result, version 1: no outputs are declared yet. */
-function runResult(summary: RunSummary): Readonly<Record<string, unknown>> {
-  const isSuccess = summary.outcome === 'succeeded';
-  return {
-    schemaVersion: RUN_RESULT_VERSION,
-    runId: summary.runId,
-    slug: summary.slug,
-    name: summary.name,
-    status: summary.outcome,
-    startedAt: summary.startedAt,
-    durationMs: summary.durationMs,
-    output: isSuccess ? {} : null,
-    warnings: summary.warnings,
-    error: runError(summary),
-    runFolder: summary.runFolder,
-    inputs: summary.inputs,
-    steps: summary.steps,
-    skippedSteps: summary.skippedSteps,
-  };
 }
 
 function stepNumber(step: StepView | null): string {

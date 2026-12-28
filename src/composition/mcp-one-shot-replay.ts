@@ -95,10 +95,11 @@ function toRunSummary(
     steps: summary.steps,
     skippedSteps: summary.skippedSteps,
     notFound: summary.notFound,
+    ...(summary.results === undefined ? {} : { results: summary.results }),
   };
 }
 
-async function settled(
+export async function settled(
   launched: LaunchedReplay,
   signal: AbortSignal,
 ): Promise<ReplayProgress> {

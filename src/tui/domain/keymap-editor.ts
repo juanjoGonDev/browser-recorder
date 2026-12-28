@@ -41,6 +41,8 @@ const BROWSE_KEYS: KeyTable = {
   b: { kind: 'bind-step' },
   f: { kind: 'workflow-step', action: 'pick' },
   l: { kind: 'workflow-step', action: 'repeat' },
+  r: { kind: 'result-step', action: 'add' },
+  v: { kind: 'result-step', action: 'preview' },
   u: { kind: 'undo' },
   s: { kind: 'save-edits' },
   escape: BACK,
@@ -130,6 +132,7 @@ const MODE_KEYS: ModeKeys = {
   'input-form': (screen, key) => forForm(isTypingValues(screen), key),
   'bind-form': (screen, key) => forForm(isTypingValues(screen), key),
   'pick-form': (screen, key) => forForm(isTypingValues(screen), key),
+  'result-form': (screen, key) => forForm(isTypingValues(screen), key),
   'dialog-answer': forDialogAnswer,
 };
 

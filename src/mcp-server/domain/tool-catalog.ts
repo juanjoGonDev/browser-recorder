@@ -1,3 +1,9 @@
+import { RESULTS_VERSION } from '../../shared/domain/result-envelope.ts';
+import {
+  RESULT_ERROR_CODES,
+  STATUSES_BY_KIND,
+} from '../../shared/domain/result-record.ts';
+import { RESULT_TYPES } from '../../shared/domain/result-step.ts';
 import {
   NULLABLE_TEXT,
   READING,
@@ -33,6 +39,23 @@ const DESCRIBED_STEP = {
   required: [...STEP.required, 'depth', 'parent', 'branch', 'detail'],
 };
 
+const RESULT_ENTRY = {
+  type: 'object',
+  properties: {
+    name: TEXT,
+    kind: { enum: ['assert', 'extract'] },
+    stepIndex: { type: 'integer' },
+    status: {
+      enum: [...new Set(Object.values(STATUSES_BY_KIND).flat())],
+    },
+    type: { enum: [...RESULT_TYPES] },
+    value: {},
+    code: { enum: [...RESULT_ERROR_CODES] },
+  },
+  required: ['name', 'kind', 'stepIndex', 'status', 'value'],
+  additionalProperties: false,
+};
+
 /** The proposal's shared run result, version 1. */
 const RUN_RESULT = {
   type: 'object',
@@ -45,6 +68,8 @@ const RUN_RESULT = {
     startedAt: TEXT,
     durationMs: { type: 'number' },
     output: { type: ['object', 'null'] },
+    resultsVersion: { const: RESULTS_VERSION },
+    results: { type: 'array', items: RESULT_ENTRY },
     inputs: {
       type: 'object',
       description:
@@ -102,6 +127,8 @@ const RUN_RESULT = {
     'startedAt',
     'durationMs',
     'output',
+    'resultsVersion',
+    'results',
     'warnings',
     'inputs',
     'steps',
@@ -153,7 +180,7 @@ const DESCRIBE_RECORDING: ToolDefinition = {
     properties: {
       slug: TEXT,
       name: TEXT,
-      schemaVersion: { enum: [2, 3] },
+      schemaVersion: { enum: [2, 3, 4] },
       startUrl: NULLABLE_TEXT,
       inputs: {
         type: 'array',
@@ -168,6 +195,21 @@ const DESCRIBE_RECORDING: ToolDefinition = {
       stepCount: { type: 'integer' },
       steps: { type: 'array', items: DESCRIBED_STEP },
       isTruncated: { type: 'boolean' },
+      results: {
+        type: 'array',
+        description: 'The declared results; never a compared literal.',
+        items: {
+          type: 'object',
+          properties: {
+            name: TEXT,
+            kind: { enum: ['assert', 'extract'] },
+            type: { enum: [...RESULT_TYPES] },
+            step: { type: 'integer' },
+          },
+          required: ['name', 'kind', 'type', 'step'],
+          additionalProperties: false,
+        },
+      },
     },
     required: [
       'slug',
@@ -179,6 +221,7 @@ const DESCRIBE_RECORDING: ToolDefinition = {
       'stepCount',
       'steps',
       'isTruncated',
+      'results',
     ],
   },
   annotations: READING,

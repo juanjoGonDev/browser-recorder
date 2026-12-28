@@ -1,3 +1,4 @@
+import type { Intent } from '../domain/intent.ts';
 import type { AppStore } from './app-store.ts';
 import type { CertificatesFlow } from './certificates-flow.ts';
 import type { ChangesFlow } from './changes-flow.ts';
@@ -23,6 +24,8 @@ export interface ScreenRouter {
   submit(): Promise<void>;
   /** Esc: leaves the open mode or screen. */
   cancel(): Promise<void> | undefined;
+  halt(intent: Intent): Promise<void> | undefined;
+  stopRuns(): Promise<void>;
   /** An answer to the open yes/no prompt. */
   answerConfirm(isYes: boolean): Promise<void>;
   respondToDialog(action: 'accept' | 'dismiss'): Promise<void> | undefined;
@@ -74,6 +77,15 @@ class StoreScreenRouter implements ScreenRouter {
       return this.flows.library.show();
     }
     return undefined;
+  }
+
+  halt({ kind }: Intent): Promise<void> | undefined {
+    return kind === 'cancel' ? this.flows.editor.stopPreview() : undefined;
+  }
+
+  async stopRuns(): Promise<void> {
+    await this.flows.replay.cancel();
+    await this.flows.editor.stopPreview();
   }
 
   async answerConfirm(isYes: boolean): Promise<void> {

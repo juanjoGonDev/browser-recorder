@@ -216,7 +216,7 @@ describe('src/replay-run-log/domain/build-run-log.ts redaction budget', () => {
     const log = buildRunLog(runInput(events, overrides), { workBudget: 10 });
     expect(JSON.stringify(log)).not.toContain(SECRET);
     expect(log).toMatchObject({
-      version: 1,
+      version: 2,
       outcome: 'failed',
       exitCode: 1,
       recording: { slug: 'demo', name: DEGRADED_TEXT },

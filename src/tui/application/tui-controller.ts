@@ -147,7 +147,7 @@ class IntentController implements TuiController {
       void this.run(intent);
       return;
     }
-    if (this.isBusy && intent.kind !== 'quit') return;
+    if (this.isBusy && intent.kind !== 'quit') return this.router.halt(intent);
     try {
       const pending = this.run(intent);
       // Synchronous intents (typing, moving) never block the next key, so a
@@ -194,7 +194,7 @@ class IntentController implements TuiController {
     try {
       this.certificates.discardPending();
       await this.recording.stop();
-      await this.replay.cancel();
+      await this.router.stopRuns();
     } finally {
       this.deps.store.dispatch({ type: 'quit' });
     }

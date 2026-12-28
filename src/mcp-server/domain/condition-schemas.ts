@@ -131,6 +131,14 @@ export const CONDITION_ENTRIES: readonly (readonly [string, Schema])[] = [
           value: ref('NumberValue'),
         }),
         tagged('input-is-true', { name: TEXT }),
+        tagged('result', {
+          name: {
+            ...TEXT,
+            description: 'An earlier extract of type number or money.',
+          },
+          comparison: COMPARISON,
+          value: ref('NumberValue'),
+        }),
         tagged('some', {
           target: ref('Target'),
           where: ref('CandidateCheck'),

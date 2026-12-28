@@ -57,11 +57,10 @@ function performPlan(_event: RecordingEvent, context: StepContext): string[] {
   return [`await ${inputName(context.index)}.perform();`];
 }
 
-/** An `if`, a `repeat` or a `pick-first` is a block: `generate-script` renders it. */
+type BlockKind = 'if' | 'repeat' | 'pick-first' | 'assert' | 'extract';
+
 const RENDERERS: {
-  readonly [
-    K in Exclude<RecordingEventKind, 'if' | 'repeat' | 'pick-first'>
-  ]: Renderer<K>;
+  readonly [K in Exclude<RecordingEventKind, BlockKind>]: Renderer<K>;
 } = {
   goto: (event, { page }) => [
     `await ${page}.goto(${renderUrlValue(event.url)});`,

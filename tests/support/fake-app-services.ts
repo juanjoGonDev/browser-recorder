@@ -394,6 +394,7 @@ export function createFakeServices(): FakeServicesHandle {
           handle.replayInputs.push(inputs);
           return Promise.resolve(replay);
         },
+        preview: () => Promise.resolve('preview'),
         today: () => handle.today,
       },
     },

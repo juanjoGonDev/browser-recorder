@@ -63,6 +63,7 @@ describe('src/replay/domain/run-observations.ts', () => {
       navigations: { entries: [], droppedCount: 0 },
       requests: { entries: [], droppedCount: 0 },
       evidence: [],
+      results: [],
     });
   });
 

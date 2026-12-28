@@ -23,6 +23,7 @@ import {
   type Node,
 } from './parse-leaves.ts';
 import { readInputName } from './parse-value-sources.ts';
+import { readResultName } from './parse-result-name.ts';
 
 type Reader<T> = (node: Node, depth: number) => T;
 
@@ -58,6 +59,11 @@ const PREDICATE_READERS: { readonly [K in PredicateKind]: Reader<Predicate> } =
       ...readElement(node),
       formats: readFormats(node),
       range: readRange(child(node, 'range')),
+    }),
+    result: (node) => ({
+      kind: 'result',
+      name: readResultName(node),
+      ...readComparison(node),
     }),
     'input-is-true': (node) => ({
       kind: 'input-is-true',

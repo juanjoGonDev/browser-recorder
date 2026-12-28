@@ -24,7 +24,7 @@ const GET_RECORDING: ToolDefinition = {
         ...TEXT,
         description: '16 hex characters: the content this view was read at.',
       },
-      schemaVersion: { enum: [2, 3] },
+      schemaVersion: { enum: [2, 3, 4] },
       startUrl: NULLABLE_TEXT,
       inputs: {
         type: 'array',

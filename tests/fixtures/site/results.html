@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Results</title>
+<button id="buy">Add to cart</button>
+<p id="price">1.234,56 €</p>
+<p id="total">1299</p>
+<p id="na">N/A</p>
+<ul>
+  <li class="size">S</li>
+  <li class="size">M</li>
+  <li class="size">L</li>
+</ul>
+<input id="pw" type="password" value="hunter2" />
+<script>
+  setTimeout(() => {
+    const late = document.createElement('p');
+    late.id = 'late';
+    late.textContent = 'ready';
+    document.body.append(late);
+  }, 300);
+</script>

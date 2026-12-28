@@ -1,6 +1,8 @@
+import type { Recording } from '../../shared/domain/recording.ts';
 import type { EditorChange } from '../domain/app-action.ts';
 import type { EditableRecording } from '../domain/app-views.ts';
 import type { EditorScreen } from '../domain/app-state.ts';
+import { stepAt } from '../domain/edit-steps.ts';
 import { editedDraft } from '../domain/editor-edits.ts';
 import { isDirty } from '../domain/reduce-editor.ts';
 import { firstUnansweredDialog } from '../domain/reduce-editor-dialog.ts';
@@ -10,6 +12,9 @@ import { messageOf, type ControllerDeps } from './controller-deps.ts';
 import type { LibraryFlow } from './library-flow.ts';
 
 const NO_CHANGES = 'No changes to save.';
+const NOT_A_RESULT = 'Select an assert or an extract to preview it.';
+const PREVIEWING = 'Running the preview... esc cancels it.';
+const PREVIEW_CANCELLED = 'Preview cancelled.';
 
 /** A save that wrote `recording.json` only carries what the file now holds. */
 function failureChange(error: unknown): EditorChange {
@@ -26,10 +31,12 @@ export interface EditorFlow {
   open(): Promise<void>;
   save(): Promise<void>;
   answerDialog(action: 'accept' | 'dismiss'): Promise<void>;
+  preview(): Promise<void>;
   /** Enter: applies the open field. */
   submit(): void;
   /** Esc: closes the open field, or leaves, asking first if unsaved. */
   cancel(): Promise<void> | undefined;
+  stopPreview(): Promise<void> | undefined;
   answerDiscard(isYes: boolean): Promise<void> | undefined;
   /** Any EditorChange the reducer handles on its own. */
   change(change: EditorChange): void;
@@ -45,6 +52,8 @@ export function createEditorFlow(
 class StoreEditorFlow implements EditorFlow {
   private readonly deps: ControllerDeps;
   private readonly library: LibraryFlow;
+  private previewing: { stop: AbortController; done: Promise<void> } | null =
+    null;
 
   constructor(deps: ControllerDeps, library: LibraryFlow) {
     this.deps = deps;
@@ -91,6 +100,50 @@ class StoreEditorFlow implements EditorFlow {
     if (this.screen()?.mode.kind !== 'dialog-answer') return;
     this.change({ kind: 'answer-dialog', action });
     await this.save();
+  }
+
+  async preview(): Promise<void> {
+    const screen = this.screen();
+    if (screen?.mode.kind !== 'browse') return;
+    const { selected } = screen.cursor;
+    const kind = stepAt(screen.draft.events, selected)?.kind;
+    if (kind !== 'assert' && kind !== 'extract') {
+      this.change({ kind: 'failed', message: NOT_A_RESULT });
+      return;
+    }
+    const recording = { ...screen.opened.recording, ...screen.draft };
+    const stop = new AbortController();
+    const done = this.runPreview(recording, selected, stop.signal);
+    this.previewing = { stop, done };
+    await done;
+    this.previewing = null;
+  }
+
+  stopPreview(): Promise<void> | undefined {
+    this.previewing?.stop.abort();
+    return this.previewing?.done;
+  }
+
+  private async runPreview(
+    recording: Recording,
+    selected: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    this.change({ kind: 'notice', message: PREVIEWING });
+    try {
+      const message = await this.deps.services.replay.preview(
+        recording,
+        selected,
+        signal,
+      );
+      this.change({ kind: 'notice', message });
+    } catch (error) {
+      this.change(
+        signal.aborted
+          ? { kind: 'notice', message: PREVIEW_CANCELLED }
+          : { kind: 'failed', message: messageOf(error) },
+      );
+    }
   }
 
   /** The loader's verdict comes first: a refused form stays open. */

@@ -8,8 +8,12 @@ const DEFAULT_FLAGS = {
   isHeadless: false,
   isHelp: false,
   isVersion: false,
+  isJson: false,
   inputs: [],
   inputFile: null,
+  host: null,
+  port: null,
+  publish: [],
 };
 
 describe('src/cli/adapters/tokenize-argv.ts', () => {

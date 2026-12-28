@@ -83,4 +83,5 @@ export type Intent =
   | { readonly kind: 'open-inputs' }
   | { readonly kind: 'input-panel'; readonly action: PanelAction }
   | { readonly kind: 'bind-step' }
+  | { readonly kind: 'result-step'; readonly action: 'add' | 'preview' }
   | { readonly kind: 'workflow-step'; readonly action: WorkflowAction };

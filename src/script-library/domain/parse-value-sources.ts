@@ -168,6 +168,7 @@ const PREDICATE_WALKERS: PredicateWalkers = {
   count: (p, field) => valueReference(p.value, `${field}.value`, 'number'),
   number: (p, field) => valueReference(p.value, `${field}.value`, 'number'),
   date: (p, field) => rangeReferences(p.range, `${field}.range`),
+  result: (p, field) => valueReference(p.value, `${field}.value`, 'number'),
   'input-is-true': (p, field) => [
     { field: `${field}.name`, name: p.name, slot: 'boolean', hasFormat: false },
   ],

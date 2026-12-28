@@ -17,6 +17,7 @@ export type EditorHandlers = Pick<
   | 'input-panel'
   | 'bind-step'
   | 'workflow-step'
+  | 'result-step'
 >;
 
 /** The intents that mean something on the editor screen. */
@@ -33,6 +34,11 @@ export function editorHandlers(editor: EditorFlow): EditorHandlers {
     },
     'workflow-step': (intent) => {
       editor.change({ kind: 'workflow-step', action: intent.action });
+    },
+    'result-step': (intent) => {
+      if (intent.action === 'preview') return editor.preview();
+      editor.change({ kind: 'begin-result' });
+      return undefined;
     },
     'bind-step': () => {
       editor.change({ kind: 'begin-bind' });

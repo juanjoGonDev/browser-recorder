@@ -1,3 +1,6 @@
+import type { ResultRecord } from '../../shared/domain/result-record.ts';
+import { readResultRecord } from '../../shared/domain/read-result-record.ts';
+
 export interface NavigationMarker {
   readonly kind: 'navigation';
   readonly step: number | null;
@@ -42,10 +45,20 @@ export interface EvidenceMarker {
   readonly isHtmlTruncated: boolean;
 }
 
-export type RunMarker =
-  NavigationMarker | RequestMarker | BlockMarker | EvidenceMarker;
+export interface ResultMarker {
+  readonly kind: 'result';
+  readonly result: ResultRecord;
+}
 
-const MARKER_LINE = /^::(nav|request|block|evidence) (\{.*\})$/u;
+export type RunMarker =
+  | NavigationMarker
+  | RequestMarker
+  | BlockMarker
+  | EvidenceMarker
+  | ResultMarker;
+
+const MARKER_LINE = /^::(nav|request|block|evidence|result) (\{.*\})$/u;
+const MAX_RESULT_LINE_LENGTH = 20_000;
 const MAX_URL_LENGTH = 2048;
 const MIN_STATUS = 100;
 const MAX_STATUS = 599;
@@ -159,11 +172,17 @@ function decodeEvidence(raw: Raw): EvidenceMarker | null {
   return { kind: 'evidence', tab, screenshot, html, isHtmlTruncated };
 }
 
+function decodeResult(raw: Raw): ResultMarker | null {
+  const result = readResultRecord(raw);
+  return result === null ? null : { kind: 'result', result };
+}
+
 const DECODERS: Readonly<Record<string, (raw: Raw) => RunMarker | null>> = {
   nav: decodeNavigation,
   request: decodeRequest,
   block: decodeBlock,
   evidence: decodeEvidence,
+  result: decodeResult,
 };
 
 function parsePayload(text: string): Raw | null {
@@ -186,6 +205,9 @@ function parsePayload(text: string): Raw | null {
  * could cut a typed value and leave the rest of it in the log.
  */
 export function decodeRunMarker(line: string): RunMarker | null {
+  if (line.length > MAX_RESULT_LINE_LENGTH && line.startsWith('::result ')) {
+    return null;
+  }
   const match = MARKER_LINE.exec(line);
   const decode = match?.[1] === undefined ? undefined : DECODERS[match[1]];
   const payload = match?.[2] === undefined ? null : parsePayload(match[2]);

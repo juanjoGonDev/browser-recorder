@@ -18,6 +18,7 @@ import {
 } from './step-navigation.ts';
 import {
   beginBind,
+  beginResult,
   isValuesMode,
   isValuesScreen,
   modeAfter,
@@ -203,6 +204,7 @@ const HANDLERS: { readonly [K in EditorChange['kind']]: Handler<K> } = {
   'open-inputs': (screen) => openInputs(screen),
   panel: panelChange,
   'begin-bind': (screen) => beginBind(screen),
+  'begin-result': (screen) => beginResult(screen),
   'ask-dialog': askDialog,
   'answer-dialog': answerDialog,
   'toggle-move': toggleMove,

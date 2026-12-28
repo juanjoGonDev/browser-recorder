@@ -144,7 +144,7 @@ describe('src/composition/create-production-services.ts', () => {
     writeFileSync(
       path.join(appDataRoot, 'mcp', 'clients.json'),
       JSON.stringify({
-        version: 1,
+        version: 2,
         clients: [
           {
             key: 'claude-code',

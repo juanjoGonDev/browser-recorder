@@ -1,6 +1,8 @@
+import { readResultRecord } from '../../shared/domain/read-result-record.ts';
+import type { ResultRecord } from '../../shared/domain/result-record.ts';
 import type { InputValues } from '../../shared/domain/recording-inputs.ts';
 import {
-  RUN_LOG_VERSION,
+  READABLE_RUN_LOG_VERSIONS,
   type RunNotFound,
   type RunOutcome,
   type RunStep,
@@ -33,6 +35,7 @@ export interface RunLogSummary {
   readonly steps: StepCounts;
   readonly skippedSteps: readonly number[];
   readonly notFound: RunNotFound['reason'] | null;
+  readonly results?: readonly ResultRecord[];
 }
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -90,6 +93,15 @@ function readNotFound(value: unknown): RunNotFound['reason'] | null {
   return NOT_FOUND_REASONS.find((known) => known === reason) ?? null;
 }
 
+function readResults(value: unknown): Pick<RunLogSummary, 'results'> {
+  const list: readonly unknown[] = Array.isArray(value) ? value : [];
+  const results = list.flatMap((item) => {
+    const record = isFields(item) ? readResultRecord(item) : null;
+    return record === null ? [] : [record];
+  });
+  return results.length === 0 ? {} : { results };
+}
+
 function statusOf(step: unknown): unknown {
   return isFields(step) ? step['status'] : undefined;
 }
@@ -133,10 +145,14 @@ function readHeader(raw: Fields): Header | null {
 
 /**
  * Reads a `run.json` that was parsed, or a log just built. Anything that is
- * not a version 1 log is `null`: the file is the user's and may be edited.
+ * not a version 1 or 2 log is `null`: the file is the user's and may be edited.
  */
 export function summarizeRunLog(raw: unknown): RunLogSummary | null {
-  if (!isFields(raw) || raw['version'] !== RUN_LOG_VERSION) return null;
+  if (
+    !isFields(raw) ||
+    !READABLE_RUN_LOG_VERSIONS.includes(raw['version'] as number)
+  )
+    return null;
   const header = readHeader(raw);
   const error = readError(raw['error']);
   if (header === null || error === undefined) return null;
@@ -149,5 +165,6 @@ export function summarizeRunLog(raw: unknown): RunLogSummary | null {
     inputs: readInputs(raw['inputs']),
     ...countSteps(raw['steps']),
     notFound: readNotFound(raw['notFound']),
+    ...readResults(raw['results']),
   };
 }

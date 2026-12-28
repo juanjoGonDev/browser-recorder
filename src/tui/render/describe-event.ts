@@ -1,6 +1,8 @@
 import {
   describeCondition,
   describePick,
+  describeAssert,
+  describeExtract,
   describeRepeat,
   valueSourceText,
 } from '../../shared/domain/describe-step.ts';
@@ -88,6 +90,8 @@ const describers: Describers = {
     `${describeCondition(event.condition, (url) => url)} within ${String(event.condition.windowMs / MS_PER_SECOND)} s`,
   'pick-first': describePick,
   repeat: (event) => describeRepeat(event, (url) => url),
+  assert: (event) => describeAssert(event, (url) => url),
+  extract: describeExtract,
 };
 
 /** What the step acts on, without its tab; secrets are masked. */

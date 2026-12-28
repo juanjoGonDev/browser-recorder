@@ -69,7 +69,11 @@ function renderTextMatch(
 
 function renderCompare(
   actual: string,
-  predicate: PredicateOf<'count'> | PredicateOf<'number'> | CheckOf<'number'>,
+  predicate:
+    | PredicateOf<'count'>
+    | PredicateOf<'number'>
+    | PredicateOf<'result'>
+    | CheckOf<'number'>,
 ): string {
   return `probe.compare(${actual}, ${jsString(predicate.comparison)}, ${renderNumberValue(predicate.value)})`;
 }
@@ -104,6 +108,7 @@ const RENDERERS: Renderers = {
   date: (p, locator) =>
     `probe.inRange(await probe.date(${locator}, ${renderSource(p.source)}, ${jsStringArray(p.formats)}), ${renderRange(p.range)})`,
   // An input is fixed for the run, so it decides at once, never pending.
+  result: (p) => renderCompare(`rt.resultNumber(${jsString(p.name)})`, p),
   'input-is-true': (p) => `(${renderInputIsTrue(p.name)} ? HOLDS : FAILS)`,
   some: (p, locator) =>
     `await probe.some(${locator}, ${renderCheckFunction(p.where)}, ${jsNumber(p.maxCandidates)})`,

@@ -194,7 +194,7 @@ describe('src/replay-run-log/domain/build-run-log.ts', () => {
   it('describes a passing run: version, recording, browser, timing and steps', () => {
     const log = buildRunLog(input());
     expect(log).toMatchObject({
-      version: 1,
+      version: 2,
       recording: { slug: 'demo', name: 'Demo' },
       browser: { id: 'bundled', profileMode: 'ephemeral' },
       timing: 'recorded',

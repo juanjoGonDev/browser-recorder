@@ -78,6 +78,17 @@ export function object(key: string): Check {
     isFields(step[key]) ? null : problem(`${path}.${key}`, 'must be an object');
 }
 
+export function nullableObject(key: string): Check {
+  return (step, path) => (step[key] === null ? null : object(key)(step, path));
+}
+
+export function list(key: string): Check {
+  return (step, path) =>
+    Array.isArray(step[key])
+      ? null
+      : problem(`${path}.${key}`, 'must be a list');
+}
+
 export function target(key: string, isNullable = false): Check {
   return (step, path) =>
     isNullable && step[key] === null

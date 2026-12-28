@@ -20,7 +20,7 @@ export interface RecordingView {
   readonly slug: string;
   readonly name: string;
   readonly revision: string;
-  readonly schemaVersion: 2 | 3;
+  readonly schemaVersion: 2 | 3 | 4;
   readonly startUrl: string | null;
   readonly inputs: readonly InputDeclaration[];
   readonly durationMs: number;

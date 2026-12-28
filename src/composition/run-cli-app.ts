@@ -3,6 +3,7 @@ import type { CommandOutput } from '../cli/application/ports/command-output.ts';
 import type { DialogAsker } from '../cli/application/ports/dialog-asker.ts';
 import type { InterruptSignals } from '../cli/application/ports/interrupt-signals.ts';
 import type { ReplayCommandServices } from '../cli/application/ports/replay-command-services.ts';
+import type { ServeCommand } from '../cli/domain/interpret-serve.ts';
 import { runCli } from '../cli/application/run-cli.ts';
 import { assertSupportedNode } from '../environment-setup/domain/assert-supported-node.ts';
 
@@ -19,6 +20,7 @@ export interface CliAppDeps {
   readonly createServices: () => ReplayCommandServices;
   /** Absent where only the replay is wired in, as in most tests. */
   readonly serveMcp?: () => Promise<number>;
+  readonly serve?: (command: ServeCommand) => Promise<number>;
   readonly dialogAsker?: DialogAsker;
 }
 
@@ -52,6 +54,7 @@ export async function runCliApp(
     },
     createServices: deps.createServices,
     ...(deps.serveMcp === undefined ? {} : { serveMcp: deps.serveMcp }),
+    ...(deps.serve === undefined ? {} : { serve: deps.serve }),
     ...(deps.dialogAsker === undefined
       ? {}
       : { dialogAsker: deps.dialogAsker }),

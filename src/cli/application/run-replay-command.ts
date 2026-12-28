@@ -21,6 +21,12 @@ import type {
 } from './ports/replay-command-services.ts';
 import { createDialogResponder } from './replay-dialog-answers.ts';
 import { reportFailure } from './replay-failure-report.ts';
+import {
+  printResults,
+  successExitCode,
+  toStderrOnly,
+  writeEnvelope,
+} from './replay-results.ts';
 import { prepareInputs } from './replay-inputs.ts';
 import { createStepPrinter } from './replay-step-printer.ts';
 
@@ -35,7 +41,6 @@ export interface ReplayCommandDeps {
 
 const EXIT_USAGE = exitCodeFor({ kind: 'usage' });
 const EXIT_FAILURE = exitCodeFor({ kind: 'failure' });
-const EXIT_SUCCESS = exitCodeFor({ kind: 'success' });
 const EXIT_NOT_FOUND = exitCodeFor({ kind: 'not-found' });
 
 /** The first Ctrl+C or SIGTERM cancels the run; later ones change nothing. */
@@ -116,7 +121,8 @@ function conclude(
   });
   if (view.status === 'succeeded') {
     output.out(`${formatSuccess(run.name, context.elapsedMs, outPainter)}\n`);
-    return EXIT_SUCCESS;
+    printResults(view.record, output);
+    return successExitCode(view.record);
   }
   if (view.status === 'cancelled') {
     output.err(`${formatCancelled(run.name, errPainter)}\n`);
@@ -133,6 +139,7 @@ function conclude(
         : [formatRunLog(view.runDirectory, errPainter)]),
     ],
   );
+  printResults(view.record, output);
   return view.notFound == null ? EXIT_FAILURE : EXIT_NOT_FOUND;
 }
 
@@ -218,6 +225,7 @@ async function runResolved(
   context: {
     readonly deps: ReplayCommandDeps;
     readonly watch: InterruptWatch;
+    readonly finished: (view: RunView) => void;
   },
 ): Promise<number> {
   const { deps, watch } = context;
@@ -232,6 +240,7 @@ async function runResolved(
   const dialogs = createRunDialogs(print, run, deps.dialogAsker);
   const unsubscribe = run.subscribe(dialogs.onView);
   const view = await run.finished;
+  context.finished(view);
   unsubscribe();
   dialogs.stop();
   deps.dialogAsker?.close();
@@ -257,18 +266,21 @@ function interruptedOr(watch: InterruptWatch, exitCode: number): number {
     : exitCodeFor({ kind: 'interrupted', signal });
 }
 
-/**
- * Replays one recording and returns the exit code. Output goes through the
- * port and the process ends only after the profile copy was deleted.
- */
-export async function runReplayCommand(
+interface Trace {
+  slug: string;
+  record: RunView['record'];
+}
+
+async function execute(
   command: ReplayCommand,
   deps: ReplayCommandDeps,
+  trace: Trace,
 ): Promise<number> {
   const watch = watchInterrupts(deps.signals);
   try {
     const resolution = await resolveRecording(command.query, deps);
     if (resolution.kind === 'exit') return resolution.exitCode;
+    trace.slug = resolution.slug;
     // An open stdin pipe can hold the read forever: a signal abandons it, and
     // the process exit closes the stream.
     const prepared = await Promise.race([
@@ -288,8 +300,31 @@ export async function runReplayCommand(
       canAskDialogs: deps.dialogAsker !== undefined,
       ...(inputs === null ? {} : { inputs }),
     };
-    return await runResolved(resolution.slug, options, { deps, watch });
+    const finished = (view: RunView): void => {
+      trace.record = view.record;
+    };
+    const context = { deps, watch, finished };
+    return await runResolved(resolution.slug, options, context);
   } finally {
     watch.dispose();
+  }
+}
+
+/**
+ * Replays one recording and returns the exit code. Output goes through the
+ * port and the process ends only after the profile copy was deleted.
+ */
+export async function runReplayCommand(
+  command: ReplayCommand,
+  deps: ReplayCommandDeps,
+): Promise<number> {
+  const trace: Trace = { slug: command.query, record: undefined };
+  const human = command.isJson ? toStderrOnly(deps.output) : deps.output;
+  let exitCode = exitCodeFor({ kind: 'failure' });
+  try {
+    exitCode = await execute(command, { ...deps, output: human }, trace);
+    return exitCode;
+  } finally {
+    if (command.isJson) writeEnvelope({ ...trace, exitCode }, deps.output);
   }
 }

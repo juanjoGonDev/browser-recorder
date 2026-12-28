@@ -6,7 +6,7 @@ import {
 } from '../../src/replay-run-log/domain/redact-values.ts';
 import type {
   RunLogInput,
-  RunLogV1,
+  RunLog,
 } from '../../src/replay-run-log/domain/run-log.ts';
 import type { RecordingEvent } from '../../src/shared/domain/recording-event.ts';
 
@@ -70,7 +70,7 @@ export function urlFields(url: string): Partial<RunLogInput> {
 }
 
 /** What a log keeps of the URL fields: the target of step 1, then navigation, request and block. */
-export function urlFieldsOf(log: RunLogV1): readonly string[] {
+export function urlFieldsOf(log: RunLog): readonly string[] {
   return [
     log.steps[1]?.target ?? '',
     log.navigations.entries[0]?.url ?? '',
@@ -137,6 +137,6 @@ export function runInput(
 export function logOf(
   events: readonly RecordingEvent[],
   overrides: Partial<RunLogInput> = {},
-): RunLogV1 {
+): RunLog {
   return buildRunLog(runInput(events, overrides));
 }

@@ -1,3 +1,6 @@
+import { INPUT_NAME_PATTERN as SHARED_INPUT_NAME } from '../../shared/domain/recording-inputs.ts';
+
+const INPUT_NAME_SOURCE = SHARED_INPUT_NAME.source;
 // Typed inputs at replay time, emitted only for a recording that uses them.
 // The resolution rules are the app's (shared/domain/resolve-inputs.ts) in
 // plain JavaScript, for a script run by hand: both run the table in
@@ -6,7 +9,7 @@
 export const inputsPrelude = String.raw`const INPUTS_ENV = 'BROWSER_RECORDER_INPUTS';
 const MAX_INPUTS_JSON_BYTES = 16384;
 const INPUTS_EXIT_CODE = 2;
-const INPUT_NAME_PATTERN = /^[a-z][A-Za-z0-9_]{0,31}$/u;
+const INPUT_NAME_PATTERN = /${INPUT_NAME_SOURCE}/u;
 const MAX_STRING_INPUT_LENGTH = 2000;
 const MAX_INPUT_DAYS = 3660;
 const NUMBER_TEXT = /^-?\d+(\.\d+)?$/u;

@@ -116,7 +116,7 @@ describe('src/replay-run-log/application/run-log-service.ts', () => {
     ) as Record<string, unknown>;
     expect(result.warning).toBeNull();
     expect(written).toMatchObject({
-      version: 1,
+      version: 2,
       outcome: 'succeeded',
       startedAt: '2026-03-05T14:07:09.123Z',
       durationMs: 2500,

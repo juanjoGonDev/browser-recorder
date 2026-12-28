@@ -130,6 +130,12 @@ export type Predicate =
       readonly comparison: NumberComparison;
       readonly value: NumberValue;
     }
+  | {
+      readonly kind: 'result';
+      readonly name: string;
+      readonly comparison: NumberComparison;
+      readonly value: NumberValue;
+    }
   /** True exactly when the boolean input `name` is true. */
   | { readonly kind: 'input-is-true'; readonly name: string }
   /** True when one of the first `maxCandidates` matches satisfies `where`. */

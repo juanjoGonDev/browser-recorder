@@ -3,6 +3,7 @@ import {
   interpretArguments,
   type CliCommand,
 } from '../domain/interpret-arguments.ts';
+import type { ServeCommand } from '../domain/interpret-serve.ts';
 import { usageText } from '../domain/usage-text.ts';
 import type { ArgumentTokenizer } from './ports/argument-tokenizer.ts';
 import type { CommandOutput } from './ports/command-output.ts';
@@ -24,6 +25,11 @@ export interface CliDeps {
    */
   readonly serveMcp?: () => Promise<number>;
   readonly dialogAsker?: DialogAsker;
+  readonly serve?: (command: ServeCommand) => Promise<number>;
+}
+
+function serveUnavailable(): Promise<number> {
+  return Promise.reject(new Error('The server is not available here.'));
 }
 
 function mcpUnavailable(): Promise<number> {
@@ -41,6 +47,8 @@ async function execute(command: CliCommand, deps: CliDeps): Promise<number> {
     case 'usage-error':
       deps.output.err(`${command.message}\n\n${usageText()}`);
       return exitCodeFor({ kind: 'usage' });
+    case 'serve':
+      return (deps.serve ?? serveUnavailable)(command);
     case 'mcp':
       return (deps.serveMcp ?? mcpUnavailable)();
     case 'replay':

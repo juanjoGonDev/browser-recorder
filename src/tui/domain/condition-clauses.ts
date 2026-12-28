@@ -10,7 +10,10 @@ import {
 } from '../../shared/domain/condition.ts';
 
 /** A check one clause of the condition form makes. */
-export type CheckKind = Exclude<PredicateKind, 'not' | 'all' | 'any'>;
+export type CheckKind = Exclude<
+  PredicateKind,
+  'not' | 'all' | 'any' | 'result'
+>;
 /** What a candidate of a `some` check is asked: the checks that read one element. */
 export type CandidateKind = 'element' | 'text' | 'number' | 'date';
 export type ClauseField =
